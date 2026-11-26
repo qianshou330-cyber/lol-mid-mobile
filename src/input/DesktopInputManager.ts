@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 import type { SkillSlot } from '../types/hero';
+import type { SummonerSlot } from '../types/game';
 
 export interface DesktopInputCallbacks {
   onMoveVector: (dx: number, dz: number) => void;
   onSkillCast: (slot: SkillSlot, worldPoint: THREE.Vector3 | null) => void;
+  onSummonerCast: (slot: SummonerSlot, worldPoint: THREE.Vector3 | null) => void;
   onAutoAttack: () => void;
   onRecall: () => void;
   onFirstGesture: () => void;
 }
 
 /**
- * Optional PC keyboard + mouse raycast debug controller (WASD + QWER + A + B)
- * so the user can test all 10 champions effortlessly on desktop alongside mobile touch.
+ * Optional PC keyboard + mouse raycast controller (Arrow keys + QWER + DF + A + B)
+ * so the user can play effortlessly on desktop alongside mobile touch.
  */
 export class DesktopInputManager {
   private readonly keys = new Set<string>();
@@ -74,6 +76,8 @@ export class DesktopInputManager {
     else if (k === 'w') this.callbacks.onSkillCast('W', this.getMouseWorldPoint());
     else if (k === 'e') this.callbacks.onSkillCast('E', this.getMouseWorldPoint());
     else if (k === 'r') this.callbacks.onSkillCast('R', this.getMouseWorldPoint());
+    else if (k === 'd') this.callbacks.onSummonerCast('D', this.getMouseWorldPoint());
+    else if (k === 'f') this.callbacks.onSummonerCast('F', this.getMouseWorldPoint());
     else if (k === 'a' || k === ' ') {
       e.preventDefault();
       this.callbacks.onAutoAttack();

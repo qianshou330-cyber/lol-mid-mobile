@@ -52,12 +52,16 @@ async function bootstrap(): Promise<void> {
     onSkillAimStart: (slot, aim) => world.handleSkillAimUpdate(slot, aim),
     onSkillAimMove: (slot, aim) => world.handleSkillAimUpdate(slot, aim),
     onSkillRelease: (slot, aim) => world.handleSkillRelease(slot, aim),
+    onSummonerAimStart: (slot, aim) => world.handleSummonerAimUpdate(slot, aim),
+    onSummonerAimMove: (slot, aim) => world.handleSummonerAimUpdate(slot, aim),
+    onSummonerRelease: (slot, aim) => world.handleSummonerRelease(slot, aim),
   });
 
   const desktopInput = new DesktopInputManager(renderEngine.camera, {
     onFirstGesture: () => audioManager.unlock(),
     onMoveVector: (dx, dz) => world.setPlayerMove(dx, dz),
     onSkillCast: (slot, pt) => world.handleDesktopSkillCast(slot, pt),
+    onSummonerCast: (slot, pt) => world.handleDesktopSummonerCast(slot, pt),
     onAutoAttack: () => world.triggerPlayerAutoAttack(),
     onRecall: () => world.triggerPlayerRecall(),
   });
@@ -92,6 +96,7 @@ async function bootstrap(): Promise<void> {
 
     await world.startMatch(payload.playerHeroId, payload.enemyHeroId, payload.mapTheme, {
       playerSkinId: payload.playerSkinId,
+      secondarySummoner: payload.secondarySummoner,
       onProgress: (pct, text) => {
         loadingBarFill.style.width = `${pct}%`;
         loadingDetail.textContent = text;
@@ -107,9 +112,6 @@ async function bootstrap(): Promise<void> {
 
   hudManager = new HUDManager(hudLayer, touchInput, {
     onQualityCycle: (next) => world.setQuality(next),
-    onDebugSwitchHero: (heroId) => {
-      void world.debugSwitchPlayerHero(heroId);
-    },
     onUpgradeSkill: (slot) => world.upgradePlayerSkill(slot),
     onBuyItem: (item) => {
       world.buyPlayerItem(item);

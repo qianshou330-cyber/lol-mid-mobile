@@ -675,8 +675,11 @@ async function syncExtraHudIcons(syncedFiles) {
     ['ui/skills/zed_w2.png', 'assets/characters/zed/hud/icons2d/zedw2.png'],
     ['ui/skills/zed_r2.png', 'assets/characters/zed/hud/icons2d/zedr2.png'],
     ['ui/skills/riven_r2.png', 'assets/characters/riven/hud/icons2d/rivenwindscar.png'],
-    // Recall, Auto-Attack & Official Minimap Tower Icon
+    // Recall, Summoner Spells (Flash / Ignite / Heal), Auto-Attack & Official Minimap Tower Icon
     ['ui/skills/recall.png', 'assets/spells/icons2d/icon_spell_summonerspell_recall_01.png'],
+    ['ui/skills/summoner_flash.png', 'https://ddragon.leagueoflegends.com/cdn/16.23.1/img/spell/SummonerFlash.png'],
+    ['ui/skills/summoner_ignite.png', 'https://ddragon.leagueoflegends.com/cdn/16.23.1/img/spell/SummonerDot.png'],
+    ['ui/skills/summoner_heal.png', 'https://ddragon.leagueoflegends.com/cdn/16.23.1/img/spell/SummonerHeal.png'],
     [
       'ui/skills/attack.png',
       'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/perk-images/styles/precision/conqueror/conqueror.png',

@@ -25,14 +25,14 @@ import { worldModelBank } from '../assets/WorldModelBank';
 import type { RenderEngine } from '../engine/RenderEngine';
 import { VFXManager } from '../engine/VFXManager';
 import { CastIndicator3D } from '../input/CastIndicator3D';
-import type { SkillAimState } from '../input/TouchInputManager';
+import type { SkillAimState, SummonerAimState } from '../input/TouchInputManager';
 import type { CombatUnit, DamageType, Team, WindWallSegment } from '../types/combat';
-import type { HeroId, SkillSlot } from '../types/hero';
-import type { HudSnapshot, ItemConfig, MapTheme, MinimapUnitDot, QualityLevel } from '../types/game';
+import type { HeroId, SkillConfig, SkillSlot } from '../types/hero';
+import type { HudSnapshot, ItemConfig, MapTheme, MinimapUnitDot, QualityLevel, SummonerSlot } from '../types/game';
 import { BattlefieldManager, MinionEntity } from './BattlefieldManager';
 import type { ActiveProjectileInfo, CombatContext, ProjectileSpec, ZedShadowInstance } from './CombatContext';
 import { EnemyAI } from './EnemyAI';
-import { HeroEntity } from './HeroEntity';
+import { HeroEntity, SUMMONER_META } from './HeroEntity';
 import { ProjectileSystem } from './ProjectileSystem';
 
 export interface WorldCallbacks {
@@ -41,6 +41,36 @@ export interface WorldCallbacks {
   onMatchEnd: (winner: Team, snapshot: HudSnapshot) => void;
   onHeroSwapped: (heroId: HeroId) => void;
 }
+
+const FLASH_INDICATOR_CFG: SkillConfig = {
+  slot: 'E',
+  name: '闪现',
+  shortDesc: '瞬间闪烁',
+  detailDesc: '朝目标方向瞬间传送一段距离',
+  cooldown: 75,
+  cost: 0,
+  range: 5.6,
+  indicatorType: 'line',
+  indicatorWidth: 1.4,
+  localIconPath: './assets/ui/skills/summoner_flash.png',
+  ddragonSpellImg: 'SummonerFlash.png',
+  vfxColor: 0xfde047,
+};
+
+const IGNITE_INDICATOR_CFG: SkillConfig = {
+  slot: 'E',
+  name: '引燃',
+  shortDesc: '点燃目标',
+  detailDesc: '点燃敌方英雄造成真实伤害并施加重伤',
+  cooldown: 60,
+  cost: 0,
+  range: 7.8,
+  indicatorType: 'circle',
+  indicatorRadius: 1.25,
+  localIconPath: './assets/ui/skills/summoner_ignite.png',
+  ddragonSpellImg: 'SummonerDot.png',
+  vfxColor: 0xf97316,
+};
 
 export class GameWorld implements CombatContext {
   public readonly renderEngine: RenderEngine;
@@ -61,6 +91,8 @@ export class GameWorld implements CombatContext {
 
   private activeAimSlot: SkillSlot | null = null;
   private activeAimState: SkillAimState | null = null;
+  private activeSummonerSlot: SummonerSlot | null = null;
+  private activeSummonerAim: SummonerAimState | null = null;
   private holdingAutoAttack = false;
 
   private running = false;
@@ -88,6 +120,7 @@ export class GameWorld implements CombatContext {
     theme: MapTheme,
     opts?: {
       playerSkinId?: string;
+      secondarySummoner?: 'ignite' | 'heal';
       onProgress?: (pct: number, text: string) => void;
     },
   ): Promise<void> {
@@ -118,7 +151,9 @@ export class GameWorld implements CombatContext {
     const enemyCfg = getHeroConfig(enemyHeroId);
 
     this.playerHero = new HeroEntity('hero_blue', 'blue', playerCfg, BLUE_HERO_SPAWN);
+    this.playerHero.summonerSpells = { D: opts?.secondarySummoner ?? 'ignite', F: 'flash' };
     this.enemyHero = new HeroEntity('hero_red', 'red', enemyCfg, RED_HERO_SPAWN);
+    this.enemyHero.summonerSpells = { D: 'ignite', F: 'flash' };
     this.scene.add(this.playerHero.root, this.enemyHero.root);
 
     // Strictly on-demand loading: ONLY the 2 active champions enter GPU memory!
@@ -390,21 +425,231 @@ export class GameWorld implements CombatContext {
 
   private updateCastIndicatorVisual(): void {
     const hero = this.playerHero;
-    if (!hero || !hero.alive || !this.activeAimSlot || !this.activeAimState) {
+    if (!hero || !hero.alive) {
       this.castIndicator.hide();
       return;
     }
-    const skill = hero.config.skills[this.activeAimSlot];
-    const resolved = this.resolveAimTarget(hero, this.activeAimSlot, this.activeAimState);
-    this.castIndicator.show(
-      hero.position,
-      skill,
-      resolved.dirX,
-      resolved.dirZ,
-      resolved.targetX,
-      resolved.targetZ,
-      this.activeAimState.isCancelling,
-    );
+    if (this.activeAimSlot && this.activeAimState) {
+      const skill = hero.config.skills[this.activeAimSlot];
+      const resolved = this.resolveAimTarget(hero, this.activeAimSlot, this.activeAimState);
+      this.castIndicator.show(
+        hero.position,
+        skill,
+        resolved.dirX,
+        resolved.dirZ,
+        resolved.targetX,
+        resolved.targetZ,
+        this.activeAimState.isCancelling,
+      );
+      return;
+    }
+    if (this.activeSummonerSlot && this.activeSummonerAim) {
+      const spellId = hero.summonerSpells[this.activeSummonerSlot];
+      const aim = this.activeSummonerAim;
+      if (spellId === 'flash') {
+        let dirX = aim.dirX;
+        let dirZ = aim.dirZ;
+        if (aim.isQuickTap || Math.hypot(dirX, dirZ) < 0.05) {
+          const mLen = Math.hypot(hero.moveInputX, hero.moveInputZ);
+          if (mLen > 0.12) {
+            dirX = hero.moveInputX / mLen;
+            dirZ = hero.moveInputZ / mLen;
+          } else {
+            dirX = Math.sin(hero.facingYaw);
+            dirZ = Math.cos(hero.facingYaw);
+          }
+        }
+        const dist = FLASH_INDICATOR_CFG.range * (aim.isQuickTap ? 1 : Math.max(0.45, aim.distanceRatio));
+        this.castIndicator.show(
+          hero.position,
+          FLASH_INDICATOR_CFG,
+          dirX,
+          dirZ,
+          hero.position.x + dirX * dist,
+          hero.position.z + dirZ * dist,
+          aim.isCancelling,
+        );
+      } else if (spellId === 'ignite') {
+        const enemy = this.enemyHero;
+        const tx = enemy && enemy.alive ? enemy.position.x : hero.position.x + Math.sin(hero.facingYaw) * 5;
+        const tz = enemy && enemy.alive ? enemy.position.z : hero.position.z + Math.cos(hero.facingYaw) * 5;
+        this.castIndicator.show(hero.position, IGNITE_INDICATOR_CFG, 0, 1, tx, tz, aim.isCancelling);
+      } else {
+        this.castIndicator.hide();
+      }
+      return;
+    }
+    this.castIndicator.hide();
+  }
+
+  public handleSummonerAimUpdate(slot: SummonerSlot, aim: SummonerAimState): void {
+    this.activeAimSlot = null;
+    this.activeAimState = null;
+    this.activeSummonerSlot = slot;
+    this.activeSummonerAim = aim;
+    this.updateCastIndicatorVisual();
+  }
+
+  public handleSummonerRelease(slot: SummonerSlot, aim: SummonerAimState): void {
+    this.activeSummonerSlot = null;
+    this.activeSummonerAim = null;
+    this.castIndicator.hide();
+
+    const hero = this.playerHero;
+    if (!hero || !hero.alive) return;
+    if (aim.isCancelling) {
+      this.playSfx('ui_cancel');
+      return;
+    }
+
+    let dirX = aim.dirX;
+    let dirZ = aim.dirZ;
+    let ratio = aim.isQuickTap ? 1 : Math.max(0.45, aim.distanceRatio);
+    if (aim.isQuickTap || Math.hypot(dirX, dirZ) < 0.05) {
+      const mLen = Math.hypot(hero.moveInputX, hero.moveInputZ);
+      if (mLen > 0.12) {
+        dirX = hero.moveInputX / mLen;
+        dirZ = hero.moveInputZ / mLen;
+      } else {
+        dirX = Math.sin(hero.facingYaw);
+        dirZ = Math.cos(hero.facingYaw);
+      }
+      ratio = 1;
+    }
+    this.executeSummonerSpell(hero, slot, dirX, dirZ, ratio);
+  }
+
+  public handleDesktopSummonerCast(slot: SummonerSlot, worldPoint: THREE.Vector3 | null): void {
+    const hero = this.playerHero;
+    if (!hero || !hero.alive) return;
+
+    let dirX = Math.sin(hero.facingYaw);
+    let dirZ = Math.cos(hero.facingYaw);
+    let ratio = 1;
+    if (worldPoint) {
+      const dx = worldPoint.x - hero.position.x;
+      const dz = worldPoint.z - hero.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.1) {
+        dirX = dx / dist;
+        dirZ = dz / dist;
+        ratio = Math.min(1, Math.max(0.35, dist / FLASH_INDICATOR_CFG.range));
+      }
+    }
+    this.executeSummonerSpell(hero, slot, dirX, dirZ, ratio);
+  }
+
+  private executeSummonerSpell(
+    hero: HeroEntity,
+    slot: SummonerSlot,
+    dirX: number,
+    dirZ: number,
+    distRatio: number,
+  ): void {
+    const spellId = hero.summonerSpells[slot];
+    if (hero.summonerCooldowns[slot] > 0.05) return;
+
+    if (spellId === 'flash') {
+      if (hero.isStunned() || hero.isRooted()) {
+        this.vfx.spawnPopup(hero.position, '受控无法闪现', 'status');
+        this.playSfx('ui_cancel');
+        return;
+      }
+      const fromPos = hero.position.clone();
+      const blinkDist = FLASH_INDICATOR_CFG.range * Math.max(0.35, Math.min(1, distRatio));
+      hero.cancelRecall();
+      hero.cancelDash();
+      hero.facingYaw = Math.atan2(dirX, dirZ);
+
+      // Departure golden VFX
+      this.vfx.spawnRing(fromPos, 0.35, 2.6, 0xfde047, 0.34, './assets/vfx/common/ring.webp');
+      this.vfx.spawnBurst(fromPos, 0xfacc15, 14, 5.4, './assets/vfx/common/spark.webp');
+
+      hero.position.x += dirX * blinkDist;
+      hero.position.z += dirZ * blinkDist;
+      this.clampToArena(hero.position, hero.radius);
+
+      // Nudge clear if landing directly inside a turret pillar
+      if (this.battlefield) {
+        for (const t of [this.battlefield.blueTurret, this.battlefield.redTurret]) {
+          if (!t.alive) continue;
+          const dx = hero.position.x - t.position.x;
+          const dz = hero.position.z - t.position.z;
+          const d = Math.hypot(dx, dz);
+          const minDist = t.radius + hero.radius + 0.35;
+          if (d < minDist) {
+            const nx = d > 0.01 ? dx / d : dirX;
+            const nz = d > 0.01 ? dz / d : dirZ;
+            hero.position.x = t.position.x + nx * minDist;
+            hero.position.z = t.position.z + nz * minDist;
+            this.clampToArena(hero.position, hero.radius);
+          }
+        }
+      }
+      hero.root.position.set(hero.position.x, 0, hero.position.z);
+      hero.root.rotation.y = hero.facingYaw;
+
+      // Arrival golden VFX
+      this.vfx.spawnRing(hero.position, 0.4, 3.0, 0xfef08a, 0.38, './assets/vfx/common/shockwave.webp');
+      this.vfx.spawnBurst(hero.position, 0xfde047, 16, 6.2, './assets/vfx/common/glow.webp');
+      this.vfx.spawnPopup(hero.position, '闪现!', 'gold');
+      this.playSfx('summoner_flash');
+      hero.summonerCooldowns[slot] = SUMMONER_META.flash.cooldown;
+      this.pushHudSnapshot();
+      return;
+    }
+
+    if (spellId === 'ignite') {
+      const target = this.enemyHero;
+      if (
+        !target ||
+        !target.alive ||
+        target.isUntargetable() ||
+        target.isStealthed() ||
+        target.position.distanceTo(hero.position) > IGNITE_INDICATOR_CFG.range + target.radius
+      ) {
+        this.vfx.spawnPopup(hero.position, '引燃范围内无敌方英雄', 'status');
+        this.playSfx('ui_cancel');
+        return;
+      }
+
+      hero.cancelRecall();
+      const totalDmg = 70 + hero.level * 20;
+      const tickDmg = Math.round(totalDmg / 5);
+
+      // Immediate 1st true-damage tick + 4 ticks over 4s + 5s Grievous Wounds (40% heal cut)
+      this.dealDamage(hero, target, tickDmg, 'true', { skillTag: 'summoner_ignite' });
+      target.igniteTimer = 4.05;
+      target.igniteTickAcc = 0;
+      target.igniteTickDamage = tickDmg;
+      target.igniteSourceId = hero.uid;
+      target.addStatus({ id: 'summoner_ignite_gw', type: 'grievous_wounds', duration: 5.0, value: 0.4, sourceId: hero.uid });
+
+      this.vfx.spawnGroundDecal(target.position, 2.8, 0xf97316, 0.65, './assets/vfx/annie/e_circle.webp', { spinSpeed: 3.2 });
+      this.vfx.spawnRing(target.position, 0.4, 2.4, 0xfb923c, 0.4);
+      this.vfx.spawnBurst(target.position, 0xf97316, 16, 5.5, './assets/vfx/common/spark.webp');
+      this.vfx.spawnPopup(target.position, '引燃·重伤!', 'status');
+      this.playSfx('summoner_ignite');
+      hero.summonerCooldowns[slot] = SUMMONER_META.ignite.cooldown;
+      this.pushHudSnapshot();
+      return;
+    }
+
+    if (spellId === 'heal') {
+      hero.cancelRecall();
+      const beforeHp = hero.hp;
+      const healAmount = 95 + hero.level * 22;
+      hero.heal(healAmount);
+      const actualHeal = Math.round(hero.hp - beforeHp);
+      hero.addStatus({ id: 'summoner_heal_haste', type: 'haste', duration: 1.5, value: 0.3, sourceId: hero.uid });
+
+      this.vfx.spawnRing(hero.position, 0.4, 3.3, 0x4ade80, 0.48, './assets/vfx/common/ring.webp');
+      this.vfx.spawnBurst(hero.position, 0x86efac, 18, 4.8, './assets/vfx/common/glow.webp');
+      this.vfx.spawnPopup(hero.position, actualHeal > 0 ? `+${actualHeal} 治疗` : '治疗 · 加速!', 'heal');
+      this.playSfx('summoner_heal');
+      hero.summonerCooldowns[slot] = SUMMONER_META.heal.cooldown;
+      this.pushHudSnapshot();
+    }
   }
 
   public findSmartTarget(hero: HeroEntity, maxRange: number): CombatUnit | null {
@@ -472,7 +717,7 @@ export class GameWorld implements CombatContext {
       this.vfx.setTargetLockRing(locked ? locked.position : null, locked?.radius ?? 0.8);
 
       // Update active 3D ground cast indicator following player movement
-      if (this.activeAimSlot) {
+      if (this.activeAimSlot || this.activeSummonerSlot) {
         this.updateCastIndicatorVisual();
       }
 
@@ -895,6 +1140,10 @@ export class GameWorld implements CombatContext {
         E: p.buildSkillHudState('E', this),
         R: p.buildSkillHudState('R', this),
       },
+      summoners: {
+        D: p.buildSummonerHudState('D'),
+        F: p.buildSummonerHudState('F'),
+      },
       ownedItemIds: [...p.ownedItemIds],
       minimapUnits,
       fps: Math.round(this.fpsSmoothed),
@@ -912,6 +1161,8 @@ export class GameWorld implements CombatContext {
     this.running = false;
     this.activeAimSlot = null;
     this.activeAimState = null;
+    this.activeSummonerSlot = null;
+    this.activeSummonerAim = null;
     this.holdingAutoAttack = false;
     this.castIndicator.hide();
     this.vfx.clearAll();

@@ -55,6 +55,19 @@ export interface MinimapUnitDot {
   kind: 'hero' | 'turret' | 'minion';
 }
 
+export type SummonerSpellId = 'flash' | 'ignite' | 'heal';
+
+export type SummonerSlot = 'D' | 'F';
+
+export interface SummonerHudState {
+  slot: SummonerSlot;
+  id: SummonerSpellId;
+  name: string;
+  cooldownRemaining: number;
+  cooldownTotal: number;
+  canCast: boolean;
+}
+
 export interface HudSnapshot {
   elapsedSec: number;
   blueKills: number;
@@ -82,6 +95,7 @@ export interface HudSnapshot {
   theme: MapTheme;
   passiveReady: boolean;
   skills: Record<SkillSlot, SkillHudState>;
+  summoners: Record<SummonerSlot, SummonerHudState>;
   ownedItemIds: string[];
   minimapUnits: MinimapUnitDot[];
   fps: number;

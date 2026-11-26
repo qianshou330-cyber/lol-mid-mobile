@@ -18,6 +18,7 @@ export type StatusEffectType =
   | 'haste'
   | 'damageReduction'
   | 'untargetable'
+  | 'grievous_wounds'
   | 'mark';
 
 export interface StatusEffect {

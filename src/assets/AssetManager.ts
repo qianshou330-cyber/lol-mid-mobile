@@ -153,6 +153,12 @@ export function getAttackIconCandidates(): string[] {
   return ['./assets/ui/skills/attack.png'];
 }
 
+export function getSummonerIconCandidates(id: 'flash' | 'ignite' | 'heal'): string[] {
+  const local = `./assets/ui/skills/summoner_${id}.png`;
+  const ddName = id === 'flash' ? 'SummonerFlash' : id === 'ignite' ? 'SummonerDot' : 'SummonerHeal';
+  return [local, `https://ddragon.leagueoflegends.com/cdn/16.23.1/img/spell/${ddName}.png`];
+}
+
 export function prefetchChampionMeta(hero: HeroConfig): void {
   void dataDragonService.fetchChampionSpells(hero.ddragonId);
 }

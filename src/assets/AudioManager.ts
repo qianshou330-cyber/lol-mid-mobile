@@ -18,6 +18,9 @@ export type SfxName =
   | 'gold'
   | 'level_up'
   | 'recall'
+  | 'summoner_flash'
+  | 'summoner_ignite'
+  | 'summoner_heal'
   | 'kill'
   | 'ui_click'
   | 'ui_cancel';
@@ -287,6 +290,27 @@ class AudioManagerImpl {
       case 'recall': {
         this.tone(ctx, master, 'sine', now, 0.45, 360, 540, 0.11);
         this.tone(ctx, master, 'triangle', now + 0.08, 0.38, 720, 1080, 0.07);
+        break;
+      }
+      case 'summoner_flash': {
+        // Crisp iconic golden blink shimmer + air snap
+        this.noiseBurst(ctx, master, now, 0.14, 1400, 5200, 0.22);
+        this.tone(ctx, master, 'sine', now, 0.18, 920, 2150, 0.16);
+        this.tone(ctx, master, 'triangle', now + 0.02, 0.22, 1680, 1120, 0.12);
+        break;
+      }
+      case 'summoner_ignite': {
+        // Searing flame ignition crackle
+        this.noiseBurst(ctx, master, now, 0.34, 420, 2800, 0.28);
+        this.tone(ctx, master, 'sawtooth', now, 0.24, 340, 120, 0.15);
+        this.tone(ctx, master, 'triangle', now + 0.03, 0.28, 720, 260, 0.1);
+        break;
+      }
+      case 'summoner_heal': {
+        // Luminous ascending major chime + soft breeze
+        this.tone(ctx, master, 'sine', now, 0.22, 523, 659, 0.15);
+        this.tone(ctx, master, 'triangle', now + 0.06, 0.26, 659, 1046, 0.15);
+        this.tone(ctx, master, 'sine', now + 0.12, 0.32, 1046, 1318, 0.12);
         break;
       }
       case 'kill': {

@@ -312,334 +312,106 @@ body {
   pointer-events: auto;
 }
 
-/* Top bar */
-.hud-topbar {
+/* ===== Wild Rift Mobile Top-Left: Official Minimap + Quick Shop ===== */
+.hud-topleft-cluster {
   position: absolute;
-  top: calc(6px + var(--safe-top));
+  top: calc(8px + var(--safe-top));
   left: calc(10px + var(--safe-left));
-  right: calc(10px + var(--safe-right));
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.hud-score-cluster {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 12px;
-  background: var(--hex-bg-panel);
-  border: 1px solid var(--hex-gold-dark);
-  border-radius: 6px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.score-kda {
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.score-blue { color: var(--hex-blue); }
-.score-red { color: var(--hex-red); }
-.score-sep { color: var(--hex-gold-dark); }
-.score-time { color: var(--hex-gold-bright); font-weight: 700; }
-.score-gold { color: #facc15; font-weight: 800; }
-.score-cs { color: var(--hex-muted); font-weight: 600; }
-
-.hud-tools-cluster {
-  display: flex;
-  align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
-.hud-chip-btn {
-  height: 30px;
-  padding: 0 9px;
-  background: var(--hex-bg-panel);
-  border: 1px solid var(--hex-gold-dark);
-  border-radius: 5px;
-  color: var(--hex-gold-bright);
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.hud-chip-btn:active {
-  transform: scale(0.95);
-  border-color: var(--hex-cyan);
-}
-
-.fps-badge {
-  color: var(--hex-cyan);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Collapsible Debug Hero Switcher */
-.debug-switcher {
+.hud-minimap-wrap {
   position: relative;
-}
-
-.debug-dropdown-panel {
-  position: absolute;
-  top: 34px;
-  right: 0;
-  width: 196px;
-  background: rgba(9, 20, 40, 0.96);
-  border: 1px solid var(--hex-gold);
-  border-radius: 7px;
-  padding: 8px;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.72);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  z-index: 40;
-}
-
-.debug-dropdown-panel label {
-  font-size: 10px;
-  color: var(--hex-gold);
-  font-weight: 700;
-  letter-spacing: 0.4px;
-}
-
-.debug-hero-select {
-  width: 100%;
-  height: 32px;
-  background: #102038;
-  color: var(--hex-gold-bright);
-  border: 1px solid var(--hex-gold-dark);
-  border-radius: 4px;
-  padding: 0 8px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-/* Top-left Cancel Cast Zone */
-.cancel-cast-zone {
-  position: absolute;
-  top: calc(46px + var(--safe-top));
-  left: calc(14px + var(--safe-left));
-  width: 132px;
-  height: 54px;
-  border-radius: 10px;
-  background: rgba(15, 25, 42, 0.82);
-  border: 2px dashed rgba(240, 230, 210, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--hex-gold-bright);
-  opacity: 0;
-  transform: scale(0.92);
-  transition: opacity 0.12s ease, transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
-  pointer-events: none;
-}
-
-.cancel-cast-zone.visible {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.cancel-cast-zone.active {
-  background: rgba(220, 38, 38, 0.9);
-  border-color: #fff;
-  border-style: solid;
-  transform: scale(1.08);
-  box-shadow: 0 0 22px rgba(239, 68, 68, 0.75);
-}
-
-/* Announcer Banner */
-.hud-announcer {
-  position: absolute;
-  top: calc(46px + var(--safe-top));
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 6px 18px;
-  border-radius: 6px;
-  background: linear-gradient(90deg, rgba(9, 20, 40, 0.15), rgba(9, 20, 40, 0.92) 18%, rgba(9, 20, 40, 0.92) 82%, rgba(9, 20, 40, 0.15));
-  border-top: 1px solid var(--hex-gold);
-  border-bottom: 1px solid var(--hex-gold);
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--hex-gold-bright);
-  white-space: nowrap;
-  opacity: 0;
-  transition: opacity 0.25s ease;
-  pointer-events: none;
-}
-
-.hud-announcer.show { opacity: 1; }
-.hud-announcer.blue { border-color: var(--hex-blue); color: #bae6fd; }
-.hud-announcer.red { border-color: var(--hex-red); color: #fecaca; }
-
-/* Bottom-Center Compact Status Strip (HP/Resource/Stats + Recall Bar) */
-.hud-bottom-status {
-  position: absolute;
-  bottom: calc(10px + var(--safe-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  pointer-events: none;
-}
-
-.recall-progress-wrap {
-  width: 170px;
-  height: 16px;
+  width: 96px;
+  height: 96px;
   border-radius: 8px;
-  background: rgba(9, 20, 40, 0.9);
-  border: 1px solid var(--hex-cyan);
-  position: relative;
+  border: 2px solid rgba(200, 170, 110, 0.78);
+  background: rgba(8, 16, 28, 0.88);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.62);
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  cursor: pointer;
+  transition: width 0.18s ease, height 0.18s ease;
 }
 
-.recall-progress-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: linear-gradient(90deg, #0284c7, #0ac8b9);
-}
-
-.recall-progress-label {
-  position: relative;
-  z-index: 1;
-  font-size: 10px;
-  font-weight: 800;
-  color: #fff;
-}
-
-.hero-vital-panel {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  background: var(--hex-bg-panel);
-  border: 1px solid var(--hex-gold-dark);
-  border-radius: 7px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
-}
-
-.vital-avatar-wrap {
-  position: relative;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 2px solid var(--hex-gold);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.vital-avatar-wrap img {
+.hud-minimap-wrap canvas {
   width: 100%;
   height: 100%;
-  object-fit: cover;
   display: block;
 }
 
-.vital-lvl {
+.hud-minimap-wrap .minimap-tag {
   position: absolute;
-  right: -2px;
-  bottom: -2px;
-  background: #091428;
-  border: 1px solid var(--hex-gold);
-  border-radius: 4px;
-  padding: 0 3px;
+  left: 4px;
+  bottom: 2px;
   font-size: 9px;
   font-weight: 800;
   color: var(--hex-gold-bright);
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
 }
 
-.vital-bars {
-  width: 158px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.vital-track {
-  position: relative;
-  height: 12px;
-  background: #0e1726;
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.vital-track.res { height: 8px; }
-
-.vital-fill-hp {
-  height: 100%;
-  background: linear-gradient(90deg, #1b8c47, #2ec46c);
-}
-
-.vital-fill-res {
-  height: 100%;
-  background: linear-gradient(90deg, #0284c7, #38bdf8);
-}
-
-.vital-fill-res.energy { background: linear-gradient(90deg, #ca8a04, #facc15); }
-.vital-fill-res.flow { background: linear-gradient(90deg, #94a3b8, #f8fafc); }
-
-.vital-text {
-  position: absolute;
-  inset: 0;
+.hud-minimap-wrap.collapsed {
+  width: 56px;
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
-  font-weight: 800;
-  text-shadow: 0 1px 2px #000;
-  font-variant-numeric: tabular-nums;
 }
 
-.vital-stats-mini {
-  display: flex;
-  flex-direction: column;
-  font-size: 9px;
-  color: var(--hex-muted);
-  line-height: 1.25;
-  font-variant-numeric: tabular-nums;
+.hud-minimap-wrap.collapsed canvas {
+  display: none;
 }
 
-/* Quick Shop Drawer (Left Middle) */
+.hud-minimap-wrap.collapsed .minimap-tag {
+  position: static;
+}
+
 .shop-trigger-btn {
-  position: absolute;
-  left: calc(10px + var(--safe-left));
-  top: calc(112px + var(--safe-top));
-  padding: 6px 10px;
-  background: linear-gradient(180deg, rgba(28, 43, 68, 0.92), rgba(9, 20, 40, 0.92));
-  border: 1px solid var(--hex-gold);
+  min-width: 96px;
+  height: 26px;
+  padding: 0 8px;
+  background: linear-gradient(180deg, rgba(24, 38, 60, 0.9), rgba(9, 20, 40, 0.92));
+  border: 1.5px solid rgba(200, 170, 110, 0.72);
   border-radius: 6px;
   color: #facc15;
   font-size: 11px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.shop-trigger-btn.can-buy {
+  border-color: var(--hex-cyan);
+  box-shadow: 0 0 12px rgba(10, 200, 185, 0.55);
+}
+
+.shop-trigger-btn:active {
+  transform: scale(0.95);
+}
+
+.shop-coin {
+  font-size: 11px;
+  color: var(--hex-gold-bright);
 }
 
 .shop-drawer {
   position: absolute;
-  left: calc(10px + var(--safe-left));
-  top: calc(146px + var(--safe-top));
+  left: calc(114px + var(--safe-left));
+  top: calc(8px + var(--safe-top));
   width: 248px;
-  max-height: calc(100dvh - 175px);
+  max-height: calc(100dvh - 86px);
   overflow-y: auto;
   background: rgba(9, 20, 40, 0.96);
-  border: 1px solid var(--hex-gold);
+  border: 1.5px solid var(--hex-gold);
   border-radius: 8px;
   padding: 8px;
   display: flex;
@@ -647,6 +419,7 @@ body {
   gap: 6px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72);
   touch-action: pan-y;
+  z-index: 35;
 }
 
 .shop-item-row {
@@ -689,97 +462,214 @@ body {
 .shop-item-cost { color: #facc15; }
 .shop-item-stats { font-size: 9px; color: var(--hex-muted); margin-top: 2px; }
 
-/* ===== Bottom-Right Ergonomic MOBA Skill Wheel ===== */
-.skill-wheel {
+/* ===== Wild Rift Mobile Top-Right: Scoreboard + Compact System Strip (NO Hero Switcher) ===== */
+.hud-topright-cluster {
   position: absolute;
-  right: calc(14px + var(--safe-right));
-  bottom: calc(12px + var(--safe-bottom));
-  width: 242px;
-  height: 222px;
-  pointer-events: none;
-}
-
-.btn-attack-main {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 78px;
-  height: 78px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #3b1c24, #140c14 75%);
-  border: 3px solid var(--hex-gold);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65), inset 0 0 16px rgba(232, 64, 87, 0.45);
-  color: var(--hex-gold-bright);
-  padding: 0;
-  overflow: visible;
+  top: calc(8px + var(--safe-top));
+  right: calc(10px + var(--safe-right));
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  touch-action: none;
+  gap: 6px;
 }
 
-.btn-attack-main .attack-icon-img {
-  width: 44px;
-  height: 44px;
-  object-fit: contain;
-  filter: drop-shadow(0 2px 6px rgba(245, 158, 11, 0.65));
-  pointer-events: none;
+.hud-score-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px;
+  background: rgba(9, 18, 34, 0.82);
+  border: 1px solid rgba(200, 170, 110, 0.55);
+  border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
-.btn-attack-main small {
-  font-size: 9px;
-  font-weight: 800;
-  color: var(--hex-gold-bright);
-  letter-spacing: 1px;
-  margin-top: -2px;
-  text-shadow: 0 1px 3px #000;
-}
-
-.btn-attack-main .attack-key-badge {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #091428;
-  border: 1.5px solid var(--hex-gold);
-  color: var(--hex-gold-bright);
-  font-size: 10px;
+.score-kda {
   font-weight: 900;
   display: flex;
   align-items: center;
+  gap: 4px;
+}
+
+.score-blue { color: var(--hex-blue); }
+.score-red { color: var(--hex-red); }
+.score-sep { color: var(--hex-gold-dark); font-size: 10px; }
+.score-divider {
+  width: 1px;
+  height: 11px;
+  background: rgba(200, 170, 110, 0.35);
+}
+.score-time { color: var(--hex-gold-bright); font-weight: 700; }
+.score-cs { color: #cbd5e1; font-weight: 700; }
+
+.hud-tools-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-mini-chip {
+  height: 28px;
+  padding: 0 8px;
+  background: rgba(9, 18, 34, 0.82);
+  border: 1px solid rgba(200, 170, 110, 0.5);
+  border-radius: 14px;
+  color: var(--hex-gold-bright);
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
 }
 
-.btn-attack-main.pressed {
-  transform: scale(0.92);
-  border-color: #fff;
-  box-shadow: 0 0 22px rgba(232, 64, 87, 0.85);
-}
-
-.btn-recall {
-  position: absolute;
-  right: 178px;
-  bottom: 10px;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #133256, #091428);
-  border: 2px solid var(--hex-cyan);
+.hud-mini-chip.icon-only {
+  width: 28px;
   padding: 0;
-  overflow: visible;
+  font-size: 12px;
+}
+
+.hud-mini-chip.fps-pill {
+  cursor: default;
+  color: var(--hex-muted);
+}
+
+.hud-mini-chip:active {
+  transform: scale(0.94);
+  border-color: var(--hex-cyan);
+}
+
+.fps-badge {
+  color: var(--hex-cyan);
+  font-weight: 900;
+}
+
+/* Upper-Right Wild Rift Cancel Cast Zone (right above right-hand skill wheel) */
+.cancel-cast-zone {
+  position: absolute;
+  top: calc(46px + var(--safe-top));
+  right: calc(14px + var(--safe-right));
+  width: 104px;
+  height: 46px;
+  border-radius: 23px;
+  background: rgba(15, 25, 42, 0.86);
+  border: 2px dashed rgba(240, 230, 210, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 10px rgba(10, 200, 185, 0.35);
-  touch-action: none;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--hex-gold-bright);
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 0.12s ease, transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+  pointer-events: none;
 }
 
-.btn-recall img {
+.cancel-cast-zone.visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.cancel-cast-zone.active {
+  background: rgba(220, 38, 38, 0.92);
+  border-color: #fff;
+  border-style: solid;
+  transform: scale(1.08);
+  box-shadow: 0 0 22px rgba(239, 68, 68, 0.78);
+}
+
+/* Unobstructed Top-Center Event Announcer Banner */
+.hud-announcer {
+  position: absolute;
+  top: calc(10px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 18px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(9, 20, 40, 0.12), rgba(9, 20, 40, 0.9) 18%, rgba(9, 20, 40, 0.9) 82%, rgba(9, 20, 40, 0.12));
+  border-top: 1px solid var(--hex-gold);
+  border-bottom: 1px solid var(--hex-gold);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--hex-gold-bright);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+
+.hud-announcer.show { opacity: 1; }
+.hud-announcer.blue { border-color: var(--hex-blue); color: #bae6fd; }
+.hud-announcer.red { border-color: var(--hex-red); color: #fecaca; }
+
+/* ===== Bottom-Center Wild Rift Compact Vital & Owned-Items Bar ===== */
+.hud-bottom-status {
+  position: absolute;
+  bottom: calc(8px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.recall-progress-wrap {
+  width: 170px;
+  height: 16px;
+  border-radius: 8px;
+  background: rgba(9, 20, 40, 0.9);
+  border: 1px solid var(--hex-cyan);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.recall-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #0284c7, #0ac8b9);
+}
+
+.recall-progress-label {
+  position: relative;
+  z-index: 1;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fff;
+}
+
+.hero-vital-panel {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  background: rgba(9, 18, 34, 0.86);
+  border: 1px solid rgba(200, 170, 110, 0.6);
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.58);
+}
+
+.vital-avatar-wrap {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--hex-gold);
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.vital-avatar-wrap img {
   width: 100%;
   height: 100%;
   border-radius: 50%;
@@ -787,77 +677,23 @@ body {
   display: block;
 }
 
-.recall-key-badge {
+.vital-lvl {
   position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
+  right: -3px;
+  bottom: -3px;
   background: #091428;
-  border: 1.5px solid var(--hex-cyan);
-  color: #bae6fd;
+  border: 1px solid var(--hex-gold);
+  border-radius: 5px;
+  padding: 0 4px;
   font-size: 9px;
   font-weight: 900;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* Official Summoner's Rift Minimap HUD */
-.hud-minimap-wrap {
-  position: absolute;
-  top: calc(46px + var(--safe-top));
-  right: calc(12px + var(--safe-right));
-  width: 96px;
-  height: 96px;
-  border-radius: 8px;
-  border: 2px solid rgba(200, 170, 110, 0.72);
-  background: rgba(8, 16, 28, 0.88);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
-  overflow: hidden;
-  cursor: pointer;
-  transition: width 0.18s ease, height 0.18s ease;
-}
-
-.hud-minimap-wrap canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.hud-minimap-wrap .minimap-tag {
-  position: absolute;
-  left: 4px;
-  bottom: 3px;
-  font-size: 9px;
-  font-weight: 800;
   color: var(--hex-gold-bright);
-  text-shadow: 0 1px 3px #000;
-  pointer-events: none;
 }
 
-.hud-minimap-wrap.collapsed {
-  width: 52px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.hud-minimap-wrap.collapsed canvas {
-  display: none;
-}
-
-.hud-minimap-wrap.collapsed .minimap-tag {
-  position: static;
-}
-
-/* Official Passive Skill Icon inside vital panel */
 .vital-passive-btn {
   position: relative;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 6px;
   border: 1.5px solid rgba(200, 170, 110, 0.7);
   background: #091428;
@@ -884,23 +720,268 @@ body {
   position: absolute;
   right: -4px;
   bottom: -4px;
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: #091428;
   border: 1px solid var(--hex-gold);
   color: var(--hex-gold-bright);
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+.vital-bars {
+  width: 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+}
+
+.vital-track {
+  position: relative;
+  height: 12px;
+  background: #0e1726;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.vital-track.res { height: 8px; }
+.vital-track.xp { height: 3px; background: rgba(15, 23, 42, 0.95); }
+
+.vital-fill-hp {
+  height: 100%;
+  background: linear-gradient(90deg, #1b8c47, #2ec46c);
+}
+
+.vital-fill-res {
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+}
+
+.vital-fill-res.energy { background: linear-gradient(90deg, #ca8a04, #facc15); }
+.vital-fill-res.flow { background: linear-gradient(90deg, #94a3b8, #f8fafc); }
+
+.vital-fill-xp {
+  height: 100%;
+  background: linear-gradient(90deg, #8b5cf6, #c084fc);
+}
+
+.vital-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  font-weight: 800;
+  text-shadow: 0 1px 2px #000;
+  font-variant-numeric: tabular-nums;
+}
+
+.vital-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.vital-stats-mini {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: var(--hex-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.vital-items-row {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+}
+
+.vital-item-slot {
+  width: 17px;
+  height: 17px;
+  border-radius: 3px;
+  background: rgba(10, 20, 36, 0.9);
+  border: 1px solid rgba(200, 170, 110, 0.35);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vital-item-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ===== Bottom-Right Authentic Wild Rift Dual-Arc Control Wheel ===== */
+.skill-wheel {
+  position: absolute;
+  right: calc(12px + var(--safe-right));
+  bottom: calc(10px + var(--safe-bottom));
+  width: 272px;
+  height: 214px;
+  pointer-events: none;
+}
+
+.btn-attack-main {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #3b1c24, #140c14 75%);
+  border: 3px solid var(--hex-gold);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65), inset 0 0 16px rgba(232, 64, 87, 0.45);
+  color: var(--hex-gold-bright);
+  padding: 0;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.btn-attack-main .attack-icon-img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgba(245, 158, 11, 0.65));
+  pointer-events: none;
+}
+
+.btn-attack-main small {
+  font-size: 8.5px;
+  font-weight: 800;
+  color: var(--hex-gold-bright);
+  letter-spacing: 1px;
+  margin-top: -2px;
+  text-shadow: 0 1px 3px #000;
+}
+
+.btn-attack-main .attack-key-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #091428;
+  border: 1.5px solid var(--hex-gold);
+  color: var(--hex-gold-bright);
+  font-size: 9.5px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-attack-main.pressed {
+  transform: scale(0.92);
+  border-color: #fff;
+  box-shadow: 0 0 22px rgba(232, 64, 87, 0.85);
+}
+
+/* Wild Rift Utility & Summoner Spell Arc: [B] [F 闪现] + [D 引燃/治疗] */
+.btn-recall {
+  position: absolute;
+  right: 220px;
+  bottom: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #133256, #091428);
+  border: 2px solid var(--hex-cyan);
+  padding: 0;
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px rgba(10, 200, 185, 0.35);
+  touch-action: none;
+}
+
+.btn-recall img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.recall-key-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #091428;
+  border: 1.5px solid var(--hex-cyan);
+  color: #bae6fd;
+  font-size: 8.5px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.summoner-btn {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2px solid #facc15;
+  background: #091428;
+  padding: 0;
+  overflow: visible;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), 0 0 10px rgba(250, 204, 21, 0.25);
+  touch-action: none;
+}
+
+/* F = Flash right beside Q; D = Ignite/Heal right above F & beside W (authentic Wild Rift arc!) */
+.summoner-btn[data-summoner='F'] { right: 164px; bottom: 12px; border-color: #facc15; }
+.summoner-btn[data-summoner='D'] { right: 162px; bottom: 68px; border-color: #fb923c; }
+.summoner-btn[data-spell='heal'] { border-color: #4ade80; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), 0 0 10px rgba(74, 222, 128, 0.3); }
+.summoner-btn[data-spell='ignite'] { border-color: #fb923c; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), 0 0 10px rgba(249, 115, 22, 0.35); }
+.summoner-btn.disabled { filter: grayscale(0.75) brightness(0.65); }
+
+.summoner-key-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #091428;
+  border: 1.5px solid #facc15;
+  color: #fef08a;
+  font-size: 9px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.summoner-btn[data-spell='heal'] .summoner-key-badge { border-color: #4ade80; color: #bbf7d0; }
+.summoner-btn[data-spell='ignite'] .summoner-key-badge { border-color: #fb923c; color: #fed7aa; }
+
+/* Wild Rift 4-Skill Arc Q / W / E / R wrapping clockwise around Attack (A) */
 .skill-btn {
   position: absolute;
-  width: 58px;
-  height: 58px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   border: 2.5px solid var(--hex-gold);
   background: #0b182e;
@@ -911,17 +992,10 @@ body {
   touch-action: none;
 }
 
-/* Ergonomic thumb arc around Auto-Attack button */
-.skill-btn[data-slot='Q'] { right: 98px; bottom: 10px; }
-.skill-btn[data-slot='W'] { right: 92px; bottom: 82px; }
-.skill-btn[data-slot='E'] { right: 44px; bottom: 138px; }
-.skill-btn[data-slot='R'] { right: 2px; bottom: 100px; transform: translate(0, -60px); }
-
-/* Keep R cleanly positioned at upper-right of the arc */
-.skill-btn[data-slot='Q'] { right: 100px; bottom: 8px; }
-.skill-btn[data-slot='W'] { right: 92px; bottom: 78px; }
-.skill-btn[data-slot='E'] { right: 38px; bottom: 128px; }
-.skill-btn[data-slot='R'] { right: 158px; bottom: 78px; width: 62px; height: 62px; transform: none; border-color: #f59e0b; }
+.skill-btn[data-slot='Q'] { right: 98px; bottom: 8px; }
+.skill-btn[data-slot='W'] { right: 96px; bottom: 72px; }
+.skill-btn[data-slot='E'] { right: 66px; bottom: 126px; }
+.skill-btn[data-slot='R'] { right: 4px; bottom: 148px; width: 58px; height: 58px; border-color: #f59e0b; box-shadow: 0 5px 18px rgba(0, 0, 0, 0.7), 0 0 12px rgba(245, 158, 11, 0.35); }
 
 .skill-btn.recast {
   border-color: var(--hex-cyan);
@@ -950,11 +1024,11 @@ body {
 .skill-cd-mask {
   position: absolute;
   inset: 0;
-  background: rgba(5, 11, 22, 0.76);
+  background: rgba(5, 11, 22, 0.78);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 900;
   color: #fff;
   font-variant-numeric: tabular-nums;
@@ -964,13 +1038,13 @@ body {
   position: absolute;
   right: -2px;
   bottom: -2px;
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
   border-radius: 50%;
   background: #091428;
   border: 1.5px solid var(--hex-gold);
   color: var(--hex-gold-bright);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 900;
   display: flex;
   align-items: center;
@@ -995,7 +1069,7 @@ body {
   left: 50%;
   bottom: 2px;
   transform: translateX(-50%);
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 800;
   color: #7dd3fc;
   text-shadow: 0 1px 3px #000;
@@ -1003,16 +1077,16 @@ body {
 
 .skill-lvl-btn {
   position: absolute;
-  top: -16px;
+  top: -15px;
   left: 50%;
   transform: translateX(-50%);
-  width: 24px;
-  height: 18px;
+  width: 22px;
+  height: 17px;
   border-radius: 4px;
   background: linear-gradient(180deg, #facc15, #b45309);
   border: 1px solid #fff7d6;
   color: #1c1104;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 900;
   line-height: 1;
   display: flex;
@@ -1324,13 +1398,55 @@ body {
 }
 
 .detail-matchup-select select {
-  height: 30px;
+  height: 28px;
   background: #0d1d34;
   color: var(--hex-gold-bright);
   border: 1px solid var(--hex-gold-dark);
   border-radius: 5px;
   padding: 0 6px;
-  font-size: 11px;
+  font-size: 10.5px;
+}
+
+.summoner-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sum-chip {
+  height: 28px;
+  padding: 2px 6px 2px 3px;
+  border-radius: 14px;
+  background: rgba(11, 24, 46, 0.88);
+  border: 1px solid rgba(200, 170, 110, 0.4);
+  color: var(--hex-muted);
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.sum-chip img {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(200, 170, 110, 0.7);
+}
+
+.sum-chip.fixed {
+  cursor: default;
+  border-color: rgba(250, 204, 21, 0.75);
+  color: #fef08a;
+}
+
+.sum-chip.active {
+  background: rgba(20, 42, 72, 0.96);
+  border-color: var(--hex-cyan);
+  color: #fff;
+  box-shadow: 0 0 10px rgba(10, 200, 185, 0.45);
 }
 
 .hex-btn {

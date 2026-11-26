@@ -1,4 +1,5 @@
 import type { SkillSlot } from '../types/hero';
+import type { SummonerSlot } from '../types/game';
 
 export interface SkillAimState {
   slot: SkillSlot;
@@ -9,7 +10,16 @@ export interface SkillAimState {
   distanceRatio: number;
   /** True when user barely dragged (<12px) -> smart-cast auto lock */
   isQuickTap: boolean;
-  /** True when finger is inside top-left Cancel Cast Zone */
+  /** True when finger is inside Cancel Cast Zone */
+  isCancelling: boolean;
+}
+
+export interface SummonerAimState {
+  slot: SummonerSlot;
+  dirX: number;
+  dirZ: number;
+  distanceRatio: number;
+  isQuickTap: boolean;
   isCancelling: boolean;
 }
 
@@ -21,6 +31,9 @@ export interface TouchInputCallbacks {
   onSkillAimStart: (slot: SkillSlot, aim: SkillAimState) => void;
   onSkillAimMove: (slot: SkillSlot, aim: SkillAimState) => void;
   onSkillRelease: (slot: SkillSlot, aim: SkillAimState) => void;
+  onSummonerAimStart: (slot: SummonerSlot, aim: SummonerAimState) => void;
+  onSummonerAimMove: (slot: SummonerSlot, aim: SummonerAimState) => void;
+  onSummonerRelease: (slot: SummonerSlot, aim: SummonerAimState) => void;
   onFirstGesture: () => void;
 }
 
@@ -30,7 +43,7 @@ const QUICK_TAP_THRESHOLD_PX = 14;
 
 /**
  * True multi-touch input controller isolating left-hand movement (movePointerId)
- * and right-hand skill aiming/dragging (aimPointerId) via PointerEvents.
+ * and right-hand skill/summoner aiming/dragging (aimPointerId) via PointerEvents.
  */
 export class TouchInputManager {
   private readonly callbacks: TouchInputCallbacks;
@@ -44,9 +57,11 @@ export class TouchInputManager {
 
   private aimPointerId: number | null = null;
   private aimSlot: SkillSlot | null = null;
+  private aimSummonerSlot: SummonerSlot | null = null;
   private aimOriginX = 0;
   private aimOriginY = 0;
   private currentAim: SkillAimState | null = null;
+  private currentSummonerAim: SummonerAimState | null = null;
 
   private attackPointerId: number | null = null;
   private cancelZoneEl: HTMLElement | null = null;
@@ -90,6 +105,7 @@ export class TouchInputManager {
         if (this.aimPointerId !== null) return;
         this.aimPointerId = e.pointerId;
         this.aimSlot = slot;
+        this.aimSummonerSlot = null;
         const rect = el.getBoundingClientRect();
         this.aimOriginX = rect.left + rect.width * 0.5;
         this.aimOriginY = rect.top + rect.height * 0.5;
@@ -103,8 +119,43 @@ export class TouchInputManager {
           isCancelling: false,
         };
         this.currentAim = initial;
+        this.currentSummonerAim = null;
         this.setCancelZoneVisible(true, false);
         this.callbacks.onSkillAimStart(slot, initial);
+      },
+      { passive: false },
+    );
+  }
+
+  public bindSummonerButton(el: HTMLElement, slot: SummonerSlot): void {
+    el.addEventListener(
+      'pointerdown',
+      (e: PointerEvent) => {
+        if (!this.enabled) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.callbacks.onFirstGesture();
+
+        if (this.aimPointerId !== null) return;
+        this.aimPointerId = e.pointerId;
+        this.aimSlot = null;
+        this.aimSummonerSlot = slot;
+        const rect = el.getBoundingClientRect();
+        this.aimOriginX = rect.left + rect.width * 0.5;
+        this.aimOriginY = rect.top + rect.height * 0.5;
+
+        const initial: SummonerAimState = {
+          slot,
+          dirX: 0,
+          dirZ: 0,
+          distanceRatio: 0.85,
+          isQuickTap: true,
+          isCancelling: false,
+        };
+        this.currentAim = null;
+        this.currentSummonerAim = initial;
+        this.setCancelZoneVisible(true, false);
+        this.callbacks.onSummonerAimStart(slot, initial);
       },
       { passive: false },
     );
@@ -197,7 +248,7 @@ export class TouchInputManager {
       this.callbacks.onMoveVector(nx * strength, ny * strength);
     }
 
-    if (e.pointerId === this.aimPointerId && this.aimSlot) {
+    if (e.pointerId === this.aimPointerId && (this.aimSlot || this.aimSummonerSlot)) {
       e.preventDefault();
       const dx = e.clientX - this.aimOriginX;
       const dy = e.clientY - this.aimOriginY;
@@ -208,17 +259,31 @@ export class TouchInputManager {
       const dirZ = dist > 1 ? dy / dist : 0;
       const distanceRatio = Math.min(1, dist / SKILL_DRAG_MAX_RADIUS);
 
-      const aim: SkillAimState = {
-        slot: this.aimSlot,
-        dirX,
-        dirZ,
-        distanceRatio,
-        isQuickTap,
-        isCancelling,
-      };
-      this.currentAim = aim;
-      this.setCancelZoneVisible(true, isCancelling);
-      this.callbacks.onSkillAimMove(this.aimSlot, aim);
+      if (this.aimSlot) {
+        const aim: SkillAimState = {
+          slot: this.aimSlot,
+          dirX,
+          dirZ,
+          distanceRatio,
+          isQuickTap,
+          isCancelling,
+        };
+        this.currentAim = aim;
+        this.setCancelZoneVisible(true, isCancelling);
+        this.callbacks.onSkillAimMove(this.aimSlot, aim);
+      } else if (this.aimSummonerSlot) {
+        const aim: SummonerAimState = {
+          slot: this.aimSummonerSlot,
+          dirX,
+          dirZ,
+          distanceRatio,
+          isQuickTap,
+          isCancelling,
+        };
+        this.currentSummonerAim = aim;
+        this.setCancelZoneVisible(true, isCancelling);
+        this.callbacks.onSummonerAimMove(this.aimSummonerSlot, aim);
+      }
     }
   };
 
@@ -247,6 +312,23 @@ export class TouchInputManager {
       this.currentAim = null;
       this.setCancelZoneVisible(false, false);
       this.callbacks.onSkillRelease(slot, aim);
+    } else if (e.pointerId === this.aimPointerId && this.aimSummonerSlot) {
+      const slot = this.aimSummonerSlot;
+      const aim = this.currentSummonerAim ?? {
+        slot,
+        dirX: 0,
+        dirZ: 0,
+        distanceRatio: 0.85,
+        isQuickTap: true,
+        isCancelling: this.isPointInsideCancelZone(e.clientX, e.clientY),
+      };
+      aim.isCancelling = aim.isCancelling || this.isPointInsideCancelZone(e.clientX, e.clientY);
+
+      this.aimPointerId = null;
+      this.aimSummonerSlot = null;
+      this.currentSummonerAim = null;
+      this.setCancelZoneVisible(false, false);
+      this.callbacks.onSummonerRelease(slot, aim);
     }
   };
 
@@ -272,7 +354,9 @@ export class TouchInputManager {
     this.movePointerId = null;
     this.aimPointerId = null;
     this.aimSlot = null;
+    this.aimSummonerSlot = null;
     this.currentAim = null;
+    this.currentSummonerAim = null;
     this.attackPointerId = null;
     this.joystickLayer.classList.add('hidden');
     this.setCancelZoneVisible(false, false);

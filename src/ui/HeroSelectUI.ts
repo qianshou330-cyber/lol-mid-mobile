@@ -3,6 +3,7 @@ import {
   getHeroAvatarCandidates,
   getHeroSplashCandidates,
   getSkillIconCandidates,
+  getSummonerIconCandidates,
   prefetchChampionMeta,
 } from '../assets/AssetManager';
 import { audioManager } from '../assets/AudioManager';
@@ -14,6 +15,7 @@ export interface HeroSelectStartPayload {
   playerHeroId: HeroId;
   enemyHeroId: HeroId;
   playerSkinId?: string;
+  secondarySummoner: 'ignite' | 'heal';
   mapTheme: MapTheme;
   quality: QualityLevel;
 }
@@ -25,6 +27,8 @@ export class HeroSelectUI {
   private playerHeroId: HeroId = 'yasuo';
   private enemyHeroId: HeroId = 'zed';
   private playerSkinId = 'classic';
+  private secondarySummoner: 'ignite' | 'heal' = 'ignite';
+  private summonerManuallyPicked = false;
   private mapTheme: MapTheme = 'mid';
   private quality: QualityLevel;
 
@@ -86,11 +90,24 @@ export class HeroSelectUI {
 
           <div class="detail-footer">
             <div class="detail-matchup-select">
-              <label for="enemy-select">敌方AI:</label>
-              <select id="enemy-select">
+              <div class="summoner-picker" title="选择召唤师技能（闪现 + 引燃/治疗）">
+                <span class="sum-chip fixed" title="闪现 (F)">
+                  <img id="pick-flash-img" alt="闪现" />
+                  <b>闪现</b>
+                </span>
+                <button type="button" class="sum-chip ${this.secondarySummoner === 'ignite' ? 'active' : ''}" data-sum="ignite" title="引燃 (D) · 真实伤害+重伤">
+                  <img id="pick-ignite-img" alt="引燃" />
+                  <b>引燃</b>
+                </button>
+                <button type="button" class="sum-chip ${this.secondarySummoner === 'heal' ? 'active' : ''}" data-sum="heal" title="治疗术 (D) · 回血+爆发移速">
+                  <img id="pick-heal-img" alt="治疗" />
+                  <b>治疗</b>
+                </button>
+              </div>
+              <select id="enemy-select" title="敌方AI对手">
                 ${HERO_LIST.map(
                   (h) =>
-                    `<option value="${h.id}" ${h.id === this.enemyHeroId ? 'selected' : ''}>${h.name} (${h.role})</option>`,
+                    `<option value="${h.id}" ${h.id === this.enemyHeroId ? 'selected' : ''}>对手: ${h.name}</option>`,
                 ).join('')}
               </select>
               ${
@@ -111,6 +128,20 @@ export class HeroSelectUI {
         </aside>
       </div>
     `;
+
+    // Bind official Summoner Spell icons
+    bindImageWithFallback(this.container.querySelector('#pick-flash-img') as HTMLImageElement, getSummonerIconCandidates('flash'));
+    bindImageWithFallback(this.container.querySelector('#pick-ignite-img') as HTMLImageElement, getSummonerIconCandidates('ignite'));
+    bindImageWithFallback(this.container.querySelector('#pick-heal-img') as HTMLImageElement, getSummonerIconCandidates('heal'));
+
+    this.container.querySelectorAll<HTMLButtonElement>('.sum-chip[data-sum]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.secondarySummoner = btn.dataset.sum as 'ignite' | 'heal';
+        this.summonerManuallyPicked = true;
+        audioManager.playSfx('ui_click');
+        this.render();
+      });
+    });
 
     // Bind hero grid
     const grid = this.container.querySelector('#hero-grid')!;
@@ -150,6 +181,9 @@ export class HeroSelectUI {
         audioManager.unlock();
         this.playerHeroId = h.id;
         this.playerSkinId = h.skins?.[0]?.id ?? 'classic';
+        if (!this.summonerManuallyPicked) {
+          this.secondarySummoner = h.id === 'ezreal' || h.id === 'vayne' ? 'heal' : 'ignite';
+        }
         if (this.enemyHeroId === h.id) {
           this.enemyHeroId = h.id === 'zed' ? 'yasuo' : 'zed';
         }
@@ -218,6 +252,7 @@ export class HeroSelectUI {
         playerHeroId: this.playerHeroId,
         enemyHeroId: this.enemyHeroId,
         playerSkinId: this.playerSkinId,
+        secondarySummoner: this.secondarySummoner,
         mapTheme: this.mapTheme,
         quality: this.quality,
       });

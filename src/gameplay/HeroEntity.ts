@@ -11,8 +11,14 @@ import { AnimationController } from '../engine/AnimationController';
 import { disposeObject3D, type LoadedHeroModel } from '../assets/ModelLoader';
 import type { HeroConfig, HeroId, SkillSlot } from '../types/hero';
 import type { CombatUnit, StatusEffect, Team } from '../types/combat';
-import type { ItemConfig, SkillHudState } from '../types/game';
+import type { ItemConfig, SkillHudState, SummonerHudState, SummonerSlot, SummonerSpellId } from '../types/game';
 import type { CombatContext } from './CombatContext';
+
+export const SUMMONER_META: Record<SummonerSpellId, { name: string; cooldown: number; desc: string }> = {
+  flash: { name: '闪现', cooldown: 75, desc: '朝目标方向瞬间传送一段距离，可穿越技能弹道与地形' },
+  ignite: { name: '引燃', cooldown: 60, desc: '点燃敌方英雄，5秒内造成真实伤害并施加40%重伤减疗' },
+  heal: { name: '治疗术', cooldown: 75, desc: '立即回复生命值并获得持续1.5秒的30%爆发移速' },
+};
 
 export interface RecastWindow {
   label: string;
@@ -84,6 +90,10 @@ export class HeroEntity implements CombatUnit {
   public cooldowns: Record<SkillSlot, number> = { Q: 0, W: 0, E: 0, R: 0 };
   public recasts: Partial<Record<SkillSlot, RecastWindow>> = {};
 
+  // Official Summoner Spells (D: Ignite or Heal, F: Flash)
+  public summonerSpells: Record<SummonerSlot, SummonerSpellId> = { D: 'ignite', F: 'flash' };
+  public summonerCooldowns: Record<SummonerSlot, number> = { D: 0, F: 0 };
+
   // Auto-attack
   public attackCooldown = 0;
   public timeSinceHeroDamage = 10;
@@ -101,6 +111,10 @@ export class HeroEntity implements CombatUnit {
   public bleedStacks = 0;
   public bleedTimer = 0;
   public bleedSourceId?: string;
+  public igniteTimer = 0;
+  public igniteTickAcc = 0;
+  public igniteTickDamage = 0;
+  public igniteSourceId?: string;
 
   // Champion-specific mechanics states
   public yasuoQStacks = 0;
@@ -391,7 +405,13 @@ export class HeroEntity implements CombatUnit {
 
   public heal(amount: number): void {
     if (!this.alive || amount <= 0) return;
-    this.hp = Math.min(this.maxHp, this.hp + amount);
+    const hasGrievous = this.statuses.some((s) => s.type === 'grievous_wounds');
+    const eff = hasGrievous ? amount * 0.6 : amount;
+    this.hp = Math.min(this.maxHp, this.hp + eff);
+  }
+
+  public cancelDash(): void {
+    this.dashState = null;
   }
 
   public isStealthed(): boolean {
@@ -488,6 +508,8 @@ export class HeroEntity implements CombatUnit {
     this.clearChampionStates();
     this.statuses = [];
     this.shield = 0;
+    this.igniteTimer = 0;
+    this.igniteTickAcc = 0;
     this.animator?.setSpinning(false);
     this.animator?.setDead(true);
   }
@@ -502,6 +524,8 @@ export class HeroEntity implements CombatUnit {
     this.marks = {};
     this.bleedStacks = 0;
     this.silverBoltStacks = 0;
+    this.igniteTimer = 0;
+    this.igniteTickAcc = 0;
     this.recomputeStats(true);
     this.animator?.setDead(false);
   }
@@ -588,7 +612,26 @@ export class HeroEntity implements CombatUnit {
     };
   }
 
+  public buildSummonerHudState(slot: SummonerSlot): SummonerHudState {
+    const id = this.summonerSpells[slot];
+    const meta = SUMMONER_META[id];
+    const cd = this.summonerCooldowns[slot];
+    const ccBlocked = id === 'flash' ? this.isStunned() || this.isRooted() : false;
+    return {
+      slot,
+      id,
+      name: meta.name,
+      cooldownRemaining: cd,
+      cooldownTotal: meta.cooldown,
+      canCast: this.alive && cd <= 0.05 && !ccBlocked,
+    };
+  }
+
   public update(dt: number, ctx: CombatContext): void {
+    // Summoner Spell cooldowns always tick even during respawn
+    if (this.summonerCooldowns.D > 0) this.summonerCooldowns.D = Math.max(0, this.summonerCooldowns.D - dt);
+    if (this.summonerCooldowns.F > 0) this.summonerCooldowns.F = Math.max(0, this.summonerCooldowns.F - dt);
+
     if (!this.alive) {
       this.respawnTimer -= dt;
       this.animator?.update(dt);
@@ -667,6 +710,22 @@ export class HeroEntity implements CombatUnit {
           }
         }
         delete this.marks[markKey];
+      }
+    }
+
+    // Summoner Ignite true-damage burn ticks
+    if (this.igniteTimer > 0) {
+      this.igniteTimer -= dt;
+      this.igniteTickAcc += dt;
+      if (this.igniteTickAcc >= 1.0) {
+        this.igniteTickAcc -= 1.0;
+        const caster = ctx.getAllUnits().find((u) => u.uid === this.igniteSourceId) ?? this;
+        ctx.dealDamage(caster, this, this.igniteTickDamage, 'true', { skillTag: 'summoner_ignite' });
+        ctx.vfx.spawnBurst(this.position, 0xf97316, 6, 3.6, './assets/vfx/common/spark.webp');
+      }
+      if (this.igniteTimer <= 0) {
+        this.igniteTimer = 0;
+        this.igniteTickAcc = 0;
       }
     }
 
