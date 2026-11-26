@@ -36,18 +36,18 @@ export class RenderEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.22;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(w, h);
 
     container.innerHTML = '';
     container.appendChild(this.renderer.domElement);
 
-    // Classic Summoner's Rift balanced daylight/twilight rig
-    this.hemiLight = new THREE.HemisphereLight(0xb8dcff, 0x26342b, 1.05);
+    // Classic Summoner's Rift balanced daylight rig
+    this.hemiLight = new THREE.HemisphereLight(0xd0e8ff, 0x354a3b, 1.32);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 1.85);
+    this.sunLight = new THREE.DirectionalLight(0xfff4de, 2.2);
     this.sunLight.position.set(22, 36, 20);
     this.sunLight.shadow.camera.near = 6;
     this.sunLight.shadow.camera.far = 110;
@@ -61,7 +61,7 @@ export class RenderEngine {
     this.scene.add(this.sunLight.target);
 
     // Subtle rim fill light for hero readability on phone screens
-    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.45);
+    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.55);
     rimLight.position.set(-20, 14, -18);
     this.scene.add(rimLight);
 
@@ -75,16 +75,16 @@ export class RenderEngine {
   public setThemeAtmosphere(theme: MapTheme): void {
     if (theme === 'aram') {
       this.scene.background = new THREE.Color(0x0b192c);
-      this.scene.fog = new THREE.FogExp2(0x0b192c, 0.012);
-      this.hemiLight.color.setHex(0xcbe8ff);
-      this.hemiLight.groundColor.setHex(0x1b2d44);
-      this.sunLight.color.setHex(0xdbeafe);
+      this.scene.fog = new THREE.FogExp2(0x0b192c, 0.011);
+      this.hemiLight.color.setHex(0xd8eeff);
+      this.hemiLight.groundColor.setHex(0x233b57);
+      this.sunLight.color.setHex(0xe0f2fe);
     } else {
-      this.scene.background = new THREE.Color(0x0c1624);
-      this.scene.fog = new THREE.FogExp2(0x0c1624, 0.0105);
-      this.hemiLight.color.setHex(0xb8dcff);
-      this.hemiLight.groundColor.setHex(0x26342b);
-      this.sunLight.color.setHex(0xfff1d6);
+      this.scene.background = new THREE.Color(0x0f1d2b);
+      this.scene.fog = new THREE.FogExp2(0x0f1d2b, 0.009);
+      this.hemiLight.color.setHex(0xd0e8ff);
+      this.hemiLight.groundColor.setHex(0x354a3b);
+      this.sunLight.color.setHex(0xfff4de);
     }
   }
 

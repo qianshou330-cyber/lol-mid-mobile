@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { vfxTextureBank } from '../assets/VfxTextureBank';
 import type { CastPayload, CombatUnit } from '../types/combat';
 import type { HeroEntity } from '../gameplay/HeroEntity';
 import type { CombatContext } from '../gameplay/CombatContext';
@@ -94,7 +95,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       dmg += 55 + hero.skillRanks.Q * 25;
       victim.addStatus({ id: 'garen_silence', type: 'silence', duration: 1.5, value: 1 });
       ctx.vfx.spawnPopup(victim.position, '沉默!', 'status');
-      ctx.vfx.spawnRing(victim.position, 0.3, 2.2, 0xfde047, 0.3);
+      ctx.vfx.spawnGroundDecal(victim.position, 2.2, 0xfde047, 0.45, './assets/vfx/garen/q_decal.webp');
       ctx.playSfx('skill_impact');
     }
 
@@ -105,7 +106,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       isDariusW = true;
       dmg *= 1.55;
       victim.addStatus({ id: 'darius_w_slow', type: 'slow', duration: 1.25, value: 0.6 });
-      ctx.vfx.spawnBurst(victim.position, 0xdc2626, 10, 5);
+      ctx.vfx.spawnBurst(victim.position, 0xdc2626, 10, 5, './assets/vfx/darius/blood_splat.webp');
       ctx.playSfx('skill_impact');
     }
 
@@ -113,14 +114,14 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
     if (hero.config.id === 'riven' && hero.rivenPassiveCharges > 0) {
       hero.rivenPassiveCharges -= 1;
       dmg += 18 + hero.getAttackDamage() * 0.35;
-      ctx.vfx.spawnBurst(victim.position, 0x34d399, 6, 4);
+      ctx.vfx.spawnBurst(victim.position, 0x34d399, 6, 4, './assets/vfx/riven/slash_green.webp');
     }
 
     // Vayne Q Tumble bonus
     if (hero.config.id === 'vayne' && hero.vayneQBuffTimer > 0) {
       hero.vayneQBuffTimer = 0;
       dmg += hero.getAttackDamage() * (0.55 + hero.skillRanks.Q * 0.08);
-      ctx.vfx.spawnBurst(victim.position, 0xe2e8f0, 8, 5);
+      ctx.vfx.spawnBurst(victim.position, 0xe2e8f0, 8, 5, './assets/vfx/vayne/e_glow.webp');
     }
 
     const res = ctx.dealDamage(hero, victim, dmg, 'physical', { isAutoAttack: true });
@@ -131,6 +132,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
     // Darius passive bleed
     if (hero.config.id === 'darius') {
       hero.applyDariusBleed(victim);
+      ctx.vfx.spawnBurst(victim.position, 0xdc2626, 4, 3.5, './assets/vfx/darius/bleed_drop.webp');
     }
 
     // Zed Contempt for the Weak (<50% HP bonus magic dmg)
@@ -153,12 +155,20 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       delete victim.marks.lux_passive;
       const bonus = 40 + hero.level * 10 + hero.getAbilityPower() * 0.3;
       ctx.dealDamage(hero, victim, bonus, 'magic', { skillTag: 'lux_passive' });
-      ctx.vfx.spawnRing(victim.position, 0.3, 1.8, 0xfef08a, 0.25);
+      ctx.vfx.spawnRing(victim.position, 0.3, 1.9, 0xfef08a, 0.28, './assets/vfx/lux/e_flare.webp');
     }
   };
 
   if (hero.config.stats.isRanged) {
     const dir = normalizeDir(dx, dz, hero.facingYaw);
+    const aaTex =
+      hero.config.id === 'ezreal'
+        ? './assets/vfx/ezreal/q_trail.webp'
+        : hero.config.id === 'annie'
+          ? './assets/vfx/annie/q_flames.webp'
+          : hero.config.id === 'lux'
+            ? './assets/vfx/lux/q_trail.webp'
+            : './assets/vfx/vayne/e_glow.webp';
     ctx.spawnProjectile({
       team: hero.team,
       owner: hero,
@@ -173,16 +183,28 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       target,
       shape: 'bolt',
       scale: 0.9,
+      vfxTex: aaTex,
       onHit: (victim) => applyOnHitEffects(victim),
     });
   } else {
+    const slashTex =
+      hero.config.id === 'garen'
+        ? './assets/vfx/garen/aa_slash.webp'
+        : hero.config.id === 'riven'
+          ? './assets/vfx/riven/q_slash.webp'
+          : hero.config.id === 'zed'
+            ? './assets/vfx/zed/e_slash.webp'
+            : hero.config.id === 'darius'
+              ? './assets/vfx/darius/q_spin.webp'
+              : './assets/vfx/yasuo/weapon_trail.webp';
     ctx.vfx.spawnSlashArc(
       hero.position,
       Math.sin(hero.facingYaw),
       Math.cos(hero.facingYaw),
       hero.getEffectiveAttackRange() * 0.95,
       hero.config.skills.Q.vfxColor,
-      0.2,
+      0.22,
+      slashTex,
     );
     applyOnHitEffects(target);
   }
@@ -207,10 +229,18 @@ function applyVayneSilverBolt(vayne: HeroEntity, target: CombatUnit, ctx: Combat
     target.silverBoltStacks = 0;
     const trueDmg = Math.max(55, target.maxHp * (0.095 + (vayne.skillRanks.W - 1) * 0.015));
     ctx.dealDamage(vayne, target, trueDmg, 'true', { skillTag: 'vayne_w' });
-    ctx.vfx.spawnRing(target.position, 0.3, 2.5, 0x38bdf8, 0.35);
-    ctx.vfx.spawnBurst(target.position, 0xe0f2fe, 12, 6);
+    ctx.vfx.spawnRing(target.position, 0.35, 2.7, 0x38bdf8, 0.4, './assets/vfx/vayne/silver_ring.webp');
+    ctx.vfx.spawnBurst(target.position, 0xe0f2fe, 14, 6.5, './assets/vfx/common/spark.webp');
     ctx.vfx.spawnPopup(target.position, '圣银三环!', 'status');
     ctx.playSfx('skill_impact');
+  } else {
+    ctx.vfx.spawnGroundDecal(
+      target.position,
+      1.2 + (target.silverBoltStacks ?? 1) * 0.2,
+      0xbae6fd,
+      0.45,
+      './assets/vfx/vayne/silver_ring.webp',
+    );
   }
 }
 
@@ -219,8 +249,8 @@ function detonateEzrealW(ezreal: HeroEntity, target: CombatUnit, ctx: CombatCont
   const dmg = 85 + ezreal.getAttackDamage() * 0.65 + ezreal.getAbilityPower() * 0.8 + (ezreal.skillRanks.W - 1) * 40;
   ctx.dealDamage(ezreal, target, dmg, 'magic', { skillTag: 'ezreal_w_pop' });
   ezreal.resource = Math.min(ezreal.maxResource, ezreal.resource + 60);
-  ctx.vfx.spawnRing(target.position, 0.4, 2.6, 0xfacc15, 0.32);
-  ctx.vfx.spawnBurst(target.position, 0xfde047, 14, 6.5);
+  ctx.vfx.spawnRing(target.position, 0.45, 2.8, 0xfacc15, 0.36, './assets/vfx/ezreal/w_ring.webp');
+  ctx.vfx.spawnBurst(target.position, 0xfde047, 14, 6.5, './assets/vfx/ezreal/r_glow.webp');
   ctx.playSfx('skill_impact');
 }
 
@@ -319,11 +349,13 @@ function execYasuo(
           kind: 'linear',
           maxHits: 12,
           shape: 'tornado',
-          scale: 1.25,
+          scale: 1.3,
+          vfxTex: './assets/vfx/yasuo/wind_swirl.webp',
           onHit: (victim) => {
             ctx.dealDamage(hero, victim, dmg * 1.15, 'physical', { skillTag: 'yasuo_q3' });
             if (victim.kind !== 'turret') {
               victim.addStatus({ id: 'yasuo_q3_air', type: 'knockup', duration: 1.05, value: 1 });
+              ctx.vfx.spawnBurst(victim.position, 0xbae6fd, 10, 5.5, './assets/vfx/yasuo/wind_swirl.webp');
               ctx.vfx.spawnPopup(victim.position, '击飞!', 'status');
             }
           },
@@ -331,7 +363,7 @@ function execYasuo(
       } else {
         // Linear steel thrust
         ctx.playSfx('skill_slash');
-        ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, 6.2, 0.75, 0x38bdf8, 0.2);
+        ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, 6.2, 0.9, 0x38bdf8, 0.22, './assets/vfx/yasuo/weapon_trail.webp');
         const endX = hero.position.x + dir.x * 6.2;
         const endZ = hero.position.z + dir.z * 6.2;
         let hitAny = false;
@@ -340,7 +372,7 @@ function execYasuo(
           const d = pointToSegmentDist(u.position.x, u.position.z, hero.position.x, hero.position.z, endX, endZ);
           if (d <= u.radius + 0.9) {
             ctx.dealDamage(hero, u, dmg, 'physical', { skillTag: 'yasuo_q' });
-            ctx.vfx.spawnBurst(u.position, 0x38bdf8, 6, 4.5);
+            ctx.vfx.spawnBurst(u.position, 0x38bdf8, 6, 4.5, './assets/vfx/yasuo/wind_swirl.webp');
             hitAny = true;
           }
         }
@@ -348,7 +380,7 @@ function execYasuo(
           hero.yasuoQStacks = Math.min(2, hero.yasuoQStacks + 1);
           hero.yasuoQTimer = 6.5;
           if (hero.yasuoQStacks === 2) {
-            ctx.vfx.spawnRing(hero.position, 0.4, 2.2, 0x7dd3fc, 0.35);
+            ctx.vfx.spawnRing(hero.position, 0.4, 2.4, 0x7dd3fc, 0.38, './assets/vfx/yasuo/wind_swirl.webp');
             ctx.vfx.spawnPopup(hero.position, '旋风就绪!', 'status');
           }
         }
@@ -381,13 +413,13 @@ function execYasuo(
       const dest = hero.position.clone().add(new THREE.Vector3(tDir.x * 5.8, 0, tDir.z * 5.8));
       ctx.clampToArena(dest, hero.radius);
       ctx.playSfx('skill_dash');
-      ctx.vfx.spawnSlashArc(hero.position, tDir.x, tDir.z, 2.2, 0x22d3ee, 0.25);
+      ctx.vfx.spawnSlashArc(hero.position, tDir.x, tDir.z, 2.3, 0x22d3ee, 0.28, './assets/vfx/yasuo/weapon_trail.webp');
 
       const dmg = 65 + hero.getAbilityPower() * 0.6 + ad * 0.25 + (hero.skillRanks.E - 1) * 18;
       hero.startDash(dest, 24, () => {
         if (target.alive) {
           ctx.dealDamage(hero, target, dmg, 'magic', { skillTag: 'yasuo_e' });
-          ctx.vfx.spawnBurst(target.position, 0x22d3ee, 8, 5);
+          ctx.vfx.spawnBurst(target.position, 0x22d3ee, 8, 5, './assets/vfx/yasuo/wind_swirl.webp');
         }
       });
       return true;
@@ -414,9 +446,10 @@ function execYasuo(
         if (victim.position.distanceTo(primary.position) <= 4.6) {
           victim.addStatus({ id: 'yasuo_r_suspend', type: 'knockup', duration: 1.0, value: 1 });
           ctx.dealDamage(hero, victim, ultDmg, 'physical', { skillTag: 'yasuo_r' });
-          ctx.vfx.spawnSlashArc(victim.position, 1, 0, 2.8, 0x60a5fa, 0.45);
-          ctx.vfx.spawnSlashArc(victim.position, 0, 1, 2.8, 0xe0f2fe, 0.55);
-          ctx.vfx.spawnBurst(victim.position, 0x38bdf8, 18, 7.5);
+          ctx.vfx.spawnSlashArc(victim.position, 1, 0, 3.0, 0x60a5fa, 0.48, './assets/vfx/yasuo/weapon_trail.webp');
+          ctx.vfx.spawnSlashArc(victim.position, 0, 1, 3.0, 0xe0f2fe, 0.56, './assets/vfx/yasuo/weapon_trail.webp');
+          ctx.vfx.spawnGroundDecal(victim.position, 3.4, 0x7dd3fc, 0.65, './assets/vfx/yasuo/r_blast.webp');
+          ctx.vfx.spawnBurst(victim.position, 0x38bdf8, 18, 7.5, './assets/vfx/yasuo/wind_swirl.webp');
         }
       }
       ctx.vfx.spawnPopup(primary.position, '狂风绝息斩!', 'status');
@@ -452,7 +485,8 @@ function execLeeSin(
           const missingRatio = 1 - marked.hp / marked.maxHp;
           const dmg = (65 + ad * 1.05 + (hero.skillRanks.Q - 1) * 30) * (1 + missingRatio * 0.9);
           ctx.dealDamage(hero, marked, dmg, 'physical', { skillTag: 'lee_q2' });
-          ctx.vfx.spawnBurst(marked.position, 0x38bdf8, 14, 7);
+          ctx.vfx.spawnBurst(marked.position, 0x38bdf8, 14, 7, './assets/vfx/lee_sin/q_orb.webp');
+          ctx.vfx.spawnRing(marked.position, 0.4, 2.3, 0x7dd3fc, 0.32, './assets/vfx/lee_sin/q_mark.webp');
           ctx.playSfx('skill_impact');
         });
         return true;
@@ -475,9 +509,11 @@ function execLeeSin(
         kind: 'linear',
         maxHits: 1,
         shape: 'orb',
+        scale: 1.25,
+        vfxTex: './assets/vfx/lee_sin/q_orb.webp',
         onHit: (victim) => {
           ctx.dealDamage(hero, victim, dmg, 'physical', { skillTag: 'lee_q1' });
-          ctx.vfx.spawnRing(victim.position, 0.4, 2.0, 0x38bdf8, 0.35);
+          ctx.vfx.spawnGroundDecal(victim.position, 1.85, 0x38bdf8, 1.8, './assets/vfx/lee_sin/q_mark.webp');
           if (victim.alive && victim.kind !== 'turret') {
             victim.marks.lee_q = { remaining: 3.0, sourceId: hero.uid };
             hero.recasts.Q = {
@@ -498,7 +534,7 @@ function execLeeSin(
       ctx.clampToArena(dest, hero.radius);
       hero.addShield(105 + hero.level * 12 + (hero.skillRanks.W - 1) * 35, 2.8, 'lee_w');
       ctx.playSfx('skill_shield');
-      ctx.vfx.spawnRing(hero.position, 0.5, 2.4, 0xfbbf24, 0.3);
+      ctx.vfx.spawnRing(hero.position, 0.5, 2.5, 0xfbbf24, 0.35, './assets/vfx/lee_sin/w_shield.webp');
       hero.startDash(dest, 24);
       return true;
     }
@@ -506,8 +542,8 @@ function execLeeSin(
     case 'E': {
       hero.cooldowns.E = hero.getSkillCooldown('E');
       ctx.playSfx('skill_impact');
-      ctx.vfx.spawnRing(hero.position, 0.5, 4.4, 0xf97316, 0.38);
-      ctx.vfx.spawnBurst(hero.position, 0xfbbf24, 14, 6);
+      ctx.vfx.spawnGroundDecal(hero.position, 4.4, 0xf97316, 0.55, './assets/vfx/lee_sin/e_dragon.webp', { spinSpeed: 0.4 });
+      ctx.vfx.spawnBurst(hero.position, 0xfbbf24, 14, 6, './assets/vfx/lee_sin/r_trail.webp');
       const dmg = 85 + ad * 0.9 + (hero.skillRanks.E - 1) * 35;
       for (const enemy of ctx.getEnemyUnits(hero.team)) {
         if (enemy.alive && enemy.kind !== 'turret' && enemy.position.distanceTo(hero.position) <= 4.6) {
@@ -528,7 +564,8 @@ function execLeeSin(
       const kickDmg = 185 + ad * 1.8 + (hero.skillRanks.R - 1) * 110;
       ctx.dealDamage(hero, target, kickDmg, 'physical', { skillTag: 'lee_r' });
       target.addStatus({ id: 'lee_r_air', type: 'knockup', duration: 0.85, value: 1 });
-      ctx.vfx.spawnBurst(target.position, 0xef4444, 18, 8);
+      ctx.vfx.spawnBeam(hero.position, kickDir.x, kickDir.z, 9.5, 1.45, 0xf97316, 0.36, './assets/vfx/lee_sin/r_trail.webp');
+      ctx.vfx.spawnBurst(target.position, 0xef4444, 18, 8, './assets/vfx/lee_sin/r_trail.webp');
       ctx.vfx.spawnPopup(target.position, '猛龙摆尾!', 'status');
 
       if ('applyKnockback' in target && typeof (target as HeroEntity).applyKnockback === 'function') {
@@ -538,7 +575,7 @@ function execLeeSin(
               skillTag: 'lee_r_bowl',
             });
             other.addStatus({ id: 'lee_r_bowl_air', type: 'knockup', duration: 1.0, value: 1 });
-            ctx.vfx.spawnBurst(other.position, 0xf97316, 12, 6);
+            ctx.vfx.spawnBurst(other.position, 0xf97316, 12, 6, './assets/vfx/lee_sin/r_trail.webp');
           },
         });
       } else {
@@ -580,10 +617,10 @@ function execEzreal(
         kind: 'linear',
         maxHits: 1,
         shape: 'bolt',
-        scale: 1.3,
+        scale: 1.35,
+        vfxTex: './assets/vfx/ezreal/q_trail.webp',
         onHit: (victim) => {
           ctx.dealDamage(hero, victim, dmg, 'physical', { skillTag: 'ezreal_q' });
-          // Classic Ezreal Q refund: -1.5s on ALL active cooldowns!
           hero.cooldowns.Q = Math.max(0, hero.cooldowns.Q - 1.5);
           hero.cooldowns.W = Math.max(0, hero.cooldowns.W - 1.5);
           hero.cooldowns.E = Math.max(0, hero.cooldowns.E - 1.5);
@@ -613,10 +650,11 @@ function execEzreal(
         maxHits: 1,
         pierceChampionsOnly: true,
         shape: 'orb',
-        scale: 1.25,
+        scale: 1.35,
+        vfxTex: './assets/vfx/ezreal/w_orb.webp',
         onHit: (victim) => {
           victim.marks.ezreal_w = { remaining: 4.0, sourceId: hero.uid };
-          ctx.vfx.spawnRing(victim.position, 0.5, 2.2, 0xfacc15, 0.45);
+          ctx.vfx.spawnGroundDecal(victim.position, 2.0, 0xfacc15, 1.2, './assets/vfx/ezreal/w_ring.webp');
           ctx.vfx.spawnPopup(victim.position, '精华标记!', 'status');
         },
       });
@@ -626,18 +664,16 @@ function execEzreal(
     case 'E': {
       hero.cooldowns.E = hero.getSkillCooldown('E');
       ctx.playSfx('skill_dash');
-      ctx.vfx.spawnBurst(hero.position, 0xfde047, 12, 6);
+      ctx.vfx.spawnBurst(hero.position, 0xfde047, 12, 6, './assets/vfx/ezreal/r_glow.webp');
 
-      // Blink toward joystick if quick-tapped while moving, else aim target
       const blinkDist = Math.min(6.4, Math.hypot(payload.targetX - hero.position.x, payload.targetZ - hero.position.z));
       const useDist = payload.isSmartCast ? 6.0 : Math.max(2.0, blinkDist);
       const bx = hero.position.x + dir.x * useDist;
       const bz = hero.position.z + dir.z * useDist;
       hero.position.set(bx, 0, bz);
       ctx.clampToArena(hero.position, hero.radius);
-      ctx.vfx.spawnRing(hero.position, 0.3, 2.2, 0xfde047, 0.32);
+      ctx.vfx.spawnRing(hero.position, 0.35, 2.4, 0xfde047, 0.34, './assets/vfx/ezreal/w_ring.webp');
 
-      // Fire homing arcane bolt at nearest W-marked or closest enemy
       const enemies = ctx
         .getEnemyUnits(hero.team)
         .filter((u) => u.alive && !u.isUntargetable() && u.position.distanceTo(hero.position) <= 8.5)
@@ -662,6 +698,7 @@ function execEzreal(
           kind: 'homing',
           target: boltTarget,
           shape: 'orb',
+          vfxTex: './assets/vfx/ezreal/r_glow.webp',
           onHit: (v) => {
             ctx.dealDamage(hero, v, bDmg, 'magic', { skillTag: 'ezreal_e' });
             if (v.marks.ezreal_w?.sourceId === hero.uid) detonateEzrealW(hero, v, ctx);
@@ -674,7 +711,7 @@ function execEzreal(
     case 'R': {
       hero.cooldowns.R = hero.getSkillCooldown('R');
       ctx.playSfx('skill_ult');
-      ctx.vfx.spawnRing(hero.position, 2.4, 0.4, 0xfbbf24, 0.45);
+      ctx.vfx.spawnRing(hero.position, 2.6, 0.4, 0xfbbf24, 0.45, './assets/vfx/ezreal/w_ring.webp');
       const dmg = 260 + ad * 1.0 + ap * 0.9 + (hero.skillRanks.R - 1) * 120;
       ctx.spawnProjectile({
         team: hero.team,
@@ -689,11 +726,12 @@ function execEzreal(
         kind: 'linear',
         maxHits: 40,
         shape: 'crescent',
-        scale: 1.5,
+        scale: 1.55,
+        vfxTex: './assets/vfx/ezreal/r_bow.webp',
         onHit: (victim, hitIdx) => {
           const mult = Math.max(0.5, 1 - hitIdx * 0.1);
           ctx.dealDamage(hero, victim, dmg * mult, 'magic', { skillTag: 'ezreal_r' });
-          ctx.vfx.spawnBurst(victim.position, 0xfde047, 10, 6);
+          ctx.vfx.spawnBurst(victim.position, 0xfde047, 10, 6, './assets/vfx/ezreal/r_glow.webp');
           if (victim.marks.ezreal_w?.sourceId === hero.uid) detonateEzrealW(hero, victim, ctx);
         },
       });
@@ -718,7 +756,7 @@ function execGaren(
       hero.addStatus({ id: 'garen_q_haste', type: 'haste', duration: 2.6, value: 0.36 });
       hero.garenQBuffTimer = 4.5;
       ctx.playSfx('skill_shield');
-      ctx.vfx.spawnRing(hero.position, 0.4, 2.5, 0xfde047, 0.35);
+      ctx.vfx.spawnRing(hero.position, 0.4, 2.5, 0xfde047, 0.35, './assets/vfx/garen/q_decal.webp');
       ctx.vfx.spawnPopup(hero.position, '致命打击!', 'status');
       return true;
     }
@@ -728,7 +766,7 @@ function execGaren(
       hero.addShield(110 + hero.maxHp * 0.14 + (hero.skillRanks.W - 1) * 35, 3.2, 'garen_w_sh');
       hero.addStatus({ id: 'garen_w_dr', type: 'damageReduction', duration: 3.5, value: 0.32 });
       ctx.playSfx('skill_shield');
-      ctx.vfx.spawnRing(hero.position, 0.6, 2.6, 0x93c5fd, 0.4);
+      ctx.vfx.spawnRing(hero.position, 0.6, 2.7, 0x93c5fd, 0.4, './assets/vfx/common/ring.webp');
       return true;
     }
 
@@ -744,6 +782,7 @@ function execGaren(
       hero.garenESpinTick = 0;
       hero.recasts.E = { label: '停止旋转', remaining: 3.0, tag: 'garen_e_stop' };
       ctx.playSfx('skill_slash');
+      ctx.vfx.spawnGroundDecal(hero.position, 3.6, 0xfde047, 0.5, './assets/vfx/garen/e_spin.webp', { spinSpeed: 7.5 });
       return true;
     }
 
@@ -755,9 +794,9 @@ function execGaren(
 
       const missingHp = target.maxHp - target.hp;
       const dmg = 160 + (hero.skillRanks.R - 1) * 100 + missingHp * (0.28 + (hero.skillRanks.R - 1) * 0.04);
-      ctx.vfx.spawnSkySword(target.position, 0xfde047, 0.72);
-      ctx.vfx.spawnRing(target.position, 0.4, 3.4, 0xfbbf24, 0.5);
-      ctx.vfx.spawnBurst(target.position, 0xfef08a, 20, 8);
+      ctx.vfx.spawnSkySword(target.position, 0xfde047, 0.8, 'garen');
+      ctx.vfx.spawnRing(target.position, 0.5, 3.8, 0xfbbf24, 0.55, './assets/vfx/garen/r_decal.webp');
+      ctx.vfx.spawnBurst(target.position, 0xfef08a, 22, 8.5, './assets/vfx/common/spark.webp');
       ctx.dealDamage(hero, target, dmg, 'true', { skillTag: 'garen_r' });
       ctx.vfx.spawnPopup(target.position, '德玛西亚正义!', 'status');
       return true;
@@ -801,10 +840,11 @@ function execAnnie(
         kind: 'homing',
         target,
         shape: 'orb',
-        scale: 1.2,
+        scale: 1.35,
+        vfxTex: './assets/vfx/annie/q_flames.webp',
         onHit: (victim) => {
           const res = ctx.dealDamage(hero, victim, dmg, 'magic', { skillTag: 'annie_q' });
-          ctx.vfx.spawnBurst(victim.position, 0xf97316, 12, 6);
+          ctx.vfx.spawnBurst(victim.position, 0xf97316, 12, 6, './assets/vfx/annie/flames.webp');
           if (stun && victim.alive && victim.kind !== 'turret') {
             victim.addStatus({ id: 'annie_stun', type: 'stun', duration: 1.25, value: 1 });
             ctx.vfx.spawnPopup(victim.position, '嗜火晕眩!', 'status');
@@ -825,14 +865,21 @@ function execAnnie(
       ctx.playSfx('skill_fire');
       const range = 7.4;
       const halfAngle = Math.PI * 0.22;
-      ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, range, halfAngle * 2, 0xf97316, 0.32);
+      ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, range, halfAngle * 2, 0xf97316, 0.36, './assets/vfx/annie/w_decal.webp');
+      ctx.vfx.spawnBurst(
+        hero.position.clone().add(new THREE.Vector3(dir.x * 3.0, 0.4, dir.z * 3.0)),
+        0xfb923c,
+        12,
+        6,
+        './assets/vfx/annie/flames.webp',
+      );
 
       const dmg = 90 + ap * 0.85 + (hero.skillRanks.W - 1) * 40;
       for (const u of ctx.getEnemyUnits(hero.team)) {
         if (!u.alive || u.kind === 'turret') continue;
         if (isInsideCone(hero.position, dir.x, dir.z, u.position, range, halfAngle, u.radius)) {
           ctx.dealDamage(hero, u, dmg, 'magic', { skillTag: 'annie_w' });
-          ctx.vfx.spawnBurst(u.position, 0xfb923c, 8, 5);
+          ctx.vfx.spawnBurst(u.position, 0xfb923c, 8, 5, './assets/vfx/annie/flames.webp');
           if (stun) {
             u.addStatus({ id: 'annie_stun', type: 'stun', duration: 1.25, value: 1 });
             ctx.vfx.spawnPopup(u.position, '嗜火晕眩!', 'status');
@@ -849,7 +896,7 @@ function execAnnie(
       hero.addStatus({ id: 'annie_e_haste', type: 'haste', duration: 2.5, value: 0.32 });
       hero.annieReflectTimer = 3.0;
       ctx.playSfx('skill_shield');
-      ctx.vfx.spawnRing(hero.position, 0.4, 2.3, 0xf43f5e, 0.35);
+      ctx.vfx.spawnRing(hero.position, 0.5, 2.5, 0xf43f5e, 0.4, './assets/vfx/annie/e_circle.webp');
       return true;
     }
 
@@ -866,8 +913,12 @@ function execAnnie(
       ctx.clampToArena(dropPos, 1.0);
 
       const dmg = 175 + ap * 0.9 + (hero.skillRanks.R - 1) * 95;
-      ctx.vfx.spawnRing(dropPos, 0.5, 3.8, 0xef4444, 0.45);
-      ctx.vfx.spawnBurst(dropPos, 0xf97316, 24, 8);
+      ctx.vfx.spawnGroundDecal(dropPos, 3.6, 0xf97316, 0.65, './assets/vfx/annie/e_circle.webp', {
+        spinSpeed: 2.2,
+        pulseScale: true,
+      });
+      ctx.vfx.spawnRing(dropPos, 0.6, 4.1, 0xef4444, 0.45, './assets/vfx/common/shockwave.webp');
+      ctx.vfx.spawnBurst(dropPos, 0xf97316, 24, 8, './assets/vfx/annie/flames.webp');
       for (const u of ctx.getEnemyUnits(hero.team)) {
         if (u.alive && u.kind !== 'turret' && u.position.distanceTo(dropPos) <= 3.6 + u.radius) {
           ctx.dealDamage(hero, u, dmg, 'magic', { skillTag: 'annie_r' });
@@ -911,13 +962,14 @@ function execLux(
         kind: 'linear',
         maxHits: 2, // Pierces and roots up to 2 units!
         shape: 'orb',
-        scale: 1.3,
+        scale: 1.35,
+        vfxTex: './assets/vfx/lux/q_trail.webp',
         onHit: (victim) => {
           ctx.dealDamage(hero, victim, dmg, 'magic', { skillTag: 'lux_q' });
           if (victim.kind !== 'turret') {
             victim.addStatus({ id: 'lux_q_root', type: 'root', duration: 1.75, value: 1 });
             victim.marks.lux_passive = { remaining: 5.0, sourceId: hero.uid };
-            ctx.vfx.spawnRing(victim.position, 0.4, 1.6, 0xfef08a, 0.4);
+            ctx.vfx.spawnGroundDecal(victim.position, 1.7, 0xfef08a, 1.4, './assets/vfx/lux/e_ring.webp');
             ctx.vfx.spawnPopup(victim.position, '禁锢!', 'status');
           }
         },
@@ -930,7 +982,7 @@ function execLux(
       ctx.playSfx('skill_shield');
       const shieldAmt = 75 + ap * 0.4 + (hero.skillRanks.W - 1) * 28;
       hero.addShield(shieldAmt, 2.5, 'lux_w_out');
-      ctx.vfx.spawnRing(hero.position, 0.4, 2.2, 0xbae6fd, 0.35);
+      ctx.vfx.spawnRing(hero.position, 0.4, 2.3, 0xbae6fd, 0.35, './assets/vfx/lux/e_ring.webp');
 
       ctx.spawnProjectile({
         team: hero.team,
@@ -944,11 +996,12 @@ function execLux(
         color: 0xbae6fd,
         kind: 'boomerang',
         shape: 'wand',
+        vfxTex: './assets/vfx/lux/e_flare.webp',
         onHit: () => {},
         onReturn: () => {
           if (hero.alive) {
             hero.addShield(shieldAmt * 1.15, 2.5, 'lux_w_back');
-            ctx.vfx.spawnRing(hero.position, 0.4, 2.4, 0xfef08a, 0.3);
+            ctx.vfx.spawnRing(hero.position, 0.4, 2.5, 0xfef08a, 0.32, './assets/vfx/lux/e_ring.webp');
             ctx.playSfx('skill_shield');
           }
         },
@@ -981,14 +1034,15 @@ function execLux(
       ctx.playSfx('skill_laser');
       const range = 28.0;
       const startPos = hero.position.clone();
-      // Crisp 0.65s red telegraph beam before firing Final Spark
-      ctx.vfx.spawnBeam(startPos, dir.x, dir.z, range, 0.35, 0xef4444, 0.65);
+      // Crisp 0.65s red telegraph beam + ground charge circle before firing Final Spark
+      ctx.vfx.spawnBeam(startPos, dir.x, dir.z, range, 0.4, 0xef4444, 0.65, './assets/vfx/lux/r_core.webp');
+      ctx.vfx.spawnGroundDecal(startPos, 2.4, 0xfef08a, 0.65, './assets/vfx/lux/r_rainbow.webp', { spinSpeed: 3.5 });
 
       const dmg = 295 + ap * 1.15 + (hero.skillRanks.R - 1) * 120;
       window.setTimeout(() => {
         if (!hero.alive) return;
         ctx.playSfx('skill_ult');
-        ctx.vfx.spawnBeam(startPos, dir.x, dir.z, range, 2.35, 0xfef08a, 0.48);
+        ctx.vfx.spawnBeam(startPos, dir.x, dir.z, range, 2.8, 0xfef08a, 0.52, './assets/vfx/lux/r_beam.webp');
         const endX = startPos.x + dir.x * range;
         const endZ = startPos.z + dir.z * range;
         for (const u of ctx.getEnemyUnits(hero.team)) {
@@ -1001,7 +1055,7 @@ function execLux(
               total += 55 + ap * 0.35;
             }
             ctx.dealDamage(hero, u, total, 'magic', { skillTag: 'lux_r' });
-            ctx.vfx.spawnBurst(u.position, 0xfef08a, 14, 7);
+            ctx.vfx.spawnBurst(u.position, 0xfef08a, 14, 7, './assets/vfx/lux/e_flare.webp');
           }
         }
       }, 650);
@@ -1045,10 +1099,12 @@ function execZed(
           kind: 'linear',
           maxHits: 8,
           shape: 'shuriken',
-          scale: 1.1,
+          scale: 1.15,
+          vfxTex: './assets/vfx/zed/shuriken.webp',
           onHit: (victim, hitIdx) => {
             const pierceMult = hitIdx === 0 ? 1 : 0.65;
             ctx.dealDamage(hero, victim, dmg * mult * pierceMult, 'physical', { skillTag: 'zed_q' });
+            ctx.vfx.spawnBurst(victim.position, 0xef4444, 6, 4.5, './assets/vfx/zed/e_slash.webp');
           },
         });
       };
@@ -1058,6 +1114,7 @@ function execZed(
       // Every active Zed Shadow simultaneously mimics Q toward the same target point!
       for (const sh of ctx.getZedShadows(hero.uid)) {
         const sd = normalizeDir(aimPoint.x - sh.position.x, aimPoint.z - sh.position.z, hero.facingYaw);
+        sh.mesh.rotation.y = Math.atan2(sd.x, sd.z);
         throwShuriken(sh.position, sd.x, sd.z, 0.85);
       }
       return true;
@@ -1072,7 +1129,7 @@ function execZed(
           hero.position.copy(sh.position);
           sh.position.copy(oldHero);
           sh.mesh.position.copy(oldHero);
-          ctx.vfx.spawnBurst(hero.position, 0xef4444, 10, 5);
+          ctx.vfx.spawnBurst(hero.position, 0xef4444, 12, 5.5, './assets/vfx/zed/ult_swirls.webp');
           ctx.playSfx('skill_dash');
         }
         return true;
@@ -1086,6 +1143,7 @@ function execZed(
       }
       ctx.clampToArena(pos, hero.radius);
       ctx.spawnZedShadow(hero, pos, 'W', 5.0);
+      ctx.vfx.spawnBurst(pos, 0xdc2626, 10, 4.5, './assets/vfx/zed/w_shadow.webp');
       hero.recasts.W = { label: '换位', remaining: 5.0, tag: 'zed_w2' };
       return true;
     }
@@ -1096,7 +1154,7 @@ function execZed(
       const dmg = 70 + ad * 0.78 + (hero.skillRanks.E - 1) * 28;
 
       const spinSlash = (center: THREE.Vector3, applySlow: boolean) => {
-        ctx.vfx.spawnRing(center, 0.4, 3.9, 0xdc2626, 0.25);
+        ctx.vfx.spawnGroundDecal(center, 3.85, 0xdc2626, 0.3, './assets/vfx/zed/e_slash.webp', { spinSpeed: 10 });
         for (const u of ctx.getEnemyUnits(hero.team)) {
           if (u.alive && u.kind !== 'turret' && u.position.distanceTo(center) <= 4.0) {
             ctx.dealDamage(hero, u, dmg, 'physical', { skillTag: 'zed_e' });
@@ -1121,7 +1179,7 @@ function execZed(
         if (sh) {
           hero.position.copy(sh.position);
           ctx.removeZedShadow(hero.uid, 'R');
-          ctx.vfx.spawnBurst(hero.position, 0x991b1b, 12, 6);
+          ctx.vfx.spawnBurst(hero.position, 0x991b1b, 12, 6, './assets/vfx/zed/ult_swirls.webp');
           ctx.playSfx('skill_dash');
         }
         return true;
@@ -1144,7 +1202,8 @@ function execZed(
         if (!target.alive) return;
         target.marks.zed_r = { remaining: 3.0, sourceId: hero.uid, data: { accum: 0 } };
         ctx.dealDamage(hero, target, ad * 0.75, 'physical', { skillTag: 'zed_r_init' });
-        ctx.vfx.spawnRing(target.position, 2.2, 0.5, 0xef4444, 0.5);
+        ctx.vfx.spawnGroundDecal(target.position, 2.3, 0xef4444, 2.9, './assets/vfx/zed/r_marker.webp', { spinSpeed: 2.2 });
+        ctx.vfx.spawnRing(target.position, 2.4, 0.5, 0xef4444, 0.5, './assets/vfx/zed/ult_swirls.webp');
         ctx.vfx.spawnPopup(target.position, '死亡印记!', 'status');
       });
       return true;
@@ -1190,8 +1249,11 @@ function execRiven(
       }
 
       hero.startDash(dest, 19, () => {
-        ctx.vfx.spawnRing(hero.position, 0.4, radius, 0x34d399, 0.28);
-        ctx.vfx.spawnSlashArc(hero.position, dir.x, dir.z, radius, 0x6ee7b7, 0.25);
+        if (isThird) {
+          ctx.vfx.spawnGroundDecal(hero.position, radius, 0x34d399, 0.65, './assets/vfx/riven/q3_cracks.webp', { spinSpeed: 0 });
+        }
+        ctx.vfx.spawnRing(hero.position, 0.5, radius, 0x34d399, 0.3, './assets/vfx/riven/w_runes.webp');
+        ctx.vfx.spawnSlashArc(hero.position, dir.x, dir.z, radius, 0x6ee7b7, 0.28, './assets/vfx/riven/slash_green.webp');
         for (const u of ctx.getEnemyUnits(hero.team)) {
           if (u.alive && u.kind !== 'turret' && u.position.distanceTo(hero.position) <= radius + u.radius * 0.5) {
             ctx.dealDamage(hero, u, isThird ? dmg * 1.2 : dmg, 'physical', { skillTag: 'riven_q' });
@@ -1209,8 +1271,8 @@ function execRiven(
       hero.cooldowns.W = hero.getSkillCooldown('W');
       ctx.playSfx('skill_impact');
       const radius = hero.rivenRTimer > 0 ? 4.4 : 3.8;
-      ctx.vfx.spawnRing(hero.position, 0.4, radius, 0x6ee7b7, 0.32);
-      ctx.vfx.spawnBurst(hero.position, 0x34d399, 14, 6);
+      ctx.vfx.spawnGroundDecal(hero.position, radius, 0x6ee7b7, 0.48, './assets/vfx/riven/w_runes.webp', { spinSpeed: 2.0 });
+      ctx.vfx.spawnBurst(hero.position, 0x34d399, 14, 6, './assets/vfx/riven/slash_green.webp');
       const dmg = 75 + ad * 0.95 + (hero.skillRanks.W - 1) * 32;
       for (const u of ctx.getEnemyUnits(hero.team)) {
         if (u.alive && u.kind !== 'turret' && u.position.distanceTo(hero.position) <= radius + u.radius * 0.5) {
@@ -1228,7 +1290,7 @@ function execRiven(
       ctx.clampToArena(dest, hero.radius);
       hero.addShield(95 + ad * 0.9 + (hero.skillRanks.E - 1) * 30, 2.0, 'riven_e');
       ctx.playSfx('skill_dash');
-      ctx.vfx.spawnRing(hero.position, 0.3, 2.0, 0x10b981, 0.28);
+      ctx.vfx.spawnRing(hero.position, 0.35, 2.2, 0x10b981, 0.3, './assets/vfx/riven/w_runes.webp');
       hero.startDash(dest, 22);
       return true;
     }
@@ -1239,7 +1301,7 @@ function execRiven(
         delete hero.recasts.R;
         hero.cooldowns.R = hero.getSkillCooldown('R');
         ctx.playSfx('skill_ult');
-        ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, 11.5, Math.PI * 0.36, 0x34d399, 0.35);
+        ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, 11.5, Math.PI * 0.36, 0x34d399, 0.38, './assets/vfx/riven/r_wind.webp');
 
         const baseAngle = Math.atan2(dir.x, dir.z);
         for (const offset of [-0.22, 0, 0.22]) {
@@ -1257,7 +1319,8 @@ function execRiven(
             kind: 'linear',
             maxHits: 10,
             shape: 'crescent',
-            scale: 0.9,
+            scale: 0.95,
+            vfxTex: './assets/vfx/riven/r_wind.webp',
             onHit: (victim) => {
               const missingRatio = Math.min(1, (1 - victim.hp / victim.maxHp) * 1.35);
               const dmg = (135 + ad * 0.8 + (hero.skillRanks.R - 1) * 65) * (1 + missingRatio * 1.2);
@@ -1272,7 +1335,7 @@ function execRiven(
       hero.rivenRTimer = 12.0;
       hero.recasts.R = { label: '疾风斩', remaining: 12.0, tag: 'riven_r2' };
       ctx.playSfx('skill_ult');
-      ctx.vfx.spawnRing(hero.position, 0.4, 3.6, 0x34d399, 0.45);
+      ctx.vfx.spawnGroundDecal(hero.position, 3.6, 0x34d399, 0.55, './assets/vfx/riven/w_runes.webp', { spinSpeed: 2.5 });
       ctx.vfx.spawnPopup(hero.position, '放逐之锋!', 'status');
       return true;
     }
@@ -1294,15 +1357,18 @@ function execDarius(
       hero.dariusQWindupTimer = 0.62;
       ctx.playSfx('skill_wind');
 
-      // Show crisp dual outer/inner axe indicator rings while moving during windup!
+      // Show official crimson outer/inner axe indicator rings while moving during windup!
       const ringGroup = new THREE.Group();
+      const outerTex = vfxTextureBank.get('./assets/vfx/darius/q_outer.webp');
       const outer = new THREE.Mesh(
-        new THREE.RingGeometry(2.5, 5.2, 36),
+        outerTex ? new THREE.PlaneGeometry(10.6, 10.6) : new THREE.RingGeometry(2.5, 5.2, 36),
         new THREE.MeshBasicMaterial({
           color: 0xdc2626,
+          map: outerTex ?? undefined,
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: 0.34,
+          opacity: outerTex ? 0.72 : 0.34,
+          blending: THREE.AdditiveBlending,
           depthWrite: false,
         }),
       );
@@ -1313,12 +1379,23 @@ function execDarius(
           color: 0xfca5a5,
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: 0.8,
+          opacity: 0.85,
           depthWrite: false,
         }),
       );
       border.rotation.x = -Math.PI / 2;
-      ringGroup.add(outer, border);
+      const innerLine = new THREE.Mesh(
+        new THREE.RingGeometry(2.42, 2.56, 32),
+        new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false,
+        }),
+      );
+      innerLine.rotation.x = -Math.PI / 2;
+      ringGroup.add(outer, border, innerLine);
       ringGroup.position.set(hero.position.x, 0.1, hero.position.z);
       ctx.scene.add(ringGroup);
       hero.dariusQWindupMesh = ringGroup;
@@ -1330,7 +1407,7 @@ function execDarius(
       hero.dariusWBuffTimer = 4.0;
       hero.attackCooldown = 0; // Authentic AA reset!
       ctx.playSfx('skill_slash');
-      ctx.vfx.spawnRing(hero.position, 0.3, 2.0, 0xf87171, 0.25);
+      ctx.vfx.spawnRing(hero.position, 0.3, 2.1, 0xf87171, 0.28, './assets/vfx/darius/q_spin.webp');
       return true;
     }
 
@@ -1339,7 +1416,7 @@ function execDarius(
       ctx.playSfx('skill_slash');
       const range = 6.9;
       const halfAngle = Math.PI * 0.19;
-      ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, range, halfAngle * 2, 0xef4444, 0.3);
+      ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, range, halfAngle * 2, 0xef4444, 0.34, './assets/vfx/darius/q_spin.webp');
 
       for (const u of ctx.getEnemyUnits(hero.team)) {
         if (!u.alive || u.kind === 'turret') continue;
@@ -1350,7 +1427,7 @@ function execDarius(
           u.getRootObject().position.set(pullDest.x, 0, pullDest.z);
           u.addStatus({ id: 'darius_e_slow', type: 'slow', duration: 1.0, value: 0.4 });
           u.addStatus({ id: 'darius_e_pull', type: 'knockup', duration: 0.35, value: 1 });
-          ctx.vfx.spawnBurst(pullDest, 0xdc2626, 10, 5);
+          ctx.vfx.spawnBurst(pullDest, 0xdc2626, 10, 5, './assets/vfx/darius/blood_splat.webp');
         }
       }
       return true;
@@ -1371,12 +1448,11 @@ function execDarius(
       ctx.clampToArena(leapDest, hero.radius);
       hero.startDash(leapDest, 26, () => {
         if (!target.alive) return;
-        ctx.vfx.spawnSkySword(target.position, 0xdc2626, 0.55);
-        ctx.vfx.spawnRing(target.position, 0.4, 3.6, 0x991b1b, 0.45);
-        ctx.vfx.spawnBurst(target.position, 0xef4444, 22, 8);
+        ctx.vfx.spawnSkySword(target.position, 0xdc2626, 0.62, 'darius');
+        ctx.vfx.spawnRing(target.position, 0.5, 3.8, 0x991b1b, 0.45, './assets/vfx/darius/r_swipe.webp');
+        ctx.vfx.spawnBurst(target.position, 0xef4444, 24, 8, './assets/vfx/darius/blood_splat.webp');
         const res = ctx.dealDamage(hero, target, totalTrue, 'true', { skillTag: 'darius_r' });
         if (res.killed) {
-          // Instant cooldown reset on Noxian Guillotine execution!
           hero.cooldowns.R = 0;
           hero.dariusNoxianMightTimer = 5.0;
           ctx.vfx.spawnPopup(hero.position, '断头台刷新!', 'status');
@@ -1405,18 +1481,18 @@ function execVayne(
 
       if (hero.vayneRTimer > 0) {
         hero.addStatus({ id: 'vayne_stealth', type: 'stealth', duration: 1.1, value: 1 });
+        ctx.vfx.spawnBurst(hero.position, 0xc084fc, 10, 5, './assets/vfx/vayne/bats.webp');
         ctx.vfx.spawnPopup(hero.position, '隐身潜行!', 'status');
       }
 
       const dest = hero.position.clone().add(new THREE.Vector3(dir.x * 4.4, 0, dir.z * 4.4));
       ctx.clampToArena(dest, hero.radius);
-      ctx.vfx.spawnRing(hero.position, 0.3, 1.8, 0xe2e8f0, 0.25);
+      ctx.vfx.spawnRing(hero.position, 0.3, 1.9, 0xe2e8f0, 0.28, './assets/vfx/vayne/silver_ring.webp');
       hero.startDash(dest, 24);
       return true;
     }
 
     case 'W': {
-      // Passive ability
       return false;
     }
 
@@ -1442,7 +1518,8 @@ function execVayne(
         kind: 'homing',
         target,
         shape: 'bolt',
-        scale: 1.4,
+        scale: 1.45,
+        vfxTex: './assets/vfx/vayne/e_glow.webp',
         onHit: (victim) => {
           ctx.dealDamage(hero, victim, dmg, 'physical', { skillTag: 'vayne_e' });
           applyVayneSilverBolt(hero, victim, ctx);
@@ -1451,8 +1528,8 @@ function execVayne(
             if (!victim.alive) return;
             ctx.dealDamage(hero, victim, dmg * 1.65, 'physical', { skillTag: 'vayne_e_wall' });
             victim.addStatus({ id: 'vayne_e_stun', type: 'stun', duration: 1.5, value: 1 });
-            ctx.vfx.spawnBurst(victim.position, 0xc084fc, 18, 7.5);
-            ctx.vfx.spawnRing(victim.position, 0.4, 2.8, 0xfde047, 0.4);
+            ctx.vfx.spawnBurst(victim.position, 0xc084fc, 18, 7.5, './assets/vfx/vayne/e_glow.webp');
+            ctx.vfx.spawnRing(victim.position, 0.4, 2.9, 0xfde047, 0.42, './assets/vfx/vayne/silver_ring.webp');
             ctx.vfx.spawnPopup(victim.position, '钉墙晕眩!', 'status');
             ctx.playSfx('skill_ult');
           };
@@ -1479,7 +1556,8 @@ function execVayne(
       hero.vayneRTimer = 10.0;
       hero.addStatus({ id: 'vayne_r_haste', type: 'haste', duration: 10.0, value: 0.14 });
       ctx.playSfx('skill_ult');
-      ctx.vfx.spawnRing(hero.position, 0.4, 3.4, 0xa855f7, 0.45);
+      ctx.vfx.spawnGroundDecal(hero.position, 3.4, 0xa855f7, 0.65, './assets/vfx/vayne/r_ground.webp');
+      ctx.vfx.spawnBurst(hero.position, 0xc084fc, 14, 6, './assets/vfx/vayne/bats.webp');
       ctx.vfx.spawnPopup(hero.position, '终极时刻!', 'status');
       return true;
     }

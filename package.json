@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "sync-assets": "node scripts/sync-ddragon-assets.mjs",
-    "sync-models": "node scripts/sync-lol-models.mjs"
+    "sync-models": "node scripts/sync-lol-models.mjs",
+    "sync-world": "node scripts/sync-world-assets.mjs"
   },
   "dependencies": {
     "pako": "^2.1.0",

@@ -13,14 +13,16 @@ import {
   TURRET_STATS,
   WAVE_INTERVAL,
 } from '../config/constants';
-import {
-  createMinionModel,
-  createTibbersModel,
-  createTurretModel,
-  createZedShadowModel,
-} from '../assets/ProceduralModels';
 import { disposeObject3D } from '../assets/ModelLoader';
+import { vfxTextureBank } from '../assets/VfxTextureBank';
+import {
+  worldModelBank,
+  type MinionVisualHandle,
+  type TibbersVisualHandle,
+  type TurretVisualHandle,
+} from '../assets/WorldModelBank';
 import type { CombatUnit, StatusEffect, Team } from '../types/combat';
+import type { MapTheme } from '../types/game';
 import type { CombatContext, LuxZoneInstance, ZedShadowInstance } from './CombatContext';
 
 class BaseNpcUnit implements CombatUnit {
@@ -158,32 +160,35 @@ class BaseNpcUnit implements CombatUnit {
 export class TurretEntity extends BaseNpcUnit {
   public readonly crystal: THREE.Mesh;
   public readonly rangeRing: THREE.Mesh;
+  private readonly visual: TurretVisualHandle;
   private readonly rangeMat: THREE.MeshBasicMaterial;
   private readonly laserLine: THREE.Line;
   private readonly laserGeo: THREE.BufferGeometry;
+  private damageStage: 0 | 1 | 2 | 3 = 0;
 
   public currentTarget: CombatUnit | null = null;
   public heroAggroOverride: CombatUnit | null = null;
   public attackCooldown = 0;
   public consecutiveHeroHits = 0;
 
-  constructor(team: Team, scene: THREE.Scene) {
+  constructor(team: Team, scene: THREE.Scene, theme: MapTheme = 'mid') {
     const pos = team === 'blue' ? BLUE_TURRET_POS : RED_TURRET_POS;
-    const { root, crystal } = createTurretModel(team);
+    const visual = worldModelBank.createTurretVisual(team, theme);
     super({
       uid: `turret_${team}`,
       kind: 'turret',
       team,
       name: team === 'blue' ? '蓝方中路一塔' : '红方中路一塔',
       radius: TURRET_STATS.radius,
-      barHeight: 6.2,
+      barHeight: 6.3,
       maxHp: TURRET_STATS.maxHp,
       armor: TURRET_STATS.armor,
       magicResist: TURRET_STATS.magicResist,
       pos,
-      root,
+      root: visual.root,
     });
-    this.crystal = crystal;
+    this.visual = visual;
+    this.crystal = visual.crystal;
     scene.add(this.root);
 
     // Ground attack range warning ring
@@ -204,7 +209,7 @@ export class TurretEntity extends BaseNpcUnit {
 
     // Red lock-on laser beam from crystal to locked target
     this.laserGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(pos.x, 5.15, pos.z),
+      new THREE.Vector3(pos.x, 5.4, pos.z),
       new THREE.Vector3(pos.x, 1.0, pos.z),
     ]);
     this.laserLine = new THREE.Line(
@@ -213,6 +218,27 @@ export class TurretEntity extends BaseNpcUnit {
     );
     this.laserLine.visible = false;
     scene.add(this.laserLine);
+  }
+
+  public syncDamageVisual(ctx?: CombatContext): void {
+    const ratio = this.alive ? this.hp / Math.max(1, this.maxHp) : 0;
+    const nextStage: 0 | 1 | 2 | 3 =
+      !this.alive || ratio <= 0 ? 3 : ratio <= 0.33 ? 2 : ratio <= 0.66 ? 1 : 0;
+    if (nextStage !== this.damageStage) {
+      this.damageStage = nextStage;
+      this.visual.setDamageStage(nextStage);
+      if (ctx) {
+        ctx.vfx.spawnBurst(
+          this.position.clone().add(new THREE.Vector3(0, 2.2, 0)),
+          nextStage === 3 ? 0xf97316 : 0xcbd5e1,
+          nextStage === 3 ? 28 : 14,
+          nextStage === 3 ? 9 : 6,
+          './assets/vfx/common/smoke.webp',
+        );
+        ctx.vfx.spawnRing(this.position, 0.8, nextStage === 3 ? 6.5 : 3.6, 0xfbbf24, 0.5);
+        ctx.playSfx(nextStage === 3 ? 'kill' : 'skill_impact');
+      }
+    }
   }
 
   public forceHeroAggro(attacker: CombatUnit, ctx: CombatContext): void {
@@ -231,6 +257,7 @@ export class TurretEntity extends BaseNpcUnit {
   }
 
   public update(dt: number, ctx: CombatContext): void {
+    this.syncDamageVisual(ctx);
     if (!this.alive) {
       this.rangeRing.visible = false;
       this.laserLine.visible = false;
@@ -352,15 +379,19 @@ export class MinionEntity extends BaseNpcUnit {
   public readonly isCaster: boolean;
   public readonly goldReward: number;
   public readonly xpReward: number;
+  private readonly visual: MinionVisualHandle;
   private readonly attackRange: number;
   private readonly attackDamage: number;
   private readonly attackInterval: number;
   private readonly moveSpeed: number;
   private attackCooldown = 0;
+  private walkPhase = Math.random() * Math.PI * 2;
+  private attackAnim = 0;
+  private hitFlash = 0;
 
   constructor(uid: string, team: Team, isCaster: boolean, pos: THREE.Vector3) {
     const cfg = isCaster ? CASTER_MINION_STATS : MELEE_MINION_STATS;
-    const mesh = createMinionModel(team, isCaster);
+    const visual = worldModelBank.createMinionVisual(team, isCaster);
     super({
       uid,
       kind: 'minion',
@@ -372,8 +403,9 @@ export class MinionEntity extends BaseNpcUnit {
       armor: isCaster ? 6 : 12,
       magicResist: 8,
       pos,
-      root: mesh,
+      root: visual.root,
     });
+    this.visual = visual;
     this.isCaster = isCaster;
     this.goldReward = cfg.goldReward;
     this.xpReward = cfg.xpReward;
@@ -383,10 +415,22 @@ export class MinionEntity extends BaseNpcUnit {
     this.moveSpeed = cfg.moveSpeed;
   }
 
+  public triggerHitFlash(): void {
+    this.hitFlash = 1.0;
+    this.visual.setHitFlash(1.0);
+  }
+
   public update(dt: number, ctx: CombatContext): void {
     if (!this.alive) return;
     this.tickStatuses(dt, ctx);
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    if (this.hitFlash > 0) {
+      this.hitFlash = Math.max(0, this.hitFlash - dt * 5.5);
+      this.visual.setHitFlash(this.hitFlash);
+    }
+    if (this.attackAnim > 0) {
+      this.attackAnim = Math.max(0, this.attackAnim - dt * 4.5);
+    }
 
     if (this.isStunned()) {
       this.root.position.set(this.position.x, this.isAirborne() ? 1.15 : 0, this.position.z);
@@ -411,6 +455,7 @@ export class MinionEntity extends BaseNpcUnit {
       }
     }
 
+    let isMoving = false;
     if (target) {
       const dist = target.position.distanceTo(this.position) - target.radius;
       const dx = target.position.x - this.position.x;
@@ -420,6 +465,7 @@ export class MinionEntity extends BaseNpcUnit {
       if (dist <= this.attackRange) {
         if (this.attackCooldown <= 0) {
           this.attackCooldown = this.attackInterval;
+          this.attackAnim = 1.0;
           if (this.isCaster) {
             ctx.spawnProjectile({
               team: this.team,
@@ -434,7 +480,8 @@ export class MinionEntity extends BaseNpcUnit {
               kind: 'homing',
               target,
               shape: 'orb',
-              scale: 0.6,
+              scale: 0.55,
+              vfxTex: './assets/vfx/common/glow.webp',
               onHit: (v) => ctx.dealDamage(this, v, this.attackDamage, 'physical', { suppressPopup: true }),
             });
           } else {
@@ -447,6 +494,7 @@ export class MinionEntity extends BaseNpcUnit {
         this.position.x += (dx / len) * spd * dt;
         this.position.z += (dz / len) * spd * dt;
         ctx.clampToArena(this.position, this.radius);
+        isMoving = true;
       }
     } else if (!this.isRooted()) {
       // March cleanly down Mid Lane along LANE_DIR
@@ -456,6 +504,26 @@ export class MinionEntity extends BaseNpcUnit {
       this.position.z += LANE_DIR.z * dirSign * spd * dt;
       this.facingYaw = Math.atan2(LANE_DIR.x * dirSign, LANE_DIR.z * dirSign);
       ctx.clampToArena(this.position, this.radius);
+      isMoving = true;
+    }
+
+    // Lively locomotion bob, lean, and attack lunge on official 3D minion model
+    const pivot = this.visual.bodyPivot;
+    if (isMoving) {
+      this.walkPhase += dt * 11.5;
+      pivot.position.y = Math.abs(Math.sin(this.walkPhase)) * 0.085;
+      pivot.rotation.z = Math.sin(this.walkPhase) * 0.075;
+    } else {
+      pivot.position.y *= Math.max(0, 1 - dt * 12);
+      pivot.rotation.z *= Math.max(0, 1 - dt * 12);
+    }
+    if (this.attackAnim > 0) {
+      const swing = Math.sin(this.attackAnim * Math.PI);
+      pivot.rotation.x = this.isCaster ? -swing * 0.22 : swing * 0.34;
+      pivot.position.z = this.isCaster ? -swing * 0.08 : swing * 0.16;
+    } else {
+      pivot.rotation.x = 0;
+      pivot.position.z = 0;
     }
 
     this.root.position.set(this.position.x, 0, this.position.z);
@@ -466,24 +534,27 @@ export class MinionEntity extends BaseNpcUnit {
 export class TibbersEntity extends BaseNpcUnit {
   public readonly ownerId: string;
   public remaining: number;
+  private readonly visual: TibbersVisualHandle;
   private attackCooldown = 0;
   private burnTick = 0;
+  private stompPhase = 0;
 
   constructor(uid: string, owner: CombatUnit, pos: THREE.Vector3, duration: number) {
-    const mesh = createTibbersModel();
+    const visual = worldModelBank.createTibbersVisual();
     super({
       uid,
       kind: 'summon',
       team: owner.team,
       name: '提伯斯',
       radius: 0.95,
-      barHeight: 2.55,
+      barHeight: 2.65,
       maxHp: 1350 + owner.level * 90,
       armor: 38,
       magicResist: 38,
       pos,
-      root: mesh,
+      root: visual.root,
     });
+    this.visual = visual;
     this.ownerId = owner.uid;
     this.remaining = duration;
   }
@@ -500,10 +571,11 @@ export class TibbersEntity extends BaseNpcUnit {
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     this.burnTick -= dt;
 
-    // Burn aura around Tibbers
+    // Burn aura around Tibbers using official Annie flame decals
     if (this.burnTick <= 0) {
       this.burnTick = 0.85;
-      ctx.vfx.spawnRing(this.position, 0.8, 2.8, 0xf97316, 0.3);
+      ctx.vfx.spawnRing(this.position, 0.9, 2.9, 0xf97316, 0.34, './assets/vfx/annie/e_circle.webp');
+      ctx.vfx.spawnBurst(this.position, 0xf97316, 4, 3.2, './assets/vfx/annie/flames.webp');
       for (const e of ctx.getEnemyUnits(this.team)) {
         if (e.alive && e.kind !== 'turret' && e.position.distanceTo(this.position) <= 2.9) {
           ctx.dealDamage(this, e, 24, 'magic', { suppressPopup: true });
@@ -513,7 +585,6 @@ export class TibbersEntity extends BaseNpcUnit {
 
     if (this.isStunned()) return;
 
-    // Chase nearest enemy hero, else nearest enemy unit
     const enemies = ctx
       .getEnemyUnits(this.team)
       .filter((u) => u.alive && !u.isUntargetable() && !u.isStealthed())
@@ -523,6 +594,7 @@ export class TibbersEntity extends BaseNpcUnit {
         return ap + a.position.distanceTo(this.position) - (bp + b.position.distanceTo(this.position));
       });
     const target = enemies[0];
+    let moving = false;
     if (target) {
       const dx = target.position.x - this.position.x;
       const dz = target.position.z - this.position.z;
@@ -533,7 +605,7 @@ export class TibbersEntity extends BaseNpcUnit {
         if (this.attackCooldown <= 0) {
           this.attackCooldown = 1.05;
           ctx.dealDamage(this, target, 68 + this.level * 6, 'magic');
-          ctx.vfx.spawnBurst(target.position, 0xf97316, 6, 4);
+          ctx.vfx.spawnBurst(target.position, 0xf97316, 8, 4.5, './assets/vfx/annie/flames.webp');
         }
       } else if (!this.isRooted()) {
         const len = Math.max(0.01, Math.hypot(dx, dz));
@@ -541,7 +613,17 @@ export class TibbersEntity extends BaseNpcUnit {
         this.position.x += (dx / len) * spd * dt;
         this.position.z += (dz / len) * spd * dt;
         ctx.clampToArena(this.position, this.radius);
+        moving = true;
       }
+    }
+
+    if (moving) {
+      this.stompPhase += dt * 9.5;
+      this.visual.bodyPivot.position.y = Math.abs(Math.sin(this.stompPhase)) * 0.14;
+      this.visual.bodyPivot.rotation.z = Math.sin(this.stompPhase) * 0.08;
+    } else {
+      this.visual.bodyPivot.position.y *= Math.max(0, 1 - dt * 10);
+      this.visual.bodyPivot.rotation.z *= Math.max(0, 1 - dt * 10);
     }
 
     this.root.position.set(this.position.x, 0, this.position.z);
@@ -569,10 +651,10 @@ export class BattlefieldManager {
   private spawnQueue: PendingMinionSpawn[] = [];
   private unitSeq = 1;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, theme: MapTheme = 'mid') {
     this.scene = scene;
-    this.blueTurret = new TurretEntity('blue', scene);
-    this.redTurret = new TurretEntity('red', scene);
+    this.blueTurret = new TurretEntity('blue', scene, theme);
+    this.redTurret = new TurretEntity('red', scene, theme);
   }
 
   public getAllNpcUnits(): CombatUnit[] {
@@ -606,8 +688,9 @@ export class BattlefieldManager {
     duration: number,
   ): ZedShadowInstance {
     this.removeZedShadow(owner.uid, tag);
-    const mesh = createZedShadowModel();
+    const mesh = worldModelBank.createZedShadowVisual(owner);
     mesh.position.copy(pos);
+    mesh.rotation.y = owner.facingYaw;
     this.scene.add(mesh);
     const inst: ZedShadowInstance = {
       id: `shadow_${this.unitSeq++}`,
@@ -641,35 +724,54 @@ export class BattlefieldManager {
     duration: number,
   ): void {
     const g = new THREE.Group();
+    const indTex = vfxTextureBank.get('./assets/vfx/lux/e_indicator.webp');
+    const ringTex = vfxTextureBank.get('./assets/vfx/lux/e_ring.webp');
+    const flareTex = vfxTextureBank.get('./assets/vfx/lux/e_flare.webp');
+
     const fill = new THREE.Mesh(
-      new THREE.CircleGeometry(radius, 32),
+      new THREE.PlaneGeometry(radius * 2.1, radius * 2.1),
       new THREE.MeshBasicMaterial({
         color: 0xfef08a,
+        map: indTex ?? undefined,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.25,
+        opacity: indTex ? 0.72 : 0.25,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
     fill.rotation.x = -Math.PI / 2;
+
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(radius - 0.2, radius, 32),
+      new THREE.PlaneGeometry(radius * 2.15, radius * 2.15),
       new THREE.MeshBasicMaterial({
         color: 0xfde047,
+        map: ringTex ?? undefined,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.85,
+        opacity: ringTex ? 0.92 : 0.85,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
     ring.rotation.x = -Math.PI / 2;
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.42, 10, 10),
-      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    ring.position.y = 0.02;
+
+    const core = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        color: 0xfef9c3,
+        map: flareTex ?? vfxTextureBank.get('./assets/vfx/common/glow.webp') ?? undefined,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
-    core.position.y = 0.7;
+    core.position.y = 0.75;
+    core.scale.setScalar(2.1);
+
     g.add(fill, ring, core);
-    g.position.set(pos.x, 0.08, pos.z);
+    g.position.set(pos.x, 0.09, pos.z);
     this.scene.add(g);
 
     this.luxZones.push({
@@ -693,8 +795,8 @@ export class BattlefieldManager {
     disposeObject3D(zone.mesh);
 
     const owner = ctx.getAllUnits().find((u) => u.uid === ownerId);
-    ctx.vfx.spawnRing(zone.position, 0.5, zone.radius + 0.5, 0xfef08a, 0.35);
-    ctx.vfx.spawnBurst(zone.position, 0xfde047, 16, 7);
+    ctx.vfx.spawnRing(zone.position, 0.6, zone.radius + 0.6, 0xfef08a, 0.36, './assets/vfx/lux/e_ring.webp');
+    ctx.vfx.spawnBurst(zone.position, 0xfde047, 16, 7, './assets/vfx/lux/e_flare.webp');
     ctx.playSfx('skill_impact');
 
     if (owner) {
@@ -773,6 +875,7 @@ export class BattlefieldManager {
     for (let i = this.luxZones.length - 1; i >= 0; i--) {
       const z = this.luxZones[i];
       z.remaining -= dt;
+      z.mesh.rotation.y += dt * 1.15;
       for (const u of ctx.getEnemyUnits(z.team)) {
         if (u.alive && u.kind !== 'turret' && u.position.distanceTo(z.position) <= z.radius) {
           u.addStatus({ id: 'lux_e_slow', type: 'slow', duration: 0.35, value: 0.35 });

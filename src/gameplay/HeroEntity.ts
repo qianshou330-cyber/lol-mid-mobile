@@ -127,9 +127,10 @@ export class HeroEntity implements CombatUnit {
   public vayneQBuffTimer = 0;
   public vayneRTimer = 0;
 
-  // Motion
+  // Motion & Terrain
   public moveInputX = 0;
   public moveInputZ = 0;
+  public inBrush = false;
   private dashState: DashState | null = null;
   private knockbackState: KnockbackState | null = null;
   private airborneHeight = 0;
@@ -537,14 +538,37 @@ export class HeroEntity implements CombatUnit {
   public buildSkillHudState(slot: SkillSlot, ctx: CombatContext): SkillHudState {
     const cfg = this.config.skills[slot];
     const recast = this.recasts[slot];
+    const canCast = this.canCastSkill(slot, ctx);
     let badgeText: string | undefined;
+    let dynamicIconPath: string | undefined;
 
-    if (this.config.id === 'yasuo' && slot === 'Q' && this.yasuoQStacks > 0) {
-      badgeText = this.yasuoQStacks >= 2 ? '旋风' : `${this.yasuoQStacks}`;
+    if (this.config.id === 'yasuo') {
+      if (slot === 'Q') {
+        if (this.yasuoQStacks >= 2) {
+          badgeText = '旋风';
+          dynamicIconPath = './assets/ui/skills/yasuo_q3.png';
+        } else if (this.yasuoQStacks === 1) {
+          badgeText = '1';
+          dynamicIconPath = './assets/ui/skills/yasuo_q2.png';
+        }
+      } else if (slot === 'R' && !canCast && this.cooldowns.R <= 0) {
+        dynamicIconPath = './assets/ui/skills/yasuo_r_grey.png';
+      }
     } else if (this.config.id === 'annie' && this.anniePassiveStacks > 0 && slot !== 'E') {
       badgeText = this.anniePassiveStacks >= 4 ? '晕' : `${this.anniePassiveStacks}`;
-    } else if (this.config.id === 'riven' && slot === 'Q' && this.rivenQCombo > 0) {
-      badgeText = `Q${this.rivenQCombo + 1}`;
+    } else if (this.config.id === 'riven') {
+      if (slot === 'Q' && this.rivenQCombo > 0) {
+        badgeText = `Q${this.rivenQCombo + 1}`;
+      } else if (slot === 'R' && recast) {
+        dynamicIconPath = './assets/ui/skills/riven_r2.png';
+      }
+    } else if (this.config.id === 'lee_sin' && slot === 'Q' && recast) {
+      dynamicIconPath = './assets/ui/skills/lee_sin_q2.png';
+    } else if (this.config.id === 'garen' && slot === 'E' && recast) {
+      dynamicIconPath = './assets/ui/skills/garen_e2.png';
+    } else if (this.config.id === 'zed') {
+      if (slot === 'W' && recast) dynamicIconPath = './assets/ui/skills/zed_w2.png';
+      else if (slot === 'R' && recast) dynamicIconPath = './assets/ui/skills/zed_r2.png';
     }
 
     return {
@@ -554,12 +578,13 @@ export class HeroEntity implements CombatUnit {
       cooldownRemaining: recast ? 0 : this.cooldowns[slot],
       cooldownTotal: this.getSkillCooldown(slot),
       cost: recast ? 0 : cfg.cost,
-      canCast: this.canCastSkill(slot, ctx),
+      canCast,
       canLevelUp: this.skillPoints > 0 && this.skillRanks[slot] < (slot === 'R' ? 3 : 5),
       recastActive: Boolean(recast),
       recastLabel: recast?.label,
       badgeText,
       isPassive: cfg.isPassive,
+      dynamicIconPath,
     };
   }
 
@@ -587,7 +612,6 @@ export class HeroEntity implements CombatUnit {
         rc.remaining -= dt;
         if (rc.remaining <= 0) {
           delete this.recasts[slot];
-          // Start cooldown if Riven Q combo timed out or Lee Sin Q2 expired
           if (this.config.id === 'riven' && slot === 'Q') {
             this.rivenQCombo = 0;
             this.cooldowns.Q = this.getSkillCooldown('Q');
@@ -637,8 +661,8 @@ export class HeroEntity implements CombatUnit {
           const popDmg = 110 + accum * 0.42;
           if (zed) {
             ctx.dealDamage(zed, this, popDmg, 'physical', { skillTag: 'zed_r_pop' });
-            ctx.vfx.spawnBurst(this.position, 0xef4444, 18, 7.5);
-            ctx.vfx.spawnRing(this.position, 0.4, 3.0, 0xef4444, 0.35);
+            ctx.vfx.spawnBurst(this.position, 0xef4444, 18, 7.5, './assets/vfx/zed/ult_swirls.webp');
+            ctx.vfx.spawnGroundDecal(this.position, 3.2, 0xef4444, 0.45, './assets/vfx/zed/r_marker.webp', { spinSpeed: 4 });
             ctx.playSfx('skill_ult');
           }
         }
@@ -679,7 +703,7 @@ export class HeroEntity implements CombatUnit {
       if (this.rivenQComboTimer <= 0) this.rivenQCombo = 0;
     }
 
-    // Garen E spin damage ticks
+    // Garen E spin damage ticks with official Riot e_spin vortex!
     if (this.garenESpinTimer > 0) {
       this.garenESpinTimer -= dt;
       this.garenESpinTick -= dt;
@@ -687,7 +711,7 @@ export class HeroEntity implements CombatUnit {
       if (this.garenESpinTick <= 0) {
         this.garenESpinTick = 0.34;
         const spinDmg = 28 + this.getAttackDamage() * 0.42 + (this.skillRanks.E - 1) * 12;
-        ctx.vfx.spawnRing(this.position, 1.2, 4.1, 0x38bdf8, 0.22);
+        ctx.vfx.spawnGroundDecal(this.position, 4.0, 0xfde047, 0.34, './assets/vfx/garen/e_spin.webp', { spinSpeed: 9 });
         for (const enemy of ctx.getEnemyUnits(this.team)) {
           if (enemy.alive && enemy.kind !== 'turret' && enemy.position.distanceTo(this.position) <= 4.2) {
             ctx.dealDamage(this, enemy, spinDmg, 'physical', { skillTag: 'garen_e' });
@@ -841,8 +865,9 @@ export class HeroEntity implements CombatUnit {
     const innerDmg = outerDmg * 0.35;
 
     ctx.playSfx('skill_slash');
-    ctx.vfx.spawnRing(this.position, innerR, outerR, 0xdc2626, 0.32);
-    ctx.vfx.spawnBurst(this.position, 0xef4444, 14, 6.5);
+    ctx.vfx.spawnGroundDecal(this.position, outerR, 0xdc2626, 0.36, './assets/vfx/darius/q_spin.webp', { spinSpeed: 12 });
+    ctx.vfx.spawnRing(this.position, innerR, outerR, 0xdc2626, 0.34, './assets/vfx/darius/q_outer.webp');
+    ctx.vfx.spawnBurst(this.position, 0xef4444, 14, 6.5, './assets/vfx/darius/blood_splat.webp');
 
     let hitEnemyHeroOuter = false;
     for (const enemy of ctx.getEnemyUnits(this.team)) {
@@ -905,7 +930,7 @@ export class HeroEntity implements CombatUnit {
     if (!this.model) return;
     const stealthed = this.isStealthed();
     const untarget = this.isUntargetable();
-    const desiredOpacity = untarget ? 0.15 : stealthed ? 0.35 : 1.0;
+    const desiredOpacity = untarget ? 0.15 : stealthed ? 0.35 : this.inBrush ? 0.68 : 1.0;
 
     this.model.root.traverse((c) => {
       const m = (c as THREE.Mesh).material;

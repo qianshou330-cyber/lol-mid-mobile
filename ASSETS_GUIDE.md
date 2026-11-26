@@ -23,15 +23,21 @@
    - 地图覆盖路径：
      - `public/assets/models/map_mid.glb`（召唤师峡谷中路地形）
      - `public/assets/models/map_aram.glb`（嚎哭深渊大乱斗原版地图，在选人界面切至“大乱斗”生效）
-2. **第二优先 — `tengge1/lol-model-viewer` 原生 `.lmesh` + `.lanim` + `.png`**
-   - 项目已内置 TypeScript 二进制解析器（`src/assets/LolModelLoader.ts`），支持全部 10 位英雄的真实网格、贴图与完整骨骼动作！
-   - 优先读取本地 `public/assets/lol_models/`；本地未同步时自动按需从 CDN 流式加载当前对局的 2 位英雄。
-   - **一键固化到本地（推荐推 GitHub Pages 前执行）**：
+2. **第二优先 — 官方自托管世界模型、贴图与英雄骨骼（全自动一键同步，无需本地客户端）**
+   - **10 位英雄真实 3D 模型与骨骼动画**（`public/assets/lol_models/`，`.lmesh` + `.lanim` + `.png`）：
      ```bash
      npm run sync-models
      ```
-3. **离线兜底 — 程序化 3D 骨骼模型**
-   - 无网络或模型未放置时自动呈现 10 位英雄的精细程序化 3D 占位模型，零报错运行。
+   - **官方小兵、多阶段破损防御塔、提伯斯、SRX/大乱斗手绘地形贴图、10 英雄官方 VFX 粒子贴图与动态多段/被动/回城图标**（来自 CommunityDragon 官方解包源，已自动压缩打包为轻量 `.glb` 与 WebP）：
+     - 小兵 & 提伯斯 & 防御塔：`public/assets/world/minion_*.glb`、`turret_{blue,red}_{base,stage1,stage2,rubble}.glb`、`tibbers.glb`
+     - 召唤师峡谷 SRX / 嚎哭深渊地图与官方小地图：`public/assets/world/map/*.webp`
+     - 10 英雄官方 Riot VFX 特效贴图：`public/assets/vfx/<hero>/*.webp`
+     - 官方被动 / 多段重施 / 回城图标：`public/assets/ui/passives/*.png`、`public/assets/ui/skills/*.png`
+     ```bash
+     npm run sync-world
+     ```
+3. **离线兜底 — 程序化 3D 模型与零报错降级**
+   - 无网络或模型缺失时自动平滑降级，零报错运行。
 
 ---
 
@@ -39,7 +45,8 @@
 - **本地优先路径**（可直接手动覆盖或通过脚本一键拉取）：
   - 英雄头像：`public/assets/ui/champions/<id>.png`
   - 英雄立绘：`public/assets/ui/splash/<id>.jpg`
-  - 技能图标：`public/assets/ui/skills/<id>_q.png`（`_w` / `_e` / `_r`）
+  - 技能图标（含动态多段重施与回城）：`public/assets/ui/skills/<id>_q.png`（及 `yasuo_q3.png`、`lee_sin_q2.png`、`zed_w2.png`、`recall.png` 等）
+  - 被动技能图标：`public/assets/ui/passives/<id>_passive.png`
   - 装备图标：`public/assets/ui/items/<itemId>.png`
   - 中文选人语音：`public/assets/audio/vo/<id>_choose.ogg`
   - 局内技能音效：`public/assets/audio/sfx/<sfxName>.ogg` 或 `.mp3`（如 `skill_slash.ogg`、`skill_wind.ogg`、`skill_ult.ogg`、`turret_lock.ogg` 等）

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { disposeObject3D } from '../assets/ModelLoader';
+import { vfxTextureBank } from '../assets/VfxTextureBank';
 import type { CombatUnit, Team, WindWallSegment } from '../types/combat';
 import type { ActiveProjectileInfo, CombatContext, ProjectileSpec } from './CombatContext';
 
@@ -12,63 +14,255 @@ interface LiveProjectile {
   returning: boolean;
   hitIds: Set<string>;
   mesh: THREE.Object3D;
+  trailTimer: number;
 }
 
 function createProjectileMesh(spec: ProjectileSpec): THREE.Object3D {
   const s = spec.scale ?? 1;
-  const mat = new THREE.MeshBasicMaterial({ color: spec.color });
+  const glowTex = vfxTextureBank.get('./assets/vfx/common/glow.webp');
 
   switch (spec.shape) {
     case 'tornado': {
+      // Official Yasuo Q3 Tempest Tornado: layered swirling wind cone + outer vortex + ground swirl!
       const g = new THREE.Group();
-      const cone = new THREE.Mesh(
-        new THREE.ConeGeometry(0.95 * s, 2.6 * s, 10, 1, true),
+      const swirlTex = vfxTextureBank.get('./assets/vfx/yasuo/wind_swirl.webp');
+      const blendTex = vfxTextureBank.get('./assets/vfx/yasuo/tornado_blend.webp');
+
+      const outerCone = new THREE.Mesh(
+        new THREE.ConeGeometry(1.1 * s, 2.9 * s, 14, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xbae6fd,
+          map: swirlTex ?? undefined,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      outerCone.rotation.x = Math.PI;
+      outerCone.position.y = 1.45 * s;
+
+      const innerCyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.65 * s, 0.25 * s, 2.5 * s, 12, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xe0f2fe,
+          map: blendTex ?? swirlTex ?? undefined,
+          transparent: true,
+          opacity: 0.78,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      innerCyl.position.y = 1.25 * s;
+
+      const groundVortex = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.8 * s, 2.8 * s),
+        new THREE.MeshBasicMaterial({
+          color: 0x7dd3fc,
+          map: swirlTex ?? undefined,
+          alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
+          transparent: true,
+          opacity: 0.82,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      groundVortex.rotation.x = -Math.PI / 2;
+      groundVortex.position.y = 0.08;
+
+      g.add(outerCone, innerCyl, groundVortex);
+      return g;
+    }
+
+    case 'shuriken': {
+      // Crisp 3-blade spinning metallic Zed Razor Shuriken + crimson energy trail aura
+      const g = new THREE.Group();
+      const steelMat = new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        metalness: 0.85,
+        roughness: 0.22,
+        emissive: 0x334155,
+        emissiveIntensity: 0.35,
+      });
+      const edgeMat = new THREE.MeshBasicMaterial({
+        color: spec.color,
+        transparent: true,
+        opacity: 0.92,
+      });
+
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * s, 0.18 * s, 0.08 * s, 10), edgeMat);
+      g.add(hub);
+
+      const bladeGeo = new THREE.ConeGeometry(0.18 * s, 0.72 * s, 4);
+      bladeGeo.rotateX(Math.PI / 2);
+      bladeGeo.translate(0, 0, 0.42 * s);
+      for (let i = 0; i < 3; i++) {
+        const arm = new THREE.Group();
+        arm.rotation.y = (i * Math.PI * 2) / 3;
+        const blade = new THREE.Mesh(bladeGeo, steelMat);
+        blade.scale.set(1, 0.28, 1);
+        arm.add(blade);
+        g.add(arm);
+      }
+
+      const spinRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.55 * s, 0.78 * s, 20),
         new THREE.MeshBasicMaterial({
           color: spec.color,
           transparent: true,
-          opacity: 0.72,
+          opacity: 0.78,
+          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
+          depthWrite: false,
         }),
       );
-      cone.rotation.x = Math.PI;
-      cone.position.y = 1.2;
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.8 * s, 0.12, 6, 16),
-        new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.8 }),
+      spinRing.rotation.x = -Math.PI / 2;
+
+      const aura = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.9 * s, 1.9 * s),
+        new THREE.MeshBasicMaterial({
+          color: spec.color,
+          map: glowTex ?? undefined,
+          alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
       );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 1.1;
-      g.add(cone, ring);
+      aura.rotation.x = -Math.PI / 2;
+      aura.position.y = -0.04;
+      g.add(spinRing, aura);
       return g;
     }
-    case 'shuriken': {
-      const g = new THREE.Group();
-      const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.95 * s, 0.08, 0.24 * s), mat);
-      const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.24 * s, 0.08, 0.95 * s), mat);
-      g.add(b1, b2);
-      return g;
-    }
+
     case 'crescent': {
-      const mesh = new THREE.Mesh(
-        new THREE.TorusGeometry(1.5 * s, 0.22 * s, 8, 20, Math.PI),
-        new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.9 }),
+      // Official Ezreal R Trueshot Barrage / Riven R2 Wind Slash crescent wave!
+      const g = new THREE.Group();
+      const tex = spec.vfxTex
+        ? vfxTextureBank.get(spec.vfxTex)
+        : vfxTextureBank.get('./assets/vfx/ezreal/r_bow.webp');
+
+      const arc = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.8 * s, 2.4 * s),
+        new THREE.MeshBasicMaterial({
+          color: spec.color,
+          map: tex ?? undefined,
+          alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
       );
-      mesh.rotation.x = Math.PI / 2;
-      mesh.rotation.z = -Math.PI / 2;
-      return mesh;
+      arc.rotation.x = -Math.PI / 2;
+      arc.rotation.z = Math.PI;
+
+      const core = new THREE.Mesh(
+        new THREE.TorusGeometry(1.35 * s, 0.14 * s, 8, 22, Math.PI),
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      core.rotation.x = Math.PI / 2;
+      core.rotation.z = -Math.PI / 2;
+      g.add(arc, core);
+      return g;
     }
+
     case 'wand': {
-      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.12 * s, 0.12 * s, 1.3 * s, 8), mat);
-      mesh.rotation.z = Math.PI / 2;
-      return mesh;
+      // Lux W Prismatic Barrier spinning luminous baton
+      const g = new THREE.Group();
+      const wandMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11 * s, 0.11 * s, 1.45 * s, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+      );
+      wandMesh.rotation.z = Math.PI / 2;
+      const halo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          color: spec.color,
+          map: glowTex ?? undefined,
+          transparent: true,
+          opacity: 0.82,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      halo.scale.setScalar(1.8 * s);
+      g.add(wandMesh, halo);
+      return g;
     }
+
     case 'bolt': {
-      const mesh = new THREE.Mesh(new THREE.ConeGeometry(0.2 * s, 1.1 * s, 6), mat);
-      mesh.rotation.x = Math.PI / 2;
-      return mesh;
+      // Ezreal Q / Vayne E / Ranged AA energy bolt with official trail ribbon + glowing head
+      const g = new THREE.Group();
+      const trailTex = spec.vfxTex
+        ? vfxTextureBank.get(spec.vfxTex)
+        : vfxTextureBank.get('./assets/vfx/ezreal/q_trail.webp');
+
+      const ribbon = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.65 * s, 2.2 * s),
+        new THREE.MeshBasicMaterial({
+          color: spec.color,
+          map: trailTex ?? glowTex ?? undefined,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      ribbon.rotation.x = -Math.PI / 2;
+      ribbon.position.z = -0.65 * s;
+
+      const tip = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          color: 0xffffff,
+          map: glowTex ?? undefined,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      tip.scale.setScalar(0.85 * s);
+      tip.position.z = 0.25 * s;
+      g.add(ribbon, tip);
+      return g;
     }
+
     default: {
-      return new THREE.Mesh(new THREE.SphereGeometry(0.32 * s, 10, 8), mat);
+      // Luminous textured energy orb (Annie Q fireball, Lee Sin Q Sonic Wave, Lux Q, Turret shot, Minion bolt)
+      const g = new THREE.Group();
+      const orbTex = spec.vfxTex ? vfxTextureBank.get(spec.vfxTex) : glowTex;
+
+      const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          color: spec.color,
+          map: orbTex ?? glowTex ?? undefined,
+          transparent: true,
+          opacity: 0.96,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      sprite.scale.setScalar(1.35 * s);
+
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22 * s, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      );
+      g.add(sprite, core);
+      return g;
     }
   }
 }
@@ -126,7 +320,7 @@ export class ProjectileSystem {
   public spawn(spec: ProjectileSpec): void {
     const mesh = createProjectileMesh(spec);
     const start = spec.origin.clone();
-    start.y = Math.max(0.85, start.y);
+    start.y = spec.shape === 'tornado' ? 0.05 : Math.max(0.85, start.y);
     mesh.position.copy(start);
     mesh.rotation.y = Math.atan2(spec.dirX, spec.dirZ);
     this.scene.add(mesh);
@@ -141,9 +335,13 @@ export class ProjectileSystem {
       returning: false,
       hitIds: new Set(),
       mesh,
+      trailTimer: 0,
     });
   }
 
+  /**
+   * Spawns Yasuo's Wind Wall textured with official windwall_dust + glowing ground wind crack!
+   */
   public spawnWindWall(
     team: Team,
     origin: THREE.Vector3,
@@ -153,30 +351,63 @@ export class ProjectileSystem {
     duration: number,
   ): void {
     const center = new THREE.Vector3(origin.x + dirX * 2.8, 0, origin.z + dirZ * 2.8);
-    // Perpendicular vector along the wall
     const px = -dirZ;
     const pz = dirX;
     const half = width * 0.5;
     const start = new THREE.Vector3(center.x - px * half, 0, center.z - pz * half);
     const end = new THREE.Vector3(center.x + px * half, 0, center.z + pz * half);
 
+    const dustTex = vfxTextureBank.get('./assets/vfx/yasuo/windwall_dust.webp');
+    const swirlTex = vfxTextureBank.get('./assets/vfx/yasuo/wind_swirl.webp');
+    const crackTex = vfxTextureBank.get('./assets/vfx/yasuo/windwall_crack.webp');
+    const edgeAlpha = vfxTextureBank.getEdgeFeatherAlphaMap() ?? undefined;
+
     const group = new THREE.Group();
-    const curtain = new THREE.Mesh(
-      new THREE.BoxGeometry(width, 2.5, 0.24),
+    const curtainMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      map: swirlTex ?? dustTex ?? undefined,
+      alphaMap: edgeAlpha,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const curtainFront = new THREE.Mesh(new THREE.PlaneGeometry(width, 2.75), curtainMat);
+    curtainFront.position.set(0, 1.38, 0.08);
+
+    const curtainBack = new THREE.Mesh(
+      new THREE.PlaneGeometry(width * 0.98, 2.5),
       new THREE.MeshBasicMaterial({
-        color: 0x38bdf8,
+        color: 0xe0f2fe,
+        map: dustTex ?? swirlTex ?? undefined,
+        alphaMap: edgeAlpha,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.56,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
-    curtain.position.y = 1.25;
-    const baseLine = new THREE.Mesh(
-      new THREE.BoxGeometry(width, 0.1, 0.45),
-      new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85 }),
+    curtainBack.position.set(0, 1.25, -0.08);
+
+    const baseCrack = new THREE.Mesh(
+      new THREE.PlaneGeometry(width * 1.12, 1.45),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        map: crackTex ?? undefined,
+        alphaMap: edgeAlpha,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
     );
-    baseLine.position.y = 0.06;
-    group.add(curtain, baseLine);
+    baseCrack.rotation.x = -Math.PI / 2;
+    baseCrack.position.y = 0.07;
+
+    group.add(curtainFront, curtainBack, baseCrack);
     group.position.copy(center);
     group.rotation.y = Math.atan2(dirX, dirZ);
     this.scene.add(group);
@@ -194,10 +425,12 @@ export class ProjectileSystem {
   }
 
   public update(dt: number, ctx: CombatContext): void {
-    // Update Wind Walls
+    // Update Wind Walls with subtle shimmering wind breath
     for (let i = this.windWalls.length - 1; i >= 0; i--) {
       const w = this.windWalls[i];
       w.remaining -= dt;
+      const pulse = 0.96 + Math.sin(w.remaining * 9) * 0.05;
+      w.mesh.scale.set(1, pulse, 1);
       if (w.remaining <= 0) {
         this.removeObj(w.mesh);
         this.windWalls.splice(i, 1);
@@ -260,7 +493,6 @@ export class ProjectileSystem {
           }
         }
       } else {
-        // Linear projectile
         const step = spec.speed * dt;
         p.position.x += p.dirX * step;
         p.position.z += p.dirZ * step;
@@ -297,12 +529,24 @@ export class ProjectileSystem {
         }
       }
 
-      // Animate visual projectile
+      // Animate visual projectile & subtle trail particles for signature skills
       p.mesh.position.copy(p.position);
       if (spec.shape === 'tornado' || spec.shape === 'shuriken' || spec.shape === 'wand') {
-        p.mesh.rotation.y += dt * 14;
+        p.mesh.rotation.y += dt * (spec.shape === 'tornado' ? 11 : 16);
       } else {
         p.mesh.rotation.y = Math.atan2(p.dirX, p.dirZ);
+      }
+
+      p.trailTimer -= dt;
+      if (p.trailTimer <= 0 && (spec.shape === 'tornado' || spec.shape === 'crescent' || (spec.scale ?? 1) >= 1.15)) {
+        p.trailTimer = 0.065;
+        ctx.vfx.spawnBurst(
+          p.position,
+          spec.color,
+          1,
+          1.4,
+          spec.vfxTex ?? './assets/vfx/common/glow.webp',
+        );
       }
 
       if (expired) {
@@ -327,7 +571,8 @@ export class ProjectileSystem {
           wall.end.z,
         )
       ) {
-        ctx.vfx.spawnBurst(p.position, 0x7dd3fc, 10, 5.5);
+        ctx.vfx.spawnBurst(p.position, 0x7dd3fc, 10, 5.5, './assets/vfx/yasuo/wind_swirl.webp');
+        ctx.vfx.spawnRing(p.position, 0.3, 1.8, 0xbae6fd, 0.28, './assets/vfx/yasuo/wind_swirl.webp');
         ctx.vfx.spawnPopup(p.position, '风墙格挡!', 'status');
         ctx.playSfx('skill_wind');
         return true;
@@ -345,11 +590,6 @@ export class ProjectileSystem {
 
   private removeObj(obj: THREE.Object3D): void {
     this.scene.remove(obj);
-    obj.traverse((c) => {
-      const m = c as THREE.Mesh;
-      m.geometry?.dispose();
-      if (Array.isArray(m.material)) m.material.forEach((x) => x.dispose());
-      else m.material?.dispose();
-    });
+    disposeObject3D(obj);
   }
 }

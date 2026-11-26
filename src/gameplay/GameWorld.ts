@@ -14,18 +14,21 @@ import {
 import { getHeroConfig } from '../heroes/heroRegistry';
 import { executeAutoAttack, executeHeroSkill } from '../heroes/skillExecutors';
 import { audioManager, type SfxName } from '../assets/AudioManager';
+import type { BuiltBattlefieldMap } from '../assets/BattlefieldMapBuilder';
 import {
   disposeObject3D,
   loadBattlefieldMap,
   loadHeroModelOnDemand,
 } from '../assets/ModelLoader';
+import { vfxTextureBank } from '../assets/VfxTextureBank';
+import { worldModelBank } from '../assets/WorldModelBank';
 import type { RenderEngine } from '../engine/RenderEngine';
 import { VFXManager } from '../engine/VFXManager';
 import { CastIndicator3D } from '../input/CastIndicator3D';
 import type { SkillAimState } from '../input/TouchInputManager';
 import type { CombatUnit, DamageType, Team, WindWallSegment } from '../types/combat';
 import type { HeroId, SkillSlot } from '../types/hero';
-import type { HudSnapshot, ItemConfig, MapTheme, QualityLevel } from '../types/game';
+import type { HudSnapshot, ItemConfig, MapTheme, MinimapUnitDot, QualityLevel } from '../types/game';
 import { BattlefieldManager, MinionEntity } from './BattlefieldManager';
 import type { ActiveProjectileInfo, CombatContext, ProjectileSpec, ZedShadowInstance } from './CombatContext';
 import { EnemyAI } from './EnemyAI';
@@ -50,6 +53,8 @@ export class GameWorld implements CombatContext {
   private readonly enemyAI = new EnemyAI();
 
   private mapRoot: THREE.Group | null = null;
+  private mapHandle: BuiltBattlefieldMap | null = null;
+  private currentTheme: MapTheme = 'mid';
   private battlefield: BattlefieldManager | null = null;
   public playerHero: HeroEntity | null = null;
   public enemyHero: HeroEntity | null = null;
@@ -89,14 +94,25 @@ export class GameWorld implements CombatContext {
     this.cleanupMatch();
     this.winner = null;
     this.elapsedSec = 0;
+    this.currentTheme = theme;
     this.renderEngine.setThemeAtmosphere(theme);
 
-    opts?.onProgress?.(12, '加载中路战场地形...');
+    opts?.onProgress?.(10, '加载官方小兵、防御塔模型与技能特效贴图...');
+    await Promise.all([
+      worldModelBank.preload(theme, (txt) => opts?.onProgress?.(18, txt)),
+      vfxTextureBank.preloadCommon(),
+      vfxTextureBank.preloadHero(playerHeroId),
+      vfxTextureBank.preloadHero(enemyHeroId),
+    ]);
+    vfxTextureBank.pruneUnusedHeroes([playerHeroId, enemyHeroId]);
+
+    opts?.onProgress?.(26, '加载官方中路战场地形...');
     const mapRes = await loadBattlefieldMap(theme);
+    this.mapHandle = mapRes;
     this.mapRoot = mapRes.root;
     this.scene.add(this.mapRoot);
 
-    this.battlefield = new BattlefieldManager(this.scene);
+    this.battlefield = new BattlefieldManager(this.scene, theme);
 
     const playerCfg = getHeroConfig(playerHeroId);
     const enemyCfg = getHeroConfig(enemyHeroId);
@@ -106,16 +122,16 @@ export class GameWorld implements CombatContext {
     this.scene.add(this.playerHero.root, this.enemyHero.root);
 
     // Strictly on-demand loading: ONLY the 2 active champions enter GPU memory!
-    opts?.onProgress?.(36, `按需加载己方英雄 ${playerCfg.name}...`);
+    opts?.onProgress?.(44, `按需加载己方英雄 ${playerCfg.name}...`);
     const playerModel = await loadHeroModelOnDemand(playerCfg, {
       skinId: opts?.playerSkinId,
-      onProgress: (txt) => opts?.onProgress?.(48, `${playerCfg.name}: ${txt}`),
+      onProgress: (txt) => opts?.onProgress?.(54, `${playerCfg.name}: ${txt}`),
     });
     this.playerHero.attachModel(playerModel);
 
-    opts?.onProgress?.(72, `按需加载敌方对手 ${enemyCfg.name}...`);
+    opts?.onProgress?.(74, `按需加载敌方对手 ${enemyCfg.name}...`);
     const enemyModel = await loadHeroModelOnDemand(enemyCfg, {
-      onProgress: (txt) => opts?.onProgress?.(86, `${enemyCfg.name}: ${txt}`),
+      onProgress: (txt) => opts?.onProgress?.(88, `${enemyCfg.name}: ${txt}`),
     });
     this.enemyHero.attachModel(enemyModel);
 
@@ -145,7 +161,13 @@ export class GameWorld implements CombatContext {
       this.playerHero.detachModel();
       this.playerHero.swapHeroConfig(nextCfg);
 
-      const loaded = await loadHeroModelOnDemand(nextCfg);
+      const [loaded] = await Promise.all([
+        loadHeroModelOnDemand(nextCfg),
+        vfxTextureBank.preloadHero(newHeroId),
+      ]);
+      if (this.enemyHero) {
+        vfxTextureBank.pruneUnusedHeroes([newHeroId, this.enemyHero.config.id]);
+      }
       this.playerHero.attachModel(loaded);
       this.vfx.spawnRing(this.playerHero.position, 0.4, 3.2, 0x0ac8b9, 0.45);
       this.playSfx('level_up');
@@ -433,6 +455,8 @@ export class GameWorld implements CombatContext {
 
       // Update Heroes, AI, Battlefield & Projectiles
       this.enemyAI.update(dt, this.enemyHero, this);
+      this.playerHero.inBrush = this.mapHandle?.isInsideBrush?.(this.playerHero.position) ?? false;
+      this.enemyHero.inBrush = this.mapHandle?.isInsideBrush?.(this.enemyHero.position) ?? false;
       this.playerHero.update(dt, this);
       this.enemyHero.update(dt, this);
       this.battlefield.update(dt, this);
@@ -455,6 +479,7 @@ export class GameWorld implements CombatContext {
       }
     }
 
+    this.mapHandle?.update?.(dt, [this.playerHero.position, this.enemyHero.position]);
     this.vfx.update(dt);
     this.renderEngine.followTarget(this.playerHero.position, dt);
     this.renderEngine.render();
@@ -596,6 +621,8 @@ export class GameWorld implements CombatContext {
       }
       // Shield absorption
       finalDmg = target.absorbShield(finalDmg);
+    } else if (target instanceof MinionEntity) {
+      target.triggerHitFlash();
     }
 
     target.hp = Math.max(0, target.hp - finalDmg);
@@ -667,6 +694,8 @@ export class GameWorld implements CombatContext {
       }
     } else if (victim.kind === 'turret') {
       victim.alive = false;
+      this.battlefield?.blueTurret.syncDamageVisual(this);
+      this.battlefield?.redTurret.syncDamageVisual(this);
       this.vfx.spawnBurst(victim.position, 0xfbbf24, 32, 10);
       this.vfx.spawnRing(victim.position, 0.8, 6.5, 0xf97316, 0.65);
       this.callbacks.onAnnounce(`${victim.name} 已被摧毁！`, victim.team === 'red' ? 'blue' : 'red');
@@ -745,6 +774,39 @@ export class GameWorld implements CombatContext {
     const p = this.playerHero!;
     const e = this.enemyHero!;
     const reqXp = xpForNextLevel(p.level);
+
+    const minimapUnits: MinimapUnitDot[] = [];
+    if (p.alive) minimapUnits.push({ x: p.position.x, z: p.position.z, team: 'blue', kind: 'hero' });
+    if (e.alive) minimapUnits.push({ x: e.position.x, z: e.position.z, team: 'red', kind: 'hero' });
+    if (this.battlefield) {
+      if (this.battlefield.blueTurret.alive) {
+        minimapUnits.push({
+          x: this.battlefield.blueTurret.position.x,
+          z: this.battlefield.blueTurret.position.z,
+          team: 'blue',
+          kind: 'turret',
+        });
+      }
+      if (this.battlefield.redTurret.alive) {
+        minimapUnits.push({
+          x: this.battlefield.redTurret.position.x,
+          z: this.battlefield.redTurret.position.z,
+          team: 'red',
+          kind: 'turret',
+        });
+      }
+      for (const m of this.battlefield.minions) {
+        if (m.alive) {
+          minimapUnits.push({ x: m.position.x, z: m.position.z, team: m.team, kind: 'minion' });
+        }
+      }
+    }
+
+    const passiveReady =
+      (p.config.id === 'annie' && p.anniePassiveStacks >= 4) ||
+      (p.config.id === 'darius' && p.dariusNoxianMightTimer > 0) ||
+      (p.config.id === 'yasuo' && p.yasuoQStacks >= 2);
+
     return {
       elapsedSec: this.elapsedSec,
       blueKills: p.kills,
@@ -769,6 +831,8 @@ export class GameWorld implements CombatContext {
       respawnRemaining: p.alive ? 0 : Math.ceil(p.respawnTimer),
       playerHeroId: p.config.id,
       enemyHeroId: e.config.id,
+      theme: this.currentTheme,
+      passiveReady,
       skills: {
         Q: p.buildSkillHudState('Q', this),
         W: p.buildSkillHudState('W', this),
@@ -776,6 +840,7 @@ export class GameWorld implements CombatContext {
         R: p.buildSkillHudState('R', this),
       },
       ownedItemIds: [...p.ownedItemIds],
+      minimapUnits,
       fps: Math.round(this.fpsSmoothed),
       quality: this.renderEngine.getQuality(),
       winner: this.winner,
@@ -814,6 +879,7 @@ export class GameWorld implements CombatContext {
       this.scene.remove(this.mapRoot);
       disposeObject3D(this.mapRoot);
       this.mapRoot = null;
+      this.mapHandle = null;
     }
   }
 }

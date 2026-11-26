@@ -2,6 +2,8 @@ import {
   bindImageWithFallback,
   getHeroAvatarCandidates,
   getItemIconCandidates,
+  getPassiveIconCandidates,
+  getRecallIconCandidates,
   getSkillIconCandidates,
   prefetchChampionMeta,
 } from '../assets/AssetManager';
@@ -12,6 +14,7 @@ import type { TouchInputManager } from '../input/TouchInputManager';
 import type { Team } from '../types/combat';
 import type { HudSnapshot, ItemConfig, QualityLevel } from '../types/game';
 import type { HeroId, SkillSlot } from '../types/hero';
+import { MinimapOverlay } from './MinimapOverlay';
 
 export interface HudCallbacks {
   onQualityCycle: (next: QualityLevel) => void;
@@ -35,9 +38,11 @@ export class HUDManager {
   private readonly callbacks: HudCallbacks;
 
   private boundHeroId: HeroId | null = null;
+  private lastPassiveReady = false;
   private announceTimer: number | null = null;
   private shopOpen = false;
   private debugOpen = false;
+  private minimapCollapsed = false;
 
   // Cached DOM references updated every HUD tick
   private elBlueKills!: HTMLElement;
@@ -60,11 +65,15 @@ export class HUDManager {
   private elVitalResFill!: HTMLElement;
   private elVitalResText!: HTMLElement;
   private elVitalStats!: HTMLElement;
+  private elPassiveBtn!: HTMLButtonElement;
+  private elPassiveImg!: HTMLImageElement;
   private elShopDrawer!: HTMLElement;
   private elShopGoldTag!: HTMLElement;
   private elRespawn!: HTMLElement;
   private elRespawnSec!: HTMLElement;
   private elMatchEnd!: HTMLElement;
+  private elMinimapWrap!: HTMLElement;
+  private minimap!: MinimapOverlay;
 
   private skillButtons: Record<SkillSlot, {
     btn: HTMLElement;
@@ -73,6 +82,7 @@ export class HUDManager {
     stackBadge: HTMLElement;
     costBadge: HTMLElement;
     lvlBtn: HTMLButtonElement;
+    lastIconKey: string;
   }> = {} as never;
 
   constructor(container: HTMLElement, touchInput: TouchInputManager, callbacks: HudCallbacks) {
@@ -122,6 +132,12 @@ export class HUDManager {
         </div>
       </div>
 
+      <!-- 官方召唤师峡谷小地图（点击可收起/展开） -->
+      <div id="hud-minimap-wrap" class="hud-minimap-wrap hud-interactive" title="点击收起/展开小地图">
+        <canvas id="hud-minimap-canvas" width="128" height="128"></canvas>
+        <span class="minimap-tag">小地图</span>
+      </div>
+
       <!-- 左上角取消施法区 -->
       <div id="cancel-cast-zone" class="cancel-cast-zone">✕ 拖至此取消施法</div>
 
@@ -145,6 +161,10 @@ export class HUDManager {
             <img id="vital-avatar" alt="hero" />
             <span id="vital-lvl" class="vital-lvl">1</span>
           </div>
+          <button id="vital-passive-btn" class="vital-passive-btn hud-interactive" type="button" title="查看被动技能">
+            <img id="vital-passive-img" alt="被动" />
+            <span class="passive-badge">P</span>
+          </button>
           <div class="vital-bars">
             <div class="vital-track">
               <div id="vital-hp-fill" class="vital-fill-hp" style="width:100%"></div>
@@ -159,9 +179,12 @@ export class HUDManager {
         </div>
       </div>
 
-      <!-- 右下角手游 MOBA 技能轮盘（普攻 A + Q/W/E/R + 回城 B） -->
+      <!-- 右下角手游 MOBA 技能轮盘（普攻 A + Q/W/E/R + 官方图标回城 B） -->
       <div class="skill-wheel">
-        <button id="btn-recall" class="btn-recall hud-interactive" type="button">B<br/>回城</button>
+        <button id="btn-recall" class="btn-recall hud-interactive" type="button" title="回城 (B)">
+          <img id="recall-icon-img" alt="回城" />
+          <span class="recall-key-badge">B</span>
+        </button>
         ${(['Q', 'W', 'E', 'R'] as SkillSlot[])
           .map(
             (slot) => `
@@ -216,11 +239,34 @@ export class HUDManager {
     this.elVitalResFill = this.container.querySelector('#vital-res-fill')!;
     this.elVitalResText = this.container.querySelector('#vital-res-text')!;
     this.elVitalStats = this.container.querySelector('#vital-stats')!;
+    this.elPassiveBtn = this.container.querySelector('#vital-passive-btn') as HTMLButtonElement;
+    this.elPassiveImg = this.container.querySelector('#vital-passive-img') as HTMLImageElement;
     this.elShopDrawer = this.container.querySelector('#shop-drawer')!;
     this.elShopGoldTag = this.container.querySelector('#shop-gold-tag')!;
     this.elRespawn = this.container.querySelector('#respawn-banner')!;
     this.elRespawnSec = this.container.querySelector('#respawn-sec')!;
     this.elMatchEnd = this.container.querySelector('#match-end-overlay')!;
+    this.elMinimapWrap = this.container.querySelector('#hud-minimap-wrap')!;
+    this.minimap = new MinimapOverlay(this.container.querySelector('#hud-minimap-canvas') as HTMLCanvasElement);
+
+    // Bind official Recall icon
+    const recallImg = this.container.querySelector('#recall-icon-img') as HTMLImageElement;
+    bindImageWithFallback(recallImg, getRecallIconCandidates());
+
+    // Toggle minimap compact state on tap
+    this.elMinimapWrap.addEventListener('click', () => {
+      this.minimapCollapsed = !this.minimapCollapsed;
+      this.elMinimapWrap.classList.toggle('collapsed', this.minimapCollapsed);
+      audioManager.playSfx('ui_click');
+    });
+
+    // Show hero passive tooltip on tap
+    this.elPassiveBtn.addEventListener('click', () => {
+      if (!this.boundHeroId) return;
+      const hero = getHeroConfig(this.boundHeroId);
+      audioManager.playSfx('ui_click');
+      this.showAnnouncement(`被动 · ${hero.passive.name}：${hero.passive.desc}`, 'gold');
+    });
 
     // Wire TouchInputManager controls
     const cancelZone = this.container.querySelector('#cancel-cast-zone') as HTMLElement;
@@ -236,7 +282,7 @@ export class HUDManager {
       const costBadge = btn.querySelector(`[data-skill-cost='${slot}']`) as HTMLElement;
       const lvlBtn = btn.querySelector(`[data-skill-lvl='${slot}']`) as HTMLButtonElement;
 
-      this.skillButtons[slot] = { btn, icon, cdMask, stackBadge, costBadge, lvlBtn };
+      this.skillButtons[slot] = { btn, icon, cdMask, stackBadge, costBadge, lvlBtn, lastIconKey: '' };
       this.touchInput.bindSkillButton(btn, slot);
 
       lvlBtn.addEventListener('click', (e) => {
@@ -321,19 +367,35 @@ export class HUDManager {
   public syncHeroIcons(heroId: HeroId): void {
     if (this.boundHeroId === heroId) return;
     this.boundHeroId = heroId;
+    this.lastPassiveReady = false;
     const hero = getHeroConfig(heroId);
     prefetchChampionMeta(hero);
 
     this.elDebugSelect.value = heroId;
     bindImageWithFallback(this.elVitalAvatar, getHeroAvatarCandidates(hero));
+    bindImageWithFallback(this.elPassiveImg, getPassiveIconCandidates(hero, false));
 
     for (const slot of ['Q', 'W', 'E', 'R'] as SkillSlot[]) {
+      this.skillButtons[slot].lastIconKey = '';
       bindImageWithFallback(this.skillButtons[slot].icon, getSkillIconCandidates(hero, slot));
     }
   }
 
   public update(snap: HudSnapshot): void {
     this.syncHeroIcons(snap.playerHeroId);
+    const hero = getHeroConfig(snap.playerHeroId);
+
+    // Passive empowered state icon (e.g. Annie 4-stack Pyromania, Darius Noxian Might)
+    if (snap.passiveReady !== this.lastPassiveReady) {
+      this.lastPassiveReady = snap.passiveReady;
+      this.elPassiveBtn.classList.toggle('ready', snap.passiveReady);
+      bindImageWithFallback(this.elPassiveImg, getPassiveIconCandidates(hero, snap.passiveReady));
+    }
+
+    // Minimap update
+    if (!this.minimapCollapsed) {
+      this.minimap.render(snap.theme, snap.minimapUnits);
+    }
 
     this.elBlueKills.textContent = String(snap.blueKills);
     this.elRedKills.textContent = String(snap.redKills);
@@ -369,12 +431,22 @@ export class HUDManager {
       this.elRecallFill.style.width = `${(snap.recallProgress * 100).toFixed(0)}%`;
     }
 
-    // Skills
+    // Skills (including dynamic official recast / state icons!)
     for (const slot of ['Q', 'W', 'E', 'R'] as SkillSlot[]) {
       const st = snap.skills[slot];
       const ui = this.skillButtons[slot];
       ui.btn.classList.toggle('recast', st.recastActive);
       ui.btn.classList.toggle('disabled', !st.canCast && !st.isPassive);
+
+      const desiredIconKey = st.dynamicIconPath ?? 'base';
+      if (ui.lastIconKey !== desiredIconKey) {
+        ui.lastIconKey = desiredIconKey;
+        if (st.dynamicIconPath) {
+          bindImageWithFallback(ui.icon, [st.dynamicIconPath, ...getSkillIconCandidates(hero, slot)]);
+        } else {
+          bindImageWithFallback(ui.icon, getSkillIconCandidates(hero, slot));
+        }
+      }
 
       if (st.cooldownRemaining > 0.05) {
         ui.cdMask.classList.remove('hidden');

@@ -1,5 +1,6 @@
 import { CDRAGON_ZH_VO_BASE } from '../config/constants';
 import type { HeroConfig } from '../types/hero';
+import { hasLocalAsset, isLocalManifestLoaded } from './AssetManager';
 
 export type SfxName =
   | 'attack_melee'
@@ -130,9 +131,13 @@ class AudioManagerImpl {
       this.loadingKeys.delete(key);
       return;
     }
+    const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+    const manifestLoaded = !isDev && isLocalManifestLoaded();
     for (const ext of ['ogg', 'mp3', 'wav']) {
+      const rel = `./assets/audio/sfx/${key}.${ext}`;
+      if (manifestLoaded && !hasLocalAsset(rel)) continue;
       try {
-        const res = await fetch(`./assets/audio/sfx/${key}.${ext}`);
+        const res = await fetch(rel);
         if (!res.ok) continue;
         const ct = res.headers.get('content-type') ?? '';
         if (ct.includes('text/html')) continue;
@@ -167,57 +172,68 @@ class AudioManagerImpl {
     switch (name) {
       case 'attack_melee':
       case 'skill_slash': {
-        this.noiseBurst(ctx, master, now, 0.14, 900, 2600, name === 'skill_slash' ? 0.24 : 0.16);
-        this.tone(ctx, master, 'sawtooth', now, 0.12, 340, 120, 0.14);
+        this.noiseBurst(ctx, master, now, 0.16, 1100, 3400, name === 'skill_slash' ? 0.26 : 0.16);
+        this.tone(ctx, master, 'sawtooth', now, 0.13, 420, 140, 0.14);
+        if (name === 'skill_slash') {
+          // Metallic blade ring harmonic
+          this.tone(ctx, master, 'triangle', now + 0.01, 0.18, 1680, 1120, 0.09);
+        }
         break;
       }
       case 'attack_ranged': {
-        this.tone(ctx, master, 'triangle', now, 0.11, 780, 320, 0.14);
+        this.tone(ctx, master, 'triangle', now, 0.12, 860, 340, 0.14);
+        this.noiseBurst(ctx, master, now, 0.08, 1800, 3800, 0.08);
         break;
       }
       case 'skill_wind': {
-        this.noiseBurst(ctx, master, now, 0.36, 420, 1800, 0.24);
-        this.tone(ctx, master, 'sine', now, 0.32, 260, 620, 0.12);
+        this.noiseBurst(ctx, master, now, 0.42, 360, 2200, 0.26);
+        this.tone(ctx, master, 'sine', now, 0.36, 220, 680, 0.12);
+        this.tone(ctx, master, 'triangle', now + 0.05, 0.28, 520, 940, 0.07);
         break;
       }
       case 'skill_fire': {
-        this.noiseBurst(ctx, master, now, 0.28, 180, 950, 0.26);
-        this.tone(ctx, master, 'sawtooth', now, 0.22, 180, 65, 0.18);
+        this.noiseBurst(ctx, master, now, 0.32, 160, 1200, 0.28);
+        this.tone(ctx, master, 'sawtooth', now, 0.24, 210, 62, 0.18);
+        this.tone(ctx, master, 'sine', now, 0.18, 130, 48, 0.16);
         break;
       }
       case 'skill_laser': {
-        this.tone(ctx, master, 'sawtooth', now, 0.38, 1100, 220, 0.2);
-        this.tone(ctx, master, 'sine', now, 0.38, 550, 110, 0.16);
+        this.tone(ctx, master, 'sawtooth', now, 0.44, 1240, 260, 0.18);
+        this.tone(ctx, master, 'sine', now, 0.44, 620, 130, 0.16);
+        this.tone(ctx, master, 'triangle', now + 0.04, 0.38, 1860, 920, 0.1);
         break;
       }
       case 'skill_dash': {
-        this.noiseBurst(ctx, master, now, 0.18, 600, 3200, 0.18);
-        this.tone(ctx, master, 'sine', now, 0.14, 240, 680, 0.12);
+        this.noiseBurst(ctx, master, now, 0.2, 650, 3600, 0.2);
+        this.tone(ctx, master, 'sine', now, 0.15, 240, 740, 0.12);
         break;
       }
       case 'skill_shield': {
-        this.tone(ctx, master, 'sine', now, 0.24, 520, 880, 0.14);
-        this.tone(ctx, master, 'triangle', now + 0.05, 0.2, 780, 1140, 0.1);
+        this.tone(ctx, master, 'sine', now, 0.26, 520, 920, 0.14);
+        this.tone(ctx, master, 'triangle', now + 0.05, 0.22, 780, 1220, 0.11);
         break;
       }
       case 'skill_impact': {
-        this.tone(ctx, master, 'sine', now, 0.18, 160, 48, 0.25);
-        this.noiseBurst(ctx, master, now, 0.14, 140, 750, 0.18);
+        this.tone(ctx, master, 'sine', now, 0.22, 180, 44, 0.28);
+        this.noiseBurst(ctx, master, now, 0.16, 120, 880, 0.2);
+        this.tone(ctx, master, 'triangle', now, 0.11, 980, 360, 0.08);
         break;
       }
       case 'skill_ult': {
-        this.tone(ctx, master, 'sawtooth', now, 0.45, 220, 580, 0.18);
-        this.tone(ctx, master, 'sine', now + 0.06, 0.42, 110, 52, 0.25);
-        this.noiseBurst(ctx, master, now, 0.32, 300, 2000, 0.2);
+        this.tone(ctx, master, 'sawtooth', now, 0.5, 240, 640, 0.18);
+        this.tone(ctx, master, 'sine', now + 0.05, 0.48, 120, 46, 0.28);
+        this.tone(ctx, master, 'triangle', now + 0.08, 0.36, 880, 440, 0.11);
+        this.noiseBurst(ctx, master, now, 0.36, 260, 2400, 0.22);
         break;
       }
       case 'turret_lock': {
-        this.tone(ctx, master, 'square', now, 0.09, 980, 980, 0.11);
-        this.tone(ctx, master, 'square', now + 0.11, 0.09, 1280, 1280, 0.11);
+        this.tone(ctx, master, 'square', now, 0.08, 980, 980, 0.11);
+        this.tone(ctx, master, 'square', now + 0.1, 0.09, 1320, 1320, 0.12);
         break;
       }
       case 'turret_shot': {
-        this.tone(ctx, master, 'sawtooth', now, 0.2, 420, 110, 0.18);
+        this.tone(ctx, master, 'sawtooth', now, 0.22, 460, 105, 0.19);
+        this.noiseBurst(ctx, master, now, 0.12, 300, 1400, 0.12);
         break;
       }
       case 'gold': {
@@ -233,11 +249,13 @@ class AudioManagerImpl {
       }
       case 'recall': {
         this.tone(ctx, master, 'sine', now, 0.45, 360, 540, 0.11);
+        this.tone(ctx, master, 'triangle', now + 0.08, 0.38, 720, 1080, 0.07);
         break;
       }
       case 'kill': {
         this.tone(ctx, master, 'sawtooth', now, 0.18, 440, 440, 0.18);
-        this.tone(ctx, master, 'sawtooth', now + 0.15, 0.35, 660, 880, 0.2);
+        this.tone(ctx, master, 'sawtooth', now + 0.15, 0.38, 660, 880, 0.2);
+        this.tone(ctx, master, 'sine', now + 0.15, 0.42, 110, 55, 0.22);
         break;
       }
       case 'ui_click': {

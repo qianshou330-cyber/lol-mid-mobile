@@ -44,6 +44,15 @@ export interface SkillHudState {
   recastLabel?: string;
   badgeText?: string;
   isPassive?: boolean;
+  /** Optional dynamic official icon override (e.g. Yasuo Q3 tornado, Zed W2 swap, Yasuo R grey) */
+  dynamicIconPath?: string;
+}
+
+export interface MinimapUnitDot {
+  x: number;
+  z: number;
+  team: Team;
+  kind: 'hero' | 'turret' | 'minion';
 }
 
 export interface HudSnapshot {
@@ -70,8 +79,11 @@ export interface HudSnapshot {
   respawnRemaining: number;
   playerHeroId: HeroId;
   enemyHeroId: HeroId;
+  theme: MapTheme;
+  passiveReady: boolean;
   skills: Record<SkillSlot, SkillHudState>;
   ownedItemIds: string[];
+  minimapUnits: MinimapUnitDot[];
   fps: number;
   quality: QualityLevel;
   winner: Team | null;

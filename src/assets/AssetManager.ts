@@ -39,6 +39,10 @@ export async function loadLocalAssetManifest(): Promise<void> {
   }
 }
 
+export function isLocalManifestLoaded(): boolean {
+  return localManifestFiles.size > 0;
+}
+
 export function hasLocalAsset(relPath: string): boolean {
   const norm = relPath.replace(/^\.\//, '');
   return localManifestFiles.has(relPath) || localManifestFiles.has(norm);
@@ -127,6 +131,22 @@ export function getItemIconCandidates(item: ItemConfig): string[] {
     getProceduralItemIcon(item.id, item.name),
   );
   return out;
+}
+
+export function getPassiveIconCandidates(hero: HeroConfig, ready = false): string[] {
+  const out: string[] = [];
+  if (ready && (hero.id === 'annie' || hero.id === 'darius')) {
+    const readyPath = `./assets/ui/passives/${hero.id}_passive_ready.png`;
+    if (hasLocalAsset(readyPath)) out.push(readyPath);
+  }
+  const basePath = `./assets/ui/passives/${hero.id}_passive.png`;
+  if (hasLocalAsset(basePath)) out.push(basePath);
+  out.push(basePath, getProceduralHeroIcon(hero));
+  return out;
+}
+
+export function getRecallIconCandidates(): string[] {
+  return ['./assets/ui/skills/recall.png'];
 }
 
 export function prefetchChampionMeta(hero: HeroConfig): void {

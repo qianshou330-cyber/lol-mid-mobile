@@ -3,11 +3,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { HeroConfig } from '../types/hero';
 import type { MapTheme } from '../types/game';
 import { loadLolModelFromSources, type LolSkeletalDriver } from './LolModelLoader';
-import {
-  createProceduralHeroRig,
-  createProceduralMidMap,
-  type ProceduralRigRefs,
-} from './ProceduralModels';
+import { createProceduralHeroRig, type ProceduralRigRefs } from './ProceduralModels';
+import { buildOfficialBattlefieldMap, type BuiltBattlefieldMap } from './BattlefieldMapBuilder';
+import { hasLocalAsset, isLocalManifestLoaded } from './AssetManager';
 
 export type ModelBackendKind = 'glb' | 'lmesh' | 'procedural';
 
@@ -23,17 +21,25 @@ export interface LoadedHeroModel {
   sourcePath: string;
 }
 
+export interface MapCalibration {
+  scale?: number;
+  offsetX?: number;
+  offsetY?: number;
+  offsetZ?: number;
+  yawOffset?: number;
+}
+
 const gltfLoader = new GLTFLoader();
 
 /**
- * Recursively frees every GPU BufferGeometry, Material, and Texture attached to an Object3D.
- * Crucial for protecting mobile browser WebGL VRAM when switching between the 10 heroes.
+ * Recursively frees every non-shared GPU BufferGeometry, Material, and Texture attached to an Object3D.
+ * Respects `userData.shared === true` so cached minion/turret/VFX assets remain valid for other instances.
  */
 export function disposeObject3D(obj: THREE.Object3D | null | undefined): void {
   if (!obj) return;
   obj.traverse((child) => {
     const mesh = child as THREE.Mesh;
-    if (mesh.geometry) {
+    if (mesh.geometry && !mesh.geometry.userData?.shared) {
       mesh.geometry.dispose();
     }
     const mat = mesh.material;
@@ -46,11 +52,12 @@ export function disposeObject3D(obj: THREE.Object3D | null | undefined): void {
 }
 
 function disposeMaterial(mat: THREE.Material): void {
+  if (mat.userData?.shared) return;
   const rec = mat as unknown as Record<string, unknown>;
-  for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
-    const tex = rec[key];
-    if (tex && typeof (tex as THREE.Texture).dispose === 'function') {
-      (tex as THREE.Texture).dispose();
+  for (const key of ['map', 'alphaMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
+    const tex = rec[key] as THREE.Texture | undefined;
+    if (tex && typeof tex.dispose === 'function' && !tex.userData?.shared) {
+      tex.dispose();
     }
   }
   mat.dispose();
@@ -65,6 +72,10 @@ async function tryLoadGlb(url: string, timeoutMs = 2200): Promise<{
   animations: THREE.AnimationClip[];
 } | null> {
   if ((window as unknown as { __INLINE_ASSETS__?: unknown }).__INLINE_ASSETS__) {
+    return null;
+  }
+  const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+  if (!isDev && isLocalManifestLoaded() && !hasLocalAsset(url)) {
     return null;
   }
   try {
@@ -210,13 +221,13 @@ export async function loadHeroModelOnDemand(
 }
 
 /**
- * Loads ./assets/models/map_mid.glb (or map_aram.glb) with automatic scaling,
- * falling back seamlessly to our procedural Summoner's Rift / ARAM lane.
+ * Loads ./assets/models/map_mid.glb (or map_aram.glb) with automatic scaling & optional calibration,
+ * falling back seamlessly to our official-textured Summoner's Rift SRX / Howling Abyss ARAM arena.
  */
-export async function loadBattlefieldMap(theme: MapTheme): Promise<{
-  root: THREE.Group;
-  isCustomGlb: boolean;
-}> {
+export async function loadBattlefieldMap(
+  theme: MapTheme,
+  calibration?: MapCalibration,
+): Promise<BuiltBattlefieldMap> {
   const path = theme === 'aram' ? './assets/models/map_aram.glb' : './assets/models/map_mid.glb';
   const glb = await tryLoadGlb(path, 2500);
   if (glb) {
@@ -228,13 +239,19 @@ export async function loadBattlefieldMap(theme: MapTheme): Promise<{
     box.getCenter(center);
 
     const maxHoriz = Math.max(size.x, size.z, 1);
-    const scale = 82 / maxHoriz;
+    const scale = calibration?.scale ?? 82 / maxHoriz;
 
     const root = new THREE.Group();
     glb.scene.position.set(-center.x, -box.min.y, -center.z);
     const inner = new THREE.Group();
     inner.add(glb.scene);
     inner.scale.setScalar(scale);
+    inner.rotation.y = calibration?.yawOffset ?? 0;
+    inner.position.set(
+      calibration?.offsetX ?? 0,
+      calibration?.offsetY ?? 0,
+      calibration?.offsetZ ?? 0,
+    );
     root.add(inner);
 
     root.traverse((child) => {
@@ -246,8 +263,5 @@ export async function loadBattlefieldMap(theme: MapTheme): Promise<{
     return { root, isCustomGlb: true };
   }
 
-  return {
-    root: createProceduralMidMap(theme),
-    isCustomGlb: false,
-  };
+  return buildOfficialBattlefieldMap(theme);
 }

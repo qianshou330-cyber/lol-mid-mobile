@@ -4,10 +4,132 @@ import type { SkillConfig } from '../types/hero';
 const NORMAL_COLOR = 0x0ac8b9;
 const CANCEL_COLOR = 0xef4444;
 
+function makeRangeRingTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const cx = size / 2;
+  const r = size * 0.47;
+
+  // Soft outer rim glow
+  const grad = ctx.createRadialGradient(cx, cx, r * 0.86, cx, cx, r * 1.02);
+  grad.addColorStop(0, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.65, 'rgba(255,255,255,0.22)');
+  grad.addColorStop(0.92, 'rgba(255,255,255,0.92)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Crisp LoL-style outer dashed compass ticks
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cx, r * 0.965, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 24; i++) {
+    const ang = (i / 24) * Math.PI * 2;
+    const inner = i % 6 === 0 ? r * 0.89 : r * 0.93;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * inner, cx + Math.sin(ang) * inner);
+    ctx.lineTo(cx + Math.cos(ang) * (r * 0.965), cx + Math.sin(ang) * (r * 0.965));
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeLineIndicatorTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 512;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+
+  // Gradient corridor fill (bright toward tip)
+  const grad = ctx.createLinearGradient(0, h, 0, 0);
+  grad.addColorStop(0, 'rgba(255,255,255,0.12)');
+  grad.addColorStop(0.75, 'rgba(255,255,255,0.34)');
+  grad.addColorStop(1, 'rgba(255,255,255,0.72)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(26, 76, w - 52, h - 76);
+
+  // Side rail borders
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.fillRect(22, 86, 6, h - 86);
+  ctx.fillRect(w - 28, 86, 6, h - 86);
+
+  // Subtle internal chevrons pointing forward
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 5;
+  for (const y of [170, 270, 370]) {
+    ctx.beginPath();
+    ctx.moveTo(56, y + 36);
+    ctx.lineTo(w / 2, y);
+    ctx.lineTo(w - 56, y + 36);
+    ctx.stroke();
+  }
+
+  // Crisp arrowhead tip
+  ctx.fillStyle = 'rgba(255,255,255,0.94)';
+  ctx.beginPath();
+  ctx.moveTo(w / 2, 10);
+  ctx.lineTo(w - 14, 96);
+  ctx.lineTo(w - 36, 96);
+  ctx.lineTo(w / 2, 34);
+  ctx.lineTo(36, 96);
+  ctx.lineTo(14, 96);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeCircleZoneTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const cx = size / 2;
+  const r = size * 0.45;
+
+  const grad = ctx.createRadialGradient(cx, cx, 4, cx, cx, r);
+  grad.addColorStop(0, 'rgba(255,255,255,0.42)');
+  grad.addColorStop(0.7, 'rgba(255,255,255,0.18)');
+  grad.addColorStop(0.92, 'rgba(255,255,255,0.75)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Crosshair reticle + crisp ring
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cx, r * 0.94, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(cx, cx, r * 0.16, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /**
- * Renders 3D ground-projected skill aiming indicators (line arrow, cone sector,
- * circle landing zone + outer max range ring, self AoE ring) and switches cleanly
- * to crimson when hovering the top-left Cancel Cast Zone.
+ * Renders LoL/Wild-Rift style Hextech ground-projected skill aiming indicators
+ * (etched corridor arrow, AoE reticle, cone sector, and compass-ticked outer range ring).
  */
 export class CastIndicator3D {
   private readonly root = new THREE.Group();
@@ -15,12 +137,10 @@ export class CastIndicator3D {
   private readonly rangeMat: THREE.MeshBasicMaterial;
 
   private readonly lineGroup = new THREE.Group();
-  private readonly lineBody: THREE.Mesh;
-  private readonly lineArrow: THREE.Mesh;
+  private readonly lineMesh: THREE.Mesh;
   private readonly lineMat: THREE.MeshBasicMaterial;
 
-  private readonly circleFill: THREE.Mesh;
-  private readonly circleBorder: THREE.Mesh;
+  private readonly circleMesh: THREE.Mesh;
   private readonly circleMat: THREE.MeshBasicMaterial;
 
   private coneMesh: THREE.Mesh | null = null;
@@ -30,65 +150,57 @@ export class CastIndicator3D {
 
   constructor(scene: THREE.Scene) {
     this.root.visible = false;
-    this.root.position.y = 0.08;
+    this.root.position.y = 0.085;
 
+    const rangeTex = makeRangeRingTexture();
     this.rangeMat = new THREE.MeshBasicMaterial({
       color: NORMAL_COLOR,
+      map: rangeTex,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.rangeRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.0, 48), this.rangeMat);
+    this.rangeRing = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.rangeMat);
     this.rangeRing.rotation.x = -Math.PI / 2;
     this.root.add(this.rangeRing);
 
-    // Line arrow
+    const lineTex = makeLineIndicatorTexture();
     this.lineMat = new THREE.MeshBasicMaterial({
       color: NORMAL_COLOR,
+      map: lineTex,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.lineBody = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.lineMat);
-    this.lineBody.rotation.x = -Math.PI / 2;
-    this.lineArrow = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.4, 3), this.lineMat);
-    this.lineArrow.rotation.x = Math.PI / 2;
-    this.lineArrow.scale.y = 0.08;
-    this.lineGroup.add(this.lineBody, this.lineArrow);
+    this.lineMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.lineMat);
+    this.lineMesh.rotation.x = -Math.PI / 2;
+    this.lineGroup.add(this.lineMesh);
     this.root.add(this.lineGroup);
 
-    // Circle landing indicator
+    const circleTex = makeCircleZoneTexture();
     this.circleMat = new THREE.MeshBasicMaterial({
       color: NORMAL_COLOR,
+      map: circleTex,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.82,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.circleFill = new THREE.Mesh(new THREE.CircleGeometry(1, 32), this.circleMat);
-    this.circleFill.rotation.x = -Math.PI / 2;
-    this.circleBorder = new THREE.Mesh(
-      new THREE.RingGeometry(0.9, 1.0, 32),
-      new THREE.MeshBasicMaterial({
-        color: 0xf0e6d2,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.72,
-        depthWrite: false,
-      }),
-    );
-    this.circleBorder.rotation.x = -Math.PI / 2;
-    this.circleBorder.position.y = 0.01;
-    this.circleFill.add(this.circleBorder);
-    this.root.add(this.circleFill);
+    this.circleMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.circleMat);
+    this.circleMesh.rotation.x = -Math.PI / 2;
+    this.root.add(this.circleMesh);
 
     this.coneMat = new THREE.MeshBasicMaterial({
       color: NORMAL_COLOR,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.44,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
 
@@ -106,7 +218,7 @@ export class CastIndicator3D {
   ): void {
     this.active = true;
     this.root.visible = true;
-    this.root.position.set(origin.x, 0.09, origin.z);
+    this.root.position.set(origin.x, 0.095, origin.z);
 
     const color = isCancelling ? CANCEL_COLOR : NORMAL_COLOR;
     this.rangeMat.color.setHex(color);
@@ -119,20 +231,17 @@ export class CastIndicator3D {
     this.rangeRing.scale.set(range, range, 1);
 
     this.lineGroup.visible = false;
-    this.circleFill.visible = false;
+    this.circleMesh.visible = false;
     if (this.coneMesh) this.coneMesh.visible = false;
 
     const yaw = Math.atan2(dirX, dirZ);
 
     if (skill.indicatorType === 'line') {
-      const width = skill.indicatorWidth ?? 1.3;
-      const bodyLen = Math.max(1.0, range - 1.1);
+      const width = Math.max(1.1, skill.indicatorWidth ?? 1.35);
       this.lineGroup.visible = true;
       this.lineGroup.rotation.y = yaw;
-      this.lineBody.scale.set(width, bodyLen, 1);
-      this.lineBody.position.set(0, 0.01, bodyLen * 0.5);
-      this.lineArrow.scale.set(width * 0.85, 0.06, 1.0);
-      this.lineArrow.position.set(0, 0.02, bodyLen + 0.65);
+      this.lineMesh.scale.set(width, range, 1);
+      this.lineMesh.position.set(0, 0.015, range * 0.5);
     } else if (skill.indicatorType === 'cone') {
       const angle = skill.indicatorAngle ?? Math.PI * 0.38;
       if (this.coneMesh) {
@@ -140,24 +249,23 @@ export class CastIndicator3D {
         this.coneMesh.geometry.dispose();
       }
       this.coneMesh = new THREE.Mesh(
-        new THREE.CircleGeometry(range, 22, -angle / 2, angle),
+        new THREE.CircleGeometry(range, 24, -angle / 2, angle),
         this.coneMat,
       );
       this.coneMesh.rotation.x = -Math.PI / 2;
       this.coneMesh.rotation.z = yaw - Math.PI / 2;
-      this.coneMesh.position.y = 0.01;
+      this.coneMesh.position.y = 0.015;
       this.root.add(this.coneMesh);
     } else if (skill.indicatorType === 'circle') {
       const r = skill.indicatorRadius ?? 2.4;
-      this.circleFill.visible = true;
-      this.circleFill.scale.set(r, r, 1);
-      this.circleFill.position.set(targetX - origin.x, 0.02, targetZ - origin.z);
+      this.circleMesh.visible = true;
+      this.circleMesh.scale.set(r, r, 1);
+      this.circleMesh.position.set(targetX - origin.x, 0.02, targetZ - origin.z);
     } else {
-      // self or target ring
       const r = skill.indicatorRadius ?? range;
-      this.circleFill.visible = true;
-      this.circleFill.scale.set(r, r, 1);
-      this.circleFill.position.set(0, 0.02, 0);
+      this.circleMesh.visible = true;
+      this.circleMesh.scale.set(r, r, 1);
+      this.circleMesh.position.set(0, 0.02, 0);
     }
   }
 

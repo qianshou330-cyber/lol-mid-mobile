@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { disposeObject3D } from '../assets/ModelLoader';
+import { vfxTextureBank } from '../assets/VfxTextureBank';
 import type { DamagePopup, DamageType } from '../types/combat';
 
 interface TimedEffect {
@@ -10,11 +12,13 @@ interface TimedEffect {
 }
 
 interface Particle {
-  mesh: THREE.Mesh;
+  sprite: THREE.Sprite;
   vel: THREE.Vector3;
   age: number;
   maxAge: number;
   gravity: number;
+  baseScale: number;
+  spin: number;
 }
 
 export class VFXManager {
@@ -25,7 +29,6 @@ export class VFXManager {
   private popupSeq = 1;
   private maxParticles = 130;
 
-  private readonly particleGeo = new THREE.SphereGeometry(0.11, 6, 6);
   private readonly lockRing: THREE.Mesh;
 
   constructor(scene: THREE.Scene) {
@@ -76,7 +79,11 @@ export class VFXManager {
       id: this.popupSeq++,
       text,
       worldPos: worldPos.clone().add(
-        new THREE.Vector3((Math.random() - 0.5) * 0.8, 1.8 + Math.random() * 0.4, (Math.random() - 0.5) * 0.8),
+        new THREE.Vector3(
+          (Math.random() - 0.5) * 0.8,
+          1.8 + Math.random() * 0.4,
+          (Math.random() - 0.5) * 0.8,
+        ),
       ),
       type,
       age: 0,
@@ -87,46 +94,116 @@ export class VFXManager {
     }
   }
 
-  public spawnBurst(pos: THREE.Vector3, color: number, count = 10, speed = 5.5): void {
+  /**
+   * Spawns camera-facing additive billboard particles textured with official Riot VFX sprites.
+   */
+  public spawnBurst(
+    pos: THREE.Vector3,
+    color: number,
+    count = 10,
+    speed = 5.5,
+    texPath = './assets/vfx/common/spark.webp',
+  ): void {
     const allowed = Math.min(count, Math.max(0, this.maxParticles - this.particles.length));
     if (allowed <= 0) return;
 
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
+    const tex = vfxTextureBank.get(texPath) ?? vfxTextureBank.get('./assets/vfx/common/glow.webp');
+    const radialAlpha = vfxTextureBank.getRadialAlphaMap() ?? undefined;
+
     for (let i = 0; i < allowed; i++) {
-      const m = new THREE.Mesh(this.particleGeo, mat.clone());
-      m.position.set(pos.x, Math.max(0.25, pos.y), pos.z);
+      const mat = new THREE.SpriteMaterial({
+        color,
+        map: tex ?? undefined,
+        alphaMap: radialAlpha,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.position.set(
+        pos.x + (Math.random() - 0.5) * 0.35,
+        Math.max(0.35, pos.y + 0.55 + Math.random() * 0.45),
+        pos.z + (Math.random() - 0.5) * 0.35,
+      );
+      const baseScale = 0.48 + Math.random() * 0.48;
+      sprite.scale.setScalar(baseScale);
+
       const ang = Math.random() * Math.PI * 2;
-      const spd = (0.4 + Math.random() * 0.8) * speed;
+      const spd = (0.35 + Math.random() * 0.85) * speed;
       const vel = new THREE.Vector3(
         Math.cos(ang) * spd,
-        1.8 + Math.random() * 3.8,
+        1.6 + Math.random() * 3.4,
         Math.sin(ang) * spd,
       );
-      this.scene.add(m);
+      this.scene.add(sprite);
       this.particles.push({
-        mesh: m,
+        sprite,
         vel,
         age: 0,
-        maxAge: 0.35 + Math.random() * 0.3,
-        gravity: 11,
+        maxAge: 0.32 + Math.random() * 0.32,
+        gravity: 9.5,
+        baseScale,
+        spin: (Math.random() - 0.5) * 8,
       });
     }
-    mat.dispose();
   }
 
+  /**
+   * Spawns an expanding textured ground shockwave / aura ring using official Riot decals.
+   */
   public spawnRing(
     pos: THREE.Vector3,
     startRadius: number,
     endRadius: number,
     color: number,
     duration = 0.35,
+    texPath = './assets/vfx/common/shockwave.webp',
   ): void {
+    const tex = vfxTextureBank.get(texPath) ?? vfxTextureBank.get('./assets/vfx/common/ring.webp');
+
+    if (tex) {
+      const geo = new THREE.PlaneGeometry(2, 2);
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        map: tex,
+        alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(pos.x, 0.09, pos.z);
+      mesh.scale.setScalar(Math.max(0.05, startRadius));
+      this.scene.add(mesh);
+
+      this.timedEffects.push({
+        obj: mesh,
+        age: 0,
+        duration,
+        disposeOnEnd: true,
+        update: (t, dt) => {
+          const eased = 1 - (1 - t) * (1 - t);
+          const s = startRadius + (endRadius - startRadius) * eased;
+          mesh.scale.setScalar(Math.max(0.05, s));
+          mesh.rotation.z += dt * 2.2;
+          mat.opacity = 0.92 * (1 - t);
+        },
+      });
+      return;
+    }
+
+    // Fallback ring if texture not yet loaded
     const geo = new THREE.RingGeometry(0.72, 1.0, 32);
     const mat = new THREE.MeshBasicMaterial({
       color,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.85,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(geo, mat);
@@ -148,6 +225,52 @@ export class VFXManager {
     });
   }
 
+  /**
+   * Spawns a rotating official ground seal / mark / crater decal (e.g. Garen R seal,
+   * Riven W runes / Q3 cracks, Lee Sin E dragon, Zed R mark, Vayne R ground).
+   */
+  public spawnGroundDecal(
+    pos: THREE.Vector3,
+    radius: number,
+    color: number,
+    duration: number,
+    texPath: string,
+    opts?: { spinSpeed?: number; additive?: boolean; pulseScale?: boolean },
+  ): void {
+    const tex = vfxTextureBank.get(texPath);
+    const geo = new THREE.PlaneGeometry(radius * 2, radius * 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      map: tex ?? undefined,
+      alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+      blending: opts?.additive === false ? THREE.NormalBlending : THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(pos.x, 0.095, pos.z);
+    this.scene.add(mesh);
+
+    const spin = opts?.spinSpeed ?? 1.4;
+    this.timedEffects.push({
+      obj: mesh,
+      age: 0,
+      duration,
+      disposeOnEnd: true,
+      update: (t, dt) => {
+        mesh.rotation.z += dt * spin;
+        if (opts?.pulseScale) {
+          const s = 0.85 + Math.sin(t * Math.PI) * 0.25;
+          mesh.scale.setScalar(s);
+        }
+        mat.opacity = t < 0.7 ? 0.92 : 0.92 * (1 - (t - 0.7) / 0.3);
+      },
+    });
+  }
+
   public spawnConeFlash(
     origin: THREE.Vector3,
     dirX: number,
@@ -155,88 +278,27 @@ export class VFXManager {
     range: number,
     angle: number,
     color: number,
-    duration = 0.3,
+    duration = 0.32,
+    texPath = './assets/vfx/annie/w_decal.webp',
   ): void {
-    const geo = new THREE.CircleGeometry(range, 20, -angle / 2, angle);
+    const tex = vfxTextureBank.get(texPath);
+    const group = new THREE.Group();
+    const geo = new THREE.CircleGeometry(range, 24, -angle / 2, angle);
     const mat = new THREE.MeshBasicMaterial({
       color,
+      map: tex ?? undefined,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.65,
+      opacity: tex ? 0.9 : 0.65,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.x = -Math.PI / 2;
     const yaw = Math.atan2(dirX, dirZ);
     mesh.rotation.z = yaw - Math.PI / 2;
-    mesh.position.set(origin.x, 0.1, origin.z);
-    this.scene.add(mesh);
-
-    this.timedEffects.push({
-      obj: mesh,
-      age: 0,
-      duration,
-      disposeOnEnd: true,
-      update: (t) => {
-        mat.opacity = 0.65 * (1 - t);
-      },
-    });
-  }
-
-  public spawnBeam(
-    origin: THREE.Vector3,
-    dirX: number,
-    dirZ: number,
-    length: number,
-    width: number,
-    color: number,
-    duration = 0.45,
-  ): void {
-    const geo = new THREE.BoxGeometry(width, 0.35, length);
-    const mat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    const yaw = Math.atan2(dirX, dirZ);
-    mesh.position.set(
-      origin.x + dirX * (length * 0.5),
-      0.85,
-      origin.z + dirZ * (length * 0.5),
-    );
-    mesh.rotation.y = yaw;
-    this.scene.add(mesh);
-
-    this.timedEffects.push({
-      obj: mesh,
-      age: 0,
-      duration,
-      disposeOnEnd: true,
-      update: (t) => {
-        mat.opacity = 0.92 * (1 - t);
-        const wScale = 1 + t * 0.35;
-        mesh.scale.set(wScale, 1 - t * 0.4, 1);
-      },
-    });
-  }
-
-  public spawnSkySword(targetPos: THREE.Vector3, color: number, duration = 0.7): void {
-    const group = new THREE.Group();
-    const blade = new THREE.Mesh(
-      new THREE.ConeGeometry(0.65, 5.2, 4),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 }),
-    );
-    blade.rotation.x = Math.PI;
-    blade.position.y = 2.8;
-    const cross = new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, 0.35, 0.35),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.92 }),
-    );
-    cross.position.y = 5.1;
-    group.add(blade, cross);
-    group.position.set(targetPos.x, 7.0, targetPos.z);
+    mesh.position.set(origin.x, 0.11, origin.z);
+    group.add(mesh);
     this.scene.add(group);
 
     this.timedEffects.push({
@@ -245,37 +307,258 @@ export class VFXManager {
       duration,
       disposeOnEnd: true,
       update: (t) => {
-        const drop = Math.min(1, t * 3.2);
-        group.position.y = 7.0 * (1 - drop) + 0.1;
-        const fade = t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1;
-        group.traverse((c) => {
-          const m = (c as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
-          if (m) m.opacity = 0.92 * fade;
-        });
+        const sc = 0.82 + t * 0.26;
+        mesh.scale.set(sc, sc, 1);
+        mat.opacity = (tex ? 0.92 : 0.65) * (1 - t);
       },
     });
   }
 
+  /**
+   * Multi-layered glowing energy beam (used for Lux R Final Spark, telegraph beam, and Yasuo Q steel thrust).
+   */
+  public spawnBeam(
+    origin: THREE.Vector3,
+    dirX: number,
+    dirZ: number,
+    length: number,
+    width: number,
+    color: number,
+    duration = 0.45,
+    texPath?: string,
+  ): void {
+    const group = new THREE.Group();
+    const yaw = Math.atan2(dirX, dirZ);
+    group.position.set(
+      origin.x + dirX * (length * 0.5),
+      0.88,
+      origin.z + dirZ * (length * 0.5),
+    );
+    group.rotation.y = yaw;
+
+    const tex = texPath
+      ? vfxTextureBank.get(texPath)
+      : width > 1.2
+        ? vfxTextureBank.get('./assets/vfx/lux/r_beam.webp')
+        : vfxTextureBank.get('./assets/vfx/yasuo/weapon_trail.webp');
+
+    const outerMat = new THREE.MeshBasicMaterial({
+      color,
+      map: tex ?? undefined,
+      alphaMap: vfxTextureBank.getEdgeFeatherAlphaMap() ?? undefined,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.94,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    // Horizontal ribbon + crossed vertical ribbon so beam reads crisply from top-down isometric camera
+    const planeGeo = new THREE.PlaneGeometry(width, length);
+    const hMesh = new THREE.Mesh(planeGeo, outerMat);
+    hMesh.rotation.x = -Math.PI / 2;
+    const vMesh = new THREE.Mesh(planeGeo.clone(), outerMat);
+    vMesh.rotation.x = -Math.PI / 2;
+    vMesh.rotation.y = Math.PI * 0.38;
+
+    // Bright white-hot inner core
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const coreMesh = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.34, length), coreMat);
+    coreMesh.rotation.x = -Math.PI / 2;
+    coreMesh.position.y = 0.04;
+
+    group.add(hMesh, vMesh, coreMesh);
+    this.scene.add(group);
+
+    this.timedEffects.push({
+      obj: group,
+      age: 0,
+      duration,
+      disposeOnEnd: true,
+      update: (t) => {
+        const fade = t < 0.2 ? 1 : 1 - (t - 0.2) / 0.8;
+        outerMat.opacity = 0.94 * fade;
+        coreMat.opacity = 0.88 * fade;
+        const wScale = 0.85 + Math.sin(t * Math.PI) * 0.45;
+        group.scale.set(wScale, 1, 1);
+      },
+    });
+  }
+
+  /**
+   * Upgraded Garen R (Demacian Justice) / Darius R (Noxian Guillotine) sky pillar + ground seal impact!
+   */
+  public spawnSkySword(
+    targetPos: THREE.Vector3,
+    color: number,
+    duration = 0.75,
+    style: 'garen' | 'darius' = 'garen',
+  ): void {
+    const group = new THREE.Group();
+    group.position.set(targetPos.x, 0, targetPos.z);
+
+    if (style === 'garen') {
+      // Official Demacian Justice golden sky pillar + ground seal + luminous greatsword
+      const lightbarTex = vfxTextureBank.get('./assets/vfx/garen/r_lightbar.webp');
+      const sealTex = vfxTextureBank.get('./assets/vfx/garen/r_decal.webp');
+
+      const pillarMat = new THREE.MeshBasicMaterial({
+        color,
+        map: lightbarTex ?? undefined,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 9.5, 16, 1, true), pillarMat);
+      pillar.position.y = 4.75;
+      group.add(pillar);
+
+      const sealMat = new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        map: sealTex ?? undefined,
+        alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const seal = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), sealMat);
+      seal.rotation.x = -Math.PI / 2;
+      seal.position.y = 0.1;
+      group.add(seal);
+
+      const swordGroup = new THREE.Group();
+      const blade = new THREE.Mesh(
+        new THREE.ConeGeometry(0.58, 5.0, 4),
+        new THREE.MeshBasicMaterial({
+          color: 0xfef08a,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+        }),
+      );
+      blade.rotation.x = Math.PI;
+      blade.position.y = 2.6;
+      const cross = new THREE.Mesh(
+        new THREE.BoxGeometry(2.1, 0.3, 0.3),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.95 }),
+      );
+      cross.position.y = 4.9;
+      swordGroup.add(blade, cross);
+      swordGroup.position.y = 7.2;
+      group.add(swordGroup);
+
+      this.scene.add(group);
+      this.timedEffects.push({
+        obj: group,
+        age: 0,
+        duration,
+        disposeOnEnd: true,
+        update: (t, dt) => {
+          const drop = Math.min(1, t * 3.4);
+          swordGroup.position.y = 7.2 * (1 - drop) + 0.15;
+          seal.rotation.z += dt * 1.6;
+          pillar.rotation.y += dt * 2.8;
+          const fade = t > 0.55 ? 1 - (t - 0.55) / 0.45 : 1;
+          pillarMat.opacity = 0.95 * fade;
+          sealMat.opacity = 0.95 * fade;
+          swordGroup.traverse((c) => {
+            const m = (c as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+            if (m) m.opacity = 0.95 * fade;
+          });
+        },
+      });
+    } else {
+      // Darius R Noxian Guillotine crimson slam + blood splash decals
+      const swipeTex = vfxTextureBank.get('./assets/vfx/darius/r_swipe.webp');
+      const bloodTex = vfxTextureBank.get('./assets/vfx/darius/blood_splat.webp');
+      const radialAlpha = vfxTextureBank.getRadialAlphaMap() ?? undefined;
+
+      const splatMat = new THREE.MeshBasicMaterial({
+        color: 0xdc2626,
+        map: bloodTex ?? undefined,
+        alphaMap: radialAlpha,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const splat = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4), splatMat);
+      splat.rotation.x = -Math.PI / 2;
+      splat.position.y = 0.1;
+      group.add(splat);
+
+      const arcMat = new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        map: swipeTex ?? undefined,
+        alphaMap: radialAlpha,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.96,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const arc = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), arcMat);
+      arc.position.y = 1.8;
+      group.add(arc);
+
+      this.scene.add(group);
+      this.timedEffects.push({
+        obj: group,
+        age: 0,
+        duration,
+        disposeOnEnd: true,
+        update: (t, dt) => {
+          arc.rotation.z -= dt * 8;
+          const s = 0.7 + Math.min(1, t * 2.5) * 0.55;
+          splat.scale.setScalar(s);
+          const fade = 1 - t;
+          splatMat.opacity = 0.95 * fade;
+          arcMat.opacity = 0.96 * fade;
+        },
+      });
+    }
+  }
+
+  /**
+   * Textured sweeping weapon slash arc using official Riot trail/slash textures.
+   */
   public spawnSlashArc(
     origin: THREE.Vector3,
     dirX: number,
     dirZ: number,
     radius: number,
     color: number,
-    duration = 0.24,
+    duration = 0.26,
+    texPath = './assets/vfx/yasuo/weapon_trail.webp',
   ): void {
-    const geo = new THREE.RingGeometry(radius * 0.52, radius, 20, 1, -Math.PI * 0.45, Math.PI * 0.9);
+    const tex = vfxTextureBank.get(texPath);
+    const geo = new THREE.RingGeometry(radius * 0.42, radius * 1.08, 24, 1, -Math.PI * 0.52, Math.PI * 1.04);
     const mat = new THREE.MeshBasicMaterial({
       color,
+      map: tex ?? undefined,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.rotation.z = Math.atan2(dirX, dirZ) - Math.PI / 2;
-    mesh.position.set(origin.x, 0.9, origin.z);
+    const baseYaw = Math.atan2(dirX, dirZ) - Math.PI / 2;
+    mesh.rotation.z = baseYaw - 0.35;
+    mesh.position.set(origin.x, 0.92, origin.z);
     this.scene.add(mesh);
 
     this.timedEffects.push({
@@ -284,8 +567,9 @@ export class VFXManager {
       duration,
       disposeOnEnd: true,
       update: (t) => {
-        mesh.scale.setScalar(0.85 + t * 0.45);
-        mat.opacity = 0.88 * (1 - t);
+        mesh.scale.setScalar(0.86 + t * 0.42);
+        mesh.rotation.z = baseYaw - 0.35 + t * 0.7;
+        mat.opacity = 0.92 * (1 - t);
       },
     });
   }
@@ -312,12 +596,7 @@ export class VFXManager {
       if (fx.age >= fx.duration) {
         this.scene.remove(fx.obj);
         if (fx.disposeOnEnd) {
-          fx.obj.traverse((c) => {
-            const m = c as THREE.Mesh;
-            m.geometry?.dispose();
-            if (Array.isArray(m.material)) m.material.forEach((x) => x.dispose());
-            else m.material?.dispose();
-          });
+          disposeObject3D(fx.obj);
         }
         this.timedEffects.splice(i, 1);
       }
@@ -327,17 +606,18 @@ export class VFXManager {
       const p = this.particles[i];
       p.age += dt;
       p.vel.y -= p.gravity * dt;
-      p.mesh.position.addScaledVector(p.vel, dt);
-      if (p.mesh.position.y < 0.08) {
-        p.mesh.position.y = 0.08;
-        p.vel.y *= -0.35;
+      p.sprite.position.addScaledVector(p.vel, dt);
+      if (p.sprite.position.y < 0.14) {
+        p.sprite.position.y = 0.14;
+        p.vel.y *= -0.3;
       }
-      const life = 1 - p.age / p.maxAge;
-      p.mesh.scale.setScalar(Math.max(0.05, life));
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, life);
+      const life = Math.max(0, 1 - p.age / p.maxAge);
+      p.sprite.scale.setScalar(Math.max(0.05, p.baseScale * (0.35 + life * 0.95)));
+      p.sprite.material.rotation += p.spin * dt;
+      p.sprite.material.opacity = life * 0.95;
       if (p.age >= p.maxAge) {
-        this.scene.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
+        this.scene.remove(p.sprite);
+        p.sprite.material.dispose();
         this.particles.splice(i, 1);
       }
     }

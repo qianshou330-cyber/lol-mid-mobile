@@ -22,6 +22,8 @@ export interface ProjectileSpec {
   blockedByWindWall?: boolean;
   scale?: number;
   shape?: 'orb' | 'bolt' | 'tornado' | 'shuriken' | 'crescent' | 'wand';
+  /** Official Riot VFX texture path (e.g. ./assets/vfx/annie/q_flames.webp) */
+  vfxTex?: string;
   onHit: (target: CombatUnit, hitIndex: number) => void;
   onReturn?: () => void;
 }
