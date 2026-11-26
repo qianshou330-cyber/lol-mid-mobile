@@ -1,0 +1,933 @@
+import * as THREE from 'three';
+import {
+  BLUE_FOUNTAIN_POS,
+  FOUNTAIN_HEAL_RADIUS,
+  MAX_LEVEL,
+  RECALL_DURATION,
+  RED_FOUNTAIN_POS,
+  xpForNextLevel,
+} from '../config/constants';
+import { AnimationController } from '../engine/AnimationController';
+import { disposeObject3D, type LoadedHeroModel } from '../assets/ModelLoader';
+import type { HeroConfig, HeroId, SkillSlot } from '../types/hero';
+import type { CombatUnit, StatusEffect, Team } from '../types/combat';
+import type { ItemConfig, SkillHudState } from '../types/game';
+import type { CombatContext } from './CombatContext';
+
+export interface RecastWindow {
+  label: string;
+  remaining: number;
+  tag: string;
+  targetId?: string;
+}
+
+interface DashState {
+  target: THREE.Vector3;
+  speed: number;
+  onArrive?: () => void;
+}
+
+interface KnockbackState {
+  dirX: number;
+  dirZ: number;
+  remainingDist: number;
+  speed: number;
+  hitCheckedIds: Set<string>;
+  onCollision?: (other: CombatUnit) => void;
+  onWallHit?: () => void;
+}
+
+export class HeroEntity implements CombatUnit {
+  public readonly uid: string;
+  public readonly kind = 'hero' as const;
+  public readonly team: Team;
+  public readonly radius = 0.72;
+  public readonly barHeight = 2.45;
+
+  public config: HeroConfig;
+  public name: string;
+
+  public readonly root = new THREE.Group();
+  public position = new THREE.Vector3();
+  public facingYaw = 0;
+
+  // Core combat stats
+  public level = 1;
+  public xp = 0;
+  public skillPoints = 0;
+  public gold = 500;
+  public cs = 0;
+  public kills = 0;
+  public deaths = 0;
+
+  public maxHp = 600;
+  public hp = 600;
+  public shield = 0;
+  public maxResource = 300;
+  public resource = 300;
+  public armor = 30;
+  public magicResist = 30;
+
+  public bonusAd = 0;
+  public bonusAp = 0;
+  public bonusHp = 0;
+  public bonusArmor = 0;
+  public bonusMoveSpeed = 0;
+  public bonusAttackSpeed = 0;
+  public ownedItemIds: string[] = [];
+
+  public alive = true;
+  public respawnTimer = 0;
+
+  // Skills & cooldowns (all 4 slots start at Rank 1 so players can immediately test Q/W/E/R!)
+  public skillRanks: Record<SkillSlot, number> = { Q: 1, W: 1, E: 1, R: 1 };
+  public cooldowns: Record<SkillSlot, number> = { Q: 0, W: 0, E: 0, R: 0 };
+  public recasts: Partial<Record<SkillSlot, RecastWindow>> = {};
+
+  // Auto-attack
+  public attackCooldown = 0;
+  public timeSinceHeroDamage = 10;
+
+  // Recall channel
+  public recalling = false;
+  public recallElapsed = 0;
+  private recallRingMesh: THREE.Mesh;
+
+  // Status & Marks
+  public statuses: StatusEffect[] = [];
+  public marks: Record<string, { remaining: number; sourceId: string; data?: Record<string, number> }> = {};
+  public silverBoltStacks = 0;
+  public silverBoltSourceId?: string;
+  public bleedStacks = 0;
+  public bleedTimer = 0;
+  public bleedSourceId?: string;
+
+  // Champion-specific mechanics states
+  public yasuoQStacks = 0;
+  public yasuoQTimer = 0;
+  public yasuoELockout = new Map<string, number>();
+
+  public anniePassiveStacks = 0;
+  public annieReflectTimer = 0;
+
+  public garenQBuffTimer = 0;
+  public garenESpinTimer = 0;
+  public garenESpinTick = 0;
+
+  public rivenQCombo = 0;
+  public rivenQComboTimer = 0;
+  public rivenRTimer = 0;
+  public rivenPassiveCharges = 0;
+
+  public dariusWBuffTimer = 0;
+  public dariusQWindupTimer = 0;
+  public dariusQWindupMesh: THREE.Object3D | null = null;
+  public dariusNoxianMightTimer = 0;
+
+  public vayneQBuffTimer = 0;
+  public vayneRTimer = 0;
+
+  // Motion
+  public moveInputX = 0;
+  public moveInputZ = 0;
+  private dashState: DashState | null = null;
+  private knockbackState: KnockbackState | null = null;
+  private airborneHeight = 0;
+
+  // Visual model + animator
+  private model: LoadedHeroModel | null = null;
+  public animator: AnimationController | null = null;
+  private shieldBubble: THREE.Mesh;
+  private statusAuraRing: THREE.Mesh;
+
+  constructor(uid: string, team: Team, config: HeroConfig, spawnPos: THREE.Vector3) {
+    this.uid = uid;
+    this.team = team;
+    this.config = config;
+    this.name = config.name;
+    this.position.copy(spawnPos);
+    this.facingYaw = team === 'blue' ? Math.PI * 0.25 : -Math.PI * 0.75;
+    this.root.position.copy(spawnPos);
+    this.root.rotation.y = this.facingYaw;
+
+    // Recall visual circle
+    this.recallRingMesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 1.35, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      }),
+    );
+    this.recallRingMesh.rotation.x = -Math.PI / 2;
+    this.recallRingMesh.position.y = 0.08;
+    this.recallRingMesh.visible = false;
+    this.root.add(this.recallRingMesh);
+
+    // Shield dome
+    this.shieldBubble = new THREE.Mesh(
+      new THREE.SphereGeometry(1.18, 16, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0x93c5fd,
+        transparent: true,
+        opacity: 0.22,
+        wireframe: false,
+        depthWrite: false,
+      }),
+    );
+    this.shieldBubble.position.y = 1.05;
+    this.shieldBubble.visible = false;
+    this.root.add(this.shieldBubble);
+
+    // Status highlight ring (e.g. Yasuo Q3 tornado ready, Annie stun ready, Garen E spin, Vayne R)
+    this.statusAuraRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.85, 1.15, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xfde047,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.75,
+        depthWrite: false,
+      }),
+    );
+    this.statusAuraRing.rotation.x = -Math.PI / 2;
+    this.statusAuraRing.position.y = 0.09;
+    this.statusAuraRing.visible = false;
+    this.root.add(this.statusAuraRing);
+
+    this.recomputeStats(true);
+  }
+
+  public getRootObject(): THREE.Object3D {
+    return this.root;
+  }
+
+  public attachModel(loaded: LoadedHeroModel): void {
+    this.detachModel();
+    this.model = loaded;
+    this.root.add(loaded.root);
+    this.animator = new AnimationController(loaded, this.config.animationMap);
+  }
+
+  public detachModel(): void {
+    if (this.animator) {
+      this.animator.dispose();
+      this.animator = null;
+    }
+    if (this.model) {
+      this.root.remove(this.model.root);
+      disposeObject3D(this.model.root);
+      this.model = null;
+    }
+  }
+
+  public swapHeroConfig(nextConfig: HeroConfig): void {
+    this.config = nextConfig;
+    this.name = nextConfig.name;
+    this.skillRanks = { Q: 1, W: 1, E: 1, R: 1 };
+    this.cooldowns = { Q: 0, W: 0, E: 0, R: 0 };
+    this.recasts = {};
+    this.clearChampionStates();
+    this.recomputeStats(true);
+  }
+
+  private clearChampionStates(): void {
+    this.yasuoQStacks = 0;
+    this.yasuoQTimer = 0;
+    this.yasuoELockout.clear();
+    this.anniePassiveStacks = 0;
+    this.annieReflectTimer = 0;
+    this.garenQBuffTimer = 0;
+    this.garenESpinTimer = 0;
+    this.rivenQCombo = 0;
+    this.rivenQComboTimer = 0;
+    this.rivenRTimer = 0;
+    this.rivenPassiveCharges = 0;
+    this.dariusWBuffTimer = 0;
+    this.dariusQWindupTimer = 0;
+    this.dariusNoxianMightTimer = 0;
+    this.vayneQBuffTimer = 0;
+    this.vayneRTimer = 0;
+    this.dashState = null;
+    this.knockbackState = null;
+    this.recalling = false;
+    this.recallElapsed = 0;
+  }
+
+  public recomputeStats(refill = false): void {
+    const s = this.config.stats;
+    const prevMaxHp = this.maxHp;
+    this.maxHp = Math.round(s.maxHp + (this.level - 1) * s.hpPerLevel + this.bonusHp);
+    if (refill) {
+      this.hp = this.maxHp;
+    } else if (this.maxHp > prevMaxHp) {
+      this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMaxHp));
+    }
+
+    this.maxResource = s.maxResource;
+    if (refill) {
+      this.resource = s.resourceType === 'flow' ? 0 : s.maxResource;
+    } else {
+      this.resource = Math.min(this.resource, this.maxResource);
+    }
+
+    this.armor = Math.round(s.armor + (this.level - 1) * 3.1 + this.bonusArmor);
+    this.magicResist = Math.round(s.magicResist + (this.level - 1) * 1.4);
+  }
+
+  public getAttackDamage(): number {
+    const s = this.config.stats;
+    let ad = s.attackDamage + (this.level - 1) * s.adPerLevel + this.bonusAd;
+    if (this.rivenRTimer > 0) ad *= 1.22;
+    if (this.vayneRTimer > 0) ad += 28 + this.level * 2;
+    if (this.dariusNoxianMightTimer > 0) ad += 35 + this.level * 4;
+    return Math.round(ad);
+  }
+
+  public getAbilityPower(): number {
+    return Math.round(this.config.stats.abilityPower + (this.level - 1) * 4 + this.bonusAp);
+  }
+
+  public getAttackSpeed(): number {
+    return this.config.stats.attackSpeed * (1 + (this.level - 1) * 0.03 + this.bonusAttackSpeed);
+  }
+
+  public getMoveSpeed(): number {
+    return (this.config.stats.moveSpeed + this.bonusMoveSpeed) * this.getMoveSpeedMultiplier();
+  }
+
+  public getEffectiveAttackRange(): number {
+    let r = this.config.stats.attackRange;
+    if (this.rivenRTimer > 0) r += 0.65;
+    if (this.garenQBuffTimer > 0) r += 0.45;
+    return r;
+  }
+
+  public getSkillCooldown(slot: SkillSlot): number {
+    const base = this.config.skills[slot].cooldown;
+    const rank = this.skillRanks[slot];
+    return Math.max(0.5, base * (1 - (rank - 1) * 0.08));
+  }
+
+  public buyItem(item: ItemConfig): boolean {
+    if (this.ownedItemIds.length >= 6 || this.gold < item.cost) return false;
+    this.gold -= item.cost;
+    this.ownedItemIds.push(item.id);
+    this.bonusAd += item.bonusAd ?? 0;
+    this.bonusAp += item.bonusAp ?? 0;
+    this.bonusHp += item.bonusHp ?? 0;
+    this.bonusArmor += item.bonusArmor ?? 0;
+    this.bonusMoveSpeed += item.bonusMoveSpeed ?? 0;
+    this.bonusAttackSpeed += item.bonusAttackSpeed ?? 0;
+    this.recomputeStats(false);
+    return true;
+  }
+
+  public gainXp(amount: number): boolean {
+    if (this.level >= MAX_LEVEL) return false;
+    this.xp += amount;
+    let leveled = false;
+    while (this.level < MAX_LEVEL && this.xp >= xpForNextLevel(this.level)) {
+      this.xp -= xpForNextLevel(this.level);
+      this.level += 1;
+      this.skillPoints += 1;
+      this.recomputeStats(false);
+      this.heal(this.config.stats.hpPerLevel * 0.8);
+      leveled = true;
+    }
+    return leveled;
+  }
+
+  public upgradeSkill(slot: SkillSlot): boolean {
+    if (this.skillPoints <= 0) return false;
+    const maxRank = slot === 'R' ? 3 : 5;
+    if (this.skillRanks[slot] >= maxRank) return false;
+    this.skillRanks[slot] += 1;
+    this.skillPoints -= 1;
+    return true;
+  }
+
+  public addStatus(effect: Omit<StatusEffect, 'remaining'>): void {
+    const idx = this.statuses.findIndex((s) => s.id === effect.id);
+    const full: StatusEffect = { ...effect, remaining: effect.duration };
+    if (idx >= 0) this.statuses[idx] = full;
+    else this.statuses.push(full);
+    this.recomputeShield();
+  }
+
+  public removeStatusesByType(type: StatusEffect['type']): void {
+    this.statuses = this.statuses.filter((s) => s.type !== type);
+    this.recomputeShield();
+  }
+
+  public addShield(amount: number, duration: number, id = 'shield'): void {
+    this.addStatus({ id, type: 'shield', duration, value: amount });
+  }
+
+  public absorbShield(damage: number): number {
+    let rem = damage;
+    for (const st of this.statuses) {
+      if (st.type !== 'shield' || st.value <= 0) continue;
+      const take = Math.min(st.value, rem);
+      st.value -= take;
+      rem -= take;
+      if (rem <= 0) break;
+    }
+    this.statuses = this.statuses.filter((s) => s.type !== 'shield' || s.value > 0.5);
+    this.recomputeShield();
+    return rem;
+  }
+
+  private recomputeShield(): void {
+    let sum = 0;
+    for (const st of this.statuses) {
+      if (st.type === 'shield') sum += st.value;
+    }
+    this.shield = Math.round(sum);
+  }
+
+  public heal(amount: number): void {
+    if (!this.alive || amount <= 0) return;
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+  }
+
+  public isStealthed(): boolean {
+    return this.statuses.some((s) => s.type === 'stealth');
+  }
+
+  public isUntargetable(): boolean {
+    return this.statuses.some((s) => s.type === 'untargetable');
+  }
+
+  public isAirborne(): boolean {
+    return this.statuses.some((s) => s.type === 'knockup');
+  }
+
+  public isStunned(): boolean {
+    return this.statuses.some((s) => s.type === 'stun' || s.type === 'knockup');
+  }
+
+  public isRooted(): boolean {
+    return this.statuses.some((s) => s.type === 'root');
+  }
+
+  public isSilenced(): boolean {
+    return this.statuses.some((s) => s.type === 'silence');
+  }
+
+  public getMoveSpeedMultiplier(): number {
+    let haste = 0;
+    let maxSlow = 0;
+    for (const s of this.statuses) {
+      if (s.type === 'haste') haste += s.value;
+      if (s.type === 'slow') maxSlow = Math.max(maxSlow, s.value);
+    }
+    return Math.max(0.25, (1 + haste) * (1 - maxSlow));
+  }
+
+  public getDamageReduction(): number {
+    let dr = 0;
+    for (const s of this.statuses) {
+      if (s.type === 'damageReduction') dr = Math.max(dr, s.value);
+    }
+    return dr;
+  }
+
+  public startDash(dest: THREE.Vector3, speed: number, onArrive?: () => void): void {
+    this.cancelRecall();
+    this.dashState = { target: dest.clone(), speed, onArrive };
+    const dx = dest.x - this.position.x;
+    const dz = dest.z - this.position.z;
+    if (Math.hypot(dx, dz) > 0.05) {
+      this.facingYaw = Math.atan2(dx, dz);
+    }
+  }
+
+  public applyKnockback(
+    dirX: number,
+    dirZ: number,
+    distance: number,
+    speed: number,
+    opts?: { onCollision?: (other: CombatUnit) => void; onWallHit?: () => void },
+  ): void {
+    this.cancelRecall();
+    this.dashState = null;
+    this.knockbackState = {
+      dirX,
+      dirZ,
+      remainingDist: distance,
+      speed,
+      hitCheckedIds: new Set(),
+      onCollision: opts?.onCollision,
+      onWallHit: opts?.onWallHit,
+    };
+  }
+
+  public startRecall(): void {
+    if (!this.alive || this.recalling || this.isStunned() || this.dashState) return;
+    this.recalling = true;
+    this.recallElapsed = 0;
+    this.animator?.playLoop('recall');
+  }
+
+  public cancelRecall(): void {
+    if (!this.recalling) return;
+    this.recalling = false;
+    this.recallElapsed = 0;
+  }
+
+  public triggerDeath(): void {
+    this.alive = false;
+    this.hp = 0;
+    this.deaths += 1;
+    this.respawnTimer = 8.0;
+    this.cancelRecall();
+    this.clearChampionStates();
+    this.statuses = [];
+    this.shield = 0;
+    this.animator?.setSpinning(false);
+    this.animator?.setDead(true);
+  }
+
+  public respawnAtFountain(): void {
+    const fountain = this.team === 'blue' ? BLUE_FOUNTAIN_POS : RED_FOUNTAIN_POS;
+    this.position.copy(fountain);
+    this.root.position.copy(fountain);
+    this.alive = true;
+    this.respawnTimer = 0;
+    this.statuses = [];
+    this.marks = {};
+    this.bleedStacks = 0;
+    this.silverBoltStacks = 0;
+    this.recomputeStats(true);
+    this.animator?.setDead(false);
+  }
+
+  public canCastSkill(slot: SkillSlot, ctx: CombatContext): boolean {
+    if (!this.alive) return false;
+    const cfg = this.config.skills[slot];
+    if (cfg.isPassive) return false;
+    if (this.isStunned() || this.isSilenced()) return false;
+
+    const recast = this.recasts[slot];
+    if (recast) {
+      return true;
+    }
+
+    if (this.cooldowns[slot] > 0.05) return false;
+    if (cfg.cost > 0 && this.resource < cfg.cost) return false;
+
+    // Yasuo R requires a nearby airborne enemy!
+    if (this.config.id === 'yasuo' && slot === 'R') {
+      const enemies = ctx.getEnemyUnits(this.team);
+      return enemies.some(
+        (u) =>
+          u.alive &&
+          u.kind !== 'turret' &&
+          u.isAirborne() &&
+          u.position.distanceTo(this.position) <= cfg.range,
+      );
+    }
+
+    return true;
+  }
+
+  public buildSkillHudState(slot: SkillSlot, ctx: CombatContext): SkillHudState {
+    const cfg = this.config.skills[slot];
+    const recast = this.recasts[slot];
+    let badgeText: string | undefined;
+
+    if (this.config.id === 'yasuo' && slot === 'Q' && this.yasuoQStacks > 0) {
+      badgeText = this.yasuoQStacks >= 2 ? '旋风' : `${this.yasuoQStacks}`;
+    } else if (this.config.id === 'annie' && this.anniePassiveStacks > 0 && slot !== 'E') {
+      badgeText = this.anniePassiveStacks >= 4 ? '晕' : `${this.anniePassiveStacks}`;
+    } else if (this.config.id === 'riven' && slot === 'Q' && this.rivenQCombo > 0) {
+      badgeText = `Q${this.rivenQCombo + 1}`;
+    }
+
+    return {
+      slot,
+      name: recast ? recast.label : cfg.name,
+      rank: this.skillRanks[slot],
+      cooldownRemaining: recast ? 0 : this.cooldowns[slot],
+      cooldownTotal: this.getSkillCooldown(slot),
+      cost: recast ? 0 : cfg.cost,
+      canCast: this.canCastSkill(slot, ctx),
+      canLevelUp: this.skillPoints > 0 && this.skillRanks[slot] < (slot === 'R' ? 3 : 5),
+      recastActive: Boolean(recast),
+      recastLabel: recast?.label,
+      badgeText,
+      isPassive: cfg.isPassive,
+    };
+  }
+
+  public update(dt: number, ctx: CombatContext): void {
+    if (!this.alive) {
+      this.respawnTimer -= dt;
+      this.animator?.update(dt);
+      if (this.respawnTimer <= 0) {
+        this.respawnAtFountain();
+        ctx.vfx.spawnRing(this.position, 0.5, 3.2, 0x38bdf8, 0.5);
+      }
+      return;
+    }
+
+    this.timeSinceHeroDamage += dt;
+    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+
+    // Cooldowns & Recasts
+    for (const slot of ['Q', 'W', 'E', 'R'] as SkillSlot[]) {
+      if (this.cooldowns[slot] > 0) {
+        this.cooldowns[slot] = Math.max(0, this.cooldowns[slot] - dt);
+      }
+      const rc = this.recasts[slot];
+      if (rc) {
+        rc.remaining -= dt;
+        if (rc.remaining <= 0) {
+          delete this.recasts[slot];
+          // Start cooldown if Riven Q combo timed out or Lee Sin Q2 expired
+          if (this.config.id === 'riven' && slot === 'Q') {
+            this.rivenQCombo = 0;
+            this.cooldowns.Q = this.getSkillCooldown('Q');
+          } else if (this.config.id === 'lee_sin' && slot === 'Q') {
+            this.cooldowns.Q = this.getSkillCooldown('Q') * 0.6;
+          } else if (this.config.id === 'riven' && slot === 'R') {
+            this.cooldowns.R = this.getSkillCooldown('R');
+          }
+        }
+      }
+    }
+
+    // Resource regen & Garen passive regen
+    const st = this.config.stats;
+    if (st.resourceType === 'mana' || st.resourceType === 'energy') {
+      this.resource = Math.min(this.maxResource, this.resource + st.resourceRegen * dt);
+    }
+    if (this.config.id === 'garen' && this.timeSinceHeroDamage >= 5.0) {
+      this.heal(this.maxHp * 0.022 * dt);
+    }
+
+    // Fountain fast heal
+    const ownFountain = this.team === 'blue' ? BLUE_FOUNTAIN_POS : RED_FOUNTAIN_POS;
+    if (this.position.distanceTo(ownFountain) <= FOUNTAIN_HEAL_RADIUS) {
+      this.heal(this.maxHp * 0.24 * dt);
+      if (st.resourceType === 'mana') {
+        this.resource = Math.min(this.maxResource, this.resource + this.maxResource * 0.28 * dt);
+      }
+    }
+
+    // Update statuses
+    for (let i = this.statuses.length - 1; i >= 0; i--) {
+      this.statuses[i].remaining -= dt;
+      if (this.statuses[i].remaining <= 0) {
+        this.statuses.splice(i, 1);
+      }
+    }
+    this.recomputeShield();
+
+    // Update marks (including Zed R Death Mark detonation!)
+    for (const [markKey, mk] of Object.entries(this.marks)) {
+      mk.remaining -= dt;
+      if (mk.remaining <= 0) {
+        if (markKey === 'zed_r') {
+          const zed = ctx.getAllUnits().find((u) => u.uid === mk.sourceId);
+          const accum = mk.data?.accum ?? 0;
+          const popDmg = 110 + accum * 0.42;
+          if (zed) {
+            ctx.dealDamage(zed, this, popDmg, 'physical', { skillTag: 'zed_r_pop' });
+            ctx.vfx.spawnBurst(this.position, 0xef4444, 18, 7.5);
+            ctx.vfx.spawnRing(this.position, 0.4, 3.0, 0xef4444, 0.35);
+            ctx.playSfx('skill_ult');
+          }
+        }
+        delete this.marks[markKey];
+      }
+    }
+
+    // Darius bleed ticks
+    if (this.bleedStacks > 0) {
+      this.bleedTimer -= dt;
+      const darius = ctx.getAllUnits().find((u) => u.uid === this.bleedSourceId);
+      if (darius && Math.floor((this.bleedTimer + dt) * 1.2) !== Math.floor(this.bleedTimer * 1.2)) {
+        ctx.dealDamage(darius, this, this.bleedStacks * 9, 'physical', { suppressPopup: true });
+      }
+      if (this.bleedTimer <= 0) {
+        this.bleedStacks = 0;
+      }
+    }
+
+    // Champion-specific timers
+    if (this.yasuoQTimer > 0) {
+      this.yasuoQTimer -= dt;
+      if (this.yasuoQTimer <= 0) this.yasuoQStacks = 0;
+    }
+    for (const [tid, rem] of this.yasuoELockout.entries()) {
+      if (rem - dt <= 0) this.yasuoELockout.delete(tid);
+      else this.yasuoELockout.set(tid, rem - dt);
+    }
+    if (this.annieReflectTimer > 0) this.annieReflectTimer -= dt;
+    if (this.garenQBuffTimer > 0) this.garenQBuffTimer -= dt;
+    if (this.dariusWBuffTimer > 0) this.dariusWBuffTimer -= dt;
+    if (this.dariusNoxianMightTimer > 0) this.dariusNoxianMightTimer -= dt;
+    if (this.vayneQBuffTimer > 0) this.vayneQBuffTimer -= dt;
+    if (this.vayneRTimer > 0) this.vayneRTimer -= dt;
+    if (this.rivenRTimer > 0) this.rivenRTimer -= dt;
+    if (this.rivenQComboTimer > 0) {
+      this.rivenQComboTimer -= dt;
+      if (this.rivenQComboTimer <= 0) this.rivenQCombo = 0;
+    }
+
+    // Garen E spin damage ticks
+    if (this.garenESpinTimer > 0) {
+      this.garenESpinTimer -= dt;
+      this.garenESpinTick -= dt;
+      this.animator?.setSpinning(true);
+      if (this.garenESpinTick <= 0) {
+        this.garenESpinTick = 0.34;
+        const spinDmg = 28 + this.getAttackDamage() * 0.42 + (this.skillRanks.E - 1) * 12;
+        ctx.vfx.spawnRing(this.position, 1.2, 4.1, 0x38bdf8, 0.22);
+        for (const enemy of ctx.getEnemyUnits(this.team)) {
+          if (enemy.alive && enemy.kind !== 'turret' && enemy.position.distanceTo(this.position) <= 4.2) {
+            ctx.dealDamage(this, enemy, spinDmg, 'physical', { skillTag: 'garen_e' });
+          }
+        }
+      }
+      if (this.garenESpinTimer <= 0) {
+        this.animator?.setSpinning(false);
+        delete this.recasts.E;
+      }
+    }
+
+    // Darius Q moving 0.65s windup -> outer/inner ring cleave!
+    if (this.dariusQWindupTimer > 0) {
+      this.dariusQWindupTimer -= dt;
+      if (this.dariusQWindupMesh) {
+        this.dariusQWindupMesh.position.set(this.position.x, 0.1, this.position.z);
+      }
+      if (this.dariusQWindupTimer <= 0) {
+        if (this.dariusQWindupMesh) {
+          ctx.scene.remove(this.dariusQWindupMesh);
+          disposeObject3D(this.dariusQWindupMesh);
+          this.dariusQWindupMesh = null;
+        }
+        this.executeDariusQSwing(ctx);
+      }
+    }
+
+    // Movement / Dash / Knockback / Recall
+    const moving = Math.hypot(this.moveInputX, this.moveInputZ) > 0.08;
+    if (moving && this.recalling) {
+      this.cancelRecall();
+    }
+
+    if (this.recalling) {
+      this.recallElapsed += dt;
+      this.recallRingMesh.visible = true;
+      this.recallRingMesh.rotation.z += dt * 3.5;
+      if (this.recallElapsed >= RECALL_DURATION) {
+        this.recalling = false;
+        this.recallElapsed = 0;
+        this.position.copy(ownFountain);
+        this.root.position.copy(ownFountain);
+        ctx.vfx.spawnRing(ownFountain, 0.6, 3.8, 0x38bdf8, 0.55);
+        ctx.playSfx('skill_shield');
+      }
+    } else {
+      this.recallRingMesh.visible = false;
+    }
+
+    if (this.knockbackState) {
+      const kb = this.knockbackState;
+      const step = Math.min(kb.remainingDist, kb.speed * dt);
+      this.position.x += kb.dirX * step;
+      this.position.z += kb.dirZ * step;
+      kb.remainingDist -= step;
+
+      const clamp = ctx.clampToArena(this.position, this.radius);
+      const hitTower = ctx.hitsSolidObstacle(this.position, this.radius);
+
+      // Lee Sin R bowling collision check against nearby allies of the kicked victim
+      if (kb.onCollision) {
+        for (const unit of ctx.getAllUnits()) {
+          if (
+            unit.alive &&
+            unit.uid !== this.uid &&
+            unit.team === this.team &&
+            unit.kind !== 'turret' &&
+            !kb.hitCheckedIds.has(unit.uid) &&
+            unit.position.distanceTo(this.position) <= this.radius + unit.radius + 0.65
+          ) {
+            kb.hitCheckedIds.add(unit.uid);
+            kb.onCollision(unit);
+          }
+        }
+      }
+
+      if (clamp.hitWall || hitTower) {
+        kb.onWallHit?.();
+        this.knockbackState = null;
+      } else if (kb.remainingDist <= 0.01) {
+        this.knockbackState = null;
+      }
+    } else if (this.dashState) {
+      const ds = this.dashState;
+      const dx = ds.target.x - this.position.x;
+      const dz = ds.target.z - this.position.z;
+      const dist = Math.hypot(dx, dz);
+      const step = ds.speed * dt;
+      if (dist <= step + 0.05) {
+        this.position.copy(ds.target);
+        ctx.clampToArena(this.position, this.radius);
+        const cb = ds.onArrive;
+        this.dashState = null;
+        cb?.();
+      } else {
+        this.position.x += (dx / dist) * step;
+        this.position.z += (dz / dist) * step;
+        ctx.clampToArena(this.position, this.radius);
+      }
+    } else if (moving && !this.isStunned() && !this.isRooted()) {
+      // Vayne Night Hunter chase bonus toward enemy hero
+      let speed = this.getMoveSpeed();
+      if (this.config.id === 'vayne') {
+        const enemyHero = ctx.getEnemyHero(this.team);
+        if (enemyHero && enemyHero.alive) {
+          const toX = enemyHero.position.x - this.position.x;
+          const toZ = enemyHero.position.z - this.position.z;
+          const dot = toX * this.moveInputX + toZ * this.moveInputZ;
+          if (dot > 0) speed *= this.vayneRTimer > 0 ? 1.24 : 1.1;
+        }
+      }
+
+      this.position.x += this.moveInputX * speed * dt;
+      this.position.z += this.moveInputZ * speed * dt;
+      ctx.clampToArena(this.position, this.radius);
+
+      // Yasuo builds Flow while moving
+      if (this.config.id === 'yasuo') {
+        this.resource = Math.min(this.maxResource, this.resource + speed * dt * 3.5);
+      }
+
+      // Smooth yaw rotation toward movement direction
+      const targetYaw = Math.atan2(this.moveInputX, this.moveInputZ);
+      this.facingYaw = lerpAngle(this.facingYaw, targetYaw, Math.min(1, dt * 14));
+      this.animator?.playLoop('run');
+    } else if (!this.recalling) {
+      this.animator?.playLoop('idle');
+    }
+
+    // Airborne visual lift
+    const targetAirY = this.isAirborne() ? 1.55 : 0;
+    this.airborneHeight += (targetAirY - this.airborneHeight) * Math.min(1, dt * 12);
+
+    this.root.position.set(this.position.x, this.airborneHeight, this.position.z);
+    this.root.rotation.y = this.facingYaw;
+
+    // Visual toggles: shield, stealth opacity, and hero aura
+    this.shieldBubble.visible = this.shield > 0;
+    this.updateAuraRing();
+    this.updateStealthVisual();
+
+    this.animator?.update(dt);
+  }
+
+  private executeDariusQSwing(ctx: CombatContext): void {
+    const outerR = 5.2;
+    const innerR = 2.5;
+    const ad = this.getAttackDamage();
+    const outerDmg = 65 + ad * 1.15 + (this.skillRanks.Q - 1) * 30;
+    const innerDmg = outerDmg * 0.35;
+
+    ctx.playSfx('skill_slash');
+    ctx.vfx.spawnRing(this.position, innerR, outerR, 0xdc2626, 0.32);
+    ctx.vfx.spawnBurst(this.position, 0xef4444, 14, 6.5);
+
+    let hitEnemyHeroOuter = false;
+    for (const enemy of ctx.getEnemyUnits(this.team)) {
+      if (!enemy.alive || enemy.kind === 'turret') continue;
+      const dist = enemy.position.distanceTo(this.position);
+      if (dist <= outerR + enemy.radius) {
+        if (dist >= innerR - enemy.radius * 0.4) {
+          ctx.dealDamage(this, enemy, outerDmg, 'physical', { skillTag: 'darius_q_outer' });
+          this.applyDariusBleed(enemy);
+          if (enemy.kind === 'hero') hitEnemyHeroOuter = true;
+        } else {
+          ctx.dealDamage(this, enemy, innerDmg, 'physical', { skillTag: 'darius_q_inner' });
+        }
+      }
+    }
+
+    if (hitEnemyHeroOuter) {
+      const healAmt = Math.round((this.maxHp - this.hp) * 0.16 + 45);
+      this.heal(healAmt);
+      ctx.vfx.spawnPopup(this.position, `+${healAmt}`, 'heal');
+    }
+  }
+
+  public applyDariusBleed(target: CombatUnit): void {
+    if (target.kind === 'turret') return;
+    target.bleedStacks = Math.min(5, (target.bleedStacks ?? 0) + 1);
+    target.bleedTimer = 5.0;
+    target.bleedSourceId = this.uid;
+    if (target.kind === 'hero' && target.bleedStacks >= 5) {
+      this.dariusNoxianMightTimer = 5.0;
+    }
+  }
+
+  private updateAuraRing(): void {
+    const mat = this.statusAuraRing.material as THREE.MeshBasicMaterial;
+    if (this.config.id === 'yasuo' && this.yasuoQStacks >= 2) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0x38bdf8);
+    } else if (this.config.id === 'annie' && this.anniePassiveStacks >= 4) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0xfb7185);
+    } else if (this.rivenRTimer > 0) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0x34d399);
+    } else if (this.vayneRTimer > 0) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0xc084fc);
+    } else if (this.dariusNoxianMightTimer > 0) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0xdc2626);
+    } else if (this.garenQBuffTimer > 0) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0xfde047);
+    } else {
+      this.statusAuraRing.visible = false;
+    }
+  }
+
+  private updateStealthVisual(): void {
+    if (!this.model) return;
+    const stealthed = this.isStealthed();
+    const untarget = this.isUntargetable();
+    const desiredOpacity = untarget ? 0.15 : stealthed ? 0.35 : 1.0;
+
+    this.model.root.traverse((c) => {
+      const m = (c as THREE.Mesh).material;
+      if (!m || Array.isArray(m)) return;
+      if (desiredOpacity < 1) {
+        m.transparent = true;
+        m.opacity = desiredOpacity;
+      } else if (m.opacity !== 1) {
+        m.opacity = 1;
+        m.transparent = false;
+      }
+    });
+  }
+
+  public dispose(): void {
+    this.detachModel();
+    disposeObject3D(this.root);
+  }
+}
+
+function lerpAngle(a: number, b: number, t: number): number {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}

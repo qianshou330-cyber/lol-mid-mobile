@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#091428" />
+  <title>峡谷中路单挑 · 3D MOBA 移动端原型</title>
+  <meta
+    name="description"
+    content="纯前端 Three.js 移动端 3D MOBA 中路单挑对线原型，支持多点触控摇杆与技能拖动瞄准、10 英雄完整机制与原版资源无缝替换。"
+  />
+</head>
+<body>
+  <div id="app">
+    <!-- 3D WebGL 渲染容器 -->
+    <div id="canvas-root"></div>
+
+    <!-- 3D 投影至 2D 的头顶状态条与伤害飘字层 -->
+    <div id="overhead-layer" aria-hidden="true"></div>
+
+    <!-- 局内触控与 HUD 交互层 -->
+    <div id="hud-layer" class="hidden"></div>
+
+    <!-- 动态虚拟移动摇杆渲染层 -->
+    <div id="joystick-layer" class="hidden" aria-hidden="true">
+      <div id="joystick-base" class="joystick-base">
+        <div id="joystick-ring" class="joystick-ring"></div>
+        <div id="joystick-knob" class="joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- 开局 10 英雄选择界面 -->
+    <div id="hero-select-layer"></div>
+
+    <!-- 按需模型加载进度遮罩 -->
+    <div id="loading-overlay" class="loading-overlay hidden">
+      <div class="loading-card">
+        <div class="loading-emblem"></div>
+        <h2 id="loading-title">正在召唤英雄进入中路...</h2>
+        <div class="loading-bar-track">
+          <div id="loading-bar-fill" class="loading-bar-fill"></div>
+        </div>
+        <p id="loading-detail" class="loading-detail">按需加载当前双方模型，保护移动端显存</p>
+      </div>
+    </div>
+
+    <!-- 竖屏横置游玩提示遮罩 -->
+    <div id="orientation-overlay" class="orientation-overlay hidden">
+      <div class="orientation-card">
+        <div class="phone-rotate-icon" aria-hidden="true">
+          <div class="phone-body"></div>
+        </div>
+        <h2>建议横屏游玩以获得最佳手感</h2>
+        <p>左手摇杆走位 · 右手技能轮盘拖动瞄准，横屏下双指操作更顺畅</p>
+        <div class="orientation-actions">
+          <button id="btn-request-fullscreen" class="hex-btn primary" type="button">尝试全屏横屏</button>
+          <button id="btn-dismiss-orientation" class="hex-btn ghost" type="button">继续当前方向预览</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

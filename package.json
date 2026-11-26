@@ -1,0 +1,24 @@
+{
+  "name": "lol-mid-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mobile-first 3D MOBA Mid-Lane 1v1 prototype built with Three.js, TypeScript, and Vite",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "sync-assets": "node scripts/sync-ddragon-assets.mjs",
+    "sync-models": "node scripts/sync-lol-models.mjs"
+  },
+  "dependencies": {
+    "pako": "^2.1.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/pako": "^2.0.3",
+    "@types/three": "^0.170.0",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}

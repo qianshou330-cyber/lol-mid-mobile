@@ -1,0 +1,120 @@
+import * as THREE from 'three';
+import type { SkillSlot } from '../types/hero';
+
+export interface DesktopInputCallbacks {
+  onMoveVector: (dx: number, dz: number) => void;
+  onSkillCast: (slot: SkillSlot, worldPoint: THREE.Vector3 | null) => void;
+  onAutoAttack: () => void;
+  onRecall: () => void;
+  onFirstGesture: () => void;
+}
+
+/**
+ * Optional PC keyboard + mouse raycast debug controller (WASD + QWER + A + B)
+ * so the user can test all 10 champions effortlessly on desktop alongside mobile touch.
+ */
+export class DesktopInputManager {
+  private readonly keys = new Set<string>();
+  private readonly callbacks: DesktopInputCallbacks;
+  private readonly camera: THREE.Camera;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly mouseNdc = new THREE.Vector2(0, 0);
+  private hasMousePos = false;
+  private enabled = false;
+
+  constructor(camera: THREE.Camera, callbacks: DesktopInputCallbacks) {
+    this.camera = camera;
+    this.callbacks = callbacks;
+
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('mousemove', this.onMouseMove);
+    window.addEventListener('blur', this.onBlur);
+  }
+
+  public setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (!enabled) {
+      this.keys.clear();
+      this.emitMove();
+    }
+  }
+
+  private onMouseMove = (e: MouseEvent): void => {
+    this.mouseNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+    this.mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    this.hasMousePos = true;
+  };
+
+  private getMouseWorldPoint(): THREE.Vector3 | null {
+    if (!this.hasMousePos) return null;
+    this.raycaster.setFromCamera(this.mouseNdc, this.camera);
+    const out = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(this.groundPlane, out) ? out : null;
+  }
+
+  private onKeyDown = (e: KeyboardEvent): void => {
+    if (!this.enabled) return;
+    if ((e.target as HTMLElement)?.tagName === 'SELECT') return;
+    this.callbacks.onFirstGesture();
+
+    const k = e.key.toLowerCase();
+
+    if (k.startsWith('arrow')) {
+      e.preventDefault();
+      this.keys.add(k);
+      this.emitMove();
+      return;
+    }
+
+    if (e.repeat) return;
+
+    if (k === 'q') this.callbacks.onSkillCast('Q', this.getMouseWorldPoint());
+    else if (k === 'w') this.callbacks.onSkillCast('W', this.getMouseWorldPoint());
+    else if (k === 'e') this.callbacks.onSkillCast('E', this.getMouseWorldPoint());
+    else if (k === 'r') this.callbacks.onSkillCast('R', this.getMouseWorldPoint());
+    else if (k === 'a' || k === ' ') {
+      e.preventDefault();
+      this.callbacks.onAutoAttack();
+    } else if (k === 'b') {
+      this.callbacks.onRecall();
+    }
+  };
+
+  private onKeyUp = (e: KeyboardEvent): void => {
+    const k = e.key.toLowerCase();
+    if (this.keys.delete(k)) {
+      this.emitMove();
+    }
+  };
+
+  private onBlur = (): void => {
+    if (this.keys.size > 0) {
+      this.keys.clear();
+      this.emitMove();
+    }
+  };
+
+  private emitMove(): void {
+    let dx = 0;
+    let dz = 0;
+    if (this.keys.has('arrowleft')) dx -= 1;
+    if (this.keys.has('arrowright')) dx += 1;
+    if (this.keys.has('arrowup')) dz -= 1;
+    if (this.keys.has('arrowdown')) dz += 1;
+    const len = Math.hypot(dx, dz);
+    if (len > 0) {
+      dx /= len;
+      dz /= len;
+    }
+    this.callbacks.onMoveVector(dx, dz);
+  }
+
+  public dispose(): void {
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('mousemove', this.onMouseMove);
+    window.removeEventListener('blur', this.onBlur);
+  }
+}

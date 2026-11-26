@@ -1,0 +1,134 @@
+import { TENCENT_CDN_BASE } from '../config/constants';
+import type { HeroConfig, SkillSlot } from '../types/hero';
+import type { ItemConfig } from '../types/game';
+import {
+  getProceduralHeroIcon,
+  getProceduralItemIcon,
+  getProceduralSkillIcon,
+} from '../ui/ProceduralIcons';
+import { dataDragonService } from './DataDragonService';
+
+const DDRAGON_LOADING_BASE = 'https://ddragon.leagueoflegends.com/cdn/img/champion/loading';
+
+interface InlineAssetsBag {
+  ui?: Record<string, string>;
+  lolModels?: Record<string, { lmeshGzB64: string; lanimB64: string; texDataUrl: string }>;
+}
+
+function getInlineUi(relPath: string): string | null {
+  const bag = (window as unknown as { __INLINE_ASSETS__?: InlineAssetsBag }).__INLINE_ASSETS__;
+  if (!bag?.ui) return null;
+  const norm = relPath.replace(/^\.\//, '');
+  return bag.ui[relPath] ?? bag.ui[norm] ?? null;
+}
+
+let localManifestFiles = new Set<string>();
+
+/** Loads public/assets/local-manifest.json once so local overrides load first without spamming 404s. */
+export async function loadLocalAssetManifest(): Promise<void> {
+  if ((window as unknown as { __INLINE_ASSETS__?: InlineAssetsBag }).__INLINE_ASSETS__) return;
+  try {
+    const res = await fetch('./assets/local-manifest.json');
+    if (!res.ok) return;
+    const json = (await res.json()) as { files?: string[] };
+    if (Array.isArray(json.files)) {
+      localManifestFiles = new Set(json.files);
+    }
+  } catch {
+    // Ignore when manifest absent
+  }
+}
+
+export function hasLocalAsset(relPath: string): boolean {
+  const norm = relPath.replace(/^\.\//, '');
+  return localManifestFiles.has(relPath) || localManifestFiles.has(norm);
+}
+
+/**
+ * Multi-tier zero-error 2D image binder:
+ * Inline official asset -> Local override -> Riot Data Dragon CDN -> Tencent CN CDN -> Procedural SVG.
+ */
+export function bindImageWithFallback(img: HTMLImageElement, candidates: string[]): void {
+  img.referrerPolicy = 'no-referrer';
+  let idx = 0;
+  const list = candidates.filter((u) => u && u.length > 0);
+  if (list.length === 0) return;
+
+  const tryNext = () => {
+    if (idx >= list.length) {
+      img.onerror = null;
+      return;
+    }
+    const url = list[idx++];
+    img.src = url;
+  };
+
+  img.onerror = () => {
+    tryNext();
+  };
+
+  tryNext();
+}
+
+export function getHeroAvatarCandidates(hero: HeroConfig): string[] {
+  const inlined = getInlineUi(hero.avatarPath);
+  if (inlined) return [inlined];
+  const out: string[] = [];
+  if (hasLocalAsset(hero.avatarPath)) out.push(hero.avatarPath);
+  out.push(
+    dataDragonService.getChampionAvatarUrl(hero.ddragonId),
+    `${TENCENT_CDN_BASE}/champion/${hero.ddragonId}.png`,
+    getProceduralHeroIcon(hero),
+  );
+  return out;
+}
+
+export function getHeroSplashCandidates(hero: HeroConfig, skinLoadingId?: string): string[] {
+  const sid = skinLoadingId ?? hero.skinLoadingId;
+  const localSplash = `./assets/ui/splash/${hero.id}.jpg`;
+  const inlined = getInlineUi(localSplash);
+  if (inlined) return [inlined];
+  const out: string[] = [];
+  if (hasLocalAsset(localSplash)) out.push(localSplash);
+  out.push(
+    `${DDRAGON_LOADING_BASE}/${hero.ddragonId}_0.jpg`,
+    dataDragonService.getChampionAvatarUrl(hero.ddragonId),
+    `${TENCENT_CDN_BASE}/skinloading/${sid}.jpg`,
+    getProceduralHeroIcon(hero),
+  );
+  return out;
+}
+
+export function getSkillIconCandidates(hero: HeroConfig, slot: SkillSlot): string[] {
+  const skill = hero.skills[slot];
+  const inlined = getInlineUi(skill.localIconPath);
+  if (inlined) return [inlined];
+  const liveFile = dataDragonService.getCachedSpellFilename(hero.ddragonId, slot);
+  const urls: string[] = [];
+  if (hasLocalAsset(skill.localIconPath)) urls.push(skill.localIconPath);
+  if (liveFile) {
+    urls.push(dataDragonService.getSpellIconUrl(liveFile));
+  }
+  if (skill.ddragonSpellImg && skill.ddragonSpellImg !== liveFile) {
+    urls.push(dataDragonService.getSpellIconUrl(skill.ddragonSpellImg));
+  }
+  urls.push(getProceduralSkillIcon(hero, slot));
+  return urls;
+}
+
+export function getItemIconCandidates(item: ItemConfig): string[] {
+  const inlined = getInlineUi(item.localIconPath);
+  if (inlined) return [inlined];
+  const out: string[] = [];
+  if (hasLocalAsset(item.localIconPath)) out.push(item.localIconPath);
+  out.push(
+    dataDragonService.getItemIconUrl(item.ddragonItemId),
+    `${TENCENT_CDN_BASE}/item/${item.ddragonItemId}.png`,
+    getProceduralItemIcon(item.id, item.name),
+  );
+  return out;
+}
+
+export function prefetchChampionMeta(hero: HeroConfig): void {
+  void dataDragonService.fetchChampionSpells(hero.ddragonId);
+}

@@ -1,0 +1,132 @@
+import * as THREE from 'three';
+import type { QualityLevel, QualityPreset } from '../types/game';
+
+/**
+ * Mid-lane coordinate convention:
+ * Classic diagonal Summoner's Rift mid lane running from Blue (bottom-left: -X, +Z)
+ * to Red (top-right: +X, -Z).
+ * Normalized lane vector LANE_DIR = normalize(1, 0, -1).
+ * Lateral perpendicular vector LANE_PERP = normalize(1, 0, 1).
+ */
+export const SQRT1_2 = Math.SQRT1_2;
+export const LANE_DIR = new THREE.Vector3(SQRT1_2, 0, -SQRT1_2);
+export const LANE_PERP = new THREE.Vector3(SQRT1_2, 0, SQRT1_2);
+
+export const LANE_HALF_LENGTH = 36; // total length 72 units along mid lane
+export const LANE_HALF_WIDTH = 9.2; // solid corridor walls at +/- 9.2 lateral units (for Vayne E!)
+
+/** Convert lane coordinates (s along blue->red, t lateral) into world X,Z */
+export function laneToWorld(s: number, t = 0): THREE.Vector3 {
+  return new THREE.Vector3(
+    s * LANE_DIR.x + t * LANE_PERP.x,
+    0,
+    s * LANE_DIR.z + t * LANE_PERP.z,
+  );
+}
+
+/** Project world (x, z) into lane coordinates { s: blue->red, t: lateral } */
+export function worldToLane(x: number, z: number): { s: number; t: number } {
+  return {
+    s: x * LANE_DIR.x + z * LANE_DIR.z,
+    t: x * LANE_PERP.x + z * LANE_PERP.z,
+  };
+}
+
+// Strategic mid-lane anchors
+export const BLUE_FOUNTAIN_POS = laneToWorld(-32.5, 0);
+export const RED_FOUNTAIN_POS = laneToWorld(32.5, 0);
+
+export const BLUE_HERO_SPAWN = laneToWorld(-12.5, 0);
+export const RED_HERO_SPAWN = laneToWorld(12.5, 0);
+
+export const BLUE_TURRET_POS = laneToWorld(-18.5, 0);
+export const RED_TURRET_POS = laneToWorld(18.5, 0);
+
+export const BLUE_MINION_SPAWN = laneToWorld(-26.5, 0);
+export const RED_MINION_SPAWN = laneToWorld(26.5, 0);
+
+// Battlefield tuning
+export const FIRST_WAVE_DELAY = 1.2; // first wave marches right away, then every 30s!
+export const WAVE_INTERVAL = 30.0; // exact 30s wave interval per spec
+export const MINION_SPAWN_STAGGER = 0.55; // spacing between individual minions in a wave
+
+export const TURRET_STATS = {
+  maxHp: 3200,
+  attackRange: 9.8,
+  attackDamage: 145,
+  attackInterval: 1.15,
+  armor: 45,
+  magicResist: 45,
+  radius: 1.85,
+  projectileSpeed: 22,
+};
+
+export const MELEE_MINION_STATS = {
+  maxHp: 465,
+  attackDamage: 16,
+  attackRange: 1.8,
+  attackInterval: 1.1,
+  moveSpeed: 3.4,
+  radius: 0.58,
+  goldReward: 21,
+  xpReward: 60,
+};
+
+export const CASTER_MINION_STATS = {
+  maxHp: 295,
+  attackDamage: 24,
+  attackRange: 5.8,
+  attackInterval: 1.35,
+  moveSpeed: 3.4,
+  radius: 0.5,
+  goldReward: 14,
+  xpReward: 38,
+};
+
+export const RECALL_DURATION = 4.0;
+export const FOUNTAIN_HEAL_RADIUS = 5.0;
+export const HERO_KILL_GOLD = 300;
+export const HERO_KILL_XP = 240;
+export const PASSIVE_GOLD_PER_SEC = 2.5;
+export const MAX_LEVEL = 18;
+
+export function xpForNextLevel(level: number): number {
+  return 180 + (level - 1) * 110;
+}
+
+export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
+  low: {
+    label: '低',
+    maxDpr: 1.0,
+    shadows: false,
+    shadowMapSize: 512,
+    particleBudget: 60,
+    antialias: false,
+  },
+  medium: {
+    label: '中',
+    maxDpr: 1.5,
+    shadows: true,
+    shadowMapSize: 1024,
+    particleBudget: 130,
+    antialias: true,
+  },
+  high: {
+    label: '高',
+    maxDpr: 2.0,
+    shadows: true,
+    shadowMapSize: 2048,
+    particleBudget: 240,
+    antialias: true,
+  },
+};
+
+export const LOL_MODEL_CDN_BASES = [
+  './assets/lol_models/',
+  'https://cdn.jsdelivr.net/gh/tengge1/lol-model-viewer@master/LOLModelViewer/LOLModelViewer/resource/',
+  'https://tengge1.github.io/lol-model-viewer/LOLModelViewer/LOLModelViewer/resource/',
+];
+
+export const TENCENT_CDN_BASE = 'https://game.gtimg.cn/images/lol/act/img';
+export const CDRAGON_ZH_VO_BASE =
+  'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/zh_cn/v1/champion-choose-vo';

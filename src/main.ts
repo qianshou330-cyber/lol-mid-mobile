@@ -1,0 +1,157 @@
+import './styles/main.css';
+import { loadLocalAssetManifest } from './assets/AssetManager';
+import { audioManager } from './assets/AudioManager';
+import { dataDragonService } from './assets/DataDragonService';
+import { RenderEngine } from './engine/RenderEngine';
+import { GameWorld } from './gameplay/GameWorld';
+import { DesktopInputManager } from './input/DesktopInputManager';
+import { TouchInputManager } from './input/TouchInputManager';
+import { HeroSelectUI, type HeroSelectStartPayload } from './ui/HeroSelectUI';
+import { HUDManager } from './ui/HUDManager';
+import { OrientationGuard } from './ui/OrientationGuard';
+import { OverheadBarsOverlay } from './ui/OverheadBarsOverlay';
+import type { QualityLevel } from './types/game';
+
+function detectDefaultQuality(): QualityLevel {
+  const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  return isTouch ? 'medium' : 'high';
+}
+
+async function bootstrap(): Promise<void> {
+  // Prevent iOS Safari pinch zoom & context menu long-press
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Load local asset manifest & latest Riot Data Dragon patch version
+  await loadLocalAssetManifest();
+  void dataDragonService.ensureVersion();
+
+  const canvasRoot = document.getElementById('canvas-root')!;
+  const overheadLayer = document.getElementById('overhead-layer')!;
+  const hudLayer = document.getElementById('hud-layer')!;
+  const selectLayer = document.getElementById('hero-select-layer')!;
+  const loadingOverlay = document.getElementById('loading-overlay')!;
+  const loadingBarFill = document.getElementById('loading-bar-fill')!;
+  const loadingDetail = document.getElementById('loading-detail')!;
+
+  const initialQuality = detectDefaultQuality();
+  const renderEngine = new RenderEngine(canvasRoot, initialQuality);
+  const overheadOverlay = new OverheadBarsOverlay(overheadLayer);
+  new OrientationGuard();
+
+  let lastStartPayload: HeroSelectStartPayload | null = null;
+  let hudManager!: HUDManager;
+  let world!: GameWorld;
+
+  const touchInput = new TouchInputManager({
+    onFirstGesture: () => audioManager.unlock(),
+    onMoveVector: (dx, dz) => world.setPlayerMove(dx, dz),
+    onAutoAttackStart: () => world.setHoldingAutoAttack(true),
+    onAutoAttackEnd: () => world.setHoldingAutoAttack(false),
+    onRecallTap: () => world.triggerPlayerRecall(),
+    onSkillAimStart: (slot, aim) => world.handleSkillAimUpdate(slot, aim),
+    onSkillAimMove: (slot, aim) => world.handleSkillAimUpdate(slot, aim),
+    onSkillRelease: (slot, aim) => world.handleSkillRelease(slot, aim),
+  });
+
+  const desktopInput = new DesktopInputManager(renderEngine.camera, {
+    onFirstGesture: () => audioManager.unlock(),
+    onMoveVector: (dx, dz) => world.setPlayerMove(dx, dz),
+    onSkillCast: (slot, pt) => world.handleDesktopSkillCast(slot, pt),
+    onAutoAttack: () => world.triggerPlayerAutoAttack(),
+    onRecall: () => world.triggerPlayerRecall(),
+  });
+
+  world = new GameWorld(renderEngine, {
+    onHudUpdate: (snap) => hudManager.update(snap),
+    onAnnounce: (text, tone) => hudManager.showAnnouncement(text, tone),
+    onHeroSwapped: (heroId) => {
+      overheadOverlay.clear();
+      hudManager.syncHeroIcons(heroId);
+    },
+    onMatchEnd: (winner, snap) => {
+      touchInput.setEnabled(false);
+      desktopInput.setEnabled(false);
+      hudManager.showMatchEnd(winner, snap);
+    },
+  });
+
+  const startMatchFlow = async (payload: HeroSelectStartPayload) => {
+    lastStartPayload = payload;
+    heroSelect.hide();
+    hudManager.hide();
+    touchInput.setEnabled(false);
+    desktopInput.setEnabled(false);
+    overheadOverlay.clear();
+
+    loadingOverlay.classList.remove('hidden');
+    loadingBarFill.style.width = '10%';
+    loadingDetail.textContent = '准备召唤英雄进入中路...';
+
+    world.setQuality(payload.quality);
+
+    await world.startMatch(payload.playerHeroId, payload.enemyHeroId, payload.mapTheme, {
+      playerSkinId: payload.playerSkinId,
+      onProgress: (pct, text) => {
+        loadingBarFill.style.width = `${pct}%`;
+        loadingDetail.textContent = text;
+      },
+    });
+
+    loadingOverlay.classList.add('hidden');
+    hudManager.syncHeroIcons(payload.playerHeroId);
+    hudManager.show();
+    touchInput.setEnabled(true);
+    desktopInput.setEnabled(true);
+  };
+
+  hudManager = new HUDManager(hudLayer, touchInput, {
+    onQualityCycle: (next) => world.setQuality(next),
+    onDebugSwitchHero: (heroId) => {
+      void world.debugSwitchPlayerHero(heroId);
+    },
+    onUpgradeSkill: (slot) => world.upgradePlayerSkill(slot),
+    onBuyItem: (item) => {
+      world.buyPlayerItem(item);
+    },
+    onReturnSelect: () => {
+      touchInput.setEnabled(false);
+      desktopInput.setEnabled(false);
+      world.cleanupMatch();
+      overheadOverlay.clear();
+      hudManager.hide();
+      heroSelect.show();
+    },
+    onPlayAgain: () => {
+      if (lastStartPayload) {
+        void startMatchFlow(lastStartPayload);
+      }
+    },
+  });
+
+  const heroSelect = new HeroSelectUI(selectLayer, initialQuality, (payload) => {
+    void startMatchFlow(payload);
+  });
+
+  // Master 60fps requestAnimationFrame loop
+  let prevTime = performance.now();
+  const loop = (now: number) => {
+    const dt = (now - prevTime) / 1000;
+    prevTime = now;
+
+    world.update(dt);
+    if (world.playerHero) {
+      overheadOverlay.update(
+        renderEngine.camera,
+        world.getAllUnits(),
+        world.vfx.getPopups(),
+        world.playerHero.getAttackDamage(),
+      );
+    }
+
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+bootstrap();
