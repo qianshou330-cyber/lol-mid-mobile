@@ -83,6 +83,18 @@ export const CASTER_MINION_STATS = {
   xpReward: 38,
 };
 
+export const SIEGE_MINION_STATS = {
+  maxHp: 820,
+  attackDamage: 38,
+  attackRange: 4.8,
+  attackInterval: 1.05,
+  moveSpeed: 3.4,
+  radius: 0.72,
+  goldReward: 60,
+  xpReward: 93,
+  turretDamageMult: 1.35,
+};
+
 export const RECALL_DURATION = 4.0;
 export const FOUNTAIN_HEAL_RADIUS = 5.0;
 export const HERO_KILL_GOLD = 300;
@@ -100,23 +112,23 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     maxDpr: 1.0,
     shadows: false,
     shadowMapSize: 512,
-    particleBudget: 60,
+    particleBudget: 56,
     antialias: false,
   },
   medium: {
     label: '中',
-    maxDpr: 1.5,
+    maxDpr: 1.25,
     shadows: true,
-    shadowMapSize: 1024,
-    particleBudget: 130,
-    antialias: true,
+    shadowMapSize: 512,
+    particleBudget: 110,
+    antialias: false,
   },
   high: {
     label: '高',
-    maxDpr: 2.0,
+    maxDpr: 1.5,
     shadows: true,
-    shadowMapSize: 2048,
-    particleBudget: 240,
+    shadowMapSize: 1024,
+    particleBudget: 180,
     antialias: true,
   },
 };

@@ -10,6 +10,7 @@ import {
   MINION_SPAWN_STAGGER,
   RED_MINION_SPAWN,
   RED_TURRET_POS,
+  SIEGE_MINION_STATS,
   TURRET_STATS,
   WAVE_INTERVAL,
 } from '../config/constants';
@@ -17,6 +18,7 @@ import { disposeObject3D } from '../assets/ModelLoader';
 import { vfxTextureBank } from '../assets/VfxTextureBank';
 import {
   worldModelBank,
+  type MinionKind,
   type MinionVisualHandle,
   type TibbersVisualHandle,
   type TurretVisualHandle,
@@ -158,7 +160,7 @@ class BaseNpcUnit implements CombatUnit {
 }
 
 export class TurretEntity extends BaseNpcUnit {
-  public readonly crystal: THREE.Mesh;
+  public readonly crystal: THREE.Object3D;
   public readonly rangeRing: THREE.Mesh;
   private readonly visual: TurretVisualHandle;
   private readonly rangeMat: THREE.MeshBasicMaterial;
@@ -376,6 +378,7 @@ export class TurretEntity extends BaseNpcUnit {
 }
 
 export class MinionEntity extends BaseNpcUnit {
+  public readonly minionKind: MinionKind;
   public readonly isCaster: boolean;
   public readonly goldReward: number;
   public readonly xpReward: number;
@@ -389,24 +392,30 @@ export class MinionEntity extends BaseNpcUnit {
   private attackAnim = 0;
   private hitFlash = 0;
 
-  constructor(uid: string, team: Team, isCaster: boolean, pos: THREE.Vector3) {
-    const cfg = isCaster ? CASTER_MINION_STATS : MELEE_MINION_STATS;
-    const visual = worldModelBank.createMinionVisual(team, isCaster);
+  constructor(uid: string, team: Team, minionKind: MinionKind, pos: THREE.Vector3) {
+    const cfg =
+      minionKind === 'siege'
+        ? SIEGE_MINION_STATS
+        : minionKind === 'caster'
+          ? CASTER_MINION_STATS
+          : MELEE_MINION_STATS;
+    const visual = worldModelBank.createMinionVisual(team, minionKind);
     super({
       uid,
       kind: 'minion',
       team,
-      name: isCaster ? '远程小兵' : '近战小兵',
+      name: minionKind === 'siege' ? '炮车兵' : minionKind === 'caster' ? '远程小兵' : '近战小兵',
       radius: cfg.radius,
-      barHeight: 1.55,
+      barHeight: minionKind === 'siege' ? 1.92 : 1.55,
       maxHp: cfg.maxHp,
-      armor: isCaster ? 6 : 12,
-      magicResist: 8,
+      armor: minionKind === 'siege' ? 20 : minionKind === 'caster' ? 6 : 12,
+      magicResist: minionKind === 'siege' ? 16 : 8,
       pos,
       root: visual.root,
     });
     this.visual = visual;
-    this.isCaster = isCaster;
+    this.minionKind = minionKind;
+    this.isCaster = minionKind === 'caster';
     this.goldReward = cfg.goldReward;
     this.xpReward = cfg.xpReward;
     this.attackRange = cfg.attackRange;
@@ -437,14 +446,13 @@ export class MinionEntity extends BaseNpcUnit {
       return;
     }
 
-    // Acquire nearest enemy within aggro vision (9.5u), prioritizing enemy minions -> summons -> turret -> hero
-    const enemies = ctx
-      .getEnemyUnits(this.team)
-      .filter((u) => u.alive && !u.isUntargetable() && !u.isStealthed());
-
+    // Zero-allocation scan over cached enemy unit list (prioritizing minions -> summons -> turret -> hero)
+    const enemies = ctx.getEnemyUnits(this.team);
     let target: CombatUnit | null = null;
     let bestScore = Infinity;
-    for (const u of enemies) {
+    for (let i = 0; i < enemies.length; i++) {
+      const u = enemies[i];
+      if (!u.alive || u.isUntargetable() || u.isStealthed()) continue;
       const dist = u.position.distanceTo(this.position);
       if (dist > 9.5 && u.kind !== 'turret') continue;
       const prio = u.kind === 'minion' ? 0 : u.kind === 'summon' ? 1 : u.kind === 'turret' ? 2.5 : 3.5;
@@ -466,11 +474,36 @@ export class MinionEntity extends BaseNpcUnit {
         if (this.attackCooldown <= 0) {
           this.attackCooldown = this.attackInterval;
           this.attackAnim = 1.0;
-          if (this.isCaster) {
+          if (this.minionKind === 'siege') {
+            const siegeDmg =
+              target.kind === 'turret'
+                ? this.attackDamage * SIEGE_MINION_STATS.turretDamageMult
+                : this.attackDamage;
             ctx.spawnProjectile({
               team: this.team,
               owner: this,
-              origin: this.position.clone().add(new THREE.Vector3(0, 1.0, 0)),
+              origin: new THREE.Vector3(this.position.x, 1.15, this.position.z),
+              dirX: dx,
+              dirZ: dz,
+              speed: 19,
+              maxRange: 10,
+              radius: 0.42,
+              color: this.team === 'blue' ? 0x38bdf8 : 0xf97316,
+              kind: 'homing',
+              target,
+              shape: 'orb',
+              scale: 0.92,
+              vfxTex: './assets/vfx/common/glow.webp',
+              onHit: (v) => {
+                ctx.dealDamage(this, v, siegeDmg, 'physical', { suppressPopup: true });
+                ctx.vfx.spawnBurst(v.position, this.team === 'blue' ? 0x38bdf8 : 0xf97316, 4, 3.5);
+              },
+            });
+          } else if (this.isCaster) {
+            ctx.spawnProjectile({
+              team: this.team,
+              owner: this,
+              origin: new THREE.Vector3(this.position.x, 1.0, this.position.z),
               dirX: dx,
               dirZ: dz,
               speed: 17,
@@ -510,17 +543,17 @@ export class MinionEntity extends BaseNpcUnit {
     // Lively locomotion bob, lean, and attack lunge on official 3D minion model
     const pivot = this.visual.bodyPivot;
     if (isMoving) {
-      this.walkPhase += dt * 11.5;
-      pivot.position.y = Math.abs(Math.sin(this.walkPhase)) * 0.085;
-      pivot.rotation.z = Math.sin(this.walkPhase) * 0.075;
+      this.walkPhase += dt * (this.minionKind === 'siege' ? 7.5 : 11.5);
+      pivot.position.y = Math.abs(Math.sin(this.walkPhase)) * (this.minionKind === 'siege' ? 0.045 : 0.085);
+      pivot.rotation.z = Math.sin(this.walkPhase) * (this.minionKind === 'siege' ? 0.035 : 0.075);
     } else {
       pivot.position.y *= Math.max(0, 1 - dt * 12);
       pivot.rotation.z *= Math.max(0, 1 - dt * 12);
     }
     if (this.attackAnim > 0) {
       const swing = Math.sin(this.attackAnim * Math.PI);
-      pivot.rotation.x = this.isCaster ? -swing * 0.22 : swing * 0.34;
-      pivot.position.z = this.isCaster ? -swing * 0.08 : swing * 0.16;
+      pivot.rotation.x = this.minionKind === 'melee' ? swing * 0.34 : -swing * 0.22;
+      pivot.position.z = this.minionKind === 'melee' ? swing * 0.16 : -swing * 0.09;
     } else {
       pivot.rotation.x = 0;
       pivot.position.z = 0;
@@ -634,7 +667,7 @@ export class TibbersEntity extends BaseNpcUnit {
 interface PendingMinionSpawn {
   delay: number;
   team: Team;
-  isCaster: boolean;
+  minionKind: MinionKind;
   lateralOffset: number;
 }
 
@@ -648,6 +681,7 @@ export class BattlefieldManager {
   public readonly luxZones: LuxZoneInstance[] = [];
 
   private nextWaveTimer = FIRST_WAVE_DELAY;
+  private waveNumber = 0;
   private spawnQueue: PendingMinionSpawn[] = [];
   private unitSeq = 1;
 
@@ -825,7 +859,7 @@ export class BattlefieldManager {
       if (item.delay <= 0) {
         const basePos = item.team === 'blue' ? BLUE_MINION_SPAWN : RED_MINION_SPAWN;
         const pos = basePos.clone().addScaledVector(LANE_PERP, item.lateralOffset);
-        const m = new MinionEntity(`minion_${this.unitSeq++}`, item.team, item.isCaster, pos);
+        const m = new MinionEntity(`minion_${this.unitSeq++}`, item.team, item.minionKind, pos);
         this.scene.add(m.root);
         this.minions.push(m);
         this.spawnQueue.splice(i, 1);
@@ -888,22 +922,33 @@ export class BattlefieldManager {
   }
 
   private enqueueWave(): void {
-    // 3 Melee + 3 Caster minions per team every 30s
+    this.waveNumber++;
+    // Authentic LoL mid-lane wave cadence: 3 Melee + (1 Siege Cannon every 3rd wave) + 3 Caster!
+    const hasSiege = this.waveNumber % 3 === 0;
     const offsets = [-0.9, 0, 0.9];
     for (const team of ['blue', 'red'] as Team[]) {
       for (let i = 0; i < 3; i++) {
         this.spawnQueue.push({
           delay: i * MINION_SPAWN_STAGGER,
           team,
-          isCaster: false,
+          minionKind: 'melee',
           lateralOffset: offsets[i],
         });
       }
+      if (hasSiege) {
+        this.spawnQueue.push({
+          delay: 3 * MINION_SPAWN_STAGGER,
+          team,
+          minionKind: 'siege',
+          lateralOffset: 0,
+        });
+      }
+      const casterBaseIdx = hasSiege ? 4 : 3;
       for (let i = 0; i < 3; i++) {
         this.spawnQueue.push({
-          delay: (3 + i) * MINION_SPAWN_STAGGER,
+          delay: (casterBaseIdx + i) * MINION_SPAWN_STAGGER,
           team,
-          isCaster: true,
+          minionKind: 'caster',
           lateralOffset: offsets[i],
         });
       }

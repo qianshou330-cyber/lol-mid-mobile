@@ -149,6 +149,10 @@ export function getRecallIconCandidates(): string[] {
   return ['./assets/ui/skills/recall.png'];
 }
 
+export function getAttackIconCandidates(): string[] {
+  return ['./assets/ui/skills/attack.png'];
+}
+
 export function prefetchChampionMeta(hero: HeroConfig): void {
   void dataDragonService.fetchChampionSpells(hero.ddragonId);
 }

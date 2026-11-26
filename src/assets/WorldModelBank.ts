@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CombatUnit, Team } from '../types/combat';
 import type { MapTheme } from '../types/game';
+import type { LolSkeletalDriver } from './LolModelLoader';
 import {
   createMinionModel,
   createTibbersModel,
@@ -9,6 +10,8 @@ import {
   createZedShadowModel,
 } from './ProceduralModels';
 import { vfxTextureBank } from './VfxTextureBank';
+
+export type MinionKind = 'melee' | 'caster' | 'siege';
 
 export interface MinionVisualHandle {
   root: THREE.Group;
@@ -19,7 +22,7 @@ export interface MinionVisualHandle {
 
 export interface TurretVisualHandle {
   root: THREE.Group;
-  crystal: THREE.Mesh;
+  crystal: THREE.Object3D;
   isOfficial: boolean;
   /** 0 = intact (Base), 1 = cracked (Stage1), 2 = heavy damage (Stage2), 3 = destroyed (Rubble) */
   setDamageStage: (stage: 0 | 1 | 2 | 3) => void;
@@ -36,7 +39,7 @@ const texLoader = new THREE.TextureLoader();
 
 const glbTemplateCache = new Map<string, THREE.Group | null>();
 const textureCache = new Map<string, THREE.Texture | null>();
-let preloadedTheme: MapTheme | null = null;
+const loadedThemes = new Set<MapTheme>();
 
 function markShared(obj: THREE.Object3D): void {
   obj.traverse((child) => {
@@ -52,7 +55,7 @@ function markShared(obj: THREE.Object3D): void {
         if (!m) continue;
         m.userData = { ...(m.userData ?? {}), shared: true };
         const rec = m as unknown as Record<string, unknown>;
-        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
+        for (const k of ['map', 'alphaMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
           const t = rec[k] as THREE.Texture | undefined;
           if (t && typeof t.dispose === 'function') {
             t.userData = { ...(t.userData ?? {}), shared: true };
@@ -130,22 +133,31 @@ async function loadSharedTexture(relPath: string): Promise<THREE.Texture | null>
 
 /**
  * Clones a cached template while sharing its GPU BufferGeometry and Textures.
- * Optionally clones only the lightweight MeshStandardMaterial shell so per-unit hit flash
- * works independently without duplicating textures or leaking VRAM.
+ * Optionally clones only the lightweight MeshStandardMaterial shell for per-unit hit flash
+ * or ARAM snow texture override.
  */
 function instantiateTemplate(
   template: THREE.Group,
-  opts?: { cloneMaterial?: boolean; overrideMap?: THREE.Texture | null },
+  opts?: {
+    cloneMaterial?: boolean;
+    overrideMap?: THREE.Texture | null;
+    castShadow?: boolean;
+    receiveShadow?: boolean;
+    emissiveHex?: number;
+    emissiveIntensity?: number;
+  },
 ): { group: THREE.Group; clonedMaterials: THREE.MeshStandardMaterial[] } {
   const clone = template.clone(true);
   const clonedMaterials: THREE.MeshStandardMaterial[] = [];
+  const castShadow = opts?.castShadow ?? true;
+  const receiveShadow = opts?.receiveShadow ?? true;
 
   clone.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    if (opts?.cloneMaterial || opts?.overrideMap) {
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = receiveShadow;
+    if (opts?.cloneMaterial || opts?.overrideMap || opts?.emissiveHex !== undefined) {
       const srcMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
       if (srcMat && (srcMat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
         const mat = (srcMat as THREE.MeshStandardMaterial).clone();
@@ -153,6 +165,10 @@ function instantiateTemplate(
         if (opts.overrideMap) {
           mat.map = opts.overrideMap;
           mat.needsUpdate = true;
+        }
+        if (opts.emissiveHex !== undefined) {
+          mat.emissive.setHex(opts.emissiveHex);
+          mat.emissiveIntensity = opts.emissiveIntensity ?? 0.55;
         }
         mesh.material = mat;
         clonedMaterials.push(mat);
@@ -165,61 +181,61 @@ function instantiateTemplate(
 
 class WorldModelBankImpl {
   public async preload(theme: MapTheme, onProgress?: (label: string) => void): Promise<void> {
-    if (preloadedTheme === theme && glbTemplateCache.size > 0) return;
+    if (loadedThemes.has(theme)) return;
 
-    onProgress?.('加载官方小兵、多阶段防御塔与提伯斯 3D 模型...');
+    onProgress?.('加载官方小兵（含炮车）、现代防御塔、魔晶与泉水模型...');
     const jobs: Promise<unknown>[] = [
       loadWorldGlb('./assets/world/minion_blue_melee.glb'),
       loadWorldGlb('./assets/world/minion_blue_caster.glb'),
+      loadWorldGlb('./assets/world/minion_blue_siege.glb'),
       loadWorldGlb('./assets/world/minion_red_melee.glb'),
       loadWorldGlb('./assets/world/minion_red_caster.glb'),
+      loadWorldGlb('./assets/world/minion_red_siege.glb'),
       loadWorldGlb('./assets/world/tibbers.glb'),
-      loadWorldGlb('./assets/world/turret_blue_base.glb'),
-      loadWorldGlb('./assets/world/turret_blue_stage1.glb'),
-      loadWorldGlb('./assets/world/turret_blue_stage2.glb'),
-      loadWorldGlb('./assets/world/turret_blue_rubble.glb'),
-      loadWorldGlb('./assets/world/turret_red_base.glb'),
-      loadWorldGlb('./assets/world/turret_red_stage1.glb'),
-      loadWorldGlb('./assets/world/turret_red_stage2.glb'),
-      loadWorldGlb('./assets/world/turret_red_rubble.glb'),
+      loadWorldGlb('./assets/world/turret_crystal_blue.glb'),
+      loadWorldGlb('./assets/world/turret_crystal_red.glb'),
+      loadWorldGlb('./assets/world/fountain_blue.glb'),
+      loadWorldGlb('./assets/world/fountain_red.glb'),
     ];
 
     if (theme === 'aram') {
       jobs.push(
+        loadWorldGlb('./assets/world/turret_aram_base.glb'),
+        loadWorldGlb('./assets/world/turret_aram_stage1.glb'),
+        loadWorldGlb('./assets/world/turret_aram_stage2.glb'),
+        loadWorldGlb('./assets/world/turret_aram_rubble.glb'),
+        loadWorldGlb('./assets/world/poro.glb'),
         loadSharedTexture('./assets/world/map/turret_aram_blue.webp'),
         loadSharedTexture('./assets/world/map/turret_aram_red.webp'),
+      );
+    } else {
+      jobs.push(
+        loadWorldGlb('./assets/world/turret_blue_base.glb'),
+        loadWorldGlb('./assets/world/turret_blue_stage1.glb'),
+        loadWorldGlb('./assets/world/turret_blue_stage2.glb'),
+        loadWorldGlb('./assets/world/turret_blue_rubble.glb'),
+        loadWorldGlb('./assets/world/turret_red_base.glb'),
+        loadWorldGlb('./assets/world/turret_red_stage1.glb'),
+        loadWorldGlb('./assets/world/turret_red_stage2.glb'),
+        loadWorldGlb('./assets/world/turret_red_rubble.glb'),
       );
     }
 
     await Promise.all(jobs);
-    preloadedTheme = theme;
+    loadedThemes.add(theme);
   }
 
-  public createMinionVisual(team: Team, isCaster: boolean): MinionVisualHandle {
-    const key = `./assets/world/minion_${team}_${isCaster ? 'caster' : 'melee'}.glb`;
+  public createMinionVisual(team: Team, minionKind: MinionKind): MinionVisualHandle {
+    const key = `./assets/world/minion_${team}_${minionKind}.glb`;
     const tpl = glbTemplateCache.get(key);
     const root = new THREE.Group();
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
 
     if (tpl) {
+      // Single draw call per minion (no extra RingGeometry) with shared GPU geometry/texture
       const { group, clonedMaterials } = instantiateTemplate(tpl, { cloneMaterial: true });
       bodyPivot.add(group);
-
-      // Subtle team readability ring under feet so blue vs red minions pop cleanly on mobile
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.38, 0.48, 18),
-        new THREE.MeshBasicMaterial({
-          color: team === 'blue' ? 0x38bdf8 : 0xef4444,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.42,
-          depthWrite: false,
-        }),
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.04;
-      root.add(ring);
 
       const hitColor = new THREE.Color(0xffffff);
       const zeroColor = new THREE.Color(0x000000);
@@ -237,7 +253,8 @@ class WorldModelBankImpl {
     }
 
     // Zero-error fallback
-    const fallback = createMinionModel(team, isCaster);
+    const fallback = createMinionModel(team, minionKind === 'caster');
+    if (minionKind === 'siege') fallback.scale.setScalar(1.35);
     bodyPivot.add(fallback);
     return {
       root,
@@ -248,12 +265,12 @@ class WorldModelBankImpl {
   }
 
   public createTurretVisual(team: Team, theme: MapTheme): TurretVisualHandle {
-    // On Howling Abyss (ARAM), both blue and red snow textures share the Order guardian statue UV layout
-    const meshTeam: Team = theme === 'aram' ? 'blue' : team;
-    const baseTpl = glbTemplateCache.get(`./assets/world/turret_${meshTeam}_base.glb`);
-    const s1Tpl = glbTemplateCache.get(`./assets/world/turret_${meshTeam}_stage1.glb`);
-    const s2Tpl = glbTemplateCache.get(`./assets/world/turret_${meshTeam}_stage2.glb`);
-    const rubbleTpl = glbTemplateCache.get(`./assets/world/turret_${meshTeam}_rubble.glb`);
+    const prefix = theme === 'aram' ? 'aram' : team;
+    const baseTpl = glbTemplateCache.get(`./assets/world/turret_${prefix}_base.glb`);
+    const s1Tpl = glbTemplateCache.get(`./assets/world/turret_${prefix}_stage1.glb`);
+    const s2Tpl = glbTemplateCache.get(`./assets/world/turret_${prefix}_stage2.glb`);
+    const rubbleTpl = glbTemplateCache.get(`./assets/world/turret_${prefix}_rubble.glb`);
+    const crystalTpl = glbTemplateCache.get(`./assets/world/turret_crystal_${team}.glb`);
 
     if (baseTpl) {
       const root = new THREE.Group();
@@ -262,7 +279,7 @@ class WorldModelBankImpl {
           ? textureCache.get(`./assets/world/map/turret_aram_${team}.webp`) ?? null
           : null;
 
-      // Orient turret so statue faces down the mid lane toward enemy side
+      // Orient turret statue down the mid lane toward enemy side
       const modelGroup = new THREE.Group();
       modelGroup.rotation.y = team === 'blue' ? Math.PI * 0.25 : -Math.PI * 0.75;
       root.add(modelGroup);
@@ -277,32 +294,33 @@ class WorldModelBankImpl {
         stageNodes.push(group);
       }
 
-      // Floating glowing Hextech/Chaos crystal crown at turret muzzle (height ~5.45)
+      // Official 3D Riot Mage Crystal floating & rotating above turret crown!
       const accent = team === 'blue' ? 0x38bdf8 : 0xef4444;
-      const crystal = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.54, 0),
-        new THREE.MeshStandardMaterial({
-          color: accent,
-          emissive: accent,
-          emissiveIntensity: 1.85,
-          roughness: 0.14,
-          metalness: 0.22,
-        }),
-      );
-      crystal.position.y = 5.45;
+      let crystal: THREE.Object3D;
+      if (crystalTpl) {
+        const { group: cGroup } = instantiateTemplate(crystalTpl, {
+          castShadow: false,
+          receiveShadow: false,
+          emissiveHex: accent,
+          emissiveIntensity: 0.75,
+        });
+        cGroup.position.y = theme === 'aram' ? 5.25 : 4.95;
+        cGroup.scale.set(1.18, 0.92, 1.18);
+        crystal = cGroup;
+      } else {
+        const fallbackCrystal = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.54, 0),
+          new THREE.MeshStandardMaterial({
+            color: accent,
+            emissive: accent,
+            emissiveIntensity: 1.6,
+            roughness: 0.14,
+          }),
+        );
+        fallbackCrystal.position.y = 5.45;
+        crystal = fallbackCrystal;
+      }
       root.add(crystal);
-
-      const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(0.76, 0.055, 8, 24),
-        new THREE.MeshBasicMaterial({
-          color: accent,
-          transparent: true,
-          opacity: 0.78,
-        }),
-      );
-      halo.rotation.x = Math.PI * 0.42;
-      halo.position.y = 5.42;
-      root.add(halo);
 
       let currentStage = 0;
       return {
@@ -315,9 +333,7 @@ class WorldModelBankImpl {
           for (let i = 0; i < stageNodes.length; i++) {
             stageNodes[i].visible = i === stage;
           }
-          const alive = stage < 3;
-          crystal.visible = alive;
-          halo.visible = alive;
+          crystal.visible = stage < 3;
         },
       };
     }
@@ -332,6 +348,22 @@ class WorldModelBankImpl {
         if (stage === 3) proc.root.visible = false;
       },
     };
+  }
+
+  /** Official Riot Nexus/Fountain Obelisk Tower (sruap_turret_order5 blue/red) */
+  public createFountainObeliskVisual(team: Team): THREE.Group | null {
+    const tpl = glbTemplateCache.get(`./assets/world/fountain_${team}.glb`);
+    if (!tpl) return null;
+    const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
+    return group;
+  }
+
+  /** Official Howling Abyss Poro 3D easter egg */
+  public createPoroVisual(): THREE.Group | null {
+    const tpl = glbTemplateCache.get('./assets/world/poro.glb');
+    if (!tpl) return null;
+    const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
+    return group;
   }
 
   public createTibbersVisual(): TibbersVisualHandle {
@@ -372,8 +404,9 @@ class WorldModelBankImpl {
   }
 
   /**
-   * Builds Zed's Living Shadow (W / R) directly from Zed's real 3D mesh silhouette
-   * with a custom dark-obsidian + crimson Fresnel rim shader + official ground shadow decal!
+   * Builds Zed's Living Shadow (W / R) directly from Zed's live 3D ninja pose
+   * (baking current GPU skeletal pose once via LolSkeletalDriver.bakeCurrentPoseGeometry)
+   * with dark-obsidian + crimson Fresnel rim shader + official ground shadow decal!
    */
   public createZedShadowVisual(owner: CombatUnit): THREE.Group {
     const ownerRoot = owner.getRootObject();
@@ -395,7 +428,8 @@ class WorldModelBankImpl {
 
     const mesh = sourceMesh as THREE.Mesh;
     const root = new THREE.Group();
-    const clonedGeo = mesh.geometry.clone();
+    const lolDriver = mesh.userData?.lolDriver as LolSkeletalDriver | undefined;
+    const clonedGeo = lolDriver ? lolDriver.bakeCurrentPoseGeometry() : mesh.geometry.clone();
     clonedGeo.userData = { shared: false };
 
     const shadowMat = new THREE.ShaderMaterial({
@@ -405,7 +439,7 @@ class WorldModelBankImpl {
       uniforms: {
         uCoreColor: { value: new THREE.Color(0x0b0d17) },
         uRimColor: { value: new THREE.Color(0xef4444) },
-        uOpacity: { value: 0.84 },
+        uOpacity: { value: 0.86 },
       },
       vertexShader: `
         varying vec3 vNormalView;
@@ -425,15 +459,14 @@ class WorldModelBankImpl {
         varying vec3 vViewDir;
         void main() {
           float ndv = clamp(abs(dot(normalize(vNormalView), normalize(vViewDir))), 0.0, 1.0);
-          float rim = pow(1.0 - ndv, 2.1);
-          vec3 col = mix(uCoreColor, uRimColor, rim * 1.15);
+          float rim = pow(1.0 - ndv, 2.0);
+          vec3 col = mix(uCoreColor, uRimColor, rim * 1.2);
           gl_FragColor = vec4(col, uOpacity);
         }
       `,
     });
 
     const shadowMesh = new THREE.Mesh(clonedGeo, shadowMat);
-    // Preserve Zed's exact normalization scale/position relative to hero root
     ownerRoot.updateMatrixWorld(true);
     const ownerInv = new THREE.Matrix4().copy(ownerRoot.matrixWorld).invert();
     const localMat = new THREE.Matrix4().multiplyMatrices(ownerInv, mesh.matrixWorld);

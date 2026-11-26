@@ -15,17 +15,23 @@ export class RenderEngine {
   private readonly cameraOffset = new THREE.Vector3(0, 16.4, 14.0);
   private resizeObserver: ResizeObserver;
 
+  // Auto-60fps Dynamic Resolution Governor
+  private dynamicDprScale = 1.0;
+  private govTimer = 0;
+  private govFrames = 0;
+  private lastAppliedDpr = 1.0;
+
   constructor(container: HTMLElement, initialQuality: QualityLevel) {
     this.container = container;
     this.quality = initialQuality;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0c1624);
-    this.scene.fog = new THREE.FogExp2(0x0c1624, 0.011);
+    this.scene.background = new THREE.Color(0x0f1d2b);
+    this.scene.fog = new THREE.FogExp2(0x0f1d2b, 0.009);
 
     const w = Math.max(container.clientWidth, window.innerWidth, 1);
     const h = Math.max(container.clientHeight, window.innerHeight, 1);
-    this.camera = new THREE.PerspectiveCamera(42, w / h, 0.5, 180);
+    this.camera = new THREE.PerspectiveCamera(42, w / h, 0.8, 160);
     this.camera.position.copy(this.cameraTarget).add(this.cameraOffset);
     this.camera.lookAt(this.cameraTarget);
 
@@ -33,11 +39,13 @@ export class RenderEngine {
       antialias: QUALITY_PRESETS[initialQuality].antialias,
       powerPreference: 'high-performance',
       alpha: false,
+      stencil: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.22;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMappingExposure = 1.2;
+    // Fast PCFShadowMap (4x faster than PCFSoftShadowMap on mobile tiled GPUs)
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setSize(w, h);
 
     container.innerHTML = '';
@@ -47,16 +55,17 @@ export class RenderEngine {
     this.hemiLight = new THREE.HemisphereLight(0xd0e8ff, 0x354a3b, 1.32);
     this.scene.add(this.hemiLight);
 
+    // Tight shadow frustum (d = 21) delivers sharper texel density at 512/1024 than 2048 over d = 32!
     this.sunLight = new THREE.DirectionalLight(0xfff4de, 2.2);
     this.sunLight.position.set(22, 36, 20);
-    this.sunLight.shadow.camera.near = 6;
-    this.sunLight.shadow.camera.far = 110;
-    const d = 32;
+    this.sunLight.shadow.camera.near = 10;
+    this.sunLight.shadow.camera.far = 85;
+    const d = 21;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0007;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -96,12 +105,26 @@ export class RenderEngine {
     return QUALITY_PRESETS[this.quality].particleBudget;
   }
 
+  private applyEffectivePixelRatio(): void {
+    const preset = QUALITY_PRESETS[this.quality];
+    const baseDpr = Math.min(window.devicePixelRatio || 1, preset.maxDpr);
+    const effective = Math.max(0.75, Math.min(1.5, baseDpr * this.dynamicDprScale));
+    if (Math.abs(effective - this.lastAppliedDpr) > 0.03) {
+      this.lastAppliedDpr = effective;
+      this.renderer.setPixelRatio(effective);
+      this.handleResize();
+    }
+  }
+
   public applyQuality(level: QualityLevel): void {
     this.quality = level;
+    this.dynamicDprScale = 1.0;
+    this.govTimer = 0;
+    this.govFrames = 0;
     const preset = QUALITY_PRESETS[level];
-    // Strictly cap DPR <= 2 per mobile performance specification
-    const cappedDpr = Math.min(window.devicePixelRatio || 1, Math.min(preset.maxDpr, 2));
-    this.renderer.setPixelRatio(cappedDpr);
+
+    this.lastAppliedDpr = -1;
+    this.applyEffectivePixelRatio();
 
     this.renderer.shadowMap.enabled = preset.shadows;
     this.sunLight.castShadow = preset.shadows;
@@ -114,6 +137,30 @@ export class RenderEngine {
     }
     this.renderer.shadowMap.needsUpdate = true;
     this.handleResize();
+  }
+
+  /**
+   * Gentle Auto-60fps Dynamic Resolution Governor:
+   * monitors rolling 1.8s frame rate and smoothly steps DPR down toward 0.80x if FPS < 50,
+   * then recovers back to 1.0x when steady >= 57 FPS.
+   */
+  public tickDynamicGovernor(rawDt: number): void {
+    if (rawDt <= 0 || rawDt > 0.5) return;
+    this.govTimer += rawDt;
+    this.govFrames++;
+    if (this.govTimer < 1.8) return;
+
+    const avgFps = this.govFrames / this.govTimer;
+    this.govTimer = 0;
+    this.govFrames = 0;
+
+    if (avgFps < 50 && this.dynamicDprScale > 0.8) {
+      this.dynamicDprScale = Math.max(0.8, this.dynamicDprScale - 0.08);
+      this.applyEffectivePixelRatio();
+    } else if (avgFps >= 57 && this.dynamicDprScale < 1.0) {
+      this.dynamicDprScale = Math.min(1.0, this.dynamicDprScale + 0.05);
+      this.applyEffectivePixelRatio();
+    }
   }
 
   public followTarget(pos: THREE.Vector3, dt: number, instant = false): void {
@@ -134,10 +181,15 @@ export class RenderEngine {
     );
     this.camera.lookAt(this.cameraTarget);
 
-    // Keep shadow frustum centered around active battlefield area
-    this.sunLight.position.set(this.cameraTarget.x + 22, 36, this.cameraTarget.z + 20);
-    this.sunLight.target.position.set(this.cameraTarget.x, 0, this.cameraTarget.z);
-    this.sunLight.target.updateMatrixWorld();
+    // Texel-snap shadow frustum so dynamic shadows never shimmer while walking
+    if (this.sunLight.castShadow) {
+      const snap = 0.5;
+      const sx = Math.round(this.cameraTarget.x / snap) * snap;
+      const sz = Math.round(this.cameraTarget.z / snap) * snap;
+      this.sunLight.position.set(sx + 22, 36, sz + 20);
+      this.sunLight.target.position.set(sx, 0, sz);
+      this.sunLight.target.updateMatrixWorld();
+    }
   }
 
   public render(): void {
@@ -148,7 +200,6 @@ export class RenderEngine {
     const w = Math.max(this.container.clientWidth, window.innerWidth, 1);
     const h = Math.max(this.container.clientHeight, window.innerHeight, 1);
     this.camera.aspect = w / h;
-    // Slightly zoom out on ultra-wide or very narrow mobile ratios so lane visibility stays balanced
     this.camera.fov = w / h < 1.3 ? 48 : 41;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);

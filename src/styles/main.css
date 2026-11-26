@@ -129,9 +129,11 @@ body {
 
 .oh-hp-fill {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0;
+  width: 100%;
   background: linear-gradient(180deg, #3ee07f, #1d9a4f);
-  transition: width 0.08s linear;
+  transform-origin: left center;
+  will-change: transform;
 }
 
 .oh-hp-fill.enemy {
@@ -166,8 +168,11 @@ body {
 }
 
 .oh-res-fill {
+  width: 100%;
   height: 100%;
   background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+  transform-origin: left center;
+  will-change: transform;
 }
 
 .oh-res-fill.energy {
@@ -705,8 +710,8 @@ body {
   border: 3px solid var(--hex-gold);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65), inset 0 0 16px rgba(232, 64, 87, 0.45);
   color: var(--hex-gold-bright);
-  font-size: 22px;
-  font-weight: 900;
+  padding: 0;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -715,10 +720,38 @@ body {
   touch-action: none;
 }
 
+.btn-attack-main .attack-icon-img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgba(245, 158, 11, 0.65));
+  pointer-events: none;
+}
+
 .btn-attack-main small {
   font-size: 9px;
-  color: var(--hex-gold);
+  font-weight: 800;
+  color: var(--hex-gold-bright);
   letter-spacing: 1px;
+  margin-top: -2px;
+  text-shadow: 0 1px 3px #000;
+}
+
+.btn-attack-main .attack-key-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #091428;
+  border: 1.5px solid var(--hex-gold);
+  color: var(--hex-gold-bright);
+  font-size: 10px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .btn-attack-main.pressed {

@@ -240,6 +240,7 @@ export class AnimationController {
       this.mixer.stopAllAction();
       this.mixer.uncacheRoot(this.model.root);
     }
+    this.model.lolDriver?.dispose();
     this.glbActions.clear();
   }
 }

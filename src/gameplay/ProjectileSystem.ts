@@ -17,6 +17,76 @@ interface LiveProjectile {
   trailTimer: number;
 }
 
+const SHARED_ORB_CORE_GEO = new THREE.SphereGeometry(0.22, 8, 6);
+SHARED_ORB_CORE_GEO.userData = { shared: true };
+const SHARED_ORB_CORE_MAT = new THREE.MeshBasicMaterial({ color: 0xffffff });
+SHARED_ORB_CORE_MAT.userData = { shared: true };
+const SHARED_BOLT_PLANE_GEO = new THREE.PlaneGeometry(0.65, 2.2);
+SHARED_BOLT_PLANE_GEO.userData = { shared: true };
+
+function createBoltMesh(spec: ProjectileSpec, s: number, glowTex: THREE.Texture | null): THREE.Group {
+  const g = new THREE.Group();
+  const trailTex = spec.vfxTex
+    ? vfxTextureBank.get(spec.vfxTex)
+    : vfxTextureBank.get('./assets/vfx/ezreal/q_trail.webp');
+
+  const ribbon = new THREE.Mesh(
+    SHARED_BOLT_PLANE_GEO,
+    new THREE.MeshBasicMaterial({
+      color: spec.color,
+      map: trailTex ?? glowTex ?? undefined,
+      alphaMap: vfxTextureBank.getEdgeFeatherAlphaMap() ?? undefined,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  ribbon.scale.set(s, s, 1);
+  ribbon.rotation.x = -Math.PI / 2;
+  ribbon.position.z = -0.65 * s;
+
+  const tip = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      color: 0xffffff,
+      map: glowTex ?? undefined,
+      alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  tip.scale.setScalar(0.85 * s);
+  tip.position.z = 0.25 * s;
+  g.add(ribbon, tip);
+  return g;
+}
+
+function createOrbMesh(spec: ProjectileSpec, s: number, glowTex: THREE.Texture | null): THREE.Group {
+  const g = new THREE.Group();
+  const orbTex = spec.vfxTex ? vfxTextureBank.get(spec.vfxTex) : glowTex;
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      color: spec.color,
+      map: orbTex ?? glowTex ?? undefined,
+      alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  sprite.scale.setScalar(1.35 * s);
+
+  const core = new THREE.Mesh(SHARED_ORB_CORE_GEO, SHARED_ORB_CORE_MAT);
+  core.scale.setScalar(s);
+  g.add(sprite, core);
+  return g;
+}
+
 function createProjectileMesh(spec: ProjectileSpec): THREE.Object3D {
   const s = spec.scale ?? 1;
   const glowTex = vfxTextureBank.get('./assets/vfx/common/glow.webp');
@@ -202,68 +272,11 @@ function createProjectileMesh(spec: ProjectileSpec): THREE.Object3D {
       return g;
     }
 
-    case 'bolt': {
-      // Ezreal Q / Vayne E / Ranged AA energy bolt with official trail ribbon + glowing head
-      const g = new THREE.Group();
-      const trailTex = spec.vfxTex
-        ? vfxTextureBank.get(spec.vfxTex)
-        : vfxTextureBank.get('./assets/vfx/ezreal/q_trail.webp');
+    case 'bolt':
+      return createBoltMesh(spec, s, glowTex);
 
-      const ribbon = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.65 * s, 2.2 * s),
-        new THREE.MeshBasicMaterial({
-          color: spec.color,
-          map: trailTex ?? glowTex ?? undefined,
-          transparent: true,
-          opacity: 0.92,
-          blending: THREE.AdditiveBlending,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        }),
-      );
-      ribbon.rotation.x = -Math.PI / 2;
-      ribbon.position.z = -0.65 * s;
-
-      const tip = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          color: 0xffffff,
-          map: glowTex ?? undefined,
-          transparent: true,
-          opacity: 0.95,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        }),
-      );
-      tip.scale.setScalar(0.85 * s);
-      tip.position.z = 0.25 * s;
-      g.add(ribbon, tip);
-      return g;
-    }
-
-    default: {
-      // Luminous textured energy orb (Annie Q fireball, Lee Sin Q Sonic Wave, Lux Q, Turret shot, Minion bolt)
-      const g = new THREE.Group();
-      const orbTex = spec.vfxTex ? vfxTextureBank.get(spec.vfxTex) : glowTex;
-
-      const sprite = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          color: spec.color,
-          map: orbTex ?? glowTex ?? undefined,
-          transparent: true,
-          opacity: 0.96,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        }),
-      );
-      sprite.scale.setScalar(1.35 * s);
-
-      const core = new THREE.Mesh(
-        new THREE.SphereGeometry(0.22 * s, 10, 8),
-        new THREE.MeshBasicMaterial({ color: 0xffffff }),
-      );
-      g.add(sprite, core);
-      return g;
-    }
+    default:
+      return createOrbMesh(spec, s, glowTex);
   }
 }
 

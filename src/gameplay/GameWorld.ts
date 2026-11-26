@@ -279,6 +279,7 @@ export class GameWorld implements CombatContext {
       this,
     );
     if (ok) {
+      if (slot === 'R') audioManager.playHeroSignatureSfx(hero.config.id);
       this.pushHudSnapshot();
     }
   }
@@ -319,7 +320,10 @@ export class GameWorld implements CombatContext {
       },
       this,
     );
-    if (ok) this.pushHudSnapshot();
+    if (ok) {
+      if (slot === 'R') audioManager.playHeroSignatureSfx(hero.config.id);
+      this.pushHudSnapshot();
+    }
   }
 
   private resolveAimTarget(
@@ -438,6 +442,7 @@ export class GameWorld implements CombatContext {
 
     if (!this.winner) {
       this.elapsedSec += dt;
+      this.rebuildUnitCache();
 
       // Passive gold drip
       this.passiveGoldCarry += PASSIVE_GOLD_PER_SEC * dt;
@@ -482,12 +487,60 @@ export class GameWorld implements CombatContext {
     this.mapHandle?.update?.(dt, [this.playerHero.position, this.enemyHero.position]);
     this.vfx.update(dt);
     this.renderEngine.followTarget(this.playerHero.position, dt);
+    this.renderEngine.tickDynamicGovernor(rawDt);
     this.renderEngine.render();
 
     this.hudSyncTimer += dt;
     if (this.hudSyncTimer >= 0.08) {
       this.hudSyncTimer = 0;
       this.pushHudSnapshot();
+    }
+  }
+
+  private cachedAllUnits: CombatUnit[] = [];
+  private cachedBlueEnemies: CombatUnit[] = [];
+  private cachedRedEnemies: CombatUnit[] = [];
+
+  private rebuildUnitCache(): void {
+    const all = this.cachedAllUnits;
+    const blueE = this.cachedBlueEnemies;
+    const redE = this.cachedRedEnemies;
+    all.length = 0;
+    blueE.length = 0;
+    redE.length = 0;
+
+    if (this.playerHero) {
+      all.push(this.playerHero);
+      if (this.playerHero.alive) redE.push(this.playerHero);
+    }
+    if (this.enemyHero) {
+      all.push(this.enemyHero);
+      if (this.enemyHero.alive) blueE.push(this.enemyHero);
+    }
+    if (this.battlefield) {
+      const bf = this.battlefield;
+      if (bf.blueTurret.alive) {
+        all.push(bf.blueTurret);
+        redE.push(bf.blueTurret);
+      }
+      if (bf.redTurret.alive) {
+        all.push(bf.redTurret);
+        blueE.push(bf.redTurret);
+      }
+      for (let i = 0; i < bf.minions.length; i++) {
+        const m = bf.minions[i];
+        if (!m.alive) continue;
+        all.push(m);
+        if (m.team === 'blue') redE.push(m);
+        else blueE.push(m);
+      }
+      for (let i = 0; i < bf.summons.length; i++) {
+        const s = bf.summons[i];
+        if (!s.alive) continue;
+        all.push(s);
+        if (s.team === 'blue') redE.push(s);
+        else blueE.push(s);
+      }
     }
   }
 
@@ -549,15 +602,17 @@ export class GameWorld implements CombatContext {
   }
 
   public getAllUnits(): CombatUnit[] {
-    const out: CombatUnit[] = [];
-    if (this.playerHero) out.push(this.playerHero);
-    if (this.enemyHero) out.push(this.enemyHero);
-    if (this.battlefield) out.push(...this.battlefield.getAllNpcUnits());
-    return out;
+    if (this.cachedAllUnits.length === 0 && (this.playerHero || this.enemyHero)) {
+      this.rebuildUnitCache();
+    }
+    return this.cachedAllUnits;
   }
 
   public getEnemyUnits(team: Team): CombatUnit[] {
-    return this.getAllUnits().filter((u) => u.team !== team && u.alive);
+    if (this.cachedAllUnits.length === 0 && (this.playerHero || this.enemyHero)) {
+      this.rebuildUnitCache();
+    }
+    return team === 'blue' ? this.cachedBlueEnemies : this.cachedRedEnemies;
   }
 
   public getEnemyHero(team: Team): CombatUnit | null {
@@ -654,6 +709,7 @@ export class GameWorld implements CombatContext {
       victim.triggerDeath();
       this.vfx.spawnBurst(victim.position, 0xef4444, 22, 8);
       this.playSfx('kill');
+      audioManager.playChampionBanVo(victim.config);
 
       if (killerHero) {
         killerHero.kills += 1;
@@ -858,8 +914,11 @@ export class GameWorld implements CombatContext {
     this.activeAimState = null;
     this.holdingAutoAttack = false;
     this.castIndicator.hide();
-    this.vfx.setTargetLockRing(null);
+    this.vfx.clearAll();
     this.projectiles.clearAll();
+    this.cachedAllUnits.length = 0;
+    this.cachedBlueEnemies.length = 0;
+    this.cachedRedEnemies.length = 0;
 
     if (this.playerHero) {
       this.scene.remove(this.playerHero.root);

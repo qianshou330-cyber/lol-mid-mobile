@@ -25,14 +25,19 @@ export class VFXManager {
   private readonly scene: THREE.Scene;
   private readonly timedEffects: TimedEffect[] = [];
   private readonly particles: Particle[] = [];
+  private readonly spritePool: THREE.Sprite[] = [];
   private readonly popups: DamagePopup[] = [];
+  private readonly sharedUnitQuad: THREE.PlaneGeometry;
   private popupSeq = 1;
-  private maxParticles = 130;
+  private maxParticles = 110;
 
   private readonly lockRing: THREE.Mesh;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+
+    this.sharedUnitQuad = new THREE.PlaneGeometry(2, 2);
+    this.sharedUnitQuad.userData = { shared: true };
 
     // Smart-cast auto-lock ground reticle under currently targeted enemy
     this.lockRing = new THREE.Mesh(
@@ -94,8 +99,38 @@ export class VFXManager {
     }
   }
 
+  private acquireSprite(color: number, tex: THREE.Texture | null, alphaMap: THREE.Texture | undefined): THREE.Sprite {
+    const recycled = this.spritePool.pop();
+    if (recycled) {
+      const mat = recycled.material as THREE.SpriteMaterial;
+      mat.color.setHex(color);
+      if (mat.map !== tex || mat.alphaMap !== (alphaMap ?? null)) {
+        mat.map = tex;
+        mat.alphaMap = alphaMap ?? null;
+        mat.needsUpdate = true;
+      }
+      mat.opacity = 0.95;
+      mat.rotation = 0;
+      recycled.visible = true;
+      return recycled;
+    }
+    const mat = new THREE.SpriteMaterial({
+      color,
+      map: tex ?? undefined,
+      alphaMap,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    this.scene.add(sprite);
+    return sprite;
+  }
+
   /**
-   * Spawns camera-facing additive billboard particles textured with official Riot VFX sprites.
+   * Spawns pooled camera-facing additive billboard particles textured with official Riot VFX sprites.
+   * Reuses Sprite + SpriteMaterial instances to eliminate combat GC/shader churn!
    */
   public spawnBurst(
     pos: THREE.Vector3,
@@ -111,16 +146,7 @@ export class VFXManager {
     const radialAlpha = vfxTextureBank.getRadialAlphaMap() ?? undefined;
 
     for (let i = 0; i < allowed; i++) {
-      const mat = new THREE.SpriteMaterial({
-        color,
-        map: tex ?? undefined,
-        alphaMap: radialAlpha,
-        transparent: true,
-        opacity: 0.95,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const sprite = new THREE.Sprite(mat);
+      const sprite = this.acquireSprite(color, tex, radialAlpha);
       sprite.position.set(
         pos.x + (Math.random() - 0.5) * 0.35,
         Math.max(0.35, pos.y + 0.55 + Math.random() * 0.45),
@@ -136,7 +162,6 @@ export class VFXManager {
         1.6 + Math.random() * 3.4,
         Math.sin(ang) * spd,
       );
-      this.scene.add(sprite);
       this.particles.push({
         sprite,
         vel,
@@ -163,7 +188,6 @@ export class VFXManager {
     const tex = vfxTextureBank.get(texPath) ?? vfxTextureBank.get('./assets/vfx/common/ring.webp');
 
     if (tex) {
-      const geo = new THREE.PlaneGeometry(2, 2);
       const mat = new THREE.MeshBasicMaterial({
         color,
         map: tex,
@@ -174,7 +198,7 @@ export class VFXManager {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Mesh(this.sharedUnitQuad, mat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(pos.x, 0.09, pos.z);
       mesh.scale.setScalar(Math.max(0.05, startRadius));
@@ -197,7 +221,7 @@ export class VFXManager {
     }
 
     // Fallback ring if texture not yet loaded
-    const geo = new THREE.RingGeometry(0.72, 1.0, 32);
+    const geo = new THREE.RingGeometry(0.72, 1.0, 24);
     const mat = new THREE.MeshBasicMaterial({
       color,
       side: THREE.DoubleSide,
@@ -238,7 +262,6 @@ export class VFXManager {
     opts?: { spinSpeed?: number; additive?: boolean; pulseScale?: boolean },
   ): void {
     const tex = vfxTextureBank.get(texPath);
-    const geo = new THREE.PlaneGeometry(radius * 2, radius * 2);
     const mat = new THREE.MeshBasicMaterial({
       color,
       map: tex ?? undefined,
@@ -249,8 +272,9 @@ export class VFXManager {
       blending: opts?.additive === false ? THREE.NormalBlending : THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(this.sharedUnitQuad, mat);
     mesh.rotation.x = -Math.PI / 2;
+    mesh.scale.setScalar(radius);
     mesh.position.set(pos.x, 0.095, pos.z);
     this.scene.add(mesh);
 
@@ -361,9 +385,10 @@ export class VFXManager {
     vMesh.rotation.x = -Math.PI / 2;
     vMesh.rotation.y = Math.PI * 0.38;
 
-    // Bright white-hot inner core
+    // Bright white-hot inner core with feathered edges (zero rectangular cutoffs)
     const coreMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
+      alphaMap: vfxTextureBank.getEdgeFeatherAlphaMap() ?? undefined,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.88,
@@ -616,8 +641,8 @@ export class VFXManager {
       p.sprite.material.rotation += p.spin * dt;
       p.sprite.material.opacity = life * 0.95;
       if (p.age >= p.maxAge) {
-        this.scene.remove(p.sprite);
-        p.sprite.material.dispose();
+        p.sprite.visible = false;
+        this.spritePool.push(p.sprite);
         this.particles.splice(i, 1);
       }
     }
@@ -630,5 +655,24 @@ export class VFXManager {
         this.popups.splice(i, 1);
       }
     }
+  }
+
+  /** Clears active timed VFX, popups, and returns active particles back to pool on match reset */
+  public clearAll(): void {
+    this.lockRing.visible = false;
+    for (const fx of this.timedEffects) {
+      this.scene.remove(fx.obj);
+      if (fx.disposeOnEnd) {
+        disposeObject3D(fx.obj);
+      }
+    }
+    this.timedEffects.length = 0;
+
+    for (const p of this.particles) {
+      p.sprite.visible = false;
+      this.spritePool.push(p.sprite);
+    }
+    this.particles.length = 0;
+    this.popups.length = 0;
   }
 }

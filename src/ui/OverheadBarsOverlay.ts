@@ -10,33 +10,63 @@ interface UnitBarElements {
   levelEl?: HTMLElement;
   statusRow?: HTMLElement;
   trackEl?: HTMLElement;
+  // Dirty-checking cache (zero DOM/layout thrashing!)
+  lastVisible: boolean;
+  lastTransform: string;
+  lastHpKey: number;
+  lastShieldKey: string;
+  lastResKey: number;
+  lastResClass: string;
+  lastLevel: number;
+  lastStatusHtml: string;
+  lastExecutable: boolean;
+}
+
+interface PopupElCache {
+  el: HTMLElement;
+  lastVisible: boolean;
+  lastAlpha: string;
+  lastTransform: string;
 }
 
 /**
  * Projects 3D world unit positions & floating damage numbers onto a GPU-composited
- * 2D HUD overlay using pooled DOM nodes (`translate3d`) for classic LoL overhead bars.
+ * 2D HUD overlay using strictly dirty-checked pooled DOM nodes (`translate3d` + `scaleX`)
+ * with ZERO per-frame CSS Layout reflows and ZERO redundant `innerHTML` reparses!
  */
 export class OverheadBarsOverlay {
   private readonly layer: HTMLElement;
   private readonly unitBars = new Map<string, UnitBarElements>();
-  private readonly popupEls = new Map<number, HTMLElement>();
+  private readonly popupEls = new Map<number, PopupElCache>();
   private readonly projVec = new THREE.Vector3();
+  private readonly seenUids = new Set<string>();
+  private readonly seenPopups = new Set<number>();
+
+  private viewW = window.innerWidth;
+  private viewH = window.innerHeight;
+  private readonly onResize = () => {
+    this.viewW = window.innerWidth;
+    this.viewH = window.innerHeight;
+  };
 
   constructor(layer: HTMLElement) {
     this.layer = layer;
+    window.addEventListener('resize', this.onResize, { passive: true });
   }
 
   public update(
     camera: THREE.Camera,
-    units: CombatUnit[],
+    units: readonly CombatUnit[],
     popups: readonly DamagePopup[],
     playerAd: number,
   ): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const seenUids = new Set<string>();
+    const w = this.viewW;
+    const h = this.viewH;
+    const seenUids = this.seenUids;
+    seenUids.clear();
 
-    for (const unit of units) {
+    for (let i = 0; i < units.length; i++) {
+      const unit = units[i];
       if (!unit.alive || (unit.team === 'red' && unit.isStealthed())) continue;
       seenUids.add(unit.uid);
 
@@ -50,48 +80,91 @@ export class OverheadBarsOverlay {
       this.projVec.set(unit.position.x, unit.position.y + unit.barHeight, unit.position.z);
       this.projVec.project(camera);
 
-      // Cull behind camera or outside viewport
-      if (this.projVec.z > 1 || this.projVec.x < -1.2 || this.projVec.x > 1.2 || this.projVec.y < -1.2 || this.projVec.y > 1.2) {
-        entry.root.style.display = 'none';
+      const visible =
+        this.projVec.z <= 1 &&
+        this.projVec.x >= -1.2 &&
+        this.projVec.x <= 1.2 &&
+        this.projVec.y >= -1.2 &&
+        this.projVec.y <= 1.2;
+
+      if (!visible) {
+        if (entry.lastVisible) {
+          entry.lastVisible = false;
+          entry.root.style.display = 'none';
+        }
         continue;
       }
 
-      const sx = (this.projVec.x * 0.5 + 0.5) * w;
-      const sy = (-this.projVec.y * 0.5 + 0.5) * h;
+      if (!entry.lastVisible) {
+        entry.lastVisible = true;
+        entry.root.style.display = 'flex';
+      }
 
-      entry.root.style.display = 'flex';
-      entry.root.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      // Snap screen projection to 0.5px to reduce redundant transform string writes
+      const sx = Math.round((this.projVec.x * 0.5 + 0.5) * w * 2) * 0.5;
+      const sy = Math.round((-this.projVec.y * 0.5 + 0.5) * h * 2) * 0.5;
+      const tf = `translate3d(${sx}px,${sy}px,0) translate(-50%,-100%)`;
+      if (tf !== entry.lastTransform) {
+        entry.lastTransform = tf;
+        entry.root.style.transform = tf;
+      }
 
-      const hpPct = Math.max(0, Math.min(100, (unit.hp / Math.max(1, unit.maxHp)) * 100));
-      entry.hpFill.style.width = `${hpPct.toFixed(1)}%`;
+      // GPU-composited scaleX (zero CSS Layout reflow!)
+      const hpRatio = Math.max(0, Math.min(1, unit.hp / Math.max(1, unit.maxHp)));
+      const hpKey = Math.round(hpRatio * 200);
+      if (hpKey !== entry.lastHpKey) {
+        entry.lastHpKey = hpKey;
+        entry.hpFill.style.transform = `scaleX(${(hpKey / 200).toFixed(3)})`;
+      }
 
       if (entry.shieldFill) {
-        const shieldPct = Math.min(100 - hpPct, (unit.shield / Math.max(1, unit.maxHp)) * 100);
-        if (unit.shield > 0 && shieldPct > 0.2) {
-          entry.shieldFill.style.display = 'block';
-          entry.shieldFill.style.left = `${hpPct.toFixed(1)}%`;
-          entry.shieldFill.style.width = `${shieldPct.toFixed(1)}%`;
-        } else {
-          entry.shieldFill.style.display = 'none';
+        const hpPct = hpRatio * 100;
+        const shieldPct = unit.shield > 0 ? Math.min(100 - hpPct, (unit.shield / Math.max(1, unit.maxHp)) * 100) : 0;
+        const shieldKey = shieldPct > 0.2 ? `${hpPct.toFixed(0)}:${shieldPct.toFixed(0)}` : 'none';
+        if (shieldKey !== entry.lastShieldKey) {
+          entry.lastShieldKey = shieldKey;
+          if (shieldKey === 'none') {
+            entry.shieldFill.style.display = 'none';
+          } else {
+            entry.shieldFill.style.display = 'block';
+            entry.shieldFill.style.left = `${hpPct.toFixed(1)}%`;
+            entry.shieldFill.style.width = `${shieldPct.toFixed(1)}%`;
+          }
         }
       }
 
       if (unit instanceof HeroEntity) {
-        if (entry.levelEl) entry.levelEl.textContent = `${unit.level}`;
+        if (entry.levelEl && unit.level !== entry.lastLevel) {
+          entry.lastLevel = unit.level;
+          entry.levelEl.textContent = String(unit.level);
+        }
         if (entry.resFill) {
-          const resType = unit.config.stats.resourceType;
-          entry.resFill.className = `oh-res-fill ${resType}`;
-          const resPct =
-            unit.maxResource > 0 ? Math.max(0, Math.min(100, (unit.resource / unit.maxResource) * 100)) : 0;
-          entry.resFill.style.width = `${resPct.toFixed(1)}%`;
+          const resCls = `oh-res-fill ${unit.config.stats.resourceType}`;
+          if (resCls !== entry.lastResClass) {
+            entry.lastResClass = resCls;
+            entry.resFill.className = resCls;
+          }
+          const resRatio =
+            unit.maxResource > 0 ? Math.max(0, Math.min(1, unit.resource / unit.maxResource)) : 0;
+          const resKey = Math.round(resRatio * 200);
+          if (resKey !== entry.lastResKey) {
+            entry.lastResKey = resKey;
+            entry.resFill.style.transform = `scaleX(${(resKey / 200).toFixed(3)})`;
+          }
         }
         if (entry.statusRow) {
-          entry.statusRow.innerHTML = this.renderStatusChips(unit);
+          const html = this.renderStatusChips(unit);
+          if (html !== entry.lastStatusHtml) {
+            entry.lastStatusHtml = html;
+            entry.statusRow.innerHTML = html;
+          }
         }
       } else if (unit.kind === 'minion' && entry.trackEl) {
-        // Highlight low-HP enemy minions ready for last-hit!
         const executable = unit.team === 'red' && unit.hp <= playerAd * 1.15;
-        entry.trackEl.classList.toggle('executable', executable);
+        if (executable !== entry.lastExecutable) {
+          entry.lastExecutable = executable;
+          entry.trackEl.classList.toggle('executable', executable);
+        }
       }
     }
 
@@ -104,33 +177,49 @@ export class OverheadBarsOverlay {
     }
 
     // Update floating damage/gold/CC popups
-    const seenPopups = new Set<number>();
-    for (const pop of popups) {
+    const seenPopups = this.seenPopups;
+    seenPopups.clear();
+    for (let i = 0; i < popups.length; i++) {
+      const pop = popups[i];
       seenPopups.add(pop.id);
-      let el = this.popupEls.get(pop.id);
-      if (!el) {
-        el = document.createElement('div');
+      let cache = this.popupEls.get(pop.id);
+      if (!cache) {
+        const el = document.createElement('div');
         el.className = `oh-popup ${pop.type}`;
         el.textContent = pop.text;
-        this.popupEls.set(pop.id, el);
         this.layer.appendChild(el);
+        cache = { el, lastVisible: true, lastAlpha: '', lastTransform: '' };
+        this.popupEls.set(pop.id, cache);
       }
       this.projVec.copy(pop.worldPos).project(camera);
       if (this.projVec.z > 1) {
-        el.style.display = 'none';
+        if (cache.lastVisible) {
+          cache.lastVisible = false;
+          cache.el.style.display = 'none';
+        }
         continue;
       }
-      const sx = (this.projVec.x * 0.5 + 0.5) * w;
-      const sy = (-this.projVec.y * 0.5 + 0.5) * h;
-      const alpha = 1 - Math.max(0, (pop.age / pop.maxAge - 0.55) / 0.45);
-      el.style.display = 'block';
-      el.style.opacity = alpha.toFixed(2);
-      el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      if (!cache.lastVisible) {
+        cache.lastVisible = true;
+        cache.el.style.display = 'block';
+      }
+      const sx = Math.round((this.projVec.x * 0.5 + 0.5) * w);
+      const sy = Math.round((-this.projVec.y * 0.5 + 0.5) * h);
+      const alpha = (1 - Math.max(0, (pop.age / pop.maxAge - 0.55) / 0.45)).toFixed(2);
+      if (alpha !== cache.lastAlpha) {
+        cache.lastAlpha = alpha;
+        cache.el.style.opacity = alpha;
+      }
+      const tf = `translate3d(${sx}px,${sy}px,0) translate(-50%,-50%)`;
+      if (tf !== cache.lastTransform) {
+        cache.lastTransform = tf;
+        cache.el.style.transform = tf;
+      }
     }
 
-    for (const [id, el] of this.popupEls.entries()) {
+    for (const [id, cache] of this.popupEls.entries()) {
       if (!seenPopups.has(id)) {
-        el.remove();
+        cache.el.remove();
         this.popupEls.delete(id);
       }
     }
@@ -170,6 +259,17 @@ export class OverheadBarsOverlay {
     const root = document.createElement('div');
     root.className = 'overhead-bar';
     const isEnemy = unit.team === 'red';
+    const baseCache = {
+      lastVisible: true,
+      lastTransform: '',
+      lastHpKey: -1,
+      lastShieldKey: 'none',
+      lastResKey: -1,
+      lastResClass: '',
+      lastLevel: -1,
+      lastStatusHtml: '',
+      lastExecutable: false,
+    };
 
     if (unit instanceof HeroEntity) {
       const statusRow = document.createElement('div');
@@ -210,7 +310,7 @@ export class OverheadBarsOverlay {
       wrap.append(levelEl, col);
       root.append(statusRow, nameTag, wrap);
 
-      return { root, hpFill, shieldFill, resFill, levelEl, statusRow };
+      return { ...baseCache, root, hpFill, shieldFill, resFill, levelEl, statusRow };
     }
 
     if (unit.kind === 'turret') {
@@ -225,20 +325,24 @@ export class OverheadBarsOverlay {
       hpFill.style.height = '100%';
       track.appendChild(hpFill);
       root.append(nameTag, track);
-      return { root, hpFill, trackEl: track };
+      return { ...baseCache, root, hpFill, trackEl: track };
     }
 
-    // Minion or Summon (Tibbers)
+    // Minion (including Siege Cannon) or Summon (Tibbers)
+    const isBig = unit.kind === 'summon' || unit.maxHp >= 750;
     const track = document.createElement('div');
-    track.className = unit.kind === 'summon' ? 'oh-turret-track' : 'oh-minion-track';
-    if (unit.kind === 'summon') track.style.width = '68px';
+    track.className = isBig ? 'oh-turret-track' : 'oh-minion-track';
+    if (isBig) {
+      track.style.width = unit.kind === 'summon' ? '68px' : '58px';
+      track.style.height = '7px';
+    }
     const hpFill = document.createElement('div');
     hpFill.className = `oh-hp-fill ${isEnemy ? 'enemy' : ''}`;
     hpFill.style.position = 'static';
     hpFill.style.height = '100%';
     track.appendChild(hpFill);
     root.appendChild(track);
-    return { root, hpFill, trackEl: track };
+    return { ...baseCache, root, hpFill, trackEl: track };
   }
 
   public clear(): void {

@@ -28,11 +28,13 @@
      ```bash
      npm run sync-models
      ```
-   - **官方小兵、多阶段破损防御塔、提伯斯、SRX/大乱斗手绘地形贴图、10 英雄官方 VFX 粒子贴图与动态多段/被动/回城图标**（来自 CommunityDragon 官方解包源，已自动压缩打包为轻量 `.glb` 与 WebP）：
-     - 小兵 & 提伯斯 & 防御塔：`public/assets/world/minion_*.glb`、`turret_{blue,red}_{base,stage1,stage2,rubble}.glb`、`tibbers.glb`
-     - 召唤师峡谷 SRX / 嚎哭深渊地图与官方小地图：`public/assets/world/map/*.webp`
+   - **官方小兵（含炮车）、现代 SRX/大乱斗多阶段破损防御塔、塔顶魔晶、泉水方尖碑、提伯斯、魄罗彩蛋、SRX/大乱斗手绘地形与小地图、10 英雄官方 VFX 粒子贴图、HUD/小地图图标与英雄标志性音效/中文语音**（来自 CommunityDragon 官方解包源，已自动压缩打包为轻量 `.glb` / WebP / OGG）：
+     - 小兵 & 炮车 & 提伯斯 & 魄罗：`public/assets/world/minion_{blue,red}_{melee,caster,siege}.glb`、`tibbers.glb`、`poro.glb`
+     - 现代 SRX / 嚎哭深渊防御塔、塔顶魔晶与泉水方尖碑：`turret_{blue,red,aram}_{base,stage1,stage2,rubble}.glb`、`turret_crystal_{blue,red}.glb`、`fountain_{blue,red}.glb`
+     - 召唤师峡谷 SRX / 嚎哭深渊地图与官方小地图：`public/assets/world/map/*.webp`（含 `sr_minimap.webp`、`aram_minimap.webp`）
      - 10 英雄官方 Riot VFX 特效贴图：`public/assets/vfx/<hero>/*.webp`
-     - 官方被动 / 多段重施 / 回城图标：`public/assets/ui/passives/*.png`、`public/assets/ui/skills/*.png`
+     - 官方被动 / 多段重施 / 回城 / 普攻 / 小地图防御塔图标：`public/assets/ui/passives/*.png`、`public/assets/ui/skills/*.png`、`public/assets/ui/minimap/tower.png`
+     - 10 位英雄官方标志性大招 SFX 与中文击杀/退场语音：`public/assets/audio/sfx/hero_<id>.ogg`、`public/assets/audio/vo/<id>_ban.ogg`
      ```bash
      npm run sync-world
      ```
@@ -41,15 +43,16 @@
 
 ---
 
-### 2. 2D 图标、立绘与选人语音
+### 2. 2D 图标、立绘与语音/音效
 - **本地优先路径**（可直接手动覆盖或通过脚本一键拉取）：
   - 英雄头像：`public/assets/ui/champions/<id>.png`
   - 英雄立绘：`public/assets/ui/splash/<id>.jpg`
-  - 技能图标（含动态多段重施与回城）：`public/assets/ui/skills/<id>_q.png`（及 `yasuo_q3.png`、`lee_sin_q2.png`、`zed_w2.png`、`recall.png` 等）
+  - 技能图标（含动态多段重施、回城、普攻）：`public/assets/ui/skills/<id>_q.png`（及 `yasuo_q3.png`、`lee_sin_q2.png`、`zed_w2.png`、`recall.png`、`attack.png` 等）
   - 被动技能图标：`public/assets/ui/passives/<id>_passive.png`
+  - 小地图防御塔图标：`public/assets/ui/minimap/tower.png`
   - 装备图标：`public/assets/ui/items/<itemId>.png`
-  - 中文选人语音：`public/assets/audio/vo/<id>_choose.ogg`
-  - 局内技能音效：`public/assets/audio/sfx/<sfxName>.ogg` 或 `.mp3`（如 `skill_slash.ogg`、`skill_wind.ogg`、`skill_ult.ogg`、`turret_lock.ogg` 等）
+  - 中文选人/击杀退场语音：`public/assets/audio/vo/<id>_choose.ogg`、`public/assets/audio/vo/<id>_ban.ogg`
+  - 局内英雄标志性大招与技能音效：`public/assets/audio/sfx/hero_<id>.ogg` 及自定义覆盖 `<sfxName>.ogg` / `.mp3`
 - **一键将 Riot Data Dragon 图标 + 国服立绘 + CommunityDragon 中文选人语音固化到本地**：
   ```bash
   npm run sync-assets

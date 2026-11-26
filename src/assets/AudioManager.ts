@@ -125,6 +125,43 @@ class AudioManagerImpl {
     tryPlay();
   }
 
+  /** Plays the champion's official Riot signature audio cue (e.g. on Ultimate cast) */
+  public playHeroSignatureSfx(heroId: string): void {
+    if (this.muted) return;
+    this.unlock();
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const key = `hero_${heroId}`;
+    const cached = this.bufferCache.get(key);
+    if (cached) {
+      this.playAudioBuffer(ctx, cached, 0.45);
+      return;
+    }
+    if (!this.bufferCache.has(key) && !this.loadingKeys.has(key)) {
+      this.loadingKeys.add(key);
+      void this.tryLoadLocalBuffer(ctx, key).then(() => {
+        const loaded = this.bufferCache.get(key);
+        if (loaded && !this.muted) this.playAudioBuffer(ctx, loaded, 0.45);
+      });
+    }
+  }
+
+  /** Plays the champion's official Chinese ban/defeat voice line on hero takedown */
+  public playChampionBanVo(hero: HeroConfig): void {
+    if (this.muted) return;
+    this.unlock();
+    const rel = `./assets/audio/vo/${hero.id}_ban.ogg`;
+    if (isLocalManifestLoaded() && !hasLocalAsset(rel)) return;
+    if (this.activeVo) {
+      this.activeVo.pause();
+      this.activeVo = null;
+    }
+    const audio = new Audio(rel);
+    audio.volume = 0.62;
+    this.activeVo = audio;
+    void audio.play().catch(() => {});
+  }
+
   private async tryLoadLocalBuffer(ctx: AudioContext, key: string): Promise<void> {
     if ((window as unknown as { __INLINE_ASSETS__?: unknown }).__INLINE_ASSETS__) {
       this.bufferCache.set(key, null);

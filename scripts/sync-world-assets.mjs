@@ -29,9 +29,12 @@ async function fetchBuf(relOrUrl) {
  * Resizes and encodes an image buffer using Python Pillow (installed on devbox/CI).
  * Supports 'webp' (for Three.js TextureLoader) and 'png' (for universal glTF 2.0 embedded textures).
  */
-function transcodeImage(inputBuf, { maxSize = 512, format = 'webp', quality = 82, forceOpaque = false } = {}) {
+function transcodeImage(
+  inputBuf,
+  { maxSize = 512, format = 'webp', quality = 82, forceOpaque = false, radialEdgeFade = false } = {},
+) {
   const py = `
-import sys, io
+import sys, io, math
 from PIL import Image
 
 raw = sys.stdin.buffer.read()
@@ -46,6 +49,21 @@ w, h = img.size
 if max(w, h) > max_s:
     scale = max_s / max(w, h)
     img = img.resize((max(1, int(round(w * scale))), max(1, int(round(h * scale)))), Image.LANCZOS)
+
+if ${radialEdgeFade ? 'True' : 'False'}:
+    img = img.convert('RGBA')
+    px = img.load()
+    w, h = img.size
+    for y in range(h):
+        ny = (y / max(1, h - 1)) * 2.0 - 1.0
+        for x in range(w):
+            nx = (x / max(1, w - 1)) * 2.0 - 1.0
+            r, g, b, a = px[x, y]
+            # Smooth 4-edge fade so non-black-border VFX textures never produce hard quad seams
+            fx = max(0.0, min(1.0, (1.0 - abs(nx)) / 0.25))
+            fy = max(0.0, min(1.0, (1.0 - abs(ny)) / 0.25))
+            fade = (fx * fx * (3.0 - 2.0 * fx)) * (fy * fy * (3.0 - 2.0 * fy))
+            px[x, y] = (r, g, b, int(a * fade))
 
 out = io.BytesIO()
 fmt = '${format}'
@@ -66,69 +84,70 @@ sys.stdout.buffer.write(out.getvalue())
 }
 
 /**
- * Parses a Wavefront .obj text into indexed Float32Arrays (pos, norm, uv) and Uint32Array indices.
- * Applies optional centering, grounding (groundMode: 'minY' | 'zeroY'), underground clamping, and scale.
+ * Parses one or more Wavefront .obj texts into indexed Float32Arrays (pos, norm, uv) and indices.
+ * Supports groundMode: 'minY' | 'zeroY' | 'centerY', underground clamping, and normalization scale.
  */
-function parseObjToGeometry(objText, opts = {}) {
-  const rawV = [];
-  const rawVt = [];
-  const rawVn = [];
-  const triFaces = [];
-
-  for (const line of objText.split(/\r?\n/)) {
-    if (line.startsWith('v ')) {
-      const p = line.trim().split(/\s+/);
-      rawV.push([parseFloat(p[1]), parseFloat(p[2]), parseFloat(p[3])]);
-    } else if (line.startsWith('vt ')) {
-      const p = line.trim().split(/\s+/);
-      rawVt.push([parseFloat(p[1]), parseFloat(p[2])]);
-    } else if (line.startsWith('vn ')) {
-      const p = line.trim().split(/\s+/);
-      rawVn.push([parseFloat(p[1]), parseFloat(p[2]), parseFloat(p[3])]);
-    } else if (line.startsWith('f ')) {
-      const tokens = line.trim().split(/\s+/).slice(1);
-      const poly = tokens.map((tok) => {
-        const parts = tok.split('/');
-        const vi = parseInt(parts[0], 10);
-        const ti = parts[1] ? parseInt(parts[1], 10) : 0;
-        const ni = parts[2] ? parseInt(parts[2], 10) : 0;
-        return [
-          vi < 0 ? rawV.length + vi : vi - 1,
-          ti < 0 ? rawVt.length + ti : ti - 1,
-          ni < 0 ? rawVn.length + ni : ni - 1,
-        ];
-      });
-      // Fan triangulate polygons
-      for (let i = 1; i + 1 < poly.length; i++) {
-        triFaces.push([poly[0], poly[i], poly[i + 1]]);
-      }
-    }
-  }
-
-  // Deduplicate vertex tuples (vi, ti, ni)
-  const keyToIdx = new Map();
+function parseObjToGeometry(objTextsInput, opts = {}) {
+  const objTexts = Array.isArray(objTextsInput) ? objTextsInput : [objTextsInput];
   const positions = [];
   const normals = [];
   const uvs = [];
   const indices = [];
 
-  for (const tri of triFaces) {
-    for (const [vi, ti, ni] of tri) {
-      const key = `${vi}/${ti}/${ni}`;
-      let idx = keyToIdx.get(key);
-      if (idx === undefined) {
-        idx = positions.length / 3;
-        keyToIdx.set(key, idx);
-        const v = rawV[vi] ?? [0, 0, 0];
-        const t = ti >= 0 && rawVt[ti] ? rawVt[ti] : [0, 0];
-        const n = ni >= 0 && rawVn[ni] ? rawVn[ni] : [0, 1, 0];
-        positions.push(v[0], v[1], v[2]);
-        // CommunityDragon .obj exports retain Riot DirectX top-left UV origin, which already matches glTF 2.0!
-        uvs.push(t[0], t[1]);
-        const nlen = Math.hypot(n[0], n[1], n[2]) || 1;
-        normals.push(n[0] / nlen, n[1] / nlen, n[2] / nlen);
+  for (const objText of objTexts) {
+    const rawV = [];
+    const rawVt = [];
+    const rawVn = [];
+    const triFaces = [];
+
+    for (const line of objText.split(/\r?\n/)) {
+      if (line.startsWith('v ')) {
+        const p = line.trim().split(/\s+/);
+        rawV.push([parseFloat(p[1]), parseFloat(p[2]), parseFloat(p[3])]);
+      } else if (line.startsWith('vt ')) {
+        const p = line.trim().split(/\s+/);
+        rawVt.push([parseFloat(p[1]), parseFloat(p[2])]);
+      } else if (line.startsWith('vn ')) {
+        const p = line.trim().split(/\s+/);
+        rawVn.push([parseFloat(p[1]), parseFloat(p[2]), parseFloat(p[3])]);
+      } else if (line.startsWith('f ')) {
+        const tokens = line.trim().split(/\s+/).slice(1);
+        const poly = tokens.map((tok) => {
+          const parts = tok.split('/');
+          const vi = parseInt(parts[0], 10);
+          const ti = parts[1] ? parseInt(parts[1], 10) : 0;
+          const ni = parts[2] ? parseInt(parts[2], 10) : 0;
+          return [
+            vi < 0 ? rawV.length + vi : vi - 1,
+            ti < 0 ? rawVt.length + ti : ti - 1,
+            ni < 0 ? rawVn.length + ni : ni - 1,
+          ];
+        });
+        for (let i = 1; i + 1 < poly.length; i++) {
+          triFaces.push([poly[0], poly[i], poly[i + 1]]);
+        }
       }
-      indices.push(idx);
+    }
+
+    const keyToIdx = new Map();
+    for (const tri of triFaces) {
+      for (const [vi, ti, ni] of tri) {
+        const key = `${vi}/${ti}/${ni}`;
+        let idx = keyToIdx.get(key);
+        if (idx === undefined) {
+          idx = positions.length / 3;
+          keyToIdx.set(key, idx);
+          const v = rawV[vi] ?? [0, 0, 0];
+          const t = ti >= 0 && rawVt[ti] ? rawVt[ti] : [0, 0];
+          const n = ni >= 0 && rawVn[ni] ? rawVn[ni] : [0, 1, 0];
+          positions.push(v[0], v[1], v[2]);
+          // CommunityDragon .obj exports retain Riot DirectX top-left UV origin, which already matches glTF 2.0!
+          uvs.push(t[0], t[1]);
+          const nlen = Math.hypot(n[0], n[1], n[2]) || 1;
+          normals.push(n[0] / nlen, n[1] / nlen, n[2] / nlen);
+        }
+        indices.push(idx);
+      }
     }
   }
 
@@ -148,8 +167,15 @@ function parseObjToGeometry(objText, opts = {}) {
 
   const centerX = opts.fixedCenterX ?? (minX + maxX) * 0.5;
   const centerZ = opts.fixedCenterZ ?? (minZ + maxZ) * 0.5;
-  const groundY = opts.groundMode === 'zeroY' ? 0 : (opts.fixedGroundY ?? minY);
-  const refHeight = opts.fixedHeight ?? Math.max(1, maxY - groundY);
+  const groundY =
+    opts.groundMode === 'zeroY'
+      ? 0
+      : opts.groundMode === 'centerY'
+        ? (minY + maxY) * 0.5
+        : (opts.fixedGroundY ?? minY);
+  const refHeight =
+    opts.fixedHeight ??
+    Math.max(1, opts.groundMode === 'centerY' ? maxY - minY : maxY - groundY);
   const scale = (opts.targetHeight ?? 1.2) / refHeight;
   const clampMinRawY = opts.clampMinRawY ?? null;
 
@@ -294,9 +320,9 @@ async function writeFileEnsure(dest, buf) {
 }
 
 async function syncModels(syncedFiles) {
-  console.log('\n[1/4] 同步并打包官方 3D 小兵、多阶段防御塔与提伯斯 (.glb)...');
+  console.log('\n[1/5] 同步并打包官方 3D 小兵（含炮车）、现代防御塔、塔顶魔晶、泉水方尖碑、提伯斯与魄罗 (.glb)...');
 
-  // 1) Official SR Minions + Tibbers
+  // 1) Official SR Minions (Melee / Caster / Siege Cannon), Tibbers, Mage Crystals, Fountains & Poro
   const singleModels = [
     {
       out: 'world/minion_blue_melee.glb',
@@ -310,6 +336,16 @@ async function syncModels(syncedFiles) {
       obj: 'assets/characters/sru_orderminionranged/skins/base/order_minion_caster/lambert1.obj',
       tex: 'assets/characters/sru_orderminionranged/skins/base/orderminion_caster_tx_cm.png',
       targetHeight: 1.14,
+      texSize: 512,
+    },
+    {
+      out: 'world/minion_blue_siege.glb',
+      obj: [
+        'assets/characters/sru_orderminionsiege/skins/base/order_minion_siege/Cannon_Order_Mat.obj',
+        'assets/characters/sru_orderminionsiege/skins/base/order_minion_siege/Minion_Order_Mat.obj',
+      ],
+      tex: 'assets/characters/sru_orderminionsiege/skins/base/order_minion_siege_tx_cm.png',
+      targetHeight: 1.62,
       texSize: 512,
     },
     {
@@ -327,43 +363,124 @@ async function syncModels(syncedFiles) {
       texSize: 512,
     },
     {
+      out: 'world/minion_red_siege.glb',
+      obj: 'assets/characters/sru_chaosminionsiege/skins/base/chaos_minion_siege/Cannon_Chaos_Mat.obj',
+      tex: 'assets/characters/sru_chaosminionsiege/skins/base/chaos_minion_siege_tx_cm.png',
+      targetHeight: 1.64,
+      texSize: 512,
+    },
+    {
       out: 'world/tibbers.glb',
       obj: 'assets/characters/annietibbers/skins/base/annietibbers/AnnieTibbers_Base_MD_lambert2.obj',
       tex: 'assets/characters/annietibbers/skins/base/annietibbers_cm.png',
       targetHeight: 2.35,
       texSize: 512,
     },
+    {
+      out: 'world/turret_crystal_blue.glb',
+      obj: 'assets/characters/sruap_magecrystal/skins/base/sruap_magecrystal/Crystal.obj',
+      tex: 'assets/characters/sruap_magecrystal/skins/base/sruap_magecrystal_tx_cm_blue.png',
+      targetHeight: 1.48,
+      groundMode: 'centerY',
+      texSize: 256,
+      roughness: 0.25,
+      metallic: 0.25,
+    },
+    {
+      out: 'world/turret_crystal_red.glb',
+      obj: 'assets/characters/sruap_magecrystal/skins/base/sruap_magecrystal/Crystal.obj',
+      tex: 'assets/characters/sruap_magecrystal/skins/base/sruap_magecrystal_tx_cm.png',
+      targetHeight: 1.48,
+      groundMode: 'centerY',
+      texSize: 256,
+      roughness: 0.25,
+      metallic: 0.25,
+    },
+    {
+      out: 'world/fountain_blue.glb',
+      obj: 'assets/characters/sruap_turret_order5/skins/base/sruap_turret_order5/SRUAP_OrderTurret5.obj',
+      tex: 'assets/characters/sruap_turret_order5/skins/base/sruap_turret_pali5.png',
+      targetHeight: 4.8,
+      fixedGroundY: 180,
+      clampMinRawY: 180,
+      fixedHeight: 770,
+      texSize: 512,
+    },
+    {
+      out: 'world/fountain_red.glb',
+      obj: 'assets/characters/sruap_turret_order5/skins/base/sruap_turret_order5/SRUAP_OrderTurret5.obj',
+      tex: 'assets/characters/sruap_turret_order5/skins/base/sruap_orderturret5_red.png',
+      targetHeight: 4.8,
+      fixedGroundY: 180,
+      clampMinRawY: 180,
+      fixedHeight: 770,
+      texSize: 512,
+    },
+    {
+      out: 'world/poro.glb',
+      obj: [
+        'assets/characters/ha_ap_poro/skins/base/ha_ap_poro/pasted__pasted__pasted__lambert2.obj',
+        'assets/characters/ha_ap_poro/skins/base/ha_ap_poro/lambert2.obj',
+      ],
+      tex: 'assets/characters/ha_ap_poro/skins/base/ha_ap_poro_2.png',
+      targetHeight: 0.78,
+      texSize: 256,
+    },
   ];
 
   for (const m of singleModels) {
-    const [objBuf, texRaw] = await Promise.all([fetchBuf(m.obj), fetchBuf(m.tex)]);
+    const objUrls = Array.isArray(m.obj) ? m.obj : [m.obj];
+    const [objBufs, texRaw] = await Promise.all([
+      Promise.all(objUrls.map((u) => fetchBuf(u))),
+      fetchBuf(m.tex),
+    ]);
     const texJpg = transcodeImage(texRaw, { maxSize: m.texSize, format: 'jpeg', quality: 84, forceOpaque: true });
-    const geom = parseObjToGeometry(objBuf.toString('utf8'), {
-      targetHeight: m.targetHeight,
-      groundMode: 'minY',
+    const geom = parseObjToGeometry(
+      objBufs.map((b) => b.toString('utf8')),
+      {
+        targetHeight: m.targetHeight,
+        groundMode: m.groundMode ?? 'minY',
+        fixedGroundY: m.fixedGroundY,
+        clampMinRawY: m.clampMinRawY,
+        fixedHeight: m.fixedHeight,
+      },
+    );
+    const glb = buildGlb(geom, texJpg, 'image/jpeg', {
+      name: path.basename(m.out, '.glb'),
+      roughness: m.roughness ?? 0.78,
+      metallic: m.metallic ?? 0.08,
     });
-    const glb = buildGlb(geom, texJpg, 'image/jpeg', { name: path.basename(m.out, '.glb') });
     await writeFileEnsure(path.join(ROOT, m.out), glb);
     syncedFiles.push(`./assets/${m.out}`);
     console.log(`  ✓ ${m.out} (${(glb.length / 1024).toFixed(1)} KB, ${geom.idxArr.length / 3} tris)`);
   }
 
-  // 2) Official Blue & Red Tier-1 Turrets with aligned damage stages (Base / Stage1 / Stage2 / Rubble)
+  // 2) Official Turrets:
+  //    - Summoner's Rift Blue & Red BOTH use modern SRX turret_skin02 geometry with matching official Blue & Red SRX textures!
+  //    - Howling Abyss (ARAM) uses dedicated guardian statue turret_base geometry with snow textures!
   const turretSpecs = [
     {
-      team: 'blue',
-      folder: 'assets/characters/turret/skins/base/turret_base',
-      mainTex: 'assets/characters/turret/skins/base/turret_base_tx_cm.png',
-      rubbleTex: 'assets/characters/turret/skins/base/turret_base_rubble_tx_cm.png',
-      refHeight: 611,
-      targetHeight: 5.5,
+      prefix: 'blue',
+      folder: 'assets/characters/turret/skins/skin02/turret_skin02',
+      mainTex: 'assets/characters/turret/skins/skin02/turret_skin02_tx_cm.png',
+      rubbleTex: 'assets/characters/turret/skins/skin02/turret_skin02_rubble_tx_cm.png',
+      refHeight: 634,
+      targetHeight: 5.4,
     },
     {
-      team: 'red',
+      prefix: 'red',
       folder: 'assets/characters/turret/skins/skin02/turret_skin02',
       mainTex: 'assets/characters/turret/skins/skin02/sruap_turret_chaos1_tx_cm.png',
       rubbleTex: 'assets/characters/turret/skins/skin02/turret_skin02_rubble_tx_cm.png',
       refHeight: 634,
+      targetHeight: 5.4,
+    },
+    {
+      prefix: 'aram',
+      folder: 'assets/characters/turret/skins/base/turret_base',
+      mainTex: 'assets/characters/turret/skins/skin04/turret_snow_tx_cm.png',
+      rubbleTex: 'assets/characters/turret/skins/base/turret_base_rubble_tx_cm.png',
+      refHeight: 611,
       targetHeight: 5.5,
     },
   ];
@@ -390,9 +507,9 @@ async function syncModels(syncedFiles) {
         targetHeight: t.targetHeight,
         clampMinRawY: -18,
       });
-      const outRel = `world/turret_${t.team}_${s.key}.glb`;
+      const outRel = `world/turret_${t.prefix}_${s.key}.glb`;
       const glb = buildGlb(geom, s.tex, 'image/jpeg', {
-        name: `turret_${t.team}_${s.key}`,
+        name: `turret_${t.prefix}_${s.key}`,
         roughness: 0.72,
         metallic: 0.16,
       });
@@ -404,7 +521,7 @@ async function syncModels(syncedFiles) {
 }
 
 async function syncMapTextures(syncedFiles) {
-  console.log('\n[2/4] 同步并压缩官方召唤师峡谷 SRX / 嚎哭深渊地图贴图 (WebP)...');
+  console.log('\n[2/5] 同步并压缩官方召唤师峡谷 SRX / 嚎哭深渊地图与官方小地图贴图 (WebP)...');
   const mapTextures = [
     { out: 'world/map/sr_midlane_ground.webp', src: 'assets/maps/kitpieces/srx/base/textures/terrain_midlane_ground_a.png', maxSize: 1024, quality: 82, forceOpaque: true },
     { out: 'world/map/sr_base_blue.webp', src: 'assets/maps/kitpieces/srx/base/textures/terrain_base_south_ground_a.png', maxSize: 1024, quality: 80, forceOpaque: true },
@@ -415,6 +532,7 @@ async function syncMapTextures(syncedFiles) {
     { out: 'world/map/sr_mid_chaos_jungle.webp', src: 'assets/maps/kitpieces/srx/base/textures/chaos_midlane_jungle_island_a_1bitalpha.png', maxSize: 1024, quality: 80 },
     { out: 'world/map/sr_jungle_ground.webp', src: 'assets/maps/kitpieces/srx/base/textures/jungle_south_bluecamp_ground_a.png', maxSize: 1024, quality: 80, forceOpaque: true },
     { out: 'world/map/sr_minimap.webp', src: 'assets/maps/info/map11/2dlevelminimap_base_baron1.png', maxSize: 512, quality: 88, forceOpaque: false },
+    { out: 'world/map/aram_minimap.webp', src: 'assets/maps/info/map12/2dlevelminimap.png', maxSize: 512, quality: 88, forceOpaque: false },
     { out: 'world/map/aram_lane_ground.webp', src: 'assets/maps/kitpieces/howling_abyss/textures/structure_lane_ground.png', maxSize: 1024, quality: 84, forceOpaque: true },
     { out: 'world/map/aram_base_ground.webp', src: 'assets/maps/kitpieces/howling_abyss/textures/structure_base_ground.png', maxSize: 1024, quality: 82, forceOpaque: true },
     { out: 'world/map/aram_lane_walls.webp', src: 'assets/maps/kitpieces/howling_abyss/textures/structure_lane_walls.png', maxSize: 1024, quality: 82, forceOpaque: true },
@@ -432,7 +550,12 @@ async function syncMapTextures(syncedFiles) {
 }
 
 async function syncVfxTextures(syncedFiles) {
-  console.log('\n[3/4] 同步并压缩 10 位英雄官方 Riot VFX 粒子/刀光/法阵贴图 (WebP)...');
+  console.log('\n[3/5] 同步并压缩 10 位英雄官方 Riot VFX 粒子/刀光/法阵贴图 (WebP)...');
+  const EDGE_FADE_VFX = new Set([
+    'vfx/lux/r_rainbow.webp',
+    'vfx/yasuo/r_blast.webp',
+    'vfx/yasuo/windwall_crack.webp',
+  ]);
   const vfxList = [
     // Common
     ['vfx/common/glow.webp', 'assets/characters/ezreal/skins/base/particles/common_glow-soft.png'],
@@ -508,7 +631,12 @@ async function syncVfxTextures(syncedFiles) {
   for (const [out, src] of vfxList) {
     try {
       const raw = await fetchBuf(src);
-      const webp = transcodeImage(raw, { maxSize: 256, format: 'webp', quality: 82 });
+      const webp = transcodeImage(raw, {
+        maxSize: 256,
+        format: 'webp',
+        quality: 82,
+        radialEdgeFade: EDGE_FADE_VFX.has(out),
+      });
       await writeFileEnsure(path.join(ROOT, out), webp);
       syncedFiles.push(`./assets/${out}`);
       totalBytes += webp.length;
@@ -520,7 +648,7 @@ async function syncVfxTextures(syncedFiles) {
 }
 
 async function syncExtraHudIcons(syncedFiles) {
-  console.log('\n[4/4] 同步官方被动图标、多段重施技能图标与回城图标...');
+  console.log('\n[4/5] 同步官方被动、多段重施、回城、普攻与小地图防御塔图标...');
   const icons = [
     // Passives
     ['ui/passives/yasuo_passive.png', 'assets/characters/yasuo/hud/icons2d/yasuo_passive.png'],
@@ -547,8 +675,13 @@ async function syncExtraHudIcons(syncedFiles) {
     ['ui/skills/zed_w2.png', 'assets/characters/zed/hud/icons2d/zedw2.png'],
     ['ui/skills/zed_r2.png', 'assets/characters/zed/hud/icons2d/zedr2.png'],
     ['ui/skills/riven_r2.png', 'assets/characters/riven/hud/icons2d/rivenwindscar.png'],
-    // Recall official icon
+    // Recall, Auto-Attack & Official Minimap Tower Icon
     ['ui/skills/recall.png', 'assets/spells/icons2d/icon_spell_summonerspell_recall_01.png'],
+    [
+      'ui/skills/attack.png',
+      'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/perk-images/styles/precision/conqueror/conqueror.png',
+    ],
+    ['ui/minimap/tower.png', 'assets/ux/minimap/icons/icon_ui_tower_minimap.png'],
   ];
 
   let okCount = 0;
@@ -563,7 +696,51 @@ async function syncExtraHudIcons(syncedFiles) {
       console.warn(`  ! 跳过 ${out}: ${err.message}`);
     }
   }
-  console.log(`  ✓ 已同步 ${okCount}/${icons.length} 个官方被动/重施/回城图标`);
+  console.log(`  ✓ 已同步 ${okCount}/${icons.length} 个官方 HUD / 小地图图标`);
+}
+
+async function syncOfficialAudio(syncedFiles) {
+  console.log('\n[5/5] 同步 10 位英雄官方标志性技能 SFX 与中文退场/击杀语音...');
+  const HERO_AUDIO = [
+    ['yasuo', 157],
+    ['lee_sin', 64],
+    ['ezreal', 81],
+    ['garen', 86],
+    ['annie', 1],
+    ['lux', 99],
+    ['zed', 238],
+    ['riven', 92],
+    ['darius', 122],
+    ['vayne', 67],
+  ];
+  let sfxOk = 0;
+  let voOk = 0;
+  let totalBytes = 0;
+  for (const [id, key] of HERO_AUDIO) {
+    try {
+      const sfxBuf = await fetchBuf(
+        `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/champion-sfx-audios/${key}.ogg`,
+      );
+      await writeFileEnsure(path.join(ROOT, 'audio', 'sfx', `hero_${id}.ogg`), sfxBuf);
+      syncedFiles.push(`./assets/audio/sfx/hero_${id}.ogg`);
+      totalBytes += sfxBuf.length;
+      sfxOk++;
+    } catch (err) {
+      console.warn(`  ! 跳过 sfx hero_${id}: ${err.message}`);
+    }
+    try {
+      const voBuf = await fetchBuf(
+        `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/zh_cn/v1/champion-ban-vo/${key}.ogg`,
+      );
+      await writeFileEnsure(path.join(ROOT, 'audio', 'vo', `${id}_ban.ogg`), voBuf);
+      syncedFiles.push(`./assets/audio/vo/${id}_ban.ogg`);
+      totalBytes += voBuf.length;
+      voOk++;
+    } catch (err) {
+      console.warn(`  ! 跳过 ban_vo ${id}: ${err.message}`);
+    }
+  }
+  console.log(`  ✓ 已同步官方英雄音效 ${sfxOk}/10 + 中文退场语音 ${voOk}/10 (合计 ${(totalBytes / 1024).toFixed(1)} KB)`);
 }
 
 async function main() {
@@ -572,6 +749,7 @@ async function main() {
   await syncMapTextures(newFiles);
   await syncVfxTextures(newFiles);
   await syncExtraHudIcons(newFiles);
+  await syncOfficialAudio(newFiles);
 
   // Merge cleanly into existing local-manifest.json
   const manifestPath = path.join(ROOT, 'local-manifest.json');
@@ -586,7 +764,7 @@ async function main() {
   manifest.worldSynced = true;
   await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
 
-  console.log(`\n[sync-world] 全部官方世界/小兵/防御塔/地图/技能 VFX 资源同步完成！清单总数: ${merged.length}`);
+  console.log(`\n[sync-world] 全部官方世界/炮车/魔晶/泉水/魄罗/地图/VFX/音效同步完成！清单总数: ${merged.length}`);
 }
 
 main().catch((err) => {

@@ -1,5 +1,6 @@
 import {
   bindImageWithFallback,
+  getAttackIconCandidates,
   getHeroAvatarCandidates,
   getItemIconCandidates,
   getPassiveIconCandidates,
@@ -200,9 +201,10 @@ export class HUDManager {
           </div>`,
           )
           .join('')}
-        <button id="btn-attack-main" class="btn-attack-main hud-interactive" type="button">
-          A
+        <button id="btn-attack-main" class="btn-attack-main hud-interactive" type="button" title="普攻 (A / 空格)">
+          <img id="attack-icon-img" class="attack-icon-img" alt="普攻" />
           <small>普攻</small>
+          <span class="attack-key-badge">A</span>
         </button>
       </div>
 
@@ -249,9 +251,11 @@ export class HUDManager {
     this.elMinimapWrap = this.container.querySelector('#hud-minimap-wrap')!;
     this.minimap = new MinimapOverlay(this.container.querySelector('#hud-minimap-canvas') as HTMLCanvasElement);
 
-    // Bind official Recall icon
+    // Bind official Recall & Auto-Attack icons
     const recallImg = this.container.querySelector('#recall-icon-img') as HTMLImageElement;
     bindImageWithFallback(recallImg, getRecallIconCandidates());
+    const attackImg = this.container.querySelector('#attack-icon-img') as HTMLImageElement;
+    bindImageWithFallback(attackImg, getAttackIconCandidates());
 
     // Toggle minimap compact state on tap
     this.elMinimapWrap.addEventListener('click', () => {
@@ -381,9 +385,31 @@ export class HUDManager {
     }
   }
 
+  private hudCache = {
+    blueKills: -1,
+    redKills: -1,
+    timer: '',
+    cs: -1,
+    gold: -1,
+    fps: -1,
+    quality: '',
+    level: -1,
+    hpWidth: '',
+    hpText: '',
+    resClass: '',
+    resWidth: '',
+    resText: '',
+    statsKey: '',
+    recalling: false,
+    recallWidth: '',
+    respawn: -1,
+    minimapTick: 0,
+  };
+
   public update(snap: HudSnapshot): void {
     this.syncHeroIcons(snap.playerHeroId);
     const hero = getHeroConfig(snap.playerHeroId);
+    const c = this.hudCache;
 
     // Passive empowered state icon (e.g. Annie 4-stack Pyromania, Darius Noxian Might)
     if (snap.passiveReady !== this.lastPassiveReady) {
@@ -392,43 +418,102 @@ export class HUDManager {
       bindImageWithFallback(this.elPassiveImg, getPassiveIconCandidates(hero, snap.passiveReady));
     }
 
-    // Minimap update
+    // Minimap update throttled to ~6-10Hz with cached offscreen backdrop blit
     if (!this.minimapCollapsed) {
-      this.minimap.render(snap.theme, snap.minimapUnits);
+      c.minimapTick = (c.minimapTick + 1) % 2;
+      if (c.minimapTick === 1) {
+        this.minimap.render(snap.theme, snap.minimapUnits);
+      }
     }
 
-    this.elBlueKills.textContent = String(snap.blueKills);
-    this.elRedKills.textContent = String(snap.redKills);
+    if (snap.blueKills !== c.blueKills) {
+      c.blueKills = snap.blueKills;
+      this.elBlueKills.textContent = String(snap.blueKills);
+    }
+    if (snap.redKills !== c.redKills) {
+      c.redKills = snap.redKills;
+      this.elRedKills.textContent = String(snap.redKills);
+    }
     const m = Math.floor(snap.elapsedSec / 60);
     const s = Math.floor(snap.elapsedSec % 60);
-    this.elTimer.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    this.elCs.textContent = `补刀 ${snap.cs}`;
-    this.elGold.textContent = `${snap.gold}G`;
-    this.elShopGoldTag.textContent = `${snap.gold}G`;
-    this.elFps.textContent = String(snap.fps);
+    const timerStr = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    if (timerStr !== c.timer) {
+      c.timer = timerStr;
+      this.elTimer.textContent = timerStr;
+    }
+    if (snap.cs !== c.cs) {
+      c.cs = snap.cs;
+      this.elCs.textContent = `补刀 ${snap.cs}`;
+    }
+    if (snap.gold !== c.gold) {
+      c.gold = snap.gold;
+      const gStr = `${snap.gold}G`;
+      this.elGold.textContent = gStr;
+      this.elShopGoldTag.textContent = gStr;
+    }
+    if (snap.fps !== c.fps) {
+      c.fps = snap.fps;
+      this.elFps.textContent = String(snap.fps);
+    }
+    if (snap.quality !== c.quality) {
+      c.quality = snap.quality;
+      this.elQualityBtn.dataset.quality = snap.quality;
+      this.elQualityBtn.textContent = QUALITY_LABEL[snap.quality];
+    }
 
-    this.elQualityBtn.dataset.quality = snap.quality;
-    this.elQualityBtn.textContent = QUALITY_LABEL[snap.quality];
-
-    // Vitals
-    this.elVitalLvl.textContent = String(snap.level);
+    // Vitals (strictly dirty-checked)
+    if (snap.level !== c.level) {
+      c.level = snap.level;
+      this.elVitalLvl.textContent = String(snap.level);
+    }
     const hpPct = Math.max(0, Math.min(100, (snap.hp / Math.max(1, snap.maxHp)) * 100));
-    this.elVitalHpFill.style.width = `${hpPct.toFixed(1)}%`;
-    this.elVitalHpText.textContent =
+    const hpWidth = `${hpPct.toFixed(1)}%`;
+    if (hpWidth !== c.hpWidth) {
+      c.hpWidth = hpWidth;
+      this.elVitalHpFill.style.width = hpWidth;
+    }
+    const hpText =
       snap.shield > 0 ? `${snap.hp} (+${snap.shield}) / ${snap.maxHp}` : `${snap.hp} / ${snap.maxHp}`;
+    if (hpText !== c.hpText) {
+      c.hpText = hpText;
+      this.elVitalHpText.textContent = hpText;
+    }
 
-    this.elVitalResFill.className = `vital-fill-res ${snap.resourceType}`;
+    const resCls = `vital-fill-res ${snap.resourceType}`;
+    if (resCls !== c.resClass) {
+      c.resClass = resCls;
+      this.elVitalResFill.className = resCls;
+    }
     const resPct =
       snap.maxResource > 0 ? Math.max(0, Math.min(100, (snap.resource / snap.maxResource) * 100)) : 0;
-    this.elVitalResFill.style.width = `${resPct.toFixed(1)}%`;
-    this.elVitalResText.textContent = snap.maxResource > 0 ? `${snap.resource}/${snap.maxResource}` : '';
+    const resWidth = `${resPct.toFixed(1)}%`;
+    if (resWidth !== c.resWidth) {
+      c.resWidth = resWidth;
+      this.elVitalResFill.style.width = resWidth;
+    }
+    const resText = snap.maxResource > 0 ? `${snap.resource}/${snap.maxResource}` : '';
+    if (resText !== c.resText) {
+      c.resText = resText;
+      this.elVitalResText.textContent = resText;
+    }
 
-    this.elVitalStats.innerHTML = `AD ${snap.ad}<br/>AP ${snap.ap}<br/>甲 ${snap.armor}`;
+    const statsKey = `${snap.ad}|${snap.ap}|${snap.armor}`;
+    if (statsKey !== c.statsKey) {
+      c.statsKey = statsKey;
+      this.elVitalStats.innerHTML = `AD ${snap.ad}<br/>AP ${snap.ap}<br/>甲 ${snap.armor}`;
+    }
 
     // Recall bar
-    this.elRecallWrap.classList.toggle('hidden', !snap.recalling);
+    if (snap.recalling !== c.recalling) {
+      c.recalling = snap.recalling;
+      this.elRecallWrap.classList.toggle('hidden', !snap.recalling);
+    }
     if (snap.recalling) {
-      this.elRecallFill.style.width = `${(snap.recallProgress * 100).toFixed(0)}%`;
+      const rw = `${(snap.recallProgress * 100).toFixed(0)}%`;
+      if (rw !== c.recallWidth) {
+        c.recallWidth = rw;
+        this.elRecallFill.style.width = rw;
+      }
     }
 
     // Skills (including dynamic official recast / state icons!)
@@ -450,23 +535,25 @@ export class HUDManager {
 
       if (st.cooldownRemaining > 0.05) {
         ui.cdMask.classList.remove('hidden');
-        ui.cdMask.textContent =
+        const cdStr =
           st.cooldownRemaining >= 10
             ? String(Math.ceil(st.cooldownRemaining))
             : st.cooldownRemaining.toFixed(1);
-      } else {
+        if (ui.cdMask.textContent !== cdStr) ui.cdMask.textContent = cdStr;
+      } else if (!ui.cdMask.classList.contains('hidden')) {
         ui.cdMask.classList.add('hidden');
       }
 
       const tag = st.recastActive ? st.recastLabel : st.badgeText;
       if (tag) {
         ui.stackBadge.classList.remove('hidden');
-        ui.stackBadge.textContent = tag;
-      } else {
+        if (ui.stackBadge.textContent !== tag) ui.stackBadge.textContent = tag;
+      } else if (!ui.stackBadge.classList.contains('hidden')) {
         ui.stackBadge.classList.add('hidden');
       }
 
-      ui.costBadge.textContent = st.cost > 0 ? String(st.cost) : st.isPassive ? '被动' : '';
+      const costStr = st.cost > 0 ? String(st.cost) : st.isPassive ? '被动' : '';
+      if (ui.costBadge.textContent !== costStr) ui.costBadge.textContent = costStr;
       ui.lvlBtn.classList.toggle('hidden', !st.canLevelUp);
     }
 
@@ -479,9 +566,12 @@ export class HUDManager {
     }
 
     // Respawn countdown
-    this.elRespawn.classList.toggle('hidden', snap.respawnRemaining <= 0);
-    if (snap.respawnRemaining > 0) {
-      this.elRespawnSec.textContent = `${snap.respawnRemaining}s`;
+    if (snap.respawnRemaining !== c.respawn) {
+      c.respawn = snap.respawnRemaining;
+      this.elRespawn.classList.toggle('hidden', snap.respawnRemaining <= 0);
+      if (snap.respawnRemaining > 0) {
+        this.elRespawnSec.textContent = `${snap.respawnRemaining}s`;
+      }
     }
   }
 
