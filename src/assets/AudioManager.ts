@@ -27,6 +27,8 @@ export type SfxName =
   | 'kill'
   | 'match_found'
   | 'match_accept'
+  | 'role_assign'
+  | 'champ_lock'
   | 'ui_click'
   | 'ui_cancel';
 
@@ -35,6 +37,8 @@ const PRELOAD_SFX_KEYS: SfxName[] = [
   'ui_cancel',
   'match_found',
   'match_accept',
+  'role_assign',
+  'champ_lock',
   'ping_alert',
   'ward_place',
   'summoner_smite',
@@ -404,6 +408,15 @@ class AudioManagerImpl {
       }
       case 'ui_click': {
         this.tone(ctx, master, 'triangle', now, 0.06, 720, 960, 0.09);
+        break;
+      }
+      case 'role_assign': {
+        this.tone(ctx, master, 'triangle', now, 0.14, 520, 780, 0.12);
+        break;
+      }
+      case 'champ_lock': {
+        this.tone(ctx, master, 'sawtooth', now, 0.18, 220, 440, 0.12);
+        this.tone(ctx, master, 'triangle', now + 0.06, 0.22, 660, 880, 0.12);
         break;
       }
       case 'ui_cancel': {

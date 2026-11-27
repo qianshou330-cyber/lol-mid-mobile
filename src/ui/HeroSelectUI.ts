@@ -7,40 +7,70 @@ import {
   prefetchChampionMeta,
 } from '../assets/AssetManager';
 import { audioManager } from '../assets/AudioManager';
-import { AI_BOT_NAMES, LANE_LABELS, ROLE_META } from '../config/riftMap';
+import {
+  ITEM_BY_ID,
+  ITEM_CATEGORY_LABELS,
+  SHOP_ITEMS,
+  computeItemGoldEfficiency,
+} from '../config/items';
+import { AI_BOT_NAMES, ROLE_META } from '../config/riftMap';
+import { getWildRiftProfile } from '../config/wildriftMeta';
 import { HERO_LIST, getHeroConfig } from '../heroes/heroRegistry';
 import type { HeroId, SkillSlot } from '../types/hero';
-import type { LaneId, MapTheme, QualityLevel, RoleSlotId, SecondarySummonerId, TeamRosterSlot } from '../types/game';
+import type {
+  ItemCategory,
+  LaneId,
+  MapTheme,
+  QualityLevel,
+  RoleSlotId,
+  SecondarySummonerId,
+  TeamRosterSlot,
+} from '../types/game';
 
 export interface HeroSelectStartPayload {
   playerHeroId: HeroId;
   enemyHeroId: HeroId;
   playerSkinId?: string;
   playerLane: LaneId;
+  playerRole: RoleSlotId;
   secondarySummoner: SecondarySummonerId;
   mapTheme: MapTheme;
   quality: QualityLevel;
   roster: TeamRosterSlot[];
 }
 
-type LobbyPhase = 'lobby' | 'matching' | 'match_found' | 'draft';
+type ClientPhase = 'home' | 'room' | 'matching' | 'match_found' | 'role_select' | 'draft';
+type HomeDrawer = 'none' | 'mode' | 'champions' | 'armory';
 
 const ALL_ROLES: RoleSlotId[] = ['top', 'roam', 'mid', 'bot_adc', 'bot_sup'];
 
-const LANE_TO_PLAYER_ROLE: Record<LaneId, RoleSlotId> = {
-  top: 'top',
-  mid: 'mid',
-  bot: 'bot_adc',
+const SVG_SOUND_ON = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 6.8a4.5 4.5 0 0 1 0 6.4M15.8 4.6a7.6 7.6 0 0 1 0 10.8" stroke-linecap="round"/></svg>`;
+const SVG_SOUND_OFF = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 7.5l4 5m0-5l-4 5" stroke-linecap="round"/></svg>`;
+const SVG_HEROES = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.5L16.5 6v8L10 17.5 3.5 14V6L10 2.5z"/><circle cx="10" cy="10" r="2.6" fill="currentColor"/></svg>`;
+const SVG_ARMORY = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.5l6 2.5v4.8c0 3.7-2.5 6.5-6 7.7-3.5-1.2-6-4-6-7.7V5l6-2.5z"/><path d="M7.5 10l2 2 3.5-3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/** SVG polyline tactical paths in 0..100 normalized Rift minimap coordinates */
+const ROLE_MAP_PATHS: Record<RoleSlotId, string> = {
+  top: '8,90 10,66 10,32 14,16 32,12',
+  roam: '8,90 18,74 26,56 26,47 35,36 52,71',
+  mid: '8,90 24,74 39,59 50,50 64,36',
+  bot_adc: '8,90 30,91 58,92 84,88 90,72',
+  bot_sup: '8,90 28,91 55,91 76,88 86,80',
 };
 
 export class HeroSelectUI {
   private readonly container: HTMLElement;
   private readonly onEnterRift: (payload: HeroSelectStartPayload) => void;
 
-  private phase: LobbyPhase = 'lobby';
+  private phase: ClientPhase = 'home';
+  private homeDrawer: HomeDrawer = 'none';
+  private armoryCategory: 'all' | ItemCategory = 'all';
+  private draftFilterRole: 'all' | RoleSlotId = 'all';
+
   private mapTheme: MapTheme = 'mid';
   private quality: QualityLevel;
-  private preferredLane: LaneId = 'mid';
+  private showcaseHeroId: HeroId = 'yasuo';
+  private playerRole: RoleSlotId = 'mid';
   private playerHeroId: HeroId = 'yasuo';
   private enemyHeroId: HeroId = 'zed';
   private playerSkinId = 'classic';
@@ -48,9 +78,19 @@ export class HeroSelectUI {
   private summonerManuallyPicked = false;
 
   private roster: TeamRosterSlot[] = [];
-  private matchFoundCount = 1;
-  private queueTimer: number | null = null;
-  private autoAcceptTimer: number | null = null;
+
+  // Matchmaking / Ready-Check / Countdown timers
+  private queueElapsedSec = 0;
+  private queueReadySlots = 1;
+  private matchFoundReadyCount = 9;
+  private matchFoundCountdown = 12;
+  private matchAcceptedFlash = false;
+  private roleCountdownSec = 15;
+
+  private queueInterval: number | null = null;
+  private readyCheckInterval: number | null = null;
+  private roleInterval: number | null = null;
+  private transitionTimeout: number | null = null;
 
   constructor(
     container: HTMLElement,
@@ -66,7 +106,9 @@ export class HeroSelectUI {
 
   public show(): void {
     this.clearTimers();
-    this.phase = 'lobby';
+    this.phase = 'home';
+    this.homeDrawer = 'none';
+    this.matchAcceptedFlash = false;
     this.container.classList.remove('hidden');
     this.rebuildRoster();
     this.render();
@@ -78,23 +120,32 @@ export class HeroSelectUI {
   }
 
   private clearTimers(): void {
-    if (this.queueTimer !== null) {
-      window.clearInterval(this.queueTimer);
-      this.queueTimer = null;
+    if (this.queueInterval !== null) {
+      window.clearInterval(this.queueInterval);
+      this.queueInterval = null;
     }
-    if (this.autoAcceptTimer !== null) {
-      window.clearTimeout(this.autoAcceptTimer);
-      this.autoAcceptTimer = null;
+    if (this.readyCheckInterval !== null) {
+      window.clearInterval(this.readyCheckInterval);
+      this.readyCheckInterval = null;
+    }
+    if (this.roleInterval !== null) {
+      window.clearInterval(this.roleInterval);
+      this.roleInterval = null;
+    }
+    if (this.transitionTimeout !== null) {
+      window.clearTimeout(this.transitionTimeout);
+      this.transitionTimeout = null;
     }
   }
 
   /**
    * Auto-fills 4 Blue AI teammates + 5 Red AI opponents with zero duplicate champions
-   * across all 10 official heroes and balanced Top / Roam / Mid / Bot ADC / Bot Sup lanes!
+   * across all 10 official heroes and all 5 Wild Rift roles (Top / Jungle / Mid / Bot ADC / Support)!
    */
   private rebuildRoster(): void {
     if (this.mapTheme === 'aram') {
-      const oppId: HeroId = this.enemyHeroId === this.playerHeroId ? (this.playerHeroId === 'zed' ? 'yasuo' : 'zed') : this.enemyHeroId;
+      const oppId: HeroId =
+        this.enemyHeroId === this.playerHeroId ? (this.playerHeroId === 'zed' ? 'yasuo' : 'zed') : this.enemyHeroId;
       this.enemyHeroId = oppId;
       this.roster = [
         {
@@ -122,7 +173,6 @@ export class HeroSelectUI {
       return;
     }
 
-    const playerRole = LANE_TO_PLAYER_ROLE[this.preferredLane];
     const used = new Set<HeroId>([this.playerHeroId]);
     const allHeroIds = HERO_LIST.map((h) => h.id);
 
@@ -145,17 +195,17 @@ export class HeroSelectUI {
     const nextRoster: TeamRosterSlot[] = [];
     let botNameIdx = 0;
 
-    // Blue Team (5): Human player in chosen lane + 4 AI teammates auto-filling the other 4 roles
+    // Blue Team (5): Human player in chosen Wild Rift role + 4 AI teammates auto-filling the other 4 roles
     let blueSeq = 1;
     for (const role of ALL_ROLES) {
       const meta = ROLE_META[role];
-      if (role === playerRole) {
+      if (role === this.playerRole) {
         nextRoster.push({
           uid: 'hero_blue_0',
           displayName: '你',
           team: 'blue',
           role,
-          lane: this.preferredLane,
+          lane: meta.lane,
           heroId: this.playerHeroId,
           isHuman: true,
           skinId: this.playerSkinId,
@@ -175,7 +225,7 @@ export class HeroSelectUI {
       }
     }
 
-    // Red Team (5): 5 AI opponents auto-filling all 5 roles with remaining unique champions!
+    // Red Team (5): 5 AI opponents filling all 5 roles with remaining unique champions
     let redSeq = 0;
     for (const role of ALL_ROLES) {
       const meta = ROLE_META[role];
@@ -193,19 +243,19 @@ export class HeroSelectUI {
     }
 
     this.roster = nextRoster;
-    const laneOpponent = nextRoster.find((r) => r.team === 'red' && r.lane === this.preferredLane);
+    const laneOpponent =
+      nextRoster.find((r) => r.team === 'red' && r.role === this.playerRole) ??
+      nextRoster.find((r) => r.team === 'red' && r.lane === ROLE_META[this.playerRole].lane);
     this.enemyHeroId = laneOpponent?.heroId ?? nextRoster.find((r) => r.team === 'red')!.heroId;
   }
 
-  private switchPlayerLane(lane: LaneId): void {
-    this.preferredLane = lane;
-    const role = LANE_TO_PLAYER_ROLE[lane];
-    if (!this.summonerManuallyPicked) {
-      this.secondarySummoner = ROLE_META[role].defaultSummoner;
-    }
-    // Auto-select a fitting recommended hero for that lane when changing lane in lobby
-    if (this.phase === 'lobby') {
-      const rec = ROLE_META[role].recommendedHeroes[0];
+  private selectPlayerRole(role: RoleSlotId, autoHero = true): void {
+    this.playerRole = role;
+    const meta = ROLE_META[role];
+    this.summonerManuallyPicked = false;
+    this.secondarySummoner = meta.defaultSummoner;
+    if (autoHero) {
+      const rec = meta.recommendedHeroes[0];
       if (rec) {
         this.playerHeroId = rec;
         this.playerSkinId = getHeroConfig(rec).skins?.[0]?.id ?? 'classic';
@@ -219,186 +269,654 @@ export class HeroSelectUI {
     audioManager.playSfx('ui_click');
     this.clearTimers();
     this.phase = 'matching';
-    this.matchFoundCount = 1;
-    const targetPlayers = this.mapTheme === 'aram' ? 2 : 10;
+    this.queueElapsedSec = 0;
+    this.queueReadySlots = 1;
+    const targetSlots = this.mapTheme === 'aram' ? 2 : 5;
     this.render();
 
-    this.queueTimer = window.setInterval(() => {
-      this.matchFoundCount = Math.min(targetPlayers, this.matchFoundCount + (this.mapTheme === 'aram' ? 1 : 2));
-      const countEl = this.container.querySelector('#queue-count-text');
-      const pips = this.container.querySelectorAll('.queue-pip');
-      if (countEl) countEl.textContent = `${this.matchFoundCount} / ${targetPlayers}`;
-      pips.forEach((pip, idx) => {
-        pip.classList.toggle('filled', idx < this.matchFoundCount);
+    let ticks = 0;
+    this.queueInterval = window.setInterval(() => {
+      ticks++;
+      this.queueElapsedSec = Math.floor(ticks * 0.4);
+      this.queueReadySlots = Math.min(targetSlots, 1 + Math.floor(ticks / 1.5));
+
+      const timerEl = this.container.querySelector('#wr-queue-timer');
+      const countEl = this.container.querySelector('#wr-queue-found-sub');
+      if (timerEl) {
+        const mm = String(Math.floor(this.queueElapsedSec / 60)).padStart(2, '0');
+        const ss = String(this.queueElapsedSec % 60).padStart(2, '0');
+        timerEl.textContent = `${mm}:${ss}`;
+      }
+      if (countEl) {
+        const total = this.mapTheme === 'aram' ? 2 : 10;
+        const found = Math.min(total - 1, this.queueReadySlots * 2);
+        countEl.textContent = `预计 00:03 · 已匹配 ${found}/${total} 名召唤师`;
+      }
+      this.container.querySelectorAll<HTMLElement>('.wr-pedestal[data-seat-order]').forEach((el) => {
+        const ord = Number(el.dataset.seatOrder);
+        el.classList.toggle('ready', ord < this.queueReadySlots);
       });
 
-      if (this.matchFoundCount >= targetPlayers) {
+      if (ticks >= (this.mapTheme === 'aram' ? 5 : 8)) {
         this.clearTimers();
-        this.phase = 'match_found';
-        audioManager.playSfx('match_found');
-        this.rebuildRoster();
+        this.triggerMatchFound();
+      }
+    }, 400);
+  }
+
+  private triggerMatchFound(): void {
+    this.phase = 'match_found';
+    this.matchAcceptedFlash = false;
+    this.matchFoundCountdown = 12;
+    this.matchFoundReadyCount = this.mapTheme === 'aram' ? 1 : 5;
+    audioManager.playSfx('match_found');
+    this.rebuildRoster();
+    this.render();
+
+    const targetBeforePlayer = this.mapTheme === 'aram' ? 1 : 9;
+    let subTick = 0;
+    this.readyCheckInterval = window.setInterval(() => {
+      subTick++;
+      if (this.matchFoundReadyCount < targetBeforePlayer) {
+        this.matchFoundReadyCount = Math.min(targetBeforePlayer, this.matchFoundReadyCount + 1);
+      }
+      if (subTick % 3 === 0) {
+        this.matchFoundCountdown = Math.max(0, this.matchFoundCountdown - 1);
+      }
+      this.syncMatchFoundRingDom();
+
+      if (this.matchFoundCountdown <= 0) {
+        this.clearTimers();
+        this.phase = 'room';
+        audioManager.playSfx('ui_cancel');
         this.render();
       }
-    }, 240);
+    }, 330);
+  }
+
+  private syncMatchFoundRingDom(): void {
+    const total = this.mapTheme === 'aram' ? 2 : 10;
+    const countEl = this.container.querySelector('#wr-mf-count');
+    const secEl = this.container.querySelector('#wr-mf-sec');
+    const arcEl = this.container.querySelector<SVGCircleElement>('#wr-mf-arc');
+    if (countEl) countEl.textContent = `${this.matchFoundReadyCount} / ${total} 就绪`;
+    if (secEl) secEl.textContent = `${this.matchFoundCountdown}s`;
+    if (arcEl) {
+      const circ = 2 * Math.PI * 92;
+      const frac = Math.max(0, Math.min(1, this.matchFoundCountdown / 12));
+      arcEl.style.strokeDashoffset = String(circ * (1 - frac));
+    }
+    this.container.querySelectorAll<HTMLElement>('.wr-mf-orbit-pip').forEach((pip, idx) => {
+      pip.classList.toggle('accepted', idx < this.matchFoundReadyCount);
+    });
+  }
+
+  private acceptMatchFound(): void {
+    if (this.matchAcceptedFlash) return;
+    this.clearTimers();
+    this.matchAcceptedFlash = true;
+    const total = this.mapTheme === 'aram' ? 2 : 10;
+    this.matchFoundReadyCount = total;
+    audioManager.playSfx('match_accept');
+    this.syncMatchFoundRingDom();
+    this.container.querySelector('.wr-match-found-overlay')?.classList.add('accepted-burst');
+
+    this.transitionTimeout = window.setTimeout(() => {
+      this.matchAcceptedFlash = false;
+      if (this.mapTheme === 'aram') {
+        this.enterDraftPhase();
+      } else {
+        this.enterRoleSelectPhase();
+      }
+    }, 340);
+  }
+
+  private enterRoleSelectPhase(): void {
+    this.clearTimers();
+    this.phase = 'role_select';
+    this.roleCountdownSec = 15;
+    audioManager.playSfx('role_assign');
+    this.rebuildRoster();
+    this.render();
+
+    this.roleInterval = window.setInterval(() => {
+      this.roleCountdownSec = Math.max(0, this.roleCountdownSec - 1);
+      const secEl = this.container.querySelector('#wr-role-sec');
+      const barEl = this.container.querySelector<HTMLElement>('#wr-role-timer-fill');
+      if (secEl) secEl.textContent = `${this.roleCountdownSec}s`;
+      if (barEl) barEl.style.width = `${(this.roleCountdownSec / 15) * 100}%`;
+      if (this.roleCountdownSec <= 0) {
+        this.clearTimers();
+        this.enterDraftPhase();
+      }
+    }, 1000);
   }
 
   private enterDraftPhase(): void {
     this.clearTimers();
-    audioManager.playSfx('match_accept');
     this.phase = 'draft';
+    this.draftFilterRole = 'all';
     this.rebuildRoster();
     this.render();
   }
 
   private render(): void {
-    if (this.phase === 'draft') {
-      this.renderDraftScreen();
+    this.container.dataset.phase = this.phase;
+    if (this.phase === 'home') {
+      this.renderHomeLobby();
+    } else if (this.phase === 'room' || this.phase === 'matching' || this.phase === 'match_found') {
+      this.renderPartyRoom();
+    } else if (this.phase === 'role_select') {
+      this.renderRoleSelectScreen();
     } else {
-      this.renderLobbyScreen();
+      this.renderDraftScreen();
     }
   }
 
-  private renderLobbyScreen(): void {
+  /* ============================================================================
+   * 1. AUTHENTIC WILD RIFT HOME LOBBY (Main Menu + Showcase + Drawers)
+   * ============================================================================ */
+  private renderHomeLobby(): void {
+    const hero = getHeroConfig(this.showcaseHeroId);
+    const profile = getWildRiftProfile(this.showcaseHeroId);
     const isFullRift = this.mapTheme === 'mid';
-    const targetPlayers = isFullRift ? 10 : 2;
-    const blueSlots = isFullRift
-      ? ALL_ROLES.map((role) => {
-          const isMe = role === LANE_TO_PLAYER_ROLE[this.preferredLane];
-          return {
-            roleLabel: ROLE_META[role].label,
-            short: ROLE_META[role].short,
-            name: isMe ? '你 (房主)' : 'AI 队友 · 匹配自动补齐',
-            isMe,
-          };
-        })
-      : [{ roleLabel: '单挑', short: '中', name: '你 (房主)', isMe: true }];
+    const splashSrc = `./assets/ui/home_splash/${hero.id}.jpg`;
+    const avatarSrc = getHeroAvatarCandidates(hero)[0] ?? hero.avatarPath;
 
     this.container.innerHTML = `
-      <header class="select-header">
-        <div class="select-brand">
-          <h1>${isFullRift ? '召唤师峡谷 · 5V5 三路推塔' : '嚎哭深渊 · 极地大乱斗'}</h1>
-          <span>匹配大厅 · 自动补齐 AI 队友与对手 · 全官方 3D 英雄与原版血条</span>
+      <div class="wr-home-root">
+        <!-- 全屏看板英雄原画背景 + 海克斯渐晕 -->
+        <div class="wr-home-stage">
+          <img id="wr-showcase-splash" class="wr-home-splash" src="${splashSrc}" alt="${hero.name}" />
+          <div class="wr-home-vignette"></div>
+          <div class="wr-home-glow-arc"></div>
         </div>
-        <div class="select-controls-top">
-          <div class="select-pill-group" id="map-theme-group" title="切换对战模式">
-            <button type="button" class="select-pill ${isFullRift ? 'active' : ''}" data-theme="mid">5V5 三路峡谷</button>
-            <button type="button" class="select-pill ${!isFullRift ? 'active' : ''}" data-theme="aram">极地大乱斗</button>
-          </div>
-          <div class="select-pill-group" id="init-quality-group" title="画质档位">
-            <button type="button" class="select-pill ${this.quality === 'low' ? 'active' : ''}" data-q="low">低画质</button>
-            <button type="button" class="select-pill ${this.quality === 'medium' ? 'active' : ''}" data-q="medium">中画质</button>
-            <button type="button" class="select-pill ${this.quality === 'high' ? 'active' : ''}" data-q="high">高画质</button>
-          </div>
-        </div>
-      </header>
 
-      <div class="lobby-body">
-        <section class="lobby-room-card">
-          <div class="lobby-section-title">
-            <span>${isFullRift ? '5V5 匹配房间 · 自动补齐 4 名 AI 队友 + 5 名 AI 对手' : '1V1 匹配房间 · 自动匹配 AI 对手'}</span>
-            <span class="lobby-mode-tag">${isFullRift ? '上 / 中 / 下 三路推水晶' : '单路对决'}</span>
-          </div>
-          <div class="lobby-map-preview">
-            <img src="${isFullRift ? './assets/world/map/sr_minimap.webp' : './assets/world/map/aram_minimap.webp'}" alt="map" />
-            <div class="lobby-party-list">
-              ${blueSlots
-                .map(
-                  (s) => `
-                <div class="lobby-party-slot ${s.isMe ? 'me' : 'ai'}">
-                  <span class="lobby-role-badge">${s.short}</span>
-                  <div class="lobby-slot-info">
-                    <b>${s.name}</b>
-                    <small>${s.roleLabel} · ${s.isMe ? '已准备' : '开局自动补位'}</small>
-                  </div>
-                  <span class="lobby-slot-status">${s.isMe ? '✔ 房主' : 'AI'}</span>
-                </div>`,
-                )
-                .join('')}
+        <!-- 顶部手游状态栏：左（召唤师头像金环 + 等级 + 翡翠段位） / 右（蓝色精粹 + 画质 + 声音） -->
+        <header class="wr-home-topbar">
+          <div class="wr-profile-pill">
+            <div class="wr-avatar-crest">
+              <img class="wr-avatar-photo" src="${avatarSrc}" alt="召唤师" />
+              <img class="wr-avatar-ring" src="./assets/ui/lobby/ring_player.png" alt="" />
+              <span class="wr-avatar-lvl">40</span>
             </div>
+            <div class="wr-profile-meta">
+              <div class="wr-profile-name-row">
+                <strong>峡谷召唤师</strong>
+                <span class="wr-online-dot">在线</span>
+              </div>
+              <div class="wr-rank-row">
+                <img class="wr-rank-emblem" src="./assets/ui/lobby/emblem_emerald.png" alt="翡翠" />
+                <span>璀璨翡翠 II · 胜率 62%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="wr-topbar-right">
+            <div class="wr-currency-pill" title="蓝色精粹 · 英雄商城通用货币">
+              <img src="./assets/ui/hud/gold.png" alt="G" />
+              <span>5,500</span>
+            </div>
+            <div class="select-pill-group" id="init-quality-group" title="画质档位">
+              <button type="button" class="select-pill ${this.quality === 'low' ? 'active' : ''}" data-q="low">低画质</button>
+              <button type="button" class="select-pill ${this.quality === 'medium' ? 'active' : ''}" data-q="medium">中画质</button>
+              <button type="button" class="select-pill ${this.quality === 'high' ? 'active' : ''}" data-q="high">高画质</button>
+            </div>
+            <button id="wr-home-mute" type="button" class="wr-icon-circle-btn" title="开关声音">
+              ${audioManager.isMuted() ? SVG_SOUND_OFF : SVG_SOUND_ON}
+            </button>
+          </div>
+        </header>
+
+        <!-- 中央看板英雄档案卡片（对接 Wild Rift 英雄元数据 + 左右切换看板） -->
+        <section class="wr-showcase-card">
+          <div class="wr-showcase-role-row">
+            <img class="wr-showcase-pos-icon" src="${ROLE_META[profile.primaryPosition].activeIconPath}" alt="${ROLE_META[profile.primaryPosition].label}" />
+            <span class="wr-showcase-tags">${profile.wrRoles.join(' / ')} · 推荐${ROLE_META[profile.primaryPosition].label}</span>
+            <span class="wr-diff-bars" title="手游操作难度 ${profile.difficulty}/3">
+              ${[1, 2, 3].map((n) => `<i class="${n <= profile.difficulty ? 'on' : ''}"></i>`).join('')}
+            </span>
+          </div>
+          <h1 class="wr-showcase-name">${hero.name} <span>${hero.title}</span></h1>
+          <p class="wr-showcase-quote">“${profile.quote}”</p>
+          <p class="wr-showcase-tip">${profile.playstyleTip}</p>
+          <div class="wr-showcase-switcher">
+            <button id="wr-prev-hero" type="button" class="wr-mini-ghost-btn" title="上一位看板英雄">‹ 切换看板</button>
+            <button id="wr-next-hero" type="button" class="wr-mini-ghost-btn" title="下一位看板英雄">下一位 ›</button>
           </div>
         </section>
 
-        <aside class="lobby-action-panel">
-          ${
-            isFullRift
-              ? `
-            <div class="lobby-section-title">
-              <span>选择首选分路（进入选人后仍可随时切换）</span>
-            </div>
-            <div class="lane-picker-grid">
-              ${(['top', 'mid', 'bot'] as LaneId[])
-                .map((lane) => {
-                  const info = LANE_LABELS[lane];
-                  const active = this.preferredLane === lane;
-                  return `
-                    <button type="button" class="lane-pick-card ${active ? 'active' : ''}" data-lane="${lane}">
-                      <span class="lane-dot" style="background:${info.badgeColor}"></span>
-                      <div class="lane-pick-text">
-                        <strong>${info.name}</strong>
-                        <small>${info.desc}</small>
-                      </div>
-                      <span class="lane-check">${active ? '✓' : ''}</span>
-                    </button>`;
-                })
-                .join('')}
-            </div>`
-              : `<div class="lobby-aram-note">嚎哭深渊单路极速对抗，匹配成功后自由选择英雄出战。</div>`
-          }
-
-          <div class="lobby-cta-wrap">
-            <button id="btn-find-match" type="button" class="hex-btn primary lobby-find-btn">
-              <img class="lobby-cta-icon" src="./assets/ui/skills/attack.png" alt="" />
-              <span>开始匹配对局</span>
+        <!-- 底部手游导航栏（左下：英雄图鉴 / 装备性价比） + 右下超大【开始】按钮与模式浮标 -->
+        <footer class="wr-home-bottombar">
+          <nav class="wr-home-nav">
+            <button id="btn-open-champions" type="button" class="wr-nav-tile ${this.homeDrawer === 'champions' ? 'active' : ''}">
+              <span class="wr-nav-icon">${SVG_HEROES}</span>
+              <span class="wr-nav-text"><b>英雄图鉴</b><small>10 位官方 3D 英雄</small></span>
             </button>
-            <button id="btn-direct-draft" type="button" class="hex-btn ghost lobby-skip-btn">
-              快速选人
+            <button id="btn-open-armory" type="button" class="wr-nav-tile ${this.homeDrawer === 'armory' ? 'active' : ''}">
+              <span class="wr-nav-icon">${SVG_ARMORY}</span>
+              <span class="wr-nav-text"><b>备战 · 装备库</b><small>手游装备性价比</small></span>
+            </button>
+          </nav>
+
+          <div class="wr-home-play-dock">
+            <button id="btn-open-mode" type="button" class="wr-mode-pill" title="切换对战模式">
+              <img src="${isFullRift ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png'}" alt="" />
+              <div class="wr-mode-pill-text">
+                <b>${isFullRift ? '5V5 匹配模式' : '极地大乱斗'}</b>
+                <small>${isFullRift ? '召唤师峡谷 · 完整三路' : '嚎哭深渊 · 单路极速'}</small>
+              </div>
+              <span class="wr-mode-caret">切换 ▾</span>
+            </button>
+            <button id="btn-home-play" type="button" class="wr-play-cta">
+              <span class="wr-play-cta-shine"></span>
+              <strong>开始</strong>
+              <small>PLAY</small>
             </button>
           </div>
-        </aside>
+        </footer>
+
+        ${this.homeDrawer === 'mode' ? this.buildModeModalHtml() : ''}
+        ${this.homeDrawer === 'champions' ? this.buildChampionsDrawerHtml() : ''}
+        ${this.homeDrawer === 'armory' ? this.buildArmoryDrawerHtml() : ''}
       </div>
-
-      ${
-        this.phase === 'matching' || this.phase === 'match_found'
-          ? `
-        <div class="match-queue-overlay">
-          <div class="match-queue-card ${this.phase === 'match_found' ? 'found' : ''}">
-            <div class="match-queue-emblem">
-              <img class="match-emblem-icon" src="${this.phase === 'match_found' ? './assets/ui/skills/attack.png' : './assets/ui/minimap/nexus.png'}" alt="" />
-            </div>
-            <h2>${this.phase === 'match_found' ? '匹配成功！全员已就位' : '正在匹配队友与对手...'}</h2>
-            <p class="queue-sub">
-              ${
-                this.phase === 'match_found'
-                  ? isFullRift
-                    ? `已为你锁定【${LANE_LABELS[this.preferredLane].name}】，自动补齐 4 名 AI 队友与 5 名 AI 对手`
-                    : '已为你匹配强力 AI 对手，点击接受进入选人'
-                  : '自动补齐各分路 AI 召唤师，正在进入选人房间'
-              }
-            </p>
-            <div class="queue-pips">
-              ${Array.from(
-                { length: targetPlayers },
-                (_, i) => `<span class="queue-pip ${i < this.matchFoundCount ? 'filled' : ''}"></span>`,
-              ).join('')}
-            </div>
-            <div id="queue-count-text" class="queue-count-text">${this.matchFoundCount} / ${targetPlayers}</div>
-            <div class="queue-actions">
-              ${
-                this.phase === 'match_found'
-                  ? `<button id="btn-accept-match" type="button" class="hex-btn primary accept-btn">接受对局 · 进入选人</button>`
-                  : `<button id="btn-cancel-queue" type="button" class="hex-btn ghost">取消匹配</button>`
-              }
-            </div>
-          </div>
-        </div>`
-          : ''
-      }
     `;
 
-    // Bind Lobby events
+    // Bind Home events
+    this.container.querySelectorAll('#init-quality-group .select-pill').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.quality = (el as HTMLElement).dataset.q as QualityLevel;
+        audioManager.playSfx('ui_click');
+        this.render();
+      });
+    });
+
+    this.container.querySelector('#wr-home-mute')?.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.toggleMute();
+      this.render();
+    });
+
+    const cycleShowcase = (delta: number) => {
+      audioManager.unlock();
+      const idx = HERO_LIST.findIndex((h) => h.id === this.showcaseHeroId);
+      const next = HERO_LIST[(idx + delta + HERO_LIST.length) % HERO_LIST.length];
+      this.showcaseHeroId = next.id;
+      this.playerHeroId = next.id;
+      this.playerSkinId = next.skins?.[0]?.id ?? 'classic';
+      audioManager.playChampionChooseVo(next);
+      this.rebuildRoster();
+      this.render();
+    };
+    this.container.querySelector('#wr-prev-hero')?.addEventListener('click', () => cycleShowcase(-1));
+    this.container.querySelector('#wr-next-hero')?.addEventListener('click', () => cycleShowcase(1));
+
+    this.container.querySelector('#btn-open-mode')?.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playSfx('ui_click');
+      this.homeDrawer = this.homeDrawer === 'mode' ? 'none' : 'mode';
+      this.render();
+    });
+    this.container.querySelector('#btn-open-champions')?.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playSfx('ui_click');
+      this.homeDrawer = this.homeDrawer === 'champions' ? 'none' : 'champions';
+      this.render();
+    });
+    this.container.querySelector('#btn-open-armory')?.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playSfx('ui_click');
+      this.homeDrawer = this.homeDrawer === 'armory' ? 'none' : 'armory';
+      this.render();
+    });
+
+    this.container.querySelector('#btn-home-play')?.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playSfx('ui_click');
+      this.homeDrawer = 'none';
+      this.phase = 'room';
+      this.rebuildRoster();
+      this.render();
+    });
+
+    // Bind active drawer inner events
+    this.bindHomeDrawerEvents();
+  }
+
+  private buildModeModalHtml(): string {
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-mode-modal" role="dialog" aria-label="选择对战模式">
+          <div class="wr-modal-header">
+            <h2>选择对战模式</h2>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer">✕</button>
+          </div>
+          <div class="wr-mode-cards">
+            <button type="button" class="wr-mode-card ${this.mapTheme === 'mid' ? 'active' : ''}" data-pick-mode="mid">
+              <img class="wr-mode-card-emblem" src="./assets/ui/lobby/map_sr.png" alt="召唤师峡谷" />
+              <h3>5V5 经典匹配 · 召唤师峡谷</h3>
+              <p>完整上/野/中/下/辅三路推塔、红蓝 Buff 与元素亚龙/纳什男爵、战争迷雾插眼、自动补齐 9 名 AI 队友与对手。</p>
+              <span class="wr-mode-card-tag">${this.mapTheme === 'mid' ? '当前已选' : '点击切换'}</span>
+            </button>
+            <button type="button" class="wr-mode-card ${this.mapTheme === 'aram' ? 'active' : ''}" data-pick-mode="aram">
+              <img class="wr-mode-card-emblem" src="./assets/ui/lobby/map_ha.png" alt="极地大乱斗" />
+              <h3>极地大乱斗 · 嚎哭深渊</h3>
+              <p>单路冰桥极速团战对抗，出门高节奏技能连招对拼，推倒敌方基地水晶即刻取胜。</p>
+              <span class="wr-mode-card-tag">${this.mapTheme === 'aram' ? '当前已选' : '点击切换'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private buildChampionsDrawerHtml(): string {
+    const active = getHeroConfig(this.showcaseHeroId);
+    const prof = getWildRiftProfile(this.showcaseHeroId);
+    const roleInfo = ROLE_META[prof.primaryPosition];
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-sheet-modal" role="dialog" aria-label="英雄图鉴">
+          <div class="wr-modal-header">
+            <h2>英雄图鉴 · Wild Rift 官方档案 (10)</h2>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer">✕</button>
+          </div>
+          <div class="wr-champ-drawer-body">
+            <div class="wr-champ-mini-grid">
+              ${HERO_LIST.map((h) => {
+                const p = getWildRiftProfile(h.id);
+                const av = getHeroAvatarCandidates(h)[0] ?? h.avatarPath;
+                return `
+                  <button type="button" class="wr-champ-tile ${h.id === this.showcaseHeroId ? 'active' : ''}" data-gallery-hero="${h.id}">
+                    <img src="${av}" alt="${h.name}" />
+                    <span>${h.name}</span>
+                    <img class="wr-champ-tile-pos" src="${ROLE_META[p.primaryPosition].iconPath}" alt="" />
+                  </button>`;
+              }).join('')}
+            </div>
+            <div class="wr-champ-inspector">
+              <div class="wr-champ-insp-top">
+                <img class="wr-champ-insp-av" src="${getHeroAvatarCandidates(active)[0] ?? active.avatarPath}" alt="${active.name}" />
+                <div class="wr-champ-insp-title">
+                  <h3>${active.name} <span>${active.title}</span></h3>
+                  <div class="wr-champ-insp-sub">
+                    <img src="${roleInfo.activeIconPath}" alt="" />
+                    <span>${roleInfo.label} · ${prof.wrRoles.join('/')} · 难度 ${'★'.repeat(prof.difficulty)}${'☆'.repeat(3 - prof.difficulty)}</span>
+                  </div>
+                </div>
+                <button id="btn-set-showcase" type="button" class="hex-btn primary wr-compact-btn">出战此英雄</button>
+              </div>
+              <p class="wr-champ-insp-quote">“${prof.quote}” — ${prof.playstyleTip}</p>
+              <div class="wr-champ-skill-grid">
+                ${(['Q', 'W', 'E', 'R'] as SkillSlot[])
+                  .map((slot) => {
+                    const sk = active.skills[slot];
+                    const icon = getSkillIconCandidates(active, slot)[0] ?? '';
+                    return `
+                      <div class="wr-champ-skill-box">
+                        <img src="${icon}" alt="${sk.name}" />
+                        <div>
+                          <b>[${slot}] ${sk.name}</b>
+                          <small>${sk.shortDesc}</small>
+                        </div>
+                      </div>`;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private buildArmoryDrawerHtml(): string {
+    const items = SHOP_ITEMS.filter((it) => this.armoryCategory === 'all' || it.category === this.armoryCategory)
+      .map((it) => ({ item: it, eff: computeItemGoldEfficiency(it) }))
+      .sort((a, b) => b.eff.efficiencyPct - a.eff.efficiencyPct);
+
+    const tabs: ('all' | ItemCategory)[] = ['all', 'physical', 'magic', 'defense', 'boots'];
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-sheet-modal" role="dialog" aria-label="备战装备性价比库">
+          <div class="wr-modal-header">
+            <h2>备战 · 手游装备性价比图鉴 (Gold Efficiency)</h2>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer">✕</button>
+          </div>
+          <div class="wr-armory-tabs">
+            ${tabs
+              .map(
+                (cat) => `
+              <button type="button" class="wr-armory-tab ${this.armoryCategory === cat ? 'active' : ''}" data-armory-cat="${cat}">
+                ${ITEM_CATEGORY_LABELS[cat]}
+              </button>`,
+              )
+              .join('')}
+          </div>
+          <div class="wr-armory-list">
+            ${items
+              .map(({ item, eff }) => {
+                const comps = (item.buildsFrom ?? [])
+                  .map((cid) => ITEM_BY_ID.get(cid)?.name)
+                  .filter(Boolean)
+                  .join(' + ');
+                return `
+                  <div class="wr-armory-row">
+                    <img class="wr-armory-icon" src="${item.localIconPath}" alt="${item.name}" />
+                    <div class="wr-armory-info">
+                      <div class="wr-armory-title">
+                        <b>${item.name}</b>
+                        <span class="wr-armory-cost">${item.cost}G</span>
+                        ${comps ? `<em class="wr-armory-recipe">合成：${comps}</em>` : '<em class="wr-armory-recipe">基础散件</em>'}
+                      </div>
+                      <div class="wr-armory-stats">${eff.breakdown.join(' · ') || item.shortStats}</div>
+                    </div>
+                    <div class="wr-eff-badge grade-${eff.grade}" title="属性折合金币 ${eff.statValueGold}G / 售价 ${item.cost}G">
+                      <strong>${eff.efficiencyPct.toFixed(1)}%</strong>
+                      <small>性价比 ${eff.grade}</small>
+                    </div>
+                  </div>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private bindHomeDrawerEvents(): void {
+    const close = () => {
+      this.homeDrawer = 'none';
+      audioManager.playSfx('ui_cancel');
+      this.render();
+    };
+    this.container.querySelector('#btn-close-drawer')?.addEventListener('click', close);
+    this.container.querySelector('#wr-drawer-backdrop')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) close();
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('.wr-mode-card[data-pick-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.mapTheme = btn.dataset.pickMode as MapTheme;
+        this.homeDrawer = 'none';
+        audioManager.playSfx('ui_click');
+        this.rebuildRoster();
+        this.render();
+      });
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('.wr-champ-tile[data-gallery-hero]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const hid = btn.dataset.galleryHero as HeroId;
+        this.showcaseHeroId = hid;
+        const h = getHeroConfig(hid);
+        audioManager.playChampionChooseVo(h);
+        this.render();
+      });
+    });
+
+    this.container.querySelector('#btn-set-showcase')?.addEventListener('click', () => {
+      const h = getHeroConfig(this.showcaseHeroId);
+      const prof = getWildRiftProfile(h.id);
+      this.playerHeroId = h.id;
+      this.playerSkinId = h.skins?.[0]?.id ?? 'classic';
+      this.playerRole = prof.primaryPosition;
+      this.secondarySummoner = ROLE_META[prof.primaryPosition].defaultSummoner;
+      this.homeDrawer = 'none';
+      this.phase = 'room';
+      audioManager.playSfx('ui_click');
+      this.rebuildRoster();
+      this.render();
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('.wr-armory-tab[data-armory-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.armoryCategory = btn.dataset.armoryCat as 'all' | ItemCategory;
+        audioManager.playSfx('ui_click');
+        this.render();
+      });
+    });
+  }
+
+  /* ============================================================================
+   * 2. WILD RIFT 5-SEAT PARTY ROOM + QUEUEING VFX + MATCH FOUND RING OVERLAY
+   * ============================================================================ */
+  private renderPartyRoom(): void {
+    const isFullRift = this.mapTheme === 'mid';
+    const isMatching = this.phase === 'matching';
+    const isMatchFound = this.phase === 'match_found';
+    const hero = getHeroConfig(this.playerHeroId);
+    const splash = getHeroSplashCandidates(hero)[0] ?? hero.avatarPath;
+
+    // 5 pedestals arranged symmetrically around center captain (index 2 = player!)
+    const seats = isFullRift
+      ? [
+          { order: 1, isMe: false, name: AI_BOT_NAMES[0], sub: '自动补位 AI' },
+          { order: 2, isMe: false, name: AI_BOT_NAMES[1], sub: '自动补位 AI' },
+          { order: 0, isMe: true, name: '你 (房主)', sub: `${hero.name} · 翡翠 II` },
+          { order: 3, isMe: false, name: AI_BOT_NAMES[2], sub: '自动补位 AI' },
+          { order: 4, isMe: false, name: AI_BOT_NAMES[3], sub: '自动补位 AI' },
+        ]
+      : [{ order: 0, isMe: true, name: '你 (房主)', sub: `${hero.name} · 极地大乱斗` }];
+
+    const mm = String(Math.floor(this.queueElapsedSec / 60)).padStart(2, '0');
+    const ss = String(this.queueElapsedSec % 60).padStart(2, '0');
+    const totalPlayers = isFullRift ? 10 : 2;
+    const foundSoFar = Math.min(totalPlayers - 1, this.queueReadySlots * 2);
+
+    this.container.innerHTML = `
+      <div class="wr-room-root ${isMatching ? 'is-matching' : ''}">
+        <div class="wr-room-bg">
+          <img src="./assets/ui/lobby/queue_bg.jpg" alt="" />
+          <div class="wr-room-scrim"></div>
+        </div>
+
+        <header class="wr-room-header">
+          <div class="wr-room-head-left">
+            <button id="btn-back-home" type="button" class="wr-back-btn">‹ 主大厅</button>
+            <div class="wr-room-mode-chip">
+              <img src="${isFullRift ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png'}" alt="" />
+              <div>
+                <strong>${isFullRift ? '5V5 经典匹配 · 召唤师峡谷' : '极地大乱斗 · 嚎哭深渊'}</strong>
+                <small>${isFullRift ? '匹配成功后自由选择上/野/中/下/辅五大分路' : '单路 1V1 极速团战对决'}</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="select-controls-top">
+            <div class="select-pill-group" id="map-theme-group">
+              <button type="button" class="select-pill ${isFullRift ? 'active' : ''}" data-theme="mid">5V5 峡谷</button>
+              <button type="button" class="select-pill ${!isFullRift ? 'active' : ''}" data-theme="aram">大乱斗</button>
+            </div>
+            <div class="select-pill-group" id="init-quality-group">
+              <button type="button" class="select-pill ${this.quality === 'low' ? 'active' : ''}" data-q="low">低</button>
+              <button type="button" class="select-pill ${this.quality === 'medium' ? 'active' : ''}" data-q="medium">中</button>
+              <button type="button" class="select-pill ${this.quality === 'high' ? 'active' : ''}" data-q="high">高</button>
+            </div>
+          </div>
+        </header>
+
+        <main class="wr-room-stage">
+          <div class="wr-room-pedestals ${isFullRift ? 'five' : 'solo'}">
+            ${seats
+              .map((s) => {
+                const isReady = s.isMe || (isMatching && s.order < this.queueReadySlots) || isMatchFound;
+                return `
+                  <div class="wr-pedestal ${s.isMe ? 'me' : 'ai'} ${isReady ? 'ready' : ''}" data-seat-order="${s.order}">
+                    ${s.isMe ? `<img class="wr-crown" src="./assets/ui/lobby/crown.png" alt="房主" />` : ''}
+                    <div class="wr-pedestal-card">
+                      ${
+                        s.isMe
+                          ? `<img class="wr-pedestal-splash" src="${splash}" alt="${hero.name}" />`
+                          : `<div class="wr-pedestal-ai-crest">
+                               <img src="./assets/ui/lobby/ring_banner.png" class="wr-pedestal-ring" alt="" />
+                               <span class="wr-pedestal-ai-badge">${isReady ? 'AI' : '+'}</span>
+                             </div>`
+                      }
+                      <div class="wr-pedestal-check ${isReady ? 'show' : ''}">
+                        <img src="./assets/ui/lobby/check_accepted.png" alt="就绪" />
+                      </div>
+                    </div>
+                    <div class="wr-pedestal-base"></div>
+                    <div class="wr-pedestal-meta">
+                      <b>${s.name}</b>
+                      <small>${isReady && !s.isMe ? 'AI 队友已就位' : s.sub}</small>
+                    </div>
+                  </div>`;
+              })
+              .join('')}
+          </div>
+        </main>
+
+        <footer class="wr-room-footer">
+          ${
+            isMatching
+              ? `
+                <div class="wr-queue-capsule" role="status" aria-live="polite">
+                  <div class="wr-queue-radar">
+                    <span class="wr-radar-pulse p1"></span>
+                    <span class="wr-radar-pulse p2"></span>
+                    <img class="wr-queue-spinner" src="./assets/ui/lobby/spinner_large.png" alt="" />
+                  </div>
+                  <div class="wr-queue-info">
+                    <div class="wr-queue-top-row">
+                      <strong>正在寻找对局</strong>
+                      <span id="wr-queue-timer" class="wr-queue-timer">${mm}:${ss}</span>
+                    </div>
+                    <small id="wr-queue-found-sub">预计 00:03 · 已匹配 ${foundSoFar}/${totalPlayers} 名召唤师</small>
+                  </div>
+                  <button id="btn-cancel-queue" type="button" class="wr-cancel-queue-btn" title="取消匹配">✕</button>
+                </div>`
+              : `
+                <div class="wr-room-cta-row">
+                  <button id="btn-find-match" type="button" class="wr-find-match-btn">
+                    <span class="wr-play-cta-shine"></span>
+                    <strong>寻找对局</strong>
+                    <small>${isFullRift ? '自动补齐 9 名 AI · 匹配后选分路' : '自动匹配 AI 对手'}</small>
+                  </button>
+                  <button id="btn-direct-draft" type="button" class="hex-btn ghost wr-quick-skip-btn">
+                    ${isFullRift ? '跳过等待 · 选分路' : '快速选人'}
+                  </button>
+                </div>`
+          }
+        </footer>
+
+        ${isMatchFound ? this.buildMatchFoundOverlayHtml(totalPlayers) : ''}
+      </div>
+    `;
+
+    this.container.querySelector('#btn-back-home')?.addEventListener('click', () => {
+      this.clearTimers();
+      this.phase = 'home';
+      audioManager.playSfx('ui_cancel');
+      this.render();
+    });
+
     this.container.querySelectorAll('#map-theme-group .select-pill').forEach((el) => {
       el.addEventListener('click', () => {
+        if (this.phase === 'matching') this.clearTimers();
         this.mapTheme = (el as HTMLElement).dataset.theme as MapTheme;
+        this.phase = 'room';
         audioManager.playSfx('ui_click');
         this.rebuildRoster();
         this.render();
@@ -413,40 +931,241 @@ export class HeroSelectUI {
       });
     });
 
-    this.container.querySelectorAll<HTMLButtonElement>('.lane-pick-card[data-lane]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        audioManager.playSfx('ui_click');
-        this.switchPlayerLane(btn.dataset.lane as LaneId);
-        this.render();
-      });
-    });
-
     this.container.querySelector('#btn-find-match')?.addEventListener('click', () => {
       this.startMatchmaking();
     });
+
     this.container.querySelector('#btn-direct-draft')?.addEventListener('click', () => {
       audioManager.unlock();
-      this.enterDraftPhase();
+      if (this.mapTheme === 'mid') this.enterRoleSelectPhase();
+      else this.enterDraftPhase();
     });
-    this.container.querySelector('#btn-accept-match')?.addEventListener('click', () => {
-      this.enterDraftPhase();
-    });
+
     this.container.querySelector('#btn-cancel-queue')?.addEventListener('click', () => {
       this.clearTimers();
-      this.phase = 'lobby';
+      this.phase = 'room';
+      audioManager.playSfx('ui_cancel');
+      this.render();
+    });
+
+    this.container.querySelector('#btn-accept-match')?.addEventListener('click', () => {
+      this.acceptMatchFound();
+    });
+
+    this.container.querySelector('#btn-decline-match')?.addEventListener('click', () => {
+      this.clearTimers();
+      this.phase = 'room';
       audioManager.playSfx('ui_cancel');
       this.render();
     });
   }
 
+  private buildMatchFoundOverlayHtml(totalPlayers: number): string {
+    const circ = 2 * Math.PI * 92;
+    const offset = circ * (1 - this.matchFoundCountdown / 12);
+    const orbitPips = Array.from({ length: totalPlayers }, (_, i) => {
+      const deg = (i / totalPlayers) * 360 - 90;
+      const accepted = i < this.matchFoundReadyCount;
+      const side = i < totalPlayers / 2 ? 'blue' : 'red';
+      return `<span class="wr-mf-orbit-pip ${side} ${accepted ? 'accepted' : ''}" style="--angle:${deg}deg"></span>`;
+    }).join('');
+
+    return `
+      <div class="wr-match-found-overlay" role="dialog" aria-label="匹配成功">
+        <div class="wr-mf-card">
+          <div class="wr-mf-ring-wrap">
+            <img class="wr-mf-outer-spin" src="./assets/ui/lobby/spinner_large.png" alt="" />
+            <svg class="wr-mf-svg" viewBox="0 0 200 200" aria-hidden="true">
+              <circle class="wr-mf-track" cx="100" cy="100" r="92"></circle>
+              <circle id="wr-mf-arc" class="wr-mf-arc" cx="100" cy="100" r="92"
+                stroke-dasharray="${circ.toFixed(1)}"
+                stroke-dashoffset="${offset.toFixed(1)}"></circle>
+            </svg>
+            <div class="wr-mf-orbit-ring">${orbitPips}</div>
+            <div class="wr-mf-core">
+              <img class="wr-mf-map-icon" src="${this.mapTheme === 'mid' ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png'}" alt="" />
+              <h2>匹配成功</h2>
+              <span id="wr-mf-count" class="wr-mf-count">${this.matchFoundReadyCount} / ${totalPlayers} 就绪</span>
+              <strong id="wr-mf-sec" class="wr-mf-sec">${this.matchFoundCountdown}s</strong>
+            </div>
+          </div>
+
+          <p class="wr-mf-sub">
+            ${this.mapTheme === 'mid' ? '全员集结完毕 · 接受后进入【选择分路】阶段' : '全员集结完毕 · 接受后进入极地大乱斗选人'}
+          </p>
+
+          <div class="wr-mf-actions">
+            <button id="btn-decline-match" type="button" class="hex-btn ghost wr-mf-decline">拒绝</button>
+            <button id="btn-accept-match" type="button" class="wr-mf-accept">
+              <span class="wr-play-cta-shine"></span>
+              <strong>接受对局</strong>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  /* ============================================================================
+   * 3. POST-MATCH-FOUND 5-POSITION ROLE SELECTION (Interactive Official Rift Map!)
+   * ============================================================================ */
+  private renderRoleSelectScreen(): void {
+    const activeMeta = ROLE_META[this.playerRole];
+    const blues = this.roster.filter((r) => r.team === 'blue');
+
+    this.container.innerHTML = `
+      <div class="wr-role-root">
+        <div class="wr-timer-track">
+          <div id="wr-role-timer-fill" class="wr-timer-fill" style="width:${(this.roleCountdownSec / 15) * 100}%"></div>
+        </div>
+
+        <header class="select-header wr-role-header">
+          <div class="select-brand">
+            <h1>匹配成功 · 选择本局分路</h1>
+            <span>点击峡谷地图光点或右侧卡片选择分路 · 4 名 AI 队友实时自动补位</span>
+          </div>
+          <div class="select-controls-top">
+            <span class="wr-countdown-pill">分路倒计时 <strong id="wr-role-sec">${this.roleCountdownSec}s</strong></span>
+            <button id="btn-role-back" type="button" class="select-pill">↩ 返回房间</button>
+          </div>
+        </header>
+
+        <div class="wr-role-body">
+          <!-- 左侧：高清官方召唤师峡谷分路战术图 + 5 枚悬浮官方位置图标 + 发光进军路线 -->
+          <section class="wr-role-map-panel">
+            <div class="wr-role-map-box">
+              <img class="wr-role-map-img" src="./assets/world/map/sr_minimap.webp" alt="召唤师峡谷" />
+              <svg class="wr-role-map-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <polyline class="wr-role-path-glow" points="${ROLE_MAP_PATHS[this.playerRole]}" style="stroke:${activeMeta.badgeColor}" />
+                <polyline class="wr-role-path-core" points="${ROLE_MAP_PATHS[this.playerRole]}" />
+              </svg>
+              ${ALL_ROLES.map((r) => {
+                const m = ROLE_META[r];
+                const isSel = r === this.playerRole;
+                return `
+                  <button
+                    type="button"
+                    class="wr-map-role-pin ${isSel ? 'active' : ''}"
+                    data-pick-role="${r}"
+                    style="left:${m.mapAnchor[0] * 100}%; top:${m.mapAnchor[1] * 100}%; --role-color:${m.badgeColor}"
+                    title="选择【${m.label}】"
+                  >
+                    <img src="${isSel ? m.activeIconPath : m.iconPath}" alt="${m.label}" />
+                    <span>${m.label}</span>
+                  </button>`;
+              }).join('')}
+            </div>
+            <div class="wr-role-map-caption">
+              <img src="${activeMeta.activeIconPath}" alt="${activeMeta.label}" />
+              <div>
+                <b>已选：${activeMeta.fullName}</b>
+                <small>${activeMeta.desc}</small>
+              </div>
+            </div>
+          </section>
+
+          <!-- 右侧：5 大官方位置卡片 + 实时 AI 队友补位预览 + 确认进入选人 -->
+          <aside class="wr-role-pick-panel">
+            <div class="wr-role-cards-list">
+              ${ALL_ROLES.map((r) => {
+                const m = ROLE_META[r];
+                const isSel = r === this.playerRole;
+                const recAvatars = m.recommendedHeroes
+                  .slice(0, 3)
+                  .map((hid) => {
+                    const hc = getHeroConfig(hid);
+                    return `<img src="${getHeroAvatarCandidates(hc)[0] ?? hc.avatarPath}" alt="${hc.name}" title="${hc.name}" />`;
+                  })
+                  .join('');
+                const sumLabel = m.defaultSummoner === 'smite' ? '惩戒' : m.defaultSummoner === 'heal' ? '治疗' : '引燃';
+                return `
+                  <button type="button" class="wr-role-card ${isSel ? 'active' : ''}" data-pick-role="${r}" style="--role-color:${m.badgeColor}">
+                    <span class="wr-role-card-icon">
+                      <img src="${isSel ? m.activeIconPath : m.iconPath}" alt="${m.label}" />
+                    </span>
+                    <div class="wr-role-card-text">
+                      <div class="wr-role-card-title">
+                        <strong>${m.label}</strong>
+                        <em class="wr-role-sum-tag ${m.defaultSummoner}">默认：闪现 + ${sumLabel}</em>
+                      </div>
+                      <small>${m.desc}</small>
+                    </div>
+                    <div class="wr-role-rec-avatars">${recAvatars}</div>
+                  </button>`;
+              }).join('')}
+            </div>
+
+            <div class="wr-role-team-preview">
+              <span class="wr-preview-label">我方补位：</span>
+              <div class="wr-preview-chips">
+                ${blues
+                  .map((slot) => {
+                    const m = ROLE_META[slot.role];
+                    return `
+                      <span class="wr-preview-chip ${slot.isHuman ? 'me' : ''}">
+                        <img src="${slot.isHuman ? m.activeIconPath : m.iconPath}" alt="" />
+                        <b>${slot.isHuman ? '你' : slot.displayName.slice(0, 4)}</b>
+                      </span>`;
+                  })
+                  .join('')}
+              </div>
+            </div>
+
+            <button id="btn-confirm-role" type="button" class="wr-confirm-role-btn">
+              <span class="wr-play-cta-shine"></span>
+              <strong>确认分路（${activeMeta.label}）· 进入选人</strong>
+            </button>
+          </aside>
+        </div>
+      </div>
+    `;
+
+    this.container.querySelector('#btn-role-back')?.addEventListener('click', () => {
+      this.clearTimers();
+      this.phase = 'room';
+      audioManager.playSfx('ui_cancel');
+      this.render();
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-pick-role]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextRole = btn.dataset.pickRole as RoleSlotId;
+        audioManager.playSfx('ui_click');
+        this.selectPlayerRole(nextRole, true);
+        this.render();
+      });
+    });
+
+    this.container.querySelector('#btn-confirm-role')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_click');
+      this.enterDraftPhase();
+    });
+  }
+
+  /* ============================================================================
+   * 4. WILD RIFT 5V5 CHAMPION SELECT (Official Position Icons + Filter Tabs)
+   * ============================================================================ */
   private renderDraftScreen(): void {
     const hero = getHeroConfig(this.playerHeroId);
     prefetchChampionMeta(hero);
     const isFullRift = this.mapTheme === 'mid';
     const blues = this.roster.filter((r) => r.team === 'blue');
     const reds = this.roster.filter((r) => r.team === 'red');
-    const playerRole = LANE_TO_PLAYER_ROLE[this.preferredLane];
-    const recommendedSet = new Set(ROLE_META[playerRole].recommendedHeroes);
+    const activeRoleMeta = ROLE_META[this.playerRole];
+    const recommendedSet = new Set(activeRoleMeta.recommendedHeroes);
+
+    const visibleHeroes =
+      !isFullRift || this.draftFilterRole === 'all'
+        ? HERO_LIST
+        : HERO_LIST.filter((h) => {
+            const prof = getWildRiftProfile(h.id);
+            const recList = ROLE_META[this.draftFilterRole as RoleSlotId].recommendedHeroes;
+            return (
+              prof.primaryPosition === this.draftFilterRole ||
+              prof.secondaryPosition === this.draftFilterRole ||
+              recList.includes(h.id)
+            );
+          });
 
     const renderTeamSlot = (slot: TeamRosterSlot) => {
       const hCfg = getHeroConfig(slot.heroId);
@@ -454,7 +1173,9 @@ export class HeroSelectUI {
       const avatarSrc = getHeroAvatarCandidates(hCfg)[0] ?? hCfg.avatarPath;
       return `
         <div class="draft-slot ${slot.team} ${slot.isHuman ? 'human' : ''}">
-          <span class="draft-role-pill">${roleInfo.short}</span>
+          <span class="draft-role-pill icon-pill" title="${roleInfo.label}">
+            <img src="${slot.isHuman ? roleInfo.activeIconPath : roleInfo.iconPath}" alt="${roleInfo.short}" />
+          </span>
           <img class="draft-slot-avatar" src="${avatarSrc}" alt="${hCfg.name}" />
           <div class="draft-slot-meta">
             <b>${hCfg.name}</b>
@@ -464,26 +1185,33 @@ export class HeroSelectUI {
     };
 
     this.container.innerHTML = `
+      <div class="wr-timer-track draft">
+        <div class="wr-timer-fill draft-anim"></div>
+      </div>
+
       <header class="select-header draft-header">
         <div class="select-brand">
-          <h1>${isFullRift ? `选人阶段 · 5V5 三路对抗（当前分路：${LANE_LABELS[this.preferredLane].name}）` : '选人阶段 · 嚎哭深渊'}</h1>
-          <span>点击切换分路与英雄 · 双方 10 英雄自动补齐不重复</span>
+          <h1>${isFullRift ? `选人阶段 · ${activeRoleMeta.label}` : '选人阶段 · 嚎哭深渊'}</h1>
+          <span>双方 10 英雄自动补齐不重复 · 点击右侧切换分路</span>
         </div>
         <div class="select-controls-top">
           ${
             isFullRift
               ? `
-            <div class="select-pill-group" id="draft-lane-group" title="切换你的分路">
-              ${(['top', 'mid', 'bot'] as LaneId[])
-                .map(
-                  (l) =>
-                    `<button type="button" class="select-pill ${this.preferredLane === l ? 'active' : ''}" data-lane="${l}">${LANE_LABELS[l].name}</button>`,
-                )
-                .join('')}
+            <div class="select-pill-group wr-draft-role-switch" id="draft-lane-group" title="切换你的分路">
+              ${ALL_ROLES.map((r) => {
+                const m = ROLE_META[r];
+                const isSel = this.playerRole === r;
+                return `
+                  <button type="button" class="select-pill wr-role-pill-btn ${isSel ? 'active' : ''}" data-role="${r}" title="切换到${m.label}">
+                    <img src="${isSel ? m.activeIconPath : m.iconPath}" alt="" />
+                    <span>${m.label}</span>
+                  </button>`;
+              }).join('')}
             </div>`
               : ''
           }
-          <button id="btn-back-lobby" type="button" class="select-pill">↩ 返回大厅</button>
+          <button id="btn-back-lobby" type="button" class="select-pill">${isFullRift ? '↩ 重选分路' : '↩ 返回房间'}</button>
         </div>
       </header>
 
@@ -494,6 +1222,27 @@ export class HeroSelectUI {
         </aside>
 
         <main class="draft-center-col">
+          ${
+            isFullRift
+              ? `
+            <div class="wr-draft-filter-bar" role="tablist" aria-label="按分路筛选英雄">
+              <button type="button" class="wr-filter-chip ${this.draftFilterRole === 'all' ? 'active' : ''}" data-filter="all">
+                <img src="./assets/ui/lobby/pos_fill.png" alt="" />
+                <span>全部 (${HERO_LIST.length})</span>
+              </button>
+              ${ALL_ROLES.map((r) => {
+                const m = ROLE_META[r];
+                const active = this.draftFilterRole === r;
+                return `
+                  <button type="button" class="wr-filter-chip ${active ? 'active' : ''}" data-filter="${r}">
+                    <img src="${active ? m.activeIconPath : m.iconPath}" alt="" />
+                    <span>${m.label}</span>
+                  </button>`;
+              }).join('')}
+            </div>`
+              : ''
+          }
+
           <div class="hero-grid draft-grid" id="hero-grid"></div>
 
           <div class="draft-bottom-bar">
@@ -569,12 +1318,21 @@ export class HeroSelectUI {
       });
     });
 
+    // Bind Position filter tabs
+    this.container.querySelectorAll<HTMLButtonElement>('.wr-filter-chip[data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.draftFilterRole = btn.dataset.filter as 'all' | RoleSlotId;
+        audioManager.playSfx('ui_click');
+        this.render();
+      });
+    });
+
     // Bind Hero Grid
     const grid = this.container.querySelector('#hero-grid')!;
     const allyHeroSet = new Set(blues.filter((b) => !b.isHuman).map((b) => b.heroId));
     const enemyHeroSet = new Set(reds.map((r) => r.heroId));
 
-    for (const h of HERO_LIST) {
+    for (const h of visibleHeroes) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'hero-card';
@@ -614,9 +1372,10 @@ export class HeroSelectUI {
       btn.addEventListener('click', () => {
         audioManager.unlock();
         this.playerHeroId = h.id;
+        this.showcaseHeroId = h.id;
         this.playerSkinId = h.skins?.[0]?.id ?? 'classic';
-        if (!this.summonerManuallyPicked) {
-          this.secondarySummoner = h.id === 'ezreal' || h.id === 'vayne' ? 'heal' : 'ignite';
+        if (!this.summonerManuallyPicked && this.playerRole !== 'roam') {
+          this.secondarySummoner = h.id === 'ezreal' || h.id === 'vayne' ? 'heal' : ROLE_META[this.playerRole].defaultSummoner;
         }
         audioManager.playChampionChooseVo(h);
         this.rebuildRoster();
@@ -645,38 +1404,40 @@ export class HeroSelectUI {
       skillsList.appendChild(chip);
     }
 
-    // Bind Lane switch pills in draft
+    // Bind Role switch pills in draft header
     this.container.querySelectorAll('#draft-lane-group .select-pill').forEach((el) => {
       el.addEventListener('click', () => {
-        const lane = (el as HTMLElement).dataset.lane as LaneId;
+        const nextRole = (el as HTMLElement).dataset.role as RoleSlotId;
         audioManager.playSfx('ui_click');
-        this.switchPlayerLane(lane);
+        this.selectPlayerRole(nextRole, false);
         this.render();
       });
     });
 
     this.container.querySelector('#btn-back-lobby')?.addEventListener('click', () => {
-      audioManager.playSfx('ui_click');
-      this.phase = 'lobby';
-      this.render();
+      audioManager.playSfx('ui_cancel');
+      if (isFullRift) this.enterRoleSelectPhase();
+      else {
+        this.phase = 'room';
+        this.render();
+      }
     });
 
-    const skinSel = this.container.querySelector('#skin-select') as HTMLSelectElement | null;
-    skinSel?.addEventListener('change', () => {
-      this.playerSkinId = skinSel.value;
+    this.container.querySelector('#skin-select')?.addEventListener('change', (ev) => {
+      this.playerSkinId = (ev.target as HTMLSelectElement).value;
       this.rebuildRoster();
-      audioManager.playSfx('ui_click');
     });
 
     this.container.querySelector('#btn-enter-rift')?.addEventListener('click', () => {
       audioManager.unlock();
-      audioManager.playSfx('skill_ult');
+      audioManager.playSfx('champ_lock');
       this.rebuildRoster();
       this.onEnterRift({
         playerHeroId: this.playerHeroId,
         enemyHeroId: this.enemyHeroId,
         playerSkinId: this.playerSkinId,
-        playerLane: this.preferredLane,
+        playerLane: ROLE_META[this.playerRole].lane,
+        playerRole: this.playerRole,
         secondarySummoner: this.secondarySummoner,
         mapTheme: this.mapTheme,
         quality: this.quality,

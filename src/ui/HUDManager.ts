@@ -704,9 +704,11 @@ export class HUDManager {
       this.elBuffStrip.innerHTML = pills.join('');
     }
 
-    // Lane guidance HUD pill while marching from Fountain to assigned lane
+    // Lane guidance HUD pill while marching from Fountain to assigned lane or Jungle
     const guideText = snap.laneGuideActive
-      ? `➤ 前往【${LANE_LABELS[snap.playerLane].name}】对线 · 跟随地面金色箭头指引（泉水加速中）`
+      ? snap.playerRole === 'roam'
+        ? '➤ 前往【野区】刷蓝/红 Buff 控龙 · 已为你装备惩戒（泉水加速中）'
+        : `➤ 前往【${ROLE_META[snap.playerRole]?.label ?? LANE_LABELS[snap.playerLane].name}】对线 · 跟随地面金色箭头指引（泉水加速中）`
       : '';
     if (this.elLaneGuide.textContent !== guideText) {
       this.elLaneGuide.textContent = guideText;
@@ -1008,7 +1010,7 @@ export class HUDManager {
       const avatarSrc = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
       return `
         <div class="sb-row ${entry.team} ${entry.isPlayer ? 'self' : ''} ${entry.alive ? '' : 'dead'}">
-          <span class="sb-role">${role?.short ?? '中'}</span>
+          <span class="sb-role" title="${role?.label ?? '中路'}"><img src="${role?.iconPath ?? './assets/ui/lobby/pos_middle.png'}" alt="${role?.short ?? '中'}" /></span>
           <img class="sb-avatar" src="${avatarSrc}" alt="${cfg.name}" />
           <div class="sb-names">
             <b>${cfg.name}${entry.isPlayer ? ' (你)' : ''}</b>

@@ -37,12 +37,13 @@ import {
 import { getRecommendedNextItems } from '../config/items';
 import {
   LANE_LABELS,
+  ROLE_META,
   RIFT_BRUSH_SPOTS,
   RIFT_FOUNTAINS,
   RIFT_JUNGLE_CAMPS,
   RIFT_LANE_CLASH_CENTER,
   clampToRiftArena,
-  getBlueLaneGuidancePath,
+  getBlueRoleGuidancePath,
   getRiftBrushIndex,
   getRiftHeroSpawn,
   hitsRiftCliff,
@@ -76,6 +77,7 @@ import type {
   MinimapVisionCircle,
   PingKind,
   QualityLevel,
+  RoleSlotId,
   ScoreboardEntry,
   SecondarySummonerId,
   SummonerSlot,
@@ -168,6 +170,7 @@ export class GameWorld implements CombatContext {
   private mapHandle: BuiltBattlefieldMap | null = null;
   private currentTheme: MapTheme = 'mid';
   private playerLane: LaneId = 'mid';
+  private playerRole: RoleSlotId = 'mid';
   private battlefield: BattlefieldManager | null = null;
 
   public heroes: HeroEntity[] = [];
@@ -228,6 +231,7 @@ export class GameWorld implements CombatContext {
     opts?: {
       playerSkinId?: string;
       playerLane?: LaneId;
+      playerRole?: RoleSlotId;
       secondarySummoner?: SecondarySummonerId;
       roster?: TeamRosterSlot[];
       onProgress?: (pct: number, text: string) => void;
@@ -246,7 +250,12 @@ export class GameWorld implements CombatContext {
     this.lockedTargetUid = null;
     this.holdingAttackMode = 'hero';
     this.currentTheme = theme;
-    this.playerLane = opts?.playerLane ?? 'mid';
+    const humanRosterRole = opts?.roster?.find((r) => r.isHuman)?.role;
+    this.playerRole =
+      opts?.playerRole ??
+      humanRosterRole ??
+      (opts?.playerLane === 'top' ? 'top' : opts?.playerLane === 'bot' ? 'bot_adc' : 'mid');
+    this.playerLane = opts?.playerLane ?? ROLE_META[this.playerRole].lane;
     this.renderEngine.clearCameraPeek();
     this.renderEngine.setThemeAtmosphere(theme);
 
@@ -259,7 +268,7 @@ export class GameWorld implements CombatContext {
               uid: 'hero_blue_0',
               displayName: '你',
               team: 'blue',
-              role: 'mid',
+              role: this.playerRole,
               lane: this.playerLane,
               heroId: playerHeroId,
               isHuman: true,
@@ -350,9 +359,9 @@ export class GameWorld implements CombatContext {
       }),
     );
 
-    // Build animated glowing 3D lane guidance path from Blue Fountain -> Player's chosen lane!
+    // Build animated glowing 3D lane/jungle guidance path from Blue Fountain -> Player's chosen role!
     if (theme === 'mid') {
-      this.buildLaneGuidanceVisual(this.playerLane);
+      this.buildLaneGuidanceVisual(this.playerRole);
     }
 
     opts?.onProgress?.(100, '欢迎来到召唤师峡谷！');
@@ -362,16 +371,21 @@ export class GameWorld implements CombatContext {
     this.pushHudSnapshot();
 
     if (theme === 'mid') {
-      const laneName = LANE_LABELS[this.playerLane].name;
-      this.callbacks.onAnnounce(`全军出击！请沿地面金色指引前往【${laneName}】对线推塔`, 'gold');
+      const roleLabel = ROLE_META[this.playerRole]?.label ?? LANE_LABELS[this.playerLane].name;
+      this.callbacks.onAnnounce(
+        this.playerRole === 'roam'
+          ? '全军出击！沿金色指引前往野区刷 Buff 控龙'
+          : `全军出击！沿金色指引前往【${roleLabel}】对线推塔`,
+        'gold',
+      );
     } else {
       this.callbacks.onAnnounce('全军出击！摧毁敌方守护塔即可获胜', 'gold');
     }
   }
 
-  private buildLaneGuidanceVisual(lane: LaneId): void {
+  private buildLaneGuidanceVisual(role: RoleSlotId): void {
     this.disposeLaneGuidanceVisual();
-    const pathPts = getBlueLaneGuidancePath(lane);
+    const pathPts = getBlueRoleGuidancePath(role);
     this.laneGuidePath = pathPts;
     this.laneGuideActive = true;
     this.laneGuideElapsed = 0;
@@ -2303,6 +2317,7 @@ export class GameWorld implements CombatContext {
       playerHeroId: p.config.id,
       enemyHeroId: e.config.id,
       playerLane: this.playerLane,
+      playerRole: this.playerRole,
       laneGuideActive: this.laneGuideActive,
       laneGuideWaypoints: this.laneGuideActive ? this.laneGuidePath.map((v) => ({ x: v.x, z: v.z })) : [],
       theme: this.currentTheme,

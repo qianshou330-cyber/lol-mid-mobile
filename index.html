@@ -43,15 +43,24 @@
     <!-- 匹配大厅 & 5V5 分路选人界面 -->
     <div id="hero-select-layer"></div>
 
-    <!-- 按需模型加载进度遮罩 -->
+    <!-- 手游风 5v5 对阵加载过渡屏（与按需 3D 模型加载并行无缝衔接） -->
     <div id="loading-overlay" class="loading-overlay hidden">
-      <div class="loading-card">
-        <div class="loading-emblem"></div>
-        <h2 id="loading-title">正在前往召唤师峡谷...</h2>
-        <div class="loading-bar-track">
-          <div id="loading-bar-fill" class="loading-bar-fill"></div>
+      <div class="wr-vs-loading-shell">
+        <div id="loading-blue-row" class="wr-vs-team-row blue"></div>
+        <div class="wr-vs-center-strip">
+          <div class="wr-vs-emblem">
+            <img src="./assets/ui/lobby/map_sr.png" id="loading-map-icon" alt="" />
+            <span class="wr-vs-badge">VS</span>
+          </div>
+          <div class="wr-vs-progress-box">
+            <h2 id="loading-title">正在前往召唤师峡谷...</h2>
+            <div class="loading-bar-track">
+              <div id="loading-bar-fill" class="loading-bar-fill"></div>
+            </div>
+            <p id="loading-detail" class="loading-detail">并行加载官方三路地图、防御塔与 10 名英雄模型</p>
+          </div>
         </div>
-        <p id="loading-detail" class="loading-detail">并行加载官方三路地图、防御塔与 10 名英雄模型</p>
+        <div id="loading-red-row" class="wr-vs-team-row red"></div>
       </div>
     </div>
 

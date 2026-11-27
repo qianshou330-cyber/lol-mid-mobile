@@ -1,9 +1,11 @@
 import './styles/main.css';
-import { loadLocalAssetManifest } from './assets/AssetManager';
+import { getHeroSplashCandidates, loadLocalAssetManifest } from './assets/AssetManager';
 import { audioManager } from './assets/AudioManager';
 import { dataDragonService } from './assets/DataDragonService';
+import { ROLE_META } from './config/riftMap';
 import { RenderEngine } from './engine/RenderEngine';
 import { GameWorld } from './gameplay/GameWorld';
+import { getHeroConfig } from './heroes/heroRegistry';
 import { DesktopInputManager } from './input/DesktopInputManager';
 import { TouchInputManager } from './input/TouchInputManager';
 import { HeroSelectUI, type HeroSelectStartPayload } from './ui/HeroSelectUI';
@@ -55,6 +57,10 @@ async function bootstrap(): Promise<void> {
   const loadingOverlay = document.getElementById('loading-overlay')!;
   const loadingBarFill = document.getElementById('loading-bar-fill')!;
   const loadingDetail = document.getElementById('loading-detail')!;
+  const loadingTitle = document.getElementById('loading-title')!;
+  const loadingMapIcon = document.getElementById('loading-map-icon') as HTMLImageElement | null;
+  const loadingBlueRow = document.getElementById('loading-blue-row');
+  const loadingRedRow = document.getElementById('loading-red-row');
 
   const initialQuality = detectDefaultQuality();
   const renderEngine = new RenderEngine(canvasRoot, initialQuality);
@@ -104,6 +110,32 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  const renderVsLoadingCards = (payload: HeroSelectStartPayload) => {
+    const blues = payload.roster.filter((r) => r.team === 'blue');
+    const reds = payload.roster.filter((r) => r.team === 'red');
+    const buildCard = (slot: HeroSelectStartPayload['roster'][number]) => {
+      const cfg = getHeroConfig(slot.heroId);
+      const role = ROLE_META[slot.role];
+      const splash = getHeroSplashCandidates(cfg)[0] ?? cfg.avatarPath;
+      return `
+        <div class="wr-vs-card ${slot.team} ${slot.isHuman ? 'human' : ''}">
+          <img class="wr-vs-card-splash" src="${splash}" alt="${cfg.name}" />
+          <div class="wr-vs-card-scrim"></div>
+          <span class="wr-vs-role-chip"><img src="${role.iconPath}" alt="${role.label}" /></span>
+          <div class="wr-vs-card-foot">
+            <strong>${cfg.name}</strong>
+            <small>${slot.isHuman ? '你 · ' + role.label : slot.displayName}</small>
+          </div>
+        </div>`;
+    };
+    if (loadingBlueRow) loadingBlueRow.innerHTML = blues.map(buildCard).join('');
+    if (loadingRedRow) loadingRedRow.innerHTML = reds.map(buildCard).join('');
+    if (loadingMapIcon) {
+      loadingMapIcon.src = payload.mapTheme === 'mid' ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png';
+    }
+    loadingTitle.textContent = payload.mapTheme === 'mid' ? '召唤师峡谷 · 5V5 对局加载中' : '嚎哭深渊 · 极地大乱斗加载中';
+  };
+
   const startMatchFlow = async (payload: HeroSelectStartPayload) => {
     lastStartPayload = payload;
     heroSelect.hide();
@@ -112,6 +144,7 @@ async function bootstrap(): Promise<void> {
     desktopInput.setEnabled(false);
     overheadOverlay.clear();
 
+    renderVsLoadingCards(payload);
     loadingOverlay.classList.remove('hidden');
     loadingBarFill.style.width = '10%';
     loadingDetail.textContent =
@@ -122,6 +155,7 @@ async function bootstrap(): Promise<void> {
     await world.startMatch(payload.playerHeroId, payload.enemyHeroId, payload.mapTheme, {
       playerSkinId: payload.playerSkinId,
       playerLane: payload.playerLane,
+      playerRole: payload.playerRole,
       secondarySummoner: payload.secondarySummoner,
       roster: payload.roster,
       onProgress: (pct, text) => {

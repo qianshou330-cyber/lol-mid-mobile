@@ -479,46 +479,101 @@ export const LANE_LABELS: Record<LaneId, { name: string; short: string; badgeCol
   bot: { name: '下路', short: '下路', badgeColor: '#4ade80', desc: '双人射手辅助对拼线' },
 };
 
-export const ROLE_META: Record<
-  RoleSlotId,
-  { label: string; short: string; lane: LaneId; recommendedHeroes: HeroId[]; defaultSummoner: 'ignite' | 'heal' | 'smite' }
-> = {
+export interface RoleMetaInfo {
+  label: string;
+  fullName: string;
+  short: string;
+  lane: LaneId;
+  badgeColor: string;
+  desc: string;
+  iconPath: string;
+  activeIconPath: string;
+  mapAnchor: [number, number];
+  recommendedHeroes: HeroId[];
+  defaultSummoner: 'ignite' | 'heal' | 'smite';
+}
+
+export const ROLE_META: Record<RoleSlotId, RoleMetaInfo> = {
   top: {
-    label: '上单',
+    label: '单人路',
+    fullName: '单人路 · 凯旋男爵线',
     short: '上',
     lane: 'top',
+    badgeColor: '#f59e0b',
+    desc: '战士坦克单挑推塔 · 掌控上路男爵河道',
+    iconPath: './assets/ui/lobby/pos_top.png',
+    activeIconPath: './assets/ui/lobby/pos_top_blue.png',
+    mapAnchor: [0.16, 0.2],
     recommendedHeroes: ['darius', 'garen', 'riven', 'yasuo'],
     defaultSummoner: 'ignite',
   },
   roam: {
     label: '打野',
+    fullName: '打野 · 全图野区控龙',
     short: '野',
     lane: 'mid',
+    badgeColor: '#a855f7',
+    desc: '默认携带【惩戒】· 刷红蓝 Buff 游走控大小龙',
+    iconPath: './assets/ui/lobby/pos_jungle.png',
+    activeIconPath: './assets/ui/lobby/pos_jungle_blue.png',
+    mapAnchor: [0.33, 0.56],
     recommendedHeroes: ['lee_sin', 'riven', 'zed', 'darius'],
     defaultSummoner: 'smite',
   },
   mid: {
-    label: '中单',
+    label: '中路',
+    fullName: '中路 · 核心节奏线',
     short: '中',
     lane: 'mid',
+    badgeColor: '#38bdf8',
+    desc: '刺客法师线权压制 · 快速支援上下两路与河道',
+    iconPath: './assets/ui/lobby/pos_middle.png',
+    activeIconPath: './assets/ui/lobby/pos_middle_blue.png',
+    mapAnchor: [0.5, 0.5],
     recommendedHeroes: ['yasuo', 'zed', 'annie', 'lux', 'ezreal'],
     defaultSummoner: 'ignite',
   },
   bot_adc: {
-    label: '射手',
+    label: '双人路',
+    fullName: '双人路 · 射手主力',
     short: '下',
     lane: 'bot',
+    badgeColor: '#4ade80',
+    desc: '远程高输出核心 · 携手辅助压制下路与小龙坑',
+    iconPath: './assets/ui/lobby/pos_bottom.png',
+    activeIconPath: './assets/ui/lobby/pos_bottom_blue.png',
+    mapAnchor: [0.82, 0.84],
     recommendedHeroes: ['ezreal', 'vayne', 'yasuo'],
     defaultSummoner: 'heal',
   },
   bot_sup: {
     label: '辅助',
+    fullName: '辅助 · 游走护航',
     short: '辅',
     lane: 'bot',
+    badgeColor: '#2dd4bf',
+    desc: '视野布控与保护开团 · 下路双人协同推进',
+    iconPath: './assets/ui/lobby/pos_utility.png',
+    activeIconPath: './assets/ui/lobby/pos_utility_blue.png',
+    mapAnchor: [0.69, 0.88],
     recommendedHeroes: ['lux', 'annie', 'garen'],
     defaultSummoner: 'heal',
   },
 };
+
+/** Returns 3D rollout guidance path from Blue Fountain tailored to all 5 Wild Rift positions (including Jungle!) */
+export function getBlueRoleGuidancePath(role: RoleSlotId): THREE.Vector3[] {
+  if (role === 'roam') {
+    return [
+      RIFT_FOUNTAINS.blue.clone(),
+      uvToRiftWorld(0.11, 0.84),
+      uvToRiftWorld(0.16, 0.72),
+      uvToRiftWorld(0.24, 0.58),
+      uvToRiftWorld(0.255, 0.468),
+    ];
+  }
+  return getBlueLaneGuidancePath(ROLE_META[role].lane);
+}
 
 export const AI_BOT_NAMES = [
   '疾风之刃',

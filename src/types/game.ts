@@ -180,6 +180,7 @@ export interface HudSnapshot {
   playerHeroId: HeroId;
   enemyHeroId: HeroId;
   playerLane: LaneId;
+  playerRole: RoleSlotId;
   laneGuideActive: boolean;
   laneGuideWaypoints: { x: number; z: number }[];
   theme: MapTheme;
