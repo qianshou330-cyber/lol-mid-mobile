@@ -1,8 +1,8 @@
 # 开发者技术更新与修复记录（Developer Changelog）
 
-> **仓库维护规范**：本仓库实行**双更新日志制度**。每次功能迭代、Bug 修复或资源同步推送前，必须同步更新以下两份文档：
-> - 面向程序员：[CHANGELOG_DEV.md](./CHANGELOG_DEV.md)（架构变更、文件清单、根因分析、渲染/协议/性能细节与自动化验收数据）
-> - 面向玩家：[PATCH_NOTES_PLAYER.md](./PATCH_NOTES_PLAYER.md)（通俗易懂的版本公告、新玩法介绍与体验修复说明，不含代码术语）
+> **仓库维护规范**：本仓库实行**双更新日志 + 实测截图制度**。每次功能迭代、Bug 修复或资源同步推送前，必须将自动化/实机验收截图压缩保存至 `docs/releases/vX.Y.Z/*.jpg`，并同步更新且嵌入以下两份文档：
+> - 面向程序员：[CHANGELOG_DEV.md](./CHANGELOG_DEV.md)（架构变更、文件清单、根因分析、渲染/协议/性能细节、自动化验收数据与修复前后对比/技术实测截图）
+> - 面向玩家：[PATCH_NOTES_PLAYER.md](./PATCH_NOTES_PLAYER.md)（通俗易懂的版本公告、新玩法介绍、体验修复说明与实机效果图，不含代码术语）
 
 ---
 
@@ -55,9 +55,39 @@
 7. **组队房房主皇冠右偏 & `667×375` 旧符文选择器宽度残留**：
    - *修复*：`src/styles/main.css` 排除 `.wr-crown` 于 `position: relative` 通配规则外，并覆盖 `#keystone-select.keystone-icon-picker` 在 `max-width: 820px` 下的 `max-width: none !important`。
 
-### Verification
+### Verification & Test Screenshots（实机测试与 3D 渲染验收）
 - `tsc --noEmit && vite build` 通过；`CLEAN_SUBPATH_URLS`（0 个根绝对路径 `/assets/`）通过。
 - 端到端 CDP 自动化验证覆盖 `1280×720` 全流程 + 4 阶段 3D 爆水晶、`667×375` iPhone SE 布局审计、双浏览器（`667×375` Host + `844×390` Guest）联机空槽 BP 同步进入峡谷：**0 HTTP 404、0 Console 报错、0 破图、0 溢出、0 裁切、0 重叠**；GitHub Pages 部署（Run `46001866929`）线上实测全部新资产 `HTTP/2 200`。
+
+#### 1) 客户端主大厅、360° 3D 舞台与严格匹配 → 空槽 BP 全流程
+| `1280×720` 1:1 官方主大厅（零预选英雄 + 全景原画 + 动态流光） | `667×375` iPhone SE 极窄横屏布局审计（0 溢出 / 0 重叠） |
+| :---: | :---: |
+| ![Home Lobby 1280x720](./docs/releases/v1.5.0/01_home_lobby_1280.jpg) | ![Home Lobby Mobile 667x375](./docs/releases/v1.5.0/02_home_lobby_mobile_667.jpg) |
+
+| `ChampionStage3D` 图鉴 360° 官方骨骼展台（`Box3` 自动头脚入框） | 零英雄组队房（`.wr-crown` 居中 + 5 路偏好 + `btn_find_match.png`） |
+| :---: | :---: |
+| ![3D Champion Gallery Stage](./docs/releases/v1.5.0/03_gallery_3d_stage.jpg) | ![Zero-Hero Party Room](./docs/releases/v1.5.0/04_party_room_zero_hero.jpg) |
+
+| 10 人匹配确认环（`match_found.mp3` + 海克斯光环） | 匹配后 5 分路官方峡谷地图落位 |
+| :---: | :---: |
+| ![Match Found Ring](./docs/releases/v1.5.0/05_match_found_ring.jpg) | ![Role Select Map](./docs/releases/v1.5.0/06_role_select_map.jpg) |
+
+| 空槽起手 BP（`heroId: null`，未选角前禁用 `btn_lockin.png`） | 选人页 3D 预览弹窗（AI 锁角期间暂缓 DOM 重建，模型稳固渲染） |
+| :---: | :---: |
+| ![Empty Slot Progressive Draft](./docs/releases/v1.5.0/07_draft_empty_progressive.jpg) | ![Draft 3D Modal](./docs/releases/v1.5.0/08_draft_3d_modal.jpg) |
+
+#### 2) 5 秒整备、官方坍塌废墟贴地校准 & 4.2s 3D 主水晶爆炸全阶段
+| 5 秒最终整备阶段（4 枚官方基石符文图标 + 召唤师技能微调） | 官方坍塌水晶抑制器废墟（负 Y 偏移校准，坑座严丝合缝贴地） |
+| :---: | :---: |
+| ![Draft 5s Finalizing](./docs/releases/v1.5.0/09_draft_finalizing_5s.jpg) | ![Destroyed Inhibitor Ruins](./docs/releases/v1.5.0/10_inhibitor_destroyed_ruins.jpg) |
+
+| 爆水晶 Stage 0（`0.0s–0.9s` 360° 圆柱符文聚能 + `NormalBlending` 引力黑洞） | 爆水晶 Stage 1（`0.9s` 引爆：22 块物理碎晶 + 3 层冲击波 + 圆柱烟柱） |
+| :---: | :---: |
+| ![Nexus Implosion Stage 0](./docs/releases/v1.5.0/11_nexus_implosion_stage0.jpg) | ![Nexus Detonation Stage 1](./docs/releases/v1.5.0/12_nexus_detonation_shards.jpg) |
+
+| 爆水晶 Stage 2（`1.85s` 纯 Alpha 官方光环 + `VICTORY` 盾徽，废墟清晰透出） | 爆水晶 Stage 3（`3.75s` 10 人全员输出条 + MVP/SVP 战绩结算面板） |
+| :---: | :---: |
+| ![Nexus Victory Crest Stage 2](./docs/releases/v1.5.0/13_nexus_victory_crest.jpg) | ![EoG 10-Player MVP Dashboard](./docs/releases/v1.5.0/14_eog_10p_mvp_dashboard.jpg) |
 
 ---
 
@@ -75,6 +105,23 @@
 - 修复 `667×375` 选人底栏向右溢出红队 `65px`、局内血条面板与技能轮盘重叠 `94×44px`、顶部播报撞击战绩条。
 - 修复 `local-relay.mjs` 的 `MiniWS.close()` 提前置位导致漏触发 `onClose`，并在 `src/main.ts` 补充 `pagehide` 钩子实现毫秒级断线 AI 托管。
 
+### Verification & Regression Screenshots（修复前后对比 & 双端联机实测）
+| 修复前：`667×375` 选人底栏向右溢出红队 `65px` | 修复后：`667×375` 选人底栏完全贴合（0 溢出） |
+| :---: | :---: |
+| ![667 Draft Before Fix](./docs/releases/v1.4.0/01_mobile_667_draft_before.jpg) | ![667 Draft After Fix](./docs/releases/v1.4.0/02_mobile_667_draft_after.jpg) |
+
+| 修复前：`667×375` 底部血条面板与技能轮盘重叠 `94×44px` | 修复后：`667×375` 局内 HUD 紧凑分层（0 重叠） |
+| :---: | :---: |
+| ![667 In-Game Before Fix](./docs/releases/v1.4.0/03_mobile_667_ingame_before.jpg) | ![667 In-Game After Fix](./docs/releases/v1.4.0/04_mobile_667_ingame_after.jpg) |
+
+| 好友联机房间（`coop_5v5` / `custom_5v5` / `aram_duel` + 房间码与邀请链接） | 联机断线测试：`pagehide` 毫秒级触发 `[AI托管]` 并持续推线作战 |
+| :---: | :---: |
+| ![Online Room Host](./docs/releases/v1.4.0/05_online_room_host.jpg) | ![Multiplayer AI Takeover Scoreboard](./docs/releases/v1.4.0/08_mp_ai_takeover_scoreboard.jpg) |
+
+| 5V5 内战实测：蓝方房主视角（左下泉水 → 右上进攻） | 5V5 内战实测：红方客机 180° 镜像视角（左下红方泉水 → 右上进攻，小地图联动旋转） |
+| :---: | :---: |
+| ![Multiplayer Blue Host](./docs/releases/v1.4.0/06_mp_blue_host.jpg) | ![Multiplayer Red Guest Mirrored](./docs/releases/v1.4.0/07_mp_red_guest_mirrored.jpg) |
+
 ---
 
 ## [v1.3.0] - 2026-11-27 (`cc25671` / `b406a98`)
@@ -85,6 +132,15 @@
 - 激活全部 408/408 项本地官方素材（官方桌面指针、官方高画质峡谷/深渊加载壁纸、官方胜利/失败牌匾、AD/AP/护甲小图标、野区 Buff 圆形徽章、官方技能升级按钮与击杀播报头像）。
 - 修复极地大乱斗选人禁用惩戒、野区蓝红 Buff 与河蟹刷野 AI、技能范围提示及端到端试玩暴露的 6 项交互缺陷。
 
+### Verification Screenshots
+| 备战装备性价比（Gold Efficiency）图鉴校验 | 召唤师峡谷泉水 NPC 商店老板与官方建筑材质 |
+| :---: | :---: |
+| ![Armory Gold Efficiency](./docs/releases/v1.3.0/01_armory_gold_efficiency.jpg) | ![Fountain Shopkeeper](./docs/releases/v1.3.0/02_fountain_shopkeeper.jpg) |
+
+| 河道蜜糖果实拾取回复验证 | 嚎哭深渊极地大乱斗实测（禁用惩戒 + 冰桥推塔） |
+| :---: | :---: |
+| ![River Honeyfruit](./docs/releases/v1.3.0/03_river_honeyfruit.jpg) | ![ARAM Howling Abyss](./docs/releases/v1.3.0/04_aram_howling_abyss.jpg) |
+
 ---
 
 ## [v1.2.0] - 2026-11-27 (`6da5c0f` / `5f1c894` / `9dc6f59`)
@@ -94,6 +150,15 @@
 - 从中路 1v1 升级为完整 5V5 三路召唤师峡谷（上/野/中/下/辅），内置 9 名自动补位 AI、防御塔镀层、水晶抑制器与主水晶推塔链。
 - 新增完整野区 3D 官方野怪（红/蓝 Buff、蛤蟆、三狼、F6、石甲虫、河蟹、元素亚龙、纳什男爵）、惩戒技能、战争迷雾与草丛隐匿、饰品眼、小地图拖动侦查与 4 键战术信号。
 - 对齐手游 P0 规则：Lv.1 仅点 1 技能（Lv.5 解锁大招）、泉水商店限制与小件合成抵扣/70% 卖装、三键普攻弧（英雄/补兵/推塔）与头像锁敌。
+
+### Verification Screenshots
+| 5V5 三路峡谷中路河道团战实测 | 野区 3D 苍蓝雕纹魔像（蓝 Buff）与惩戒刷野 |
+| :---: | :---: |
+| ![5v5 Mid River Clash](./docs/releases/v1.2.0/01_5v5_mid_river_clash.jpg) | ![Jungle Blue Buff](./docs/releases/v1.2.0/02_jungle_blue_buff.jpg) |
+
+| 战争迷雾、饰品眼点亮视野与 4 键战术信号 | 泉水装备商店抽屉（小件合成抵扣 + 70% 卖装） |
+| :---: | :---: |
+| ![Ward Fog and Ping](./docs/releases/v1.2.0/03_ward_fog_and_ping.jpg) | ![Fountain Shop Drawer](./docs/releases/v1.2.0/04_fountain_shop_drawer.jpg) |
 
 ---
 
