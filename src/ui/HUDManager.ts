@@ -32,6 +32,7 @@ import type {
   HudSnapshot,
   ItemCategory,
   ItemConfig,
+  MapTheme,
   PingKind,
   QualityLevel,
   ScoreboardEntry,
@@ -139,6 +140,8 @@ export class HUDManager {
   private elPingBar!: HTMLElement;
   private elRespawn!: HTMLElement;
   private elRespawnSec!: HTMLElement;
+  private elCinematicFlash!: HTMLElement;
+  private elCinematicCrest!: HTMLElement;
   private elMatchEnd!: HTMLElement;
   private elMinimapWrap!: HTMLElement;
   private minimap!: MinimapOverlay;
@@ -174,12 +177,21 @@ export class HUDManager {
   }
 
   public show(): void {
-    this.container.classList.remove('hidden');
+    document.body.classList.remove('cinematic-nexus');
+    this.container.classList.remove('hidden', 'cinematic-mode');
+    this.elCinematicCrest.classList.add('hidden');
+    this.elCinematicCrest.innerHTML = '';
+    this.elCinematicFlash.classList.remove('active');
   }
 
   public hide(): void {
+    document.body.classList.remove('cinematic-nexus');
     this.container.classList.add('hidden');
+    this.container.classList.remove('cinematic-mode');
     this.elMatchEnd.classList.add('hidden');
+    this.elCinematicCrest.classList.add('hidden');
+    this.elCinematicCrest.innerHTML = '';
+    this.elCinematicFlash.classList.remove('active');
     this.shopOpen = false;
     this.scoreboardOpen = false;
     this.settingsOpen = false;
@@ -190,6 +202,74 @@ export class HUDManager {
     this.elExitModal.classList.add('hidden');
     this.elChatMenu.classList.add('hidden');
     this.elSurrenderCard.classList.add('hidden');
+  }
+
+  public enterNexusCinematicMode(): void {
+    document.body.classList.add('cinematic-nexus');
+    this.shopOpen = false;
+    this.scoreboardOpen = false;
+    this.settingsOpen = false;
+    this.chatMenuOpen = false;
+    this.elShopDrawer.classList.add('hidden');
+    this.elScoreboardModal.classList.add('hidden');
+    this.elSettingsModal.classList.add('hidden');
+    this.elExitModal.classList.add('hidden');
+    this.elChatMenu.classList.add('hidden');
+    this.elSurrenderCard.classList.add('hidden');
+    this.container.classList.add('cinematic-mode');
+  }
+
+  public triggerScreenFlash(color: string): void {
+    this.elCinematicFlash.style.background = `radial-gradient(circle at 50% 48%, ${color}, rgba(255,255,255,0) 74%)`;
+    this.elCinematicFlash.classList.remove('active');
+    void this.elCinematicFlash.offsetWidth;
+    this.elCinematicFlash.classList.add('active');
+  }
+
+  public showNexusAnimatedCrest(
+    winner: Team,
+    theme: MapTheme,
+    localTeam: Team,
+    onContinue: () => void,
+  ): void {
+    const isWin = winner === localTeam;
+    const baseImg = isWin ? './assets/ui/eog/eog_base.png' : './assets/ui/eog/eog_defeat_base.png';
+    const modeIcon =
+      theme === 'mid'
+        ? isWin
+          ? './assets/ui/eog/icon_sr_victory.png'
+          : './assets/ui/eog/icon_sr_defeat.png'
+        : isWin
+          ? './assets/ui/eog/icon_ha_victory.png'
+          : './assets/ui/eog/icon_ha_defeat.png';
+    const bannerImg = isWin ? './assets/ui/eog/victory_banner.png' : './assets/ui/eog/defeat_banner.png';
+
+    const flashImg = isWin ? './assets/vfx/nexus/order_flash.png' : './assets/vfx/nexus/chaos_flash.png';
+    const ringImg = isWin ? './assets/vfx/nexus/order_ring.png' : './assets/vfx/nexus/chaos_ring.png';
+
+    this.elCinematicCrest.classList.remove('hidden');
+    this.elCinematicCrest.innerHTML = `
+      <div class="nexus-crest-stage ${isWin ? 'victory' : 'defeat'} hud-interactive">
+        <div class="nexus-crest-burst-fx" aria-hidden="true">
+          <img class="nexus-crest-shockwave" src="${ringImg}" alt="" />
+          <img class="nexus-crest-starburst" src="${flashImg}" alt="" />
+          <img class="nexus-crest-linework" src="./assets/ui/client/celebration_linework.png" alt="" />
+          <img class="nexus-crest-ring" src="./assets/ui/client/celebration_ring.png" alt="" />
+        </div>
+        <div class="nexus-crest-emblem-stack">
+          <img class="nexus-crest-base" src="${baseImg}" alt="" />
+          <img class="nexus-crest-banner" src="${bannerImg}" alt="" />
+          <img class="nexus-crest-mode-ico" src="${modeIcon}" alt="" />
+          <h1 class="nexus-crest-title">${isWin ? 'VICTORY' : 'DEFEAT'}</h1>
+          <p class="nexus-crest-cn">${isWin ? '胜 利' : '失 败'}</p>
+        </div>
+        <button id="btn-crest-continue" type="button" class="hex-btn primary nexus-crest-continue">继续 · 查看全员数据</button>
+      </div>
+    `;
+    this.elCinematicCrest.querySelector('#btn-crest-continue')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_click');
+      onContinue();
+    });
   }
 
   private buildDom(): void {
@@ -403,6 +483,10 @@ export class HUDManager {
         </div>
       </div>
 
+      <!-- 水晶引爆高光闪屏 + 官方动态胜利/失败徽章过场 -->
+      <div id="hud-cinematic-flash" class="hud-cinematic-flash" aria-hidden="true"></div>
+      <div id="hud-cinematic-crest" class="hud-cinematic-crest hidden"></div>
+
       <!-- 胜利 / 失败结算浮层 -->
       <div id="match-end-overlay" class="match-end-overlay hidden"></div>
     `;
@@ -449,6 +533,8 @@ export class HUDManager {
     this.elPingBar = this.container.querySelector('#hud-ping-bar')!;
     this.elRespawn = this.container.querySelector('#respawn-banner')!;
     this.elRespawnSec = this.container.querySelector('#respawn-sec')!;
+    this.elCinematicFlash = this.container.querySelector('#hud-cinematic-flash')!;
+    this.elCinematicCrest = this.container.querySelector('#hud-cinematic-crest')!;
     this.elMatchEnd = this.container.querySelector('#match-end-overlay')!;
     this.elMinimapWrap = this.container.querySelector('#hud-minimap-wrap')!;
     this.minimap = new MinimapOverlay(
@@ -1415,8 +1501,11 @@ export class HUDManager {
     const durM = String(Math.floor(snap.elapsedSec / 60)).padStart(2, '0');
     const durS = String(Math.floor(snap.elapsedSec % 60)).padStart(2, '0');
 
+    this.elCinematicCrest.classList.add('hidden');
+    this.elCinematicCrest.innerHTML = '';
     this.elMatchEnd.classList.remove('hidden');
     this.elMatchEnd.innerHTML = `
+      <video class="eog-bg-glow-vid" src="./assets/video/eog_scoreboard_glow.mp4" autoplay loop muted playsinline></video>
       <div class="match-end-card ${isWin ? 'victory' : 'defeat'} hud-interactive">
         <div class="eog-tabs-bar">
           <button type="button" class="eog-tab-btn active" data-eog-tab="summary">战局总览</button>

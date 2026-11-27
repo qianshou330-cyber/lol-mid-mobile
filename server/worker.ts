@@ -309,7 +309,12 @@ export class RiftRoomDO {
         broadcastState();
       } else if (msg.type === 'start_draft' && isHost && this.phase === 'room') {
         this.phase = 'draft';
-        for (const s of this.seats) if (s.peerId !== null) s.locked = false;
+        for (const s of this.seats) {
+          if (s.peerId !== null) {
+            (s as unknown as { heroId: string | null }).heroId = null;
+            s.locked = false;
+          }
+        }
         broadcastState();
       } else if (msg.type === 'update_pick' && this.phase === 'draft') {
         const cur = this.seats.find((s) => s.peerId === myPeerId);
@@ -318,10 +323,10 @@ export class RiftRoomDO {
         if (msg.skinId) cur.skinId = String(msg.skinId);
         if (msg.secondarySummoner) cur.secondarySummoner = String(msg.secondarySummoner);
         if (msg.keystoneId) cur.keystoneId = String(msg.keystoneId);
-        if (typeof msg.locked === 'boolean') cur.locked = msg.locked;
+        if (typeof msg.locked === 'boolean' && cur.heroId) cur.locked = msg.locked;
         broadcastState();
         const humans = this.seats.filter((s) => s.peerId !== null);
-        if (humans.length > 0 && humans.every((h) => h.locked)) {
+        if (humans.length > 0 && humans.every((h) => h.locked && h.heroId)) {
           this.phase = 'playing';
           const payload = buildLaunch();
           for (const c of this.clients.values()) sendJson(c.ws, { type: 'match_launch', payload });
@@ -329,6 +334,10 @@ export class RiftRoomDO {
         }
       } else if (msg.type === 'launch_match' && isHost) {
         this.phase = 'playing';
+        for (const s of this.seats) {
+          if (!s.heroId) s.heroId = 'yasuo';
+          if (s.peerId !== null) s.locked = true;
+        }
         const payload = buildLaunch();
         for (const c of this.clients.values()) sendJson(c.ws, { type: 'match_launch', payload });
         broadcastState();

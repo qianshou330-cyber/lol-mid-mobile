@@ -198,6 +198,11 @@ class WorldModelBankImpl {
       loadWorldGlb('./assets/world/turret_crystal_red.glb'),
       loadWorldGlb('./assets/world/fountain_blue.glb'),
       loadWorldGlb('./assets/world/fountain_red.glb'),
+      loadWorldGlb('./assets/world/nexus_blue.glb'),
+      loadWorldGlb('./assets/world/nexus_red.glb'),
+      loadWorldGlb('./assets/world/nexus_blue_destroyed.glb'),
+      loadWorldGlb('./assets/world/nexus_red_destroyed.glb'),
+      loadWorldGlb('./assets/world/nexus_crystal_shards.glb'),
     ];
 
     if (theme === 'aram') {
@@ -223,8 +228,8 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/turret_red_rubble.glb'),
         loadWorldGlb('./assets/world/inhibitor_blue.glb'),
         loadWorldGlb('./assets/world/inhibitor_red.glb'),
-        loadWorldGlb('./assets/world/nexus_blue.glb'),
-        loadWorldGlb('./assets/world/nexus_red.glb'),
+        loadWorldGlb('./assets/world/inhibitor_blue_destroyed.glb'),
+        loadWorldGlb('./assets/world/inhibitor_red_destroyed.glb'),
         loadWorldGlb('./assets/world/sru_red.glb'),
         loadWorldGlb('./assets/world/sru_blue.glb'),
         loadWorldGlb('./assets/world/sru_crab.glb'),
@@ -387,22 +392,43 @@ class WorldModelBankImpl {
     return group;
   }
 
-  /** Official Riot 3D Blue/Red Inhibitor structure with official glowing floating Riot crystal mesh */
-  public createInhibitorVisual(team: Team): { root: THREE.Group; crystal: THREE.Object3D } {
+  /** Official Riot 3D Blue/Red Inhibitor structure with intact mesh, glowing crystal, and official destroyed crater ruins */
+  public createInhibitorVisual(team: Team): {
+    root: THREE.Group;
+    intactGroup: THREE.Group;
+    destroyedGroup: THREE.Group;
+    crystal: THREE.Object3D;
+  } {
     const root = new THREE.Group();
+    const intactGroup = new THREE.Group();
+    const destroyedGroup = new THREE.Group();
+    destroyedGroup.visible = false;
+    root.add(intactGroup, destroyedGroup);
+
     const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
     const tpl = glbTemplateCache.get(`./assets/world/inhibitor_${team}.glb`);
     if (tpl) {
       const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
-      group.scale.setScalar(1.38);
-      root.add(group);
+      // Official Riot Inhibitor OBJ includes a ~2.0u underground pit shaft; sink shaft cleanly beneath Rift floor
+      group.scale.setScalar(1.65);
+      group.position.y = -3.16;
+      intactGroup.add(group);
     } else {
       const base = new THREE.Mesh(
         new THREE.CylinderGeometry(1.7, 2.0, 1.1, 8),
         new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 }),
       );
       base.position.y = 0.55;
-      root.add(base);
+      intactGroup.add(base);
+    }
+
+    const ruinedTpl = glbTemplateCache.get(`./assets/world/inhibitor_${team}_destroyed.glb`);
+    if (ruinedTpl) {
+      const { group } = instantiateTemplate(ruinedTpl, { castShadow: false, receiveShadow: true });
+      // Official Destroyed.obj crater rim sits at y=4.0u in model space; scale 0.86 matches intact footprint flush on y=0
+      group.scale.setScalar(0.86);
+      group.position.y = -3.38;
+      destroyedGroup.add(group);
     }
 
     const crystalTpl = glbTemplateCache.get(`./assets/world/turret_crystal_${team}.glb`);
@@ -414,37 +440,58 @@ class WorldModelBankImpl {
         emissiveHex: accent,
         emissiveIntensity: 0.95,
       });
-      cGroup.position.y = 2.75;
-      cGroup.scale.set(1.05, 0.95, 1.05);
+      cGroup.position.y = 1.72;
+      cGroup.scale.set(0.92, 0.85, 0.92);
       crystal = cGroup;
     } else {
       const fallback = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.68, 0),
         new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.35, roughness: 0.16 }),
       );
-      fallback.position.y = 2.65;
+      fallback.position.y = 1.72;
       crystal = fallback;
     }
-    root.add(crystal);
-    return { root, crystal };
+    intactGroup.add(crystal);
+    return { root, intactGroup, destroyedGroup, crystal };
   }
 
-  /** Official Riot 3D Blue/Red Nexus Core (主水晶枢纽) with official Riot crystal crown */
-  public createNexusVisual(team: Team): { root: THREE.Group; crystal: THREE.Object3D } {
+  /** Official Riot 3D Blue/Red Nexus Core with intact crystal crown and official destroyed crater ruins */
+  public createNexusVisual(team: Team): {
+    root: THREE.Group;
+    intactGroup: THREE.Group;
+    destroyedGroup: THREE.Group;
+    crystal: THREE.Object3D;
+  } {
     const root = new THREE.Group();
+    const intactGroup = new THREE.Group();
+    const destroyedGroup = new THREE.Group();
+    destroyedGroup.visible = false;
+    root.add(intactGroup, destroyedGroup);
+
     const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
     const tpl = glbTemplateCache.get(`./assets/world/nexus_${team}.glb`);
     if (tpl) {
       const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
-      group.scale.setScalar(1.25);
-      root.add(group);
+      // Official Riot Nexus OBJ stone ring sits at y=3.5u above a deep underground shaft; seat crown flush on y=0
+      group.scale.setScalar(1.65);
+      group.position.y = -5.68;
+      intactGroup.add(group);
     } else {
       const base = new THREE.Mesh(
         new THREE.CylinderGeometry(2.4, 2.8, 1.5, 8),
         new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 }),
       );
       base.position.y = 0.75;
-      root.add(base);
+      intactGroup.add(base);
+    }
+
+    const ruinedTpl = glbTemplateCache.get(`./assets/world/nexus_${team}_destroyed.glb`);
+    if (ruinedTpl) {
+      const { group } = instantiateTemplate(ruinedTpl, { castShadow: false, receiveShadow: true });
+      // Official Destroyed.obj crater rim sits at y=6.05u; scale 0.96 matches intact Nexus pad flush on y=0
+      group.scale.setScalar(0.96);
+      group.position.y = -5.74;
+      destroyedGroup.add(group);
     }
 
     const crystalTpl = glbTemplateCache.get(`./assets/world/turret_crystal_${team}.glb`);
@@ -456,20 +503,40 @@ class WorldModelBankImpl {
         emissiveHex: accent,
         emissiveIntensity: 1.15,
       });
-      cGroup.position.y = 5.15;
-      cGroup.scale.set(0.72, 0.78, 0.72);
+      cGroup.position.y = 2.65;
+      cGroup.scale.set(0.76, 0.82, 0.76);
       crystal = cGroup;
     } else {
       const fallback = new THREE.Mesh(
         new THREE.OctahedronGeometry(1.05, 0),
         new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.55, roughness: 0.12 }),
       );
-      fallback.position.y = 4.65;
+      fallback.position.y = 2.65;
       fallback.scale.set(0.85, 1.45, 0.85);
       crystal = fallback;
     }
-    root.add(crystal);
-    return { root, crystal };
+    intactGroup.add(crystal);
+    return { root, intactGroup, destroyedGroup, crystal };
+  }
+
+  /** Official Riot 3D shattering crystal chunk (sruap_ordernexus_crystalpieces) tinted by team */
+  public createNexusCrystalShardMesh(team: Team): THREE.Object3D {
+    const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
+    const tpl = glbTemplateCache.get('./assets/world/nexus_crystal_shards.glb');
+    if (tpl) {
+      const { group } = instantiateTemplate(tpl, {
+        cloneMaterial: true,
+        castShadow: false,
+        receiveShadow: false,
+        emissiveHex: accent,
+        emissiveIntensity: 0.9,
+      });
+      return group;
+    }
+    return new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.45, 0),
+      new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.2, roughness: 0.2 }),
+    );
   }
 
   /** Official 3D Howling Abyss Bridge Lane Guardian Statue */

@@ -198,7 +198,15 @@ export class OverheadBarsOverlay {
         const el = document.createElement('div');
         el.className = `oh-popup ${pop.type}${pop.isCrit ? ' crit' : ''}`;
         if (pop.isCrit) {
-          el.innerHTML = `<img class="oh-crit-ico" src="./assets/ui/hud/crit.png" alt="" /><span>${pop.text}!</span>`;
+          const critSrc =
+            pop.type === 'magic'
+              ? './assets/ui/floating/crit_magic.png'
+              : pop.type === 'true'
+                ? './assets/ui/floating/crit_true.png'
+                : './assets/ui/floating/crit_phys.png';
+          el.innerHTML = `<img class="oh-crit-ico" src="${critSrc}" alt="" /><span>${pop.text}!</span>`;
+        } else if (pop.type === 'gold') {
+          el.innerHTML = `<img class="oh-gold-ico" src="./assets/ui/floating/gold_icon.png" alt="" /><span>${pop.text}</span>`;
         } else {
           el.textContent = pop.text;
         }

@@ -31,6 +31,7 @@ import type {
   SecondarySummonerId,
   TeamRosterSlot,
 } from '../types/game';
+import { ChampionStage3D } from './ChampionStage3D';
 
 export interface HeroSelectStartPayload {
   playerHeroId: HeroId;
@@ -67,6 +68,7 @@ const ROLE_MAP_PATHS: Record<RoleSlotId, string> = {
 export class HeroSelectUI {
   private readonly container: HTMLElement;
   private readonly onEnterRift: (payload: HeroSelectStartPayload) => void;
+  private readonly stage3d = new ChampionStage3D();
 
   private phase: ClientPhase = 'home';
   private homeDrawer: HomeDrawer = 'none';
@@ -75,14 +77,24 @@ export class HeroSelectUI {
 
   private mapTheme: MapTheme = 'mid';
   private quality: QualityLevel;
-  private showcaseHeroId: HeroId = 'yasuo';
+  private galleryHeroId: HeroId = 'yasuo';
   private playerRole: RoleSlotId = 'mid';
+  private preferredSecondaryRole: RoleSlotId = 'top';
   private playerHeroId: HeroId = 'yasuo';
   private enemyHeroId: HeroId = 'zed';
   private playerSkinId = 'classic';
   private secondarySummoner: SecondarySummonerId = 'ignite';
   private playerKeystone: KeystoneId = 'conqueror';
   private summonerManuallyPicked = false;
+
+  // 1:1 Progressive Champion Select (starts from empty slots after matchmaking!)
+  private draftPlayerPicked = false;
+  private draftPlayerLocked = false;
+  private draftStage: 'picking' | 'finalizing' = 'picking';
+  private draftTimerSec = 35;
+  private draftRevealedUids = new Set<string>();
+  private draftActiveUid: string | null = null;
+  private draftShow3dModal = false;
 
   private roster: TeamRosterSlot[] = [];
 
@@ -105,6 +117,8 @@ export class HeroSelectUI {
   private queueInterval: number | null = null;
   private readyCheckInterval: number | null = null;
   private roleInterval: number | null = null;
+  private draftPickInterval: number | null = null;
+  private draftClockInterval: number | null = null;
   private transitionTimeout: number | null = null;
 
   constructor(
@@ -130,11 +144,12 @@ export class HeroSelectUI {
         if (!this.container.classList.contains('hidden')) {
           if (state.phase === 'draft') {
             if (this.phase !== 'online_draft') {
-              audioManager.playBgm('champ_select');
+              audioManager.playBgm('champ_select_pick');
+              audioManager.playSfx('draft_pick_intro');
             }
             this.phase = 'online_draft';
           } else if (state.phase === 'room') {
-            if (this.phase === 'online_draft') audioManager.stopBgm();
+            if (this.phase === 'online_draft') audioManager.playBgm('home_lobby');
             this.phase = 'online_room';
           }
           this.homeDrawer = 'none';
@@ -171,6 +186,7 @@ export class HeroSelectUI {
   }
 
   private launchOnlineMatch(payload: MatchLaunchPayload): void {
+    this.stage3d.unmount();
     const myPeerId = loadPlayerProfile().clientId;
     const mySlot = payload.roster.find((r) => r.peerId === myPeerId) ?? payload.roster[0];
     const oppSlot = payload.roster.find((r) => r.team !== mySlot.team) ?? payload.roster[1] ?? mySlot;
@@ -193,12 +209,14 @@ export class HeroSelectUI {
 
   public show(keepOnlineRoom = false): void {
     this.clearTimers();
-    audioManager.stopBgm();
+    this.stage3d.unmount();
+    this.draftShow3dModal = false;
     this.matchAcceptedFlash = false;
     this.container.classList.remove('hidden');
     if (keepOnlineRoom && roomClient.isConnectedInRoom() && this.onlineState) {
       this.phase = 'online_room';
       this.homeDrawer = 'none';
+      audioManager.playBgm('home_lobby');
       if (roomClient.isHost()) {
         roomClient.send({ type: 'return_to_room' });
       }
@@ -217,6 +235,7 @@ export class HeroSelectUI {
 
   public hide(): void {
     this.clearTimers();
+    this.stage3d.unmount();
     audioManager.stopBgm();
     this.container.classList.add('hidden');
   }
@@ -233,6 +252,14 @@ export class HeroSelectUI {
     if (this.roleInterval !== null) {
       window.clearInterval(this.roleInterval);
       this.roleInterval = null;
+    }
+    if (this.draftPickInterval !== null) {
+      window.clearInterval(this.draftPickInterval);
+      this.draftPickInterval = null;
+    }
+    if (this.draftClockInterval !== null) {
+      window.clearInterval(this.draftClockInterval);
+      this.draftClockInterval = null;
     }
     if (this.transitionTimeout !== null) {
       window.clearTimeout(this.transitionTimeout);
@@ -378,7 +405,7 @@ export class HeroSelectUI {
 
   private startMatchmaking(): void {
     audioManager.unlock();
-    audioManager.playSfx('ui_click');
+    audioManager.playSfx('find_match_click');
     this.clearTimers();
     this.phase = 'matching';
     this.queueElapsedSec = 0;
@@ -390,7 +417,11 @@ export class HeroSelectUI {
     this.queueInterval = window.setInterval(() => {
       ticks++;
       this.queueElapsedSec = Math.floor(ticks * 0.4);
+      const prevReady = this.queueReadySlots;
       this.queueReadySlots = Math.min(targetSlots, 1 + Math.floor(ticks / 1.5));
+      if (this.queueReadySlots > prevReady) {
+        audioManager.playSfx('lobby_banner_flare');
+      }
 
       const timerEl = this.container.querySelector('#wr-queue-timer');
       const countEl = this.container.querySelector('#wr-queue-found-sub');
@@ -409,7 +440,7 @@ export class HeroSelectUI {
         el.classList.toggle('ready', ord < this.queueReadySlots);
       });
 
-      if (ticks >= (this.mapTheme === 'aram' ? 5 : 8)) {
+      if (ticks >= (this.mapTheme === 'aram' ? 5 : 7)) {
         this.clearTimers();
         this.triggerMatchFound();
       }
@@ -480,14 +511,14 @@ export class HeroSelectUI {
       } else {
         this.enterRoleSelectPhase();
       }
-    }, 340);
+    }, 360);
   }
 
   private enterRoleSelectPhase(): void {
     this.clearTimers();
     this.phase = 'role_select';
     this.roleCountdownSec = 15;
-    audioManager.playSfx('role_assign');
+    audioManager.playSfx('role_primary');
     audioManager.playBgm('role_assign');
     this.rebuildRoster();
     this.render();
@@ -509,13 +540,126 @@ export class HeroSelectUI {
     this.clearTimers();
     this.phase = 'draft';
     this.draftFilterRole = 'all';
-    audioManager.playBgm('champ_select');
+    this.draftPlayerPicked = false;
+    this.draftPlayerLocked = false;
+    this.draftStage = 'picking';
+    this.draftTimerSec = 35;
+    this.draftRevealedUids.clear();
+    this.draftShow3dModal = false;
+    audioManager.playBgm('champ_select_pick');
+    audioManager.playSfx('draft_pick_intro');
+    this.rebuildRoster();
+
+    // Build alternating Blue/Red AI progressive pick queue (all 10 slots start EMPTY!)
+    const blueBots = this.roster.filter((r) => r.team === 'blue' && !r.isHuman);
+    const redBots = this.roster.filter((r) => r.team === 'red' && !r.isHuman);
+    const aiPickQueue: TeamRosterSlot[] = [];
+    const maxLen = Math.max(blueBots.length, redBots.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (redBots[i]) aiPickQueue.push(redBots[i]);
+      if (blueBots[i]) aiPickQueue.push(blueBots[i]);
+    }
+    this.draftActiveUid = aiPickQueue[0]?.uid ?? 'hero_blue_0';
+    this.render();
+
+    // Notify player it's time to select their champion
+    window.setTimeout(() => {
+      if (this.phase === 'draft' && !this.draftPlayerLocked) {
+        audioManager.playSfx('draft_your_turn');
+      }
+    }, 450);
+
+    // Progressively lock AI teammates & opponents one by one with authentic Riot audio & active spinner ring
+    let aiIdx = 0;
+    this.draftPickInterval = window.setInterval(() => {
+      if (this.phase !== 'draft' || this.draftStage !== 'picking') return;
+      if (aiIdx < aiPickQueue.length) {
+        const pickedSlot = aiPickQueue[aiIdx++];
+        this.draftRevealedUids.add(pickedSlot.uid);
+        this.draftActiveUid = aiPickQueue[aiIdx]?.uid ?? (this.draftPlayerLocked ? null : 'hero_blue_0');
+        audioManager.playSfx(pickedSlot.team === 'blue' ? 'draft_ally_pick' : 'draft_enemy_pick');
+        if (!this.draftShow3dModal) this.render();
+      } else if (this.draftPickInterval !== null) {
+        window.clearInterval(this.draftPickInterval);
+        this.draftPickInterval = null;
+        this.draftActiveUid = this.draftPlayerLocked ? null : 'hero_blue_0';
+        if (!this.draftShow3dModal) this.render();
+      }
+    }, 780);
+
+    // Main pick phase countdown (auto-locks recommended hero if player runs out of time)
+    this.draftClockInterval = window.setInterval(() => {
+      if (this.phase !== 'draft') return;
+      this.draftTimerSec = Math.max(0, this.draftTimerSec - 1);
+      const secEl = this.container.querySelector('#wr-draft-sec');
+      const barEl = this.container.querySelector<HTMLElement>('#wr-draft-timer-fill');
+      const maxSec = this.draftStage === 'finalizing' ? 5 : 35;
+      if (secEl) secEl.textContent = `${this.draftTimerSec}s`;
+      if (barEl) barEl.style.width = `${(this.draftTimerSec / maxSec) * 100}%`;
+
+      if (this.draftTimerSec <= 0) {
+        if (this.draftStage === 'picking') {
+          if (!this.draftPlayerPicked) {
+            this.draftPlayerPicked = true;
+            const rec = ROLE_META[this.playerRole].recommendedHeroes[0] ?? 'yasuo';
+            this.playerHeroId = rec;
+            this.playerKeystone = getRecommendedKeystone(rec);
+          }
+          this.lockPlayerDraftPick();
+        } else {
+          this.launchOfflineMatch();
+        }
+      }
+    }, 1000);
+  }
+
+  private lockPlayerDraftPick(): void {
+    if (!this.draftPlayerPicked || this.draftPlayerLocked) return;
+    this.draftPlayerLocked = true;
+    this.draftStage = 'finalizing';
+    this.draftTimerSec = 5;
+    this.draftActiveUid = null;
+    if (this.draftPickInterval !== null) {
+      window.clearInterval(this.draftPickInterval);
+      this.draftPickInterval = null;
+    }
+    // Reveal all remaining 10 picks cleanly for Finalization countdown
+    for (const s of this.roster) {
+      this.draftRevealedUids.add(s.uid);
+    }
+    audioManager.playSfx('lockin_click');
+    audioManager.playSfx('champ_lock');
+    audioManager.playBgm('champ_select_final');
     this.rebuildRoster();
     this.render();
   }
 
+  private launchOfflineMatch(): void {
+    this.clearTimers();
+    this.stage3d.unmount();
+    this.draftShow3dModal = false;
+    this.rebuildRoster();
+    this.onEnterRift({
+      playerHeroId: this.playerHeroId,
+      enemyHeroId: this.enemyHeroId,
+      playerSkinId: this.playerSkinId,
+      playerLane: ROLE_META[this.playerRole].lane,
+      playerRole: this.playerRole,
+      secondarySummoner: this.secondarySummoner,
+      mapTheme: this.mapTheme,
+      quality: this.quality,
+      roster: this.roster.map((r) => ({ ...r })),
+    });
+  }
+
   private render(): void {
     this.container.dataset.phase = this.phase;
+    const needsStage3d =
+      (this.phase === 'home' && this.homeDrawer === 'champions') ||
+      ((this.phase === 'draft' || this.phase === 'online_draft') && this.draftShow3dModal);
+    if (!needsStage3d) {
+      this.stage3d.unmount();
+    }
     if (this.phase === 'home') {
       this.renderHomeLobby();
     } else if (this.phase === 'online_room') {
@@ -532,33 +676,31 @@ export class HeroSelectUI {
   }
 
   /* ============================================================================
-   * 1. AUTHENTIC WILD RIFT HOME LOBBY (Main Menu + Showcase + Drawers)
+   * 1. 1:1 OFFICIAL LOL / WILD RIFT CLIENT HOME LOBBY (Zero Hero Pre-Selection!)
    * ============================================================================ */
   private renderHomeLobby(): void {
-    const hero = getHeroConfig(this.showcaseHeroId);
-    const profile = getWildRiftProfile(this.showcaseHeroId);
     const playerProf = loadPlayerProfile();
     const totalGames = playerProf.history.length;
     const wins = playerProf.history.filter((h) => h.won).length;
     const winPct = totalGames > 0 ? Math.round((wins / totalGames) * 100) : 62;
     const isFullRift = this.mapTheme === 'mid';
-    const splashSrc = `./assets/ui/home_splash/${hero.id}.jpg`;
 
     this.container.innerHTML = `
-      <div class="wr-home-root">
-        <!-- 全屏看板英雄原画背景 + 海克斯渐晕 -->
+      <div class="wr-home-root client-home-1to1">
+        <!-- 1:1 官方客户端动态海克斯背景（官方召唤师峡谷/嚎哭深渊全景原画 + 官方循环流光粒子视频） -->
         <div class="wr-home-stage">
-          <img id="wr-showcase-splash" class="wr-home-splash" src="${splashSrc}" alt="${hero.name}" />
+          <img class="wr-home-splash client-home-bg" src="${isFullRift ? './assets/ui/loading/sr_bg.webp' : './assets/ui/loading/ha_bg.webp'}" alt="召唤师峡谷" />
+          <video class="wr-home-magic-vid" src="./assets/video/lobby_bg_magic.mp4" autoplay loop muted playsinline></video>
           <div class="wr-home-vignette"></div>
           <div class="wr-home-glow-arc"></div>
         </div>
 
-        <!-- 顶部手游状态栏：左（可点击改昵称的召唤师档案 + 战绩胜率） / 右（蓝色精粹 + 画质 + 声音） -->
+        <!-- 顶部官方客户端状态栏：召唤师档案/段位/改名 | 蓝色精粹 + 画质 + 声音 -->
         <header class="wr-home-topbar">
           <button id="btn-edit-nickname" type="button" class="wr-profile-pill wr-profile-btn" title="点击修改召唤师昵称">
             <div class="wr-avatar-crest">
               <img class="wr-avatar-photo" src="./assets/ui/lobby/summoner_icon.jpg" alt="召唤师" />
-              <img class="wr-avatar-ring" src="./assets/ui/lobby/ring_player.png" alt="" />
+              <img class="wr-avatar-ring" src="./assets/ui/client/current_player_ring.png" alt="" />
               <span class="wr-avatar-lvl">${40 + Math.min(59, wins)}</span>
             </div>
             <div class="wr-profile-meta">
@@ -591,25 +733,21 @@ export class HeroSelectUI {
           </div>
         </header>
 
-        <!-- 中央看板英雄档案卡片（对接 Wild Rift 英雄元数据 + 左右切换看板） -->
-        <section class="wr-showcase-card">
-          <div class="wr-showcase-role-row">
-            <img class="wr-showcase-pos-icon" src="${ROLE_META[profile.primaryPosition].activeIconPath}" alt="${ROLE_META[profile.primaryPosition].label}" />
-            <span class="wr-showcase-tags">${profile.wrRoles.join(' / ')} · 推荐${ROLE_META[profile.primaryPosition].label}</span>
-            <span class="wr-diff-bars" title="手游操作难度 ${profile.difficulty}/3">
-              ${[1, 2, 3].map((n) => `<i class="${n <= profile.difficulty ? 'on' : ''}"></i>`).join('')}
-            </span>
+        <!-- 中央 1:1 官方海克斯赛季徽标主舞台（纯客户端主页氛围，绝不提前选英雄） -->
+        <section class="wr-home-centerpiece" aria-label="召唤师峡谷客户端主页">
+          <div class="wr-client-crest-orbit">
+            <img class="wr-orbit-linework" src="./assets/ui/client/celebration_linework.png" alt="" />
+            <img class="wr-orbit-ring" src="./assets/ui/client/celebration_ring.png" alt="" />
+            <img class="wr-orbit-map-emblem" src="${isFullRift ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png'}" alt="峡谷纹章" />
           </div>
-          <h1 class="wr-showcase-name">${hero.name} <span>${hero.title}</span></h1>
-          <p class="wr-showcase-quote">“${profile.quote}”</p>
-          <p class="wr-showcase-tip">${profile.playstyleTip}</p>
-          <div class="wr-showcase-switcher">
-            <button id="wr-prev-hero" type="button" class="wr-mini-ghost-btn" title="上一位看板英雄">‹ 切换看板</button>
-            <button id="wr-next-hero" type="button" class="wr-mini-ghost-btn" title="下一位看板英雄">下一位 ›</button>
+          <div class="wr-client-brand-copy">
+            <span class="wr-season-tag">LEAGUE OF LEGENDS · 1:1 移动端峡谷</span>
+            <h1>${isFullRift ? '召唤师峡谷 · 5V5' : '嚎哭深渊 · 极地大乱斗'}</h1>
+            <p class="wr-flow-hint">开始匹配组队 → 10人确认对局 → 分路落位 → BP 选定英雄 → 3D 推塔爆水晶</p>
           </div>
         </section>
 
-        <!-- 底部手游导航栏（左下：好友开黑 / 英雄图鉴 / 装备库 / 战绩） + 右下超大【开始】按钮 -->
+        <!-- 底部导航栏（好友开黑 / 英雄图鉴 / 备战库 / 战绩） + 右下官方【开始 PLAY】 -->
         <footer class="wr-home-bottombar">
           <nav class="wr-home-nav">
             <button id="btn-open-friends" type="button" class="wr-nav-tile friends-cta ${this.homeDrawer === 'friends' ? 'active' : ''}">
@@ -618,7 +756,7 @@ export class HeroSelectUI {
             </button>
             <button id="btn-open-champions" type="button" class="wr-nav-tile ${this.homeDrawer === 'champions' ? 'active' : ''}">
               <span class="wr-nav-icon"><img class="wr-nav-img-ico" src="./assets/ui/eog/helmet_emblem.png" alt="" /></span>
-              <span class="wr-nav-text"><b>英雄图鉴</b><small>10 位官方 3D</small></span>
+              <span class="wr-nav-text"><b>英雄图鉴</b><small>3D 模型观摩</small></span>
             </button>
             <button id="btn-open-armory" type="button" class="wr-nav-tile ${this.homeDrawer === 'armory' ? 'active' : ''}">
               <span class="wr-nav-icon"><img class="wr-nav-img-ico" src="./assets/ui/hud/shop_icon.png" alt="" /></span>
@@ -656,9 +794,16 @@ export class HeroSelectUI {
       </div>
     `;
 
+    // Unlock official Home Lobby ambient BGM on first user click anywhere in lobby
+    const ensureLobbyBgm = () => {
+      audioManager.unlock();
+      if (this.phase === 'home') audioManager.playBgm('home_lobby');
+    };
+    this.container.querySelector('.wr-home-root')?.addEventListener('pointerdown', ensureLobbyBgm, { once: true });
+
     // Bind Home events
     this.container.querySelector('#btn-edit-nickname')?.addEventListener('click', () => {
-      audioManager.unlock();
+      ensureLobbyBgm();
       audioManager.playSfx('ui_click');
       this.homeDrawer = this.homeDrawer === 'nickname' ? 'none' : 'nickname';
       this.render();
@@ -666,6 +811,7 @@ export class HeroSelectUI {
 
     this.container.querySelectorAll('#init-quality-group .select-pill').forEach((el) => {
       el.addEventListener('click', () => {
+        ensureLobbyBgm();
         this.quality = (el as HTMLElement).dataset.q as QualityLevel;
         audioManager.playSfx('ui_click');
         this.render();
@@ -678,63 +824,48 @@ export class HeroSelectUI {
       this.render();
     });
 
-    const cycleShowcase = (delta: number) => {
-      audioManager.unlock();
-      const idx = HERO_LIST.findIndex((h) => h.id === this.showcaseHeroId);
-      const next = HERO_LIST[(idx + delta + HERO_LIST.length) % HERO_LIST.length];
-      this.showcaseHeroId = next.id;
-      this.playerHeroId = next.id;
-      this.playerSkinId = next.skins?.[0]?.id ?? 'classic';
-      this.playerKeystone = getRecommendedKeystone(next.id);
-      audioManager.playChampionChooseVo(next);
-      this.rebuildRoster();
-      this.render();
-    };
-    this.container.querySelector('#wr-prev-hero')?.addEventListener('click', () => cycleShowcase(-1));
-    this.container.querySelector('#wr-next-hero')?.addEventListener('click', () => cycleShowcase(1));
-
     this.container.querySelector('#btn-open-mode')?.addEventListener('click', () => {
-      audioManager.unlock();
+      ensureLobbyBgm();
       audioManager.playSfx('ui_click');
       this.homeDrawer = this.homeDrawer === 'mode' ? 'none' : 'mode';
       this.render();
     });
     this.container.querySelector('#btn-open-friends')?.addEventListener('click', () => {
-      audioManager.unlock();
+      ensureLobbyBgm();
       audioManager.playSfx('ui_click');
       this.onlineError = '';
       this.homeDrawer = this.homeDrawer === 'friends' ? 'none' : 'friends';
       this.render();
     });
     this.container.querySelector('#btn-open-history')?.addEventListener('click', () => {
-      audioManager.unlock();
+      ensureLobbyBgm();
       audioManager.playSfx('ui_click');
       this.homeDrawer = this.homeDrawer === 'history' ? 'none' : 'history';
       this.render();
     });
     this.container.querySelector('#btn-open-champions')?.addEventListener('click', () => {
-      audioManager.unlock();
+      ensureLobbyBgm();
       audioManager.playSfx('ui_click');
       this.homeDrawer = this.homeDrawer === 'champions' ? 'none' : 'champions';
       this.render();
     });
     this.container.querySelector('#btn-open-armory')?.addEventListener('click', () => {
-      audioManager.unlock();
+      ensureLobbyBgm();
       audioManager.playSfx('ui_click');
       this.homeDrawer = this.homeDrawer === 'armory' ? 'none' : 'armory';
       this.render();
     });
 
     this.container.querySelector('#btn-home-play')?.addEventListener('click', () => {
-      audioManager.unlock();
-      audioManager.playSfx('ui_click');
+      ensureLobbyBgm();
+      audioManager.playSfx('play_click');
       this.homeDrawer = 'none';
       this.phase = 'room';
       this.rebuildRoster();
       this.render();
     });
 
-    // Bind active drawer inner events
+    // Bind active drawer inner events (including live 3D gallery stage if open)
     this.bindHomeDrawerEvents();
   }
 
@@ -766,14 +897,14 @@ export class HeroSelectUI {
   }
 
   private buildChampionsDrawerHtml(): string {
-    const active = getHeroConfig(this.showcaseHeroId);
-    const prof = getWildRiftProfile(this.showcaseHeroId);
+    const active = getHeroConfig(this.galleryHeroId);
+    const prof = getWildRiftProfile(this.galleryHeroId);
     const roleInfo = ROLE_META[prof.primaryPosition];
     return `
       <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
-        <div class="wr-sheet-modal" role="dialog" aria-label="英雄图鉴">
+        <div class="wr-sheet-modal wr-gallery-modal" role="dialog" aria-label="英雄图鉴">
           <div class="wr-modal-header">
-            <h2>英雄图鉴 · Wild Rift 官方档案 (10)</h2>
+            <h2>英雄图鉴 · 官方 3D 模型观摩 (10)</h2>
             <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
           </div>
           <div class="wr-champ-drawer-body">
@@ -782,7 +913,7 @@ export class HeroSelectUI {
                 const p = getWildRiftProfile(h.id);
                 const av = getHeroAvatarCandidates(h)[0] ?? h.avatarPath;
                 return `
-                  <button type="button" class="wr-champ-tile ${h.id === this.showcaseHeroId ? 'active' : ''}" data-gallery-hero="${h.id}">
+                  <button type="button" class="wr-champ-tile ${h.id === this.galleryHeroId ? 'active' : ''}" data-gallery-hero="${h.id}">
                     <img src="${av}" alt="${h.name}" />
                     <span>${h.name}</span>
                     <img class="wr-champ-tile-pos" src="${ROLE_META[p.primaryPosition].iconPath}" alt="" />
@@ -799,7 +930,10 @@ export class HeroSelectUI {
                     <span>${roleInfo.label} · ${prof.wrRoles.join('/')} · 难度 ${'★'.repeat(prof.difficulty)}${'☆'.repeat(3 - prof.difficulty)}</span>
                   </div>
                 </div>
-                <button id="btn-set-showcase" type="button" class="hex-btn primary wr-compact-btn">出战此英雄</button>
+                <span class="wr-gallery-3d-tip">3D 模型可拖动 360° 旋转</span>
+              </div>
+              <div class="wr-gallery-3d-wrap">
+                <div id="gallery-stage-3d" class="wr-stage-3d-host"></div>
               </div>
               <p class="wr-champ-insp-quote">“${prof.quote}” — ${prof.playstyleTip}</p>
               <div class="wr-champ-skill-grid">
@@ -895,6 +1029,7 @@ export class HeroSelectUI {
   private bindHomeDrawerEvents(): void {
     const close = () => {
       this.homeDrawer = 'none';
+      this.stage3d.unmount();
       audioManager.playSfx('ui_cancel');
       this.render();
     };
@@ -902,6 +1037,13 @@ export class HeroSelectUI {
     this.container.querySelector('#wr-drawer-backdrop')?.addEventListener('click', (e) => {
       if (e.target === e.currentTarget) close();
     });
+
+    if (this.homeDrawer === 'champions') {
+      const host = this.container.querySelector<HTMLElement>('#gallery-stage-3d');
+      if (host) {
+        this.stage3d.mount(host, this.galleryHeroId);
+      }
+    }
 
     this.container.querySelectorAll<HTMLButtonElement>('.wr-mode-card[data-pick-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -916,25 +1058,11 @@ export class HeroSelectUI {
     this.container.querySelectorAll<HTMLButtonElement>('.wr-champ-tile[data-gallery-hero]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const hid = btn.dataset.galleryHero as HeroId;
-        this.showcaseHeroId = hid;
+        this.galleryHeroId = hid;
         const h = getHeroConfig(hid);
         audioManager.playChampionChooseVo(h);
         this.render();
       });
-    });
-
-    this.container.querySelector('#btn-set-showcase')?.addEventListener('click', () => {
-      const h = getHeroConfig(this.showcaseHeroId);
-      const prof = getWildRiftProfile(h.id);
-      this.playerHeroId = h.id;
-      this.playerSkinId = h.skins?.[0]?.id ?? 'classic';
-      this.playerRole = prof.primaryPosition;
-      this.secondarySummoner = ROLE_META[prof.primaryPosition].defaultSummoner;
-      this.homeDrawer = 'none';
-      this.phase = 'room';
-      audioManager.playSfx('ui_click');
-      this.rebuildRoster();
-      this.render();
     });
 
     this.container.querySelectorAll<HTMLButtonElement>('.wr-armory-tab[data-armory-cat]').forEach((btn) => {
@@ -1271,33 +1399,52 @@ export class HeroSelectUI {
     const myPeerId = loadPlayerProfile().clientId;
     const isHost = st.hostPeerId === myPeerId;
     const mySeat = st.seats.find((s) => s.peerId === myPeerId) ?? st.seats[0];
-    const hero = getHeroConfig(mySeat.heroId);
+    const hasPickedHero = Boolean(mySeat.heroId);
+    const hero = mySeat.heroId ? getHeroConfig(mySeat.heroId) : null;
     const isFullRift = st.mapTheme === 'mid';
     const blues = st.seats.filter((s) => s.team === 'blue');
     const reds = st.seats.filter((s) => s.team === 'red');
+    const backlightSrc =
+      mySeat.team === 'red' ? './assets/ui/client/cs_backlight_red.png' : './assets/ui/client/cs_backlight_blue.png';
 
     const renderSlot = (seat: RoomStateSnapshot['seats'][number]) => {
-      const cfg = getHeroConfig(seat.heroId);
       const role = ROLE_META[seat.role];
-      const av = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
       const isMe = seat.peerId === myPeerId;
+      const isEmpty = !seat.heroId;
+      const cfg = seat.heroId ? getHeroConfig(seat.heroId) : null;
+      const av = cfg ? (getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath) : './assets/ui/client/player_empty.png';
+      const isPicking = Boolean(seat.peerId && !seat.locked);
+      const spinnerSrc = isMe
+        ? './assets/ui/client/slot_spinner_gold.png'
+        : seat.team === 'blue'
+          ? './assets/ui/client/slot_spinner_blue.png'
+          : './assets/ui/client/slot_spinner_red.png';
       return `
-        <div class="draft-slot ${seat.team} ${isMe ? 'human' : ''}">
+        <div class="draft-slot ${seat.team} ${isMe ? 'human' : ''} ${isEmpty ? 'empty-pick' : ''} ${isPicking ? 'picking-now' : ''}">
           <span class="draft-role-pill icon-pill" title="${role.label}"><img src="${isMe ? role.activeIconPath : role.iconPath}" alt="${role.short}" /></span>
-          <img class="draft-slot-avatar" src="${av}" alt="${cfg.name}" />
+          <div class="draft-slot-av-wrap">
+            <img class="draft-slot-avatar ${isEmpty ? 'placeholder' : ''}" src="${av}" alt="${cfg?.name ?? '待选'}" />
+            <img class="draft-slot-ring" src="./assets/ui/client/slot_ring.png" alt="" />
+            ${isPicking ? `<img class="draft-slot-spinner" src="${spinnerSrc}" alt="" />` : ''}
+          </div>
           <div class="draft-slot-meta">
-            <b>${cfg.name}${seat.peerId && seat.locked ? ' ✓' : ''}</b>
+            <b>${cfg ? `${cfg.name}${seat.peerId && seat.locked ? ' ✓' : ''}` : isMe ? '请选择英雄...' : '等待选人...'}</b>
             <small>${seat.displayName}${isMe ? ' (你)' : ''}</small>
           </div>
         </div>`;
     };
 
     this.container.innerHTML = `
+      <div class="draft-backlight-layer" aria-hidden="true">
+        <img src="${backlightSrc}" alt="" />
+      </div>
       <header class="select-header draft-header">
         <div class="select-brand">
           <h1 class="select-title">好友同步选人 · 房间 ${st.roomCode} (${mySeat.team === 'red' ? '红方' : '蓝方'})</h1>
+          <span>${hasPickedHero ? (mySeat.locked ? '已锁定 · 等待所有好友完成锁定' : `已预选 ${hero!.name} · 点击下方锁定确认`) : '从下方英雄池点击选择你的本局出战英雄'}</span>
         </div>
         <div class="select-controls-top">
+          ${hero ? `<button id="btn-online-toggle-3d" type="button" class="select-pill ${this.draftShow3dModal ? 'active' : ''}">3D 展示</button>` : ''}
           ${isHost ? '<button id="btn-online-force-launch" type="button" class="hex-btn primary">立即开战</button>' : ''}
           <button id="btn-online-back-room" type="button" class="hex-btn ghost">返回房间</button>
         </div>
@@ -1319,11 +1466,17 @@ export class HeroSelectUI {
                 <button type="button" class="sum-chip ${mySeat.secondarySummoner === 'heal' ? 'active' : ''}" data-osum="heal"><img src="./assets/ui/skills/summoner_heal.png" alt="治疗" /><b>治疗</b></button>
                 ${isFullRift ? `<button type="button" class="sum-chip ${mySeat.secondarySummoner === 'smite' ? 'active' : ''}" data-osum="smite"><img src="./assets/ui/summoners/smite.png" alt="惩戒" /><b>惩戒</b></button>` : ''}
               </div>
-              <select id="online-keystone-select" title="核心基石符文">
-                ${KEYSTONE_LIST.map((k) => `<option value="${k.id}" ${k.id === mySeat.keystoneId ? 'selected' : ''}>${k.name}</option>`).join('')}
-              </select>
-              <button id="btn-online-lock" type="button" class="hex-btn primary draft-lock-btn">
-                ${mySeat.locked ? '已锁定 · 等待好友' : `锁定 ${hero.name}`}
+              <div class="keystone-icon-picker" id="online-keystone-select" title="核心基石符文">
+                ${KEYSTONE_LIST.map(
+                  (k) => `
+                  <button type="button" class="rune-chip ${k.id === mySeat.keystoneId ? 'active' : ''}" data-orune="${k.id}" title="${k.name}：${k.desc}">
+                    <img src="${k.iconPath}" alt="${k.name}" />
+                  </button>`,
+                ).join('')}
+              </div>
+              <button id="btn-online-lock" type="button" class="official-lockin-btn ${!hasPickedHero ? 'disabled' : mySeat.locked ? 'locked' : ''}" ${!hasPickedHero ? 'disabled' : ''}>
+                <img class="lockin-bg-img" src="${!hasPickedHero ? './assets/ui/client/btn_lockin_disable.png' : './assets/ui/client/btn_lockin.png'}" alt="" />
+                <span>${!hasPickedHero ? '请先选英雄' : mySeat.locked ? '已锁定 · 待好友' : `锁定 ${hero!.name}`}</span>
               </button>
             </div>
           </div>
@@ -1333,13 +1486,41 @@ export class HeroSelectUI {
           <div class="draft-col-title red">红队 (${reds.length})</div>
           <div class="draft-slot-list">${reds.map(renderSlot).join('')}</div>
         </aside>
-      </div>`;
+      </div>
+      ${
+        this.draftShow3dModal && hero
+          ? `<div class="wr-modal-backdrop" id="draft-3d-backdrop">
+              <div class="draft-3d-modal">
+                <div class="wr-modal-header">
+                  <h2>${hero.name} · ${hero.title}（3D 官模可拖动旋转）</h2>
+                  <button type="button" class="wr-close-btn" id="btn-close-draft-3d"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+                </div>
+                <div id="draft-stage-3d" class="wr-stage-3d-host large"></div>
+              </div>
+            </div>`
+          : ''
+      }`;
+
+    if (this.draftShow3dModal && hero) {
+      const host = this.container.querySelector<HTMLElement>('#draft-stage-3d');
+      if (host) this.stage3d.mount(host, hero.id, mySeat.skinId);
+      const close3d = () => {
+        this.draftShow3dModal = false;
+        this.stage3d.unmount();
+        this.render();
+      };
+      this.container.querySelector('#btn-close-draft-3d')?.addEventListener('click', close3d);
+      this.container.querySelector('#draft-3d-backdrop')?.addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) close3d();
+      });
+    }
 
     const grid = this.container.querySelector('#online-hero-grid')!;
     for (const h of HERO_LIST) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `hero-card ${h.id === mySeat.heroId ? 'selected-player' : ''}`;
+      btn.dataset.heroId = h.id;
       const img = document.createElement('img');
       img.className = 'hero-card-img';
       img.alt = h.name;
@@ -1356,6 +1537,12 @@ export class HeroSelectUI {
       grid.appendChild(btn);
     }
 
+    this.container.querySelector('#btn-online-toggle-3d')?.addEventListener('click', () => {
+      this.draftShow3dModal = !this.draftShow3dModal;
+      audioManager.playSfx('ui_click');
+      this.render();
+    });
+
     this.container.querySelectorAll<HTMLButtonElement>('[data-osum]').forEach((b) => {
       b.addEventListener('click', () => {
         audioManager.playSfx('ui_click');
@@ -1363,21 +1550,28 @@ export class HeroSelectUI {
       });
     });
 
-    this.container.querySelector('#online-keystone-select')?.addEventListener('change', (ev) => {
-      roomClient.send({ type: 'update_pick', keystoneId: (ev.target as HTMLSelectElement).value as KeystoneId });
+    this.container.querySelectorAll<HTMLButtonElement>('[data-orune]').forEach((b) => {
+      b.addEventListener('click', () => {
+        audioManager.playSfx('ui_click');
+        roomClient.send({ type: 'update_pick', keystoneId: b.dataset.orune as KeystoneId });
+      });
     });
 
     this.container.querySelector('#btn-online-lock')?.addEventListener('click', () => {
+      if (!mySeat.heroId) return;
+      audioManager.playSfx('lockin_click');
       audioManager.playSfx('champ_lock');
       roomClient.send({ type: 'update_pick', locked: !mySeat.locked });
     });
 
     this.container.querySelector('#btn-online-force-launch')?.addEventListener('click', () => {
-      audioManager.playSfx('champ_lock');
+      audioManager.playSfx('lockin_click');
       roomClient.send({ type: 'launch_match' });
     });
 
     this.container.querySelector('#btn-online-back-room')?.addEventListener('click', () => {
+      this.draftShow3dModal = false;
+      this.stage3d.unmount();
       if (isHost) roomClient.send({ type: 'return_to_room' });
       else {
         this.phase = 'online_room';
@@ -1387,25 +1581,26 @@ export class HeroSelectUI {
   }
 
   /* ============================================================================
-   * 2. WILD RIFT 5-SEAT PARTY ROOM + QUEUEING VFX + MATCH FOUND RING OVERLAY
+   * 2. 1:1 OFFICIAL LOL PARTY ROOM + ANIMATED QUEUE + MATCH FOUND RING OVERLAY
+   *    (Strictly NO hero pre-selection here — only Summoner Avatar + Preferred Role!)
    * ============================================================================ */
   private renderPartyRoom(): void {
     const isFullRift = this.mapTheme === 'mid';
     const isMatching = this.phase === 'matching';
     const isMatchFound = this.phase === 'match_found';
-    const hero = getHeroConfig(this.playerHeroId);
-    const splash = getHeroSplashCandidates(hero)[0] ?? hero.avatarPath;
+    const playerProf = loadPlayerProfile();
+    const prefMeta = ROLE_META[this.playerRole];
+    const secMeta = ROLE_META[this.preferredSecondaryRole];
 
-    // 5 pedestals arranged symmetrically around center captain (index 2 = player!)
     const seats = isFullRift
       ? [
-          { order: 1, isMe: false, name: AI_BOT_NAMES[0], sub: '自动补位 AI' },
-          { order: 2, isMe: false, name: AI_BOT_NAMES[1], sub: '自动补位 AI' },
-          { order: 0, isMe: true, name: '你 (房主)', sub: `${hero.name} · 翡翠 II` },
-          { order: 3, isMe: false, name: AI_BOT_NAMES[2], sub: '自动补位 AI' },
-          { order: 4, isMe: false, name: AI_BOT_NAMES[3], sub: '自动补位 AI' },
+          { order: 1, isMe: false, name: AI_BOT_NAMES[0], sub: '匹配中自动补位' },
+          { order: 2, isMe: false, name: AI_BOT_NAMES[1], sub: '匹配中自动补位' },
+          { order: 0, isMe: true, name: `${playerProf.nickname} (房主)`, sub: `首选 ${prefMeta.label} · 次选 ${secMeta.label}` },
+          { order: 3, isMe: false, name: AI_BOT_NAMES[2], sub: '匹配中自动补位' },
+          { order: 4, isMe: false, name: AI_BOT_NAMES[3], sub: '匹配中自动补位' },
         ]
-      : [{ order: 0, isMe: true, name: '你 (房主)', sub: `${hero.name} · 极地大乱斗` }];
+      : [{ order: 0, isMe: true, name: `${playerProf.nickname} (房主)`, sub: '极地大乱斗 · 璀璨翡翠 II' }];
 
     const mm = String(Math.floor(this.queueElapsedSec / 60)).padStart(2, '0');
     const ss = String(this.queueElapsedSec % 60).padStart(2, '0');
@@ -1413,20 +1608,21 @@ export class HeroSelectUI {
     const foundSoFar = Math.min(totalPlayers - 1, this.queueReadySlots * 2);
 
     this.container.innerHTML = `
-      <div class="wr-room-root ${isMatching ? 'is-matching' : ''}">
+      <div class="wr-room-root client-party-1to1 ${isMatching ? 'is-matching' : ''}">
         <div class="wr-room-bg">
           <img src="./assets/ui/lobby/queue_bg.jpg" alt="" />
+          <video class="wr-room-magic-vid" src="${isMatching ? './assets/video/queue_loop.mp4' : './assets/video/party_status_loop.mp4'}" autoplay loop muted playsinline></video>
           <div class="wr-room-scrim"></div>
         </div>
 
         <header class="wr-room-header">
           <div class="wr-room-head-left">
-            <button id="btn-back-home" type="button" class="wr-back-btn"><img class="wr-back-ico" src="./assets/ui/lobby/back.png" alt="" />主大厅</button>
+            <button id="btn-back-home" type="button" class="wr-back-btn"><img class="wr-back-ico" src="./assets/ui/client/btn_lobby_back.png" alt="" />主大厅</button>
             <div class="wr-room-mode-chip">
               <img src="${isFullRift ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png'}" alt="" />
               <div>
                 <strong>${isFullRift ? '5V5 经典匹配 · 召唤师峡谷' : '极地大乱斗 · 嚎哭深渊'}</strong>
-                <small>${isFullRift ? '匹配成功后自由选择上/野/中/下/辅五大分路' : '单路 1V1 极速团战对决'}</small>
+                <small>${isFullRift ? '设定偏好分路后寻找对局 · 匹配成功进入 BP 选人' : '匹配成功后进入极地选人阶段'}</small>
               </div>
             </div>
           </div>
@@ -1449,17 +1645,37 @@ export class HeroSelectUI {
             ${seats
               .map((s) => {
                 const isReady = s.isMe || (isMatching && s.order < this.queueReadySlots) || isMatchFound;
+                const bannerImg = s.isMe
+                  ? './assets/ui/client/current_player_banner.png'
+                  : isReady
+                    ? './assets/ui/lobby/banner_filled.png'
+                    : './assets/ui/lobby/banner_empty.png';
                 return `
                   <div class="wr-pedestal ${s.isMe ? 'me' : 'ai'} ${isReady ? 'ready' : ''}" data-seat-order="${s.order}">
-                    <img class="wr-pedestal-banner-bg" src="${isReady ? './assets/ui/lobby/banner_filled.png' : './assets/ui/lobby/banner_empty.png'}" alt="" />
+                    <img class="wr-pedestal-banner-bg" src="${bannerImg}" alt="" />
                     ${s.isMe ? `<img class="wr-crown" src="./assets/ui/lobby/crown.png" alt="房主" />` : ''}
-                    <div class="wr-pedestal-card">
+                    <div class="wr-pedestal-card summoner-only">
                       ${
                         s.isMe
-                          ? `<img class="wr-pedestal-splash" src="${splash}" alt="${hero.name}" />`
+                          ? `<div class="wr-summoner-medallion">
+                               <img class="wr-summoner-avatar-img" src="./assets/ui/lobby/summoner_icon.jpg" alt="${playerProf.nickname}" />
+                               <img class="wr-summoner-frame-img" src="./assets/ui/client/current_player_ring.png" alt="" />
+                               <img class="wr-summoner-rank-mini" src="./assets/ui/lobby/emblem_emerald.png" alt="翡翠" />
+                             </div>
+                             ${
+                               isFullRift
+                                 ? `<div class="wr-pref-role-strip" title="点击切换本局偏好分路">
+                                      ${ALL_ROLES.map((r) => {
+                                        const m = ROLE_META[r];
+                                        const act = r === this.playerRole;
+                                        return `<button type="button" class="wr-pref-role-btn ${act ? 'active' : ''}" data-pref-role="${r}" title="首选分路：${m.label}"><img src="${act ? m.activeIconPath : m.iconPath}" alt="${m.short}" /></button>`;
+                                      }).join('')}
+                                    </div>`
+                                 : ''
+                             }`
                           : `<div class="wr-pedestal-ai-crest">
-                               <img src="./assets/ui/lobby/ring_banner.png" class="wr-pedestal-ring" alt="" />
-                               <span class="wr-pedestal-ai-badge">${isReady ? 'AI' : '+'}</span>
+                               <img src="${isReady ? './assets/ui/client/player_joined.png' : './assets/ui/client/player_empty.png'}" class="wr-pedestal-ring" alt="" />
+                               <span class="wr-pedestal-ai-badge">${isReady ? '已就位' : '待匹配'}</span>
                              </div>`
                       }
                       <div class="wr-pedestal-check ${isReady ? 'show' : ''}">
@@ -1469,7 +1685,7 @@ export class HeroSelectUI {
                     <div class="wr-pedestal-base"></div>
                     <div class="wr-pedestal-meta">
                       <b>${s.name}</b>
-                      <small>${isReady && !s.isMe ? 'AI 队友已就位' : s.sub}</small>
+                      <small>${isReady && !s.isMe ? '队友已就位' : s.sub}</small>
                     </div>
                   </div>`;
               })
@@ -1498,13 +1714,12 @@ export class HeroSelectUI {
                 </div>`
               : `
                 <div class="wr-room-cta-row">
-                  <button id="btn-find-match" type="button" class="wr-find-match-btn">
-                    <span class="wr-play-cta-shine"></span>
-                    <strong>寻找对局</strong>
-                    <small>${isFullRift ? '自动补齐 9 名 AI · 匹配后选分路' : '自动匹配 AI 对手'}</small>
-                  </button>
-                  <button id="btn-direct-draft" type="button" class="hex-btn ghost wr-quick-skip-btn">
-                    ${isFullRift ? '跳过等待 · 选分路' : '快速选人'}
+                  <button id="btn-find-match" type="button" class="official-find-match-btn">
+                    <img class="fm-bg-img" src="./assets/ui/client/btn_find_match.png" alt="" />
+                    <span class="fm-label-stack">
+                      <strong>寻找对局</strong>
+                      <small>${isFullRift ? '匹配 10 名召唤师 · 成功后进入选人' : '匹配极地对手 · 成功后选人'}</small>
+                    </span>
                   </button>
                 </div>`
           }
@@ -1519,6 +1734,18 @@ export class HeroSelectUI {
       this.phase = 'home';
       audioManager.playSfx('ui_cancel');
       this.render();
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-pref-role]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (isMatching) return;
+        const r = btn.dataset.prefRole as RoleSlotId;
+        if (r === this.playerRole) return;
+        this.preferredSecondaryRole = this.playerRole;
+        this.selectPlayerRole(r, false);
+        audioManager.playSfx('role_primary');
+        this.render();
+      });
     });
 
     this.container.querySelectorAll('#map-theme-group .select-pill').forEach((el) => {
@@ -1542,12 +1769,6 @@ export class HeroSelectUI {
 
     this.container.querySelector('#btn-find-match')?.addEventListener('click', () => {
       this.startMatchmaking();
-    });
-
-    this.container.querySelector('#btn-direct-draft')?.addEventListener('click', () => {
-      audioManager.unlock();
-      if (this.mapTheme === 'mid') this.enterRoleSelectPhase();
-      else this.enterDraftPhase();
     });
 
     this.container.querySelector('#btn-cancel-queue')?.addEventListener('click', () => {
@@ -1583,7 +1804,8 @@ export class HeroSelectUI {
       <div class="wr-match-found-overlay" role="dialog" aria-label="匹配成功">
         <div class="wr-mf-card">
           <div class="wr-mf-ring-wrap">
-            <img class="wr-mf-outer-spin" src="./assets/ui/lobby/spinner_large.png" alt="" />
+            <img class="wr-mf-linework-spin" src="./assets/ui/client/celebration_linework.png" alt="" />
+            <img class="wr-mf-outer-spin" src="./assets/ui/client/celebration_ring.png" alt="" />
             <svg class="wr-mf-svg" viewBox="0 0 200 200" aria-hidden="true">
               <circle class="wr-mf-track" cx="100" cy="100" r="92"></circle>
               <circle id="wr-mf-arc" class="wr-mf-arc" cx="100" cy="100" r="92"
@@ -1593,14 +1815,14 @@ export class HeroSelectUI {
             <div class="wr-mf-orbit-ring">${orbitPips}</div>
             <div class="wr-mf-core">
               <img class="wr-mf-map-icon" src="${this.mapTheme === 'mid' ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png'}" alt="" />
-              <h2>匹配成功</h2>
+              <h2>找到对局</h2>
               <span id="wr-mf-count" class="wr-mf-count">${this.matchFoundReadyCount} / ${totalPlayers} 就绪</span>
               <strong id="wr-mf-sec" class="wr-mf-sec">${this.matchFoundCountdown}s</strong>
             </div>
           </div>
 
           <p class="wr-mf-sub">
-            ${this.mapTheme === 'mid' ? '全员集结完毕 · 接受后进入【选择分路】阶段' : '全员集结完毕 · 接受后进入极地大乱斗选人'}
+            ${this.mapTheme === 'mid' ? '全员集结完毕 · 接受后进入【分路落位 → BP 选人】' : '全员集结完毕 · 接受后进入【极地大乱斗选人】'}
           </p>
 
           <div class="wr-mf-actions">
@@ -1753,16 +1975,18 @@ export class HeroSelectUI {
   }
 
   /* ============================================================================
-   * 4. WILD RIFT 5V5 CHAMPION SELECT (Official Position Icons + Filter Tabs)
+   * 4. 1:1 OFFICIAL 5V5 PROGRESSIVE CHAMPION SELECT (Empty Slots -> Lock -> 5s Finalize)
    * ============================================================================ */
   private renderDraftScreen(): void {
-    const hero = getHeroConfig(this.playerHeroId);
-    prefetchChampionMeta(hero);
+    const hero = this.draftPlayerPicked ? getHeroConfig(this.playerHeroId) : null;
+    if (hero) prefetchChampionMeta(hero);
     const isFullRift = this.mapTheme === 'mid';
     const blues = this.roster.filter((r) => r.team === 'blue');
     const reds = this.roster.filter((r) => r.team === 'red');
     const activeRoleMeta = ROLE_META[this.playerRole];
     const recommendedSet = new Set(activeRoleMeta.recommendedHeroes);
+    const isFinalizing = this.draftStage === 'finalizing';
+    const maxSec = isFinalizing ? 5 : 35;
 
     const visibleHeroes =
       !isFullRift || this.draftFilterRole === 'all'
@@ -1778,49 +2002,71 @@ export class HeroSelectUI {
           });
 
     const renderTeamSlot = (slot: TeamRosterSlot) => {
-      const hCfg = getHeroConfig(slot.heroId);
       const roleInfo = ROLE_META[slot.role];
-      const avatarSrc = getHeroAvatarCandidates(hCfg)[0] ?? hCfg.avatarPath;
+      const revealed = slot.isHuman ? this.draftPlayerPicked : this.draftRevealedUids.has(slot.uid);
+      const locked = slot.isHuman ? this.draftPlayerLocked : revealed;
+      const isPicking =
+        !locked && (slot.uid === this.draftActiveUid || (slot.isHuman && this.draftStage === 'picking'));
+      const hCfg = revealed ? getHeroConfig(slot.heroId) : null;
+      const avatarSrc = hCfg
+        ? (getHeroAvatarCandidates(hCfg)[0] ?? hCfg.avatarPath)
+        : './assets/ui/client/player_empty.png';
+      const spinnerSrc = slot.isHuman
+        ? './assets/ui/client/slot_spinner_gold.png'
+        : slot.team === 'blue'
+          ? './assets/ui/client/slot_spinner_blue.png'
+          : './assets/ui/client/slot_spinner_red.png';
+      const magicSrc = slot.isHuman
+        ? './assets/ui/client/slot_magic_gold.png'
+        : slot.team === 'blue'
+          ? './assets/ui/client/slot_magic_blue.png'
+          : './assets/ui/client/slot_magic_red.png';
       return `
-        <div class="draft-slot ${slot.team} ${slot.isHuman ? 'human' : ''}">
+        <div class="draft-slot ${slot.team} ${slot.isHuman ? 'human' : ''} ${!revealed ? 'empty-pick' : ''} ${isPicking ? 'picking-now' : ''} ${locked ? 'locked-in' : ''}">
+          ${isPicking ? `<img class="draft-slot-magic-bg" src="${magicSrc}" alt="" />` : ''}
           <span class="draft-role-pill icon-pill" title="${roleInfo.label}">
             <img src="${slot.isHuman ? roleInfo.activeIconPath : roleInfo.iconPath}" alt="${roleInfo.short}" />
           </span>
-          <img class="draft-slot-avatar" src="${avatarSrc}" alt="${hCfg.name}" />
+          <div class="draft-slot-av-wrap">
+            <img class="draft-slot-avatar ${!revealed ? 'placeholder' : ''}" src="${avatarSrc}" alt="${hCfg?.name ?? '待选'}" />
+            <img class="draft-slot-ring" src="./assets/ui/client/slot_ring.png" alt="" />
+            ${isPicking ? `<img class="draft-slot-spinner" src="${spinnerSrc}" alt="" />` : ''}
+          </div>
           <div class="draft-slot-meta">
-            <b>${hCfg.name}</b>
+            <b>${hCfg ? `${hCfg.name}${locked ? ' ✓' : ''}` : slot.isHuman ? '请选择英雄...' : isPicking ? '正在选人...' : '等待中...'}</b>
             <small>${slot.isHuman ? '你 · ' + roleInfo.label : slot.displayName + ' · ' + roleInfo.label}</small>
           </div>
         </div>`;
     };
 
+    const headerTitle = isFinalizing
+      ? `最终整备 · 即将进入峡谷`
+      : this.draftPlayerPicked
+        ? `已预选 ${hero!.name} · 请点击锁定`
+        : isFullRift
+          ? `英雄选择 · ${activeRoleMeta.label}`
+          : '极地大乱斗 · 英雄选择';
+
+    const headerSub = isFinalizing
+      ? '全员锁定完毕！可微调基石符文、召唤师技能与皮肤，倒计时结束自动出发'
+      : '10 席位逐轮选人中 · 点击英雄预览语音与 3D 官模，选好后点击官方锁定按钮';
+
     this.container.innerHTML = `
-      <div class="wr-timer-track draft">
-        <div class="wr-timer-fill draft-anim"></div>
+      <div class="draft-backlight-layer" aria-hidden="true">
+        <img src="./assets/ui/client/cs_backlight_blue.png" alt="" />
+      </div>
+      <div class="wr-timer-track draft ${isFinalizing ? 'finalizing' : ''}">
+        <div id="wr-draft-timer-fill" class="wr-timer-fill" style="width:${(this.draftTimerSec / maxSec) * 100}%"></div>
       </div>
 
       <header class="select-header draft-header">
         <div class="select-brand">
-          <h1>${isFullRift ? `选人阶段 · ${activeRoleMeta.label}` : '选人阶段 · 嚎哭深渊'}</h1>
-          <span>${isFullRift ? '双方 10 英雄自动补齐不重复 · 点击右侧切换分路' : '嚎哭深渊 1V1 极速单路对决 · 自由选择出战英雄与召唤师技能'}</span>
+          <h1>${headerTitle}</h1>
+          <span>${headerSub}</span>
         </div>
         <div class="select-controls-top">
-          ${
-            isFullRift
-              ? `
-            <div class="select-pill-group wr-draft-role-switch" id="draft-lane-group" title="切换你的分路">
-              ${ALL_ROLES.map((r) => {
-                const m = ROLE_META[r];
-                const isSel = this.playerRole === r;
-                return `
-                  <button type="button" class="select-pill wr-role-pill-btn ${isSel ? 'active' : ''}" data-role="${r}" title="切换到${m.label}">
-                    <img src="${isSel ? m.activeIconPath : m.iconPath}" alt="" />
-                    <span>${m.label}</span>
-                  </button>`;
-              }).join('')}
-            </div>`
-              : ''
-          }
+          <span class="wr-countdown-pill ${isFinalizing ? 'final' : ''}">${isFinalizing ? '整备' : '选人'} <strong id="wr-draft-sec">${this.draftTimerSec}s</strong></span>
+          ${hero ? `<button id="btn-draft-toggle-3d" type="button" class="select-pill ${this.draftShow3dModal ? 'active' : ''}">3D 展示</button>` : ''}
           <button id="btn-back-lobby" type="button" class="select-pill">${isFullRift ? '↩ 重选分路' : '↩ 返回房间'}</button>
         </div>
       </header>
@@ -1853,15 +2099,15 @@ export class HeroSelectUI {
               : ''
           }
 
-          <div class="hero-grid draft-grid ${visibleHeroes.length <= 5 ? 'single-row' : ''}" id="hero-grid" style="--grid-cols:${Math.min(5, Math.max(3, visibleHeroes.length))}"></div>
+          <div class="hero-grid draft-grid ${visibleHeroes.length <= 5 ? 'single-row' : ''} ${this.draftPlayerLocked ? 'locked-grid' : ''}" id="hero-grid" style="--grid-cols:${Math.min(5, Math.max(3, visibleHeroes.length))}"></div>
 
           <div class="draft-bottom-bar">
             <div class="draft-hero-brief">
-              <img id="detail-avatar" class="draft-brief-avatar" alt="${hero.name}" />
+              <img id="detail-avatar" class="draft-brief-avatar ${!hero ? 'placeholder' : ''}" src="${hero ? (getHeroAvatarCandidates(hero)[0] ?? hero.avatarPath) : './assets/ui/client/player_empty.png'}" alt="${hero?.name ?? '待选'}" />
               <div class="draft-brief-info">
                 <div class="draft-brief-name">
-                  <strong>${hero.name}</strong>
-                  <span>${hero.title} · ${hero.role}</span>
+                  <strong>${hero ? hero.name : '请选择英雄'}</strong>
+                  <span>${hero ? `${hero.title} · ${hero.role}` : `${activeRoleMeta.label} · 点击上方头像预选`}</span>
                 </div>
                 <div class="draft-skill-strip" id="detail-skills-list"></div>
               </div>
@@ -1890,11 +2136,16 @@ export class HeroSelectUI {
                     : ''
                 }
               </div>
-              <select id="keystone-select" title="核心基石符文（征服者/电刑/致命节奏/不灭之握）">
-                ${KEYSTONE_LIST.map((k) => `<option value="${k.id}" ${k.id === this.playerKeystone ? 'selected' : ''}>${k.name}</option>`).join('')}
-              </select>
+              <div class="keystone-icon-picker" id="keystone-select" title="点击切换 4 大官方核心基石符文">
+                ${KEYSTONE_LIST.map(
+                  (k) => `
+                  <button type="button" class="rune-chip ${k.id === this.playerKeystone ? 'active' : ''}" data-rune="${k.id}" title="${k.name}：${k.desc}">
+                    <img src="${k.iconPath}" alt="${k.name}" />
+                  </button>`,
+                ).join('')}
+              </div>
               ${
-                hero.skins && hero.skins.length > 1
+                hero && hero.skins && hero.skins.length > 1
                   ? `<select id="skin-select" title="皮肤模型">
                       ${hero.skins
                         .map(
@@ -1905,8 +2156,9 @@ export class HeroSelectUI {
                     </select>`
                   : ''
               }
-              <button id="btn-enter-rift" type="button" class="hex-btn primary draft-lock-btn">
-                锁定英雄 · 进入峡谷
+              <button id="btn-enter-rift" type="button" class="official-lockin-btn ${!this.draftPlayerPicked ? 'disabled' : isFinalizing ? 'finalizing' : ''}" ${!this.draftPlayerPicked ? 'disabled' : ''}>
+                <img class="lockin-bg-img" src="${!this.draftPlayerPicked ? './assets/ui/client/btn_lockin_disable.png' : './assets/ui/client/btn_lockin.png'}" alt="" />
+                <span>${!this.draftPlayerPicked ? '请先选英雄' : isFinalizing ? `立即出发 (${this.draftTimerSec}s)` : `锁定 ${hero!.name}`}</span>
               </button>
             </div>
           </div>
@@ -1917,7 +2169,35 @@ export class HeroSelectUI {
           <div class="draft-slot-list">${reds.map(renderTeamSlot).join('')}</div>
         </aside>
       </div>
+      ${
+        this.draftShow3dModal && hero
+          ? `<div class="wr-modal-backdrop" id="draft-3d-backdrop">
+              <div class="draft-3d-modal">
+                <div class="wr-modal-header">
+                  <h2>${hero.name} · ${hero.title}（官方 3D 骨骼舞台 · 拖动旋转）</h2>
+                  <button type="button" class="wr-close-btn" id="btn-close-draft-3d"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+                </div>
+                <div id="draft-stage-3d" class="wr-stage-3d-host large"></div>
+              </div>
+            </div>`
+          : ''
+      }
     `;
+
+    // Mount live 3D champion showcase modal when toggled
+    if (this.draftShow3dModal && hero) {
+      const host = this.container.querySelector<HTMLElement>('#draft-stage-3d');
+      if (host) this.stage3d.mount(host, hero.id, this.playerSkinId);
+      const close3d = () => {
+        this.draftShow3dModal = false;
+        this.stage3d.unmount();
+        this.render();
+      };
+      this.container.querySelector('#btn-close-draft-3d')?.addEventListener('click', close3d);
+      this.container.querySelector('#draft-3d-backdrop')?.addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) close3d();
+      });
+    }
 
     // Bind Summoner Spell icons
     bindImageWithFallback(this.container.querySelector('#pick-flash-img') as HTMLImageElement, getSummonerIconCandidates('flash'));
@@ -1936,6 +2216,16 @@ export class HeroSelectUI {
       });
     });
 
+    // Bind Official 4 Keystone Rune Icon Buttons
+    this.container.querySelectorAll<HTMLButtonElement>('.rune-chip[data-rune]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.playerKeystone = btn.dataset.rune as KeystoneId;
+        audioManager.playSfx('ui_click');
+        this.rebuildRoster();
+        this.render();
+      });
+    });
+
     // Bind Position filter tabs
     this.container.querySelectorAll<HTMLButtonElement>('.wr-filter-chip[data-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1945,16 +2235,20 @@ export class HeroSelectUI {
       });
     });
 
-    // Bind Hero Grid
+    // Bind Hero Grid (only revealed AI picks show 队友/敌方 tags!)
     const grid = this.container.querySelector('#hero-grid')!;
-    const allyHeroSet = new Set(blues.filter((b) => !b.isHuman).map((b) => b.heroId));
-    const enemyHeroSet = new Set(reds.map((r) => r.heroId));
+    const allyHeroSet = new Set(
+      blues.filter((b) => !b.isHuman && this.draftRevealedUids.has(b.uid)).map((b) => b.heroId),
+    );
+    const enemyHeroSet = new Set(reds.filter((r) => this.draftRevealedUids.has(r.uid)).map((r) => r.heroId));
 
     for (const h of visibleHeroes) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'hero-card';
-      if (h.id === this.playerHeroId) btn.classList.add('selected-player');
+      btn.dataset.heroId = h.id;
+      const isMine = this.draftPlayerPicked && h.id === this.playerHeroId;
+      if (isMine) btn.classList.add('selected-player');
       else if (allyHeroSet.has(h.id)) btn.classList.add('selected-ally');
       else if (enemyHeroSet.has(h.id)) btn.classList.add('selected-enemy');
       if (isFullRift && recommendedSet.has(h.id)) btn.classList.add('lane-rec');
@@ -1967,13 +2261,12 @@ export class HeroSelectUI {
       const foot = document.createElement('div');
       foot.className = 'hero-card-foot';
       foot.innerHTML = `<span class="hero-card-name">${h.name}</span><span class="hero-card-role">${h.role}</span>`;
-
       btn.append(img, foot);
 
-      if (h.id === this.playerHeroId) {
+      if (isMine) {
         const tag = document.createElement('span');
         tag.className = 'hero-pick-tag player';
-        tag.textContent = '已选';
+        tag.textContent = this.draftPlayerLocked ? '已锁定' : '预选';
         btn.appendChild(tag);
       } else if (allyHeroSet.has(h.id)) {
         const tag = document.createElement('span');
@@ -1988,13 +2281,15 @@ export class HeroSelectUI {
       }
 
       btn.addEventListener('click', () => {
+        if (this.draftPlayerLocked) return;
         audioManager.unlock();
+        this.draftPlayerPicked = true;
         this.playerHeroId = h.id;
-        this.showcaseHeroId = h.id;
         this.playerSkinId = h.skins?.[0]?.id ?? 'classic';
         this.playerKeystone = getRecommendedKeystone(h.id);
         if (!this.summonerManuallyPicked && this.playerRole !== 'roam') {
-          this.secondarySummoner = h.id === 'ezreal' || h.id === 'vayne' ? 'heal' : ROLE_META[this.playerRole].defaultSummoner;
+          this.secondarySummoner =
+            h.id === 'ezreal' || h.id === 'vayne' ? 'heal' : ROLE_META[this.playerRole].defaultSummoner;
         }
         audioManager.playChampionChooseVo(h);
         this.rebuildRoster();
@@ -2004,70 +2299,59 @@ export class HeroSelectUI {
       grid.appendChild(btn);
     }
 
-    // Bind selected hero avatar & 4 skill icons
-    const detailAvatar = this.container.querySelector('#detail-avatar') as HTMLImageElement;
-    bindImageWithFallback(detailAvatar, getHeroAvatarCandidates(hero));
-
+    // Bind selected hero 4 skill icons when picked
     const skillsList = this.container.querySelector('#detail-skills-list')!;
-    for (const slot of ['Q', 'W', 'E', 'R'] as SkillSlot[]) {
-      const sk = hero.skills[slot];
-      const chip = document.createElement('div');
-      chip.className = 'draft-skill-chip';
-      chip.title = `[${slot}] ${sk.name}：${sk.shortDesc}`;
-      const icon = document.createElement('img');
-      icon.alt = sk.name;
-      bindImageWithFallback(icon, getSkillIconCandidates(hero, slot));
-      const key = document.createElement('span');
-      key.textContent = slot;
-      chip.append(icon, key);
-      skillsList.appendChild(chip);
+    if (hero) {
+      for (const slot of ['Q', 'W', 'E', 'R'] as SkillSlot[]) {
+        const sk = hero.skills[slot];
+        const chip = document.createElement('div');
+        chip.className = 'draft-skill-chip';
+        chip.title = `[${slot}] ${sk.name}：${sk.shortDesc}`;
+        const icon = document.createElement('img');
+        icon.alt = sk.name;
+        bindImageWithFallback(icon, getSkillIconCandidates(hero, slot));
+        const key = document.createElement('span');
+        key.textContent = slot;
+        chip.append(icon, key);
+        skillsList.appendChild(chip);
+      }
     }
 
-    // Bind Role switch pills in draft header
-    this.container.querySelectorAll('#draft-lane-group .select-pill').forEach((el) => {
-      el.addEventListener('click', () => {
-        const nextRole = (el as HTMLElement).dataset.role as RoleSlotId;
-        audioManager.playSfx('ui_click');
-        this.selectPlayerRole(nextRole, false);
-        this.render();
-      });
+    this.container.querySelector('#btn-draft-toggle-3d')?.addEventListener('click', () => {
+      this.draftShow3dModal = !this.draftShow3dModal;
+      audioManager.playSfx('ui_click');
+      this.render();
     });
 
     this.container.querySelector('#btn-back-lobby')?.addEventListener('click', () => {
+      this.clearTimers();
+      this.draftShow3dModal = false;
+      this.stage3d.unmount();
       audioManager.playSfx('ui_cancel');
       if (isFullRift) this.enterRoleSelectPhase();
       else {
-        audioManager.stopBgm();
+        audioManager.playBgm('home_lobby');
         this.phase = 'room';
         this.render();
       }
     });
 
-    this.container.querySelector('#keystone-select')?.addEventListener('change', (ev) => {
-      this.playerKeystone = (ev.target as HTMLSelectElement).value as KeystoneId;
-      this.rebuildRoster();
-    });
-
     this.container.querySelector('#skin-select')?.addEventListener('change', (ev) => {
       this.playerSkinId = (ev.target as HTMLSelectElement).value;
       this.rebuildRoster();
+      if (this.draftShow3dModal && hero) {
+        void this.stage3d.loadChampion(hero.id, this.playerSkinId);
+      }
     });
 
     this.container.querySelector('#btn-enter-rift')?.addEventListener('click', () => {
+      if (!this.draftPlayerPicked) return;
       audioManager.unlock();
-      audioManager.playSfx('champ_lock');
-      this.rebuildRoster();
-      this.onEnterRift({
-        playerHeroId: this.playerHeroId,
-        enemyHeroId: this.enemyHeroId,
-        playerSkinId: this.playerSkinId,
-        playerLane: ROLE_META[this.playerRole].lane,
-        playerRole: this.playerRole,
-        secondarySummoner: this.secondarySummoner,
-        mapTheme: this.mapTheme,
-        quality: this.quality,
-        roster: this.roster.map((r) => ({ ...r })),
-      });
+      if (!this.draftPlayerLocked) {
+        this.lockPlayerDraftPick();
+      } else {
+        this.launchOfflineMatch();
+      }
     });
   }
 }

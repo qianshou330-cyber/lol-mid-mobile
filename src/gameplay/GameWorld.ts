@@ -94,6 +94,7 @@ import type {
   SurrenderVoteState,
   TeamRosterSlot,
 } from '../types/game';
+import { NexusExplosionCinematic } from '../engine/NexusExplosionCinematic';
 import { BattlefieldManager, CoreStructureEntity, MinionEntity, TurretEntity } from './BattlefieldManager';
 import {
   isStructureKind,
@@ -113,6 +114,9 @@ export interface WorldCallbacks {
   onAnnounce: (text: string, tone: 'gold' | 'blue' | 'red', iconPath?: string) => void;
   onMatchEnd: (winner: Team, snapshot: HudSnapshot) => void;
   onHeroSwapped: (heroId: HeroId) => void;
+  onNexusCinematicStart?: (winner: Team, loserTeam: Team) => void;
+  onNexusScreenFlash?: (color: string) => void;
+  onNexusRevealCrest?: (winner: Team, theme: MapTheme, localTeam: Team) => void;
 }
 
 const FLASH_INDICATOR_CFG: SkillConfig = {
@@ -176,6 +180,7 @@ export class GameWorld implements CombatContext {
   private readonly projectiles: ProjectileSystem;
   private readonly castIndicator: CastIndicator3D;
   private readonly jungle: JungleManager;
+  private readonly nexusCinematic: NexusExplosionCinematic;
 
   private mapRoot: THREE.Group | null = null;
   private mapHandle: BuiltBattlefieldMap | null = null;
@@ -264,6 +269,7 @@ export class GameWorld implements CombatContext {
     this.projectiles = new ProjectileSystem(this.scene);
     this.castIndicator = new CastIndicator3D(this.scene);
     this.jungle = new JungleManager(this.scene);
+    this.nexusCinematic = new NexusExplosionCinematic(this.scene);
   }
 
   public setTargetPriority(mode: TargetPriorityMode): void {
@@ -1831,8 +1837,13 @@ export class GameWorld implements CombatContext {
         this.updateCastIndicatorVisual();
       }
       this.mapHandle?.update?.(dt, heroPosList);
+      const cinDt = Math.min(0.22, Math.max(0.001, rawDt));
+      if (this.battlefield && this.nexusCinematic.isActive()) {
+        for (const c of this.battlefield.coreStructures) c.update(cinDt, this);
+      }
+      this.nexusCinematic.update(cinDt, this.renderEngine.camera);
       this.vfx.update(dt);
-      this.renderEngine.followTarget(this.playerHero.position, dt);
+      this.renderEngine.followTarget(this.playerHero.position, this.nexusCinematic.isActive() ? cinDt : dt);
       this.renderEngine.tickDynamicGovernor(rawDt);
       this.renderEngine.render();
 
@@ -1997,6 +2008,10 @@ export class GameWorld implements CombatContext {
       }
 
       this.mapHandle?.update?.(dt, heroPosList);
+    } else if (this.battlefield) {
+      for (const c of this.battlefield.coreStructures) {
+        c.update(dt, this);
+      }
     }
 
     // Host broadcasts compressed authoritative state snapshot at 20Hz
@@ -2008,8 +2023,13 @@ export class GameWorld implements CombatContext {
       }
     }
 
+    const cinDt = Math.min(0.22, Math.max(0.001, rawDt));
+    if (this.battlefield && this.nexusCinematic.isActive()) {
+      for (const c of this.battlefield.coreStructures) c.update(cinDt, this);
+    }
+    this.nexusCinematic.update(cinDt, this.renderEngine.camera);
     this.vfx.update(dt);
-    this.renderEngine.followTarget(this.playerHero.position, dt);
+    this.renderEngine.followTarget(this.playerHero.position, this.nexusCinematic.isActive() ? cinDt : dt);
     this.renderEngine.tickDynamicGovernor(rawDt);
     this.renderEngine.render();
 
@@ -2082,18 +2102,107 @@ export class GameWorld implements CombatContext {
     }
   }
 
-  private finishMatch(winner: Team): void {
-    if (this.winner) return;
-    this.winner = winner;
+  private pendingWinnerSnap: { winner: Team; snap: HudSnapshot } | null = null;
+
+  private startNexusExplosionSequence(winner: Team, overridePos?: THREE.Vector3): void {
+    const loserTeam: Team = winner === 'blue' ? 'red' : 'blue';
+    const loserNexus =
+      this.battlefield?.coreStructures.find((c) => c.team === loserTeam && c.kind === 'nexus') ?? null;
+    const fallbackTarget =
+      loserNexus?.position ??
+      this.battlefield?.turrets.find((t) => t.team === loserTeam)?.position ??
+      this.playerHero?.position ??
+      new THREE.Vector3();
+    const targetPos = overridePos ? overridePos.clone() : fallbackTarget.clone();
+
+    if (loserNexus) {
+      loserNexus.alive = false;
+      loserNexus.hp = 0;
+      loserNexus.beginNexusPreDetonate();
+    }
+
     this.activeAimSlot = null;
     this.castIndicator.hide();
     this.holdingAutoAttack = false;
-    this.playSfx('kill');
-    if (this.netRole === 'host' && this.onHostBroadcastState) {
-      this.onHostBroadcastState(this.packWorldStatePacket());
+    this.vfx.setTargetLockRing(null, 0.8);
+
+    const finalSnap = this.buildHudSnapshot();
+    this.pendingWinnerSnap = { winner, snap: finalSnap };
+
+    // Pan & zoom cinematic camera onto the dying Nexus + hide gameplay HUD
+    this.renderEngine.startCinematicFocus({ x: targetPos.x, y: 2.2, z: targetPos.z }, 0.72);
+    this.callbacks.onNexusCinematicStart?.(winner, loserTeam);
+
+    this.nexusCinematic.start(targetPos, loserTeam, {
+      onDetonate: () => {
+        if (loserNexus) {
+          loserNexus.shatterIntoRuins();
+        }
+      },
+      onRevealCrest: () => {
+        this.callbacks.onNexusRevealCrest?.(winner, this.currentTheme, this.localTeam);
+      },
+      onShowDashboard: () => {
+        if (this.pendingWinnerSnap) {
+          const { winner: w, snap } = this.pendingWinnerSnap;
+          this.pendingWinnerSnap = null;
+          this.callbacks.onMatchEnd(w, snap);
+        }
+      },
+      onCameraShake: (intensity, durationSec) => {
+        this.renderEngine.triggerCameraShake(intensity, durationSec);
+      },
+      onScreenFlash: (color) => {
+        this.callbacks.onNexusScreenFlash?.(color);
+      },
+      onPlaySfx: (sfx) => {
+        this.playSfx(sfx);
+      },
+    });
+  }
+
+  public skipCinematicToDashboard(): void {
+    if (this.pendingWinnerSnap) {
+      const { winner, snap } = this.pendingWinnerSnap;
+      this.pendingWinnerSnap = null;
+      this.callbacks.onMatchEnd(winner, snap);
     }
-    const snap = this.buildHudSnapshot();
-    this.callbacks.onMatchEnd(winner, snap);
+  }
+
+  /** Used strictly by automated visual verification (?verify=1) to inspect official destroyed Inhibitor & Nexus explosion */
+  public verifyDestroyInhibitorAndFocus(team: Team = 'red'): void {
+    const inh = this.battlefield?.coreStructures.find((c) => c.team === team && c.kind === 'inhibitor');
+    if (!inh) return;
+    inh.markDestroyed();
+    this.renderEngine.setCameraPeekTarget(inh.position.x, inh.position.z);
+    this.renderEngine.followTarget(inh.position, 0.016, true);
+    this.vfx.spawnRing(inh.position, 0.8, 5.5, team === 'blue' ? 0x38bdf8 : 0xf43f5e, 0.75);
+  }
+
+  public verifyTriggerNexusExplosion(winner: Team = 'blue'): void {
+    this.renderEngine.clearCameraPeek();
+    this.finishMatch(winner);
+  }
+
+  private finishMatch(winner: Team): void {
+    if (this.winner) return;
+    this.winner = winner;
+    const loserTeam: Team = winner === 'blue' ? 'red' : 'blue';
+    const loserNexus =
+      this.battlefield?.coreStructures.find((c) => c.team === loserTeam && c.kind === 'nexus') ?? null;
+    const pos =
+      loserNexus?.position ??
+      this.battlefield?.turrets.find((t) => t.team === loserTeam)?.position ??
+      this.playerHero?.position ??
+      new THREE.Vector3();
+
+    if (this.netRole === 'host') {
+      this.pendingNetEvents.push({ kind: 'nexus_explode', winner, loserTeam, x: pos.x, z: pos.z });
+      if (this.onHostBroadcastState) {
+        this.onHostBroadcastState(this.packWorldStatePacket());
+      }
+    }
+    this.startNexusExplosionSequence(winner, pos);
   }
 
   // ===== CombatContext implementation =====
@@ -3104,7 +3213,7 @@ export class GameWorld implements CombatContext {
       this.guestHeroTargets.set(h.uid, { x: nh.x, z: nh.z, yaw: nh.yaw, moving: nh.moving });
     }
 
-    // 2. Sync structures (turrets/inhibitors/nexuses)
+    // 2. Sync structures (turrets/inhibitors/nexuses) including official destroyed crater ruins
     if (this.battlefield) {
       const structs = this.battlefield.getAllStructures();
       for (const ns of packet.structures) {
@@ -3114,7 +3223,11 @@ export class GameWorld implements CombatContext {
         s.maxHp = ns.maxHp;
         if (s.alive !== ns.alive) {
           s.alive = ns.alive;
-          s.root.visible = ns.alive;
+          if (s instanceof CoreStructureEntity) {
+            s.syncVisualStateFromAlive();
+          } else {
+            s.root.visible = ns.alive;
+          }
         }
       }
     }
@@ -3218,17 +3331,16 @@ export class GameWorld implements CombatContext {
           if (this.quickChats.length > 5) this.quickChats.shift();
           this.playSfx('ping_alert');
         }
+      } else if (ev.kind === 'nexus_explode' && !this.winner) {
+        this.winner = ev.winner;
+        this.startNexusExplosionSequence(ev.winner, new THREE.Vector3(ev.x, 0, ev.z));
       }
     }
 
-    // 6. Trigger Victory/Defeat modal cleanly when Host announces winner
+    // 6. Trigger 4.2s Nexus Explosion Cinematic if Host announced winner without prior event
     if (packet.winner && !this.winner) {
       this.winner = packet.winner;
-      this.activeAimSlot = null;
-      this.castIndicator.hide();
-      this.holdingAutoAttack = false;
-      this.playSfx('kill');
-      this.callbacks.onMatchEnd(packet.winner, this.buildHudSnapshot());
+      this.startNexusExplosionSequence(packet.winner);
     }
   }
 
@@ -3468,7 +3580,10 @@ export class GameWorld implements CombatContext {
     this.quickChats = [];
     this.surrenderVote = null;
     this.surrenderVoters.clear();
+    this.pendingWinnerSnap = null;
+    this.nexusCinematic.dispose();
     this.renderEngine.clearCameraPeek();
+    this.renderEngine.clearCinematicFocus();
     this.castIndicator.hide();
     this.disposeLaneGuidanceVisual();
     this.jungle.clear();

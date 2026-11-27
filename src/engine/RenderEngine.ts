@@ -165,6 +165,12 @@ export class RenderEngine {
 
   private peekTarget: { x: number; z: number } | null = null;
   private mirroredView = false;
+  private cinematicTarget: { x: number; y: number; z: number } | null = null;
+  private cinematicZoom = 1.0;
+  private currentZoom = 1.0;
+  private shakeIntensity = 0;
+  private shakeTimer = 0;
+  private shakeDuration = 0.001;
 
   public setMirroredView(mirrored: boolean): void {
     this.mirroredView = mirrored;
@@ -182,29 +188,67 @@ export class RenderEngine {
     this.peekTarget = null;
   }
 
+  public startCinematicFocus(pos: { x: number; y?: number; z: number }, zoomFactor = 0.72): void {
+    this.peekTarget = null;
+    this.cinematicTarget = { x: pos.x, y: pos.y ?? 1.8, z: pos.z };
+    this.cinematicZoom = zoomFactor;
+  }
+
+  public clearCinematicFocus(): void {
+    this.cinematicTarget = null;
+    this.cinematicZoom = 1.0;
+    this.currentZoom = 1.0;
+    this.shakeTimer = 0;
+    this.shakeIntensity = 0;
+  }
+
+  public triggerCameraShake(intensity: number, durationSec: number): void {
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    this.shakeDuration = Math.max(0.05, durationSec);
+    this.shakeTimer = Math.max(this.shakeTimer, durationSec);
+  }
+
   public getCameraFocus(): { x: number; z: number } {
     return { x: this.cameraTarget.x, z: this.cameraTarget.z };
   }
 
   public followTarget(pos: THREE.Vector3, dt: number, instant = false): void {
-    const desiredX = this.peekTarget ? this.peekTarget.x : pos.x;
-    const desiredZ = this.peekTarget ? this.peekTarget.z : pos.z;
+    const desiredX = this.cinematicTarget ? this.cinematicTarget.x : this.peekTarget ? this.peekTarget.x : pos.x;
+    const desiredY = this.cinematicTarget ? this.cinematicTarget.y : 0.8;
+    const desiredZ = this.cinematicTarget ? this.cinematicTarget.z : this.peekTarget ? this.peekTarget.z : pos.z;
+    const targetZoom = this.cinematicTarget ? this.cinematicZoom : 1.0;
+
     if (instant) {
-      this.cameraTarget.set(desiredX, 0.8, desiredZ);
+      this.cameraTarget.set(desiredX, desiredY, desiredZ);
+      this.currentZoom = targetZoom;
     } else {
-      const rate = this.peekTarget ? 14.0 : 8.5;
+      const rate = this.cinematicTarget ? 7.2 : this.peekTarget ? 14.0 : 8.5;
       const alpha = 1 - Math.exp(-rate * dt);
       this.cameraTarget.x += (desiredX - this.cameraTarget.x) * alpha;
+      this.cameraTarget.y += (desiredY - this.cameraTarget.y) * alpha;
       this.cameraTarget.z += (desiredZ - this.cameraTarget.z) * alpha;
+      this.currentZoom += (targetZoom - this.currentZoom) * (1 - Math.exp(-4.5 * dt));
     }
 
-    const offsetZ = this.mirroredView ? -this.cameraOffset.z : this.cameraOffset.z;
+    let shakeX = 0;
+    let shakeY = 0;
+    let shakeZ = 0;
+    if (this.shakeTimer > 0) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      const decay = this.shakeTimer / this.shakeDuration;
+      const amp = this.shakeIntensity * decay * decay;
+      shakeX = (Math.random() - 0.5) * 2 * amp;
+      shakeY = (Math.random() - 0.5) * 1.4 * amp;
+      shakeZ = (Math.random() - 0.5) * 2 * amp;
+    }
+
+    const offsetZ = (this.mirroredView ? -this.cameraOffset.z : this.cameraOffset.z) * this.currentZoom;
     this.camera.position.set(
-      this.cameraTarget.x + this.cameraOffset.x,
-      this.cameraOffset.y,
-      this.cameraTarget.z + offsetZ,
+      this.cameraTarget.x + this.cameraOffset.x * this.currentZoom + shakeX,
+      this.cameraOffset.y * this.currentZoom + shakeY,
+      this.cameraTarget.z + offsetZ + shakeZ,
     );
-    this.camera.lookAt(this.cameraTarget);
+    this.camera.lookAt(this.cameraTarget.x + shakeX * 0.35, this.cameraTarget.y, this.cameraTarget.z + shakeZ * 0.35);
 
     // Texel-snap shadow frustum so dynamic shadows never shimmer while walking
     if (this.sunLight.castShadow) {

@@ -427,10 +427,15 @@ export class CoreStructureEntity extends BaseNpcUnit {
   public readonly prereqAll?: string[];
   public readonly prereqAnyDestroyed?: string[];
   public readonly crystal: THREE.Object3D;
+  private readonly intactGroup: THREE.Group;
+  private readonly destroyedGroup: THREE.Group;
   private readonly shieldRing: THREE.Mesh;
   public respawnTimer = 0;
   public justRespawned = false;
   public backdoorPopupCooldown = 0;
+  private preDetonateActive = false;
+  private preDetonateElapsed = 0;
+  private shattered = false;
 
   constructor(spec: RiftStructureSpec, scene: THREE.Scene) {
     const vis =
@@ -456,6 +461,8 @@ export class CoreStructureEntity extends BaseNpcUnit {
     this.prereqAll = spec.prereqAll;
     this.prereqAnyDestroyed = spec.prereqAnyDestroyed;
     this.crystal = vis.crystal;
+    this.intactGroup = vis.intactGroup;
+    this.destroyedGroup = vis.destroyedGroup;
     scene.add(this.root);
 
     this.shieldRing = new THREE.Mesh(
@@ -473,11 +480,46 @@ export class CoreStructureEntity extends BaseNpcUnit {
     scene.add(this.shieldRing);
   }
 
+  /** Starts violent pre-explosion Nexus shaking right before shattering into official Destroyed.obj ruins */
+  public beginNexusPreDetonate(): void {
+    this.preDetonateActive = true;
+    this.preDetonateElapsed = 0;
+    this.shattered = false;
+    this.intactGroup.visible = true;
+    this.destroyedGroup.visible = false;
+    this.shieldRing.visible = false;
+  }
+
+  /** Swaps intact Nexus/Inhibitor into official Riot Destroyed.obj crater ruins */
+  public shatterIntoRuins(): void {
+    this.preDetonateActive = false;
+    this.shattered = true;
+    this.intactGroup.position.set(0, 0, 0);
+    this.intactGroup.visible = false;
+    this.destroyedGroup.visible = true;
+    this.shieldRing.visible = false;
+  }
+
+  public syncVisualStateFromAlive(): void {
+    if (this.alive) {
+      this.preDetonateActive = false;
+      this.shattered = false;
+      this.intactGroup.position.set(0, 0, 0);
+      this.intactGroup.visible = true;
+      this.destroyedGroup.visible = false;
+    } else if (!this.preDetonateActive) {
+      this.shatterIntoRuins();
+    }
+  }
+
   public markDestroyed(): void {
     this.alive = false;
     this.hp = 0;
     if (this.kind === 'inhibitor') {
       this.respawnTimer = INHIBITOR_RESPAWN_SEC;
+      this.shatterIntoRuins();
+    } else {
+      this.beginNexusPreDetonate();
     }
   }
 
@@ -494,19 +536,34 @@ export class CoreStructureEntity extends BaseNpcUnit {
         this.alive = true;
         this.hp = this.maxHp;
         this.justRespawned = true;
+        this.syncVisualStateFromAlive();
         if (ctx.isNearCamera(this.position, 40)) {
           ctx.vfx.spawnRing(this.position, 0.6, 5.2, this.team === 'blue' ? 0x38bdf8 : 0xf43f5e, 0.6);
         }
       }
     }
 
-    const nearCam = ctx.isNearCamera(this.position, 32);
-    this.root.visible = nearCam && this.alive;
+    const nearCam = ctx.isNearCamera(this.position, 46);
+    this.root.visible = nearCam;
     this.shieldRing.visible = nearCam && this.alive;
+
+    if (this.preDetonateActive && !this.shattered) {
+      this.preDetonateElapsed += dt;
+      const intensity = Math.min(0.42, 0.06 + this.preDetonateElapsed * 0.42);
+      this.intactGroup.position.set(
+        (Math.random() - 0.5) * intensity,
+        Math.sin(this.preDetonateElapsed * 42) * intensity * 0.3,
+        (Math.random() - 0.5) * intensity,
+      );
+      this.crystal.rotation.y += dt * (4.5 + this.preDetonateElapsed * 14);
+      this.crystal.position.y = 2.65 + this.preDetonateElapsed * 1.15;
+      return;
+    }
+
     if (!this.alive) return;
     if (nearCam) {
       this.crystal.rotation.y += dt * (this.kind === 'nexus' ? 1.8 : 1.3);
-      this.crystal.position.y = (this.kind === 'nexus' ? 4.55 : 2.65) + Math.sin(performance.now() * 0.003) * 0.14;
+      this.crystal.position.y = (this.kind === 'nexus' ? 2.65 : 1.72) + Math.sin(performance.now() * 0.003) * 0.14;
       const invuln = ctx.isStructureInvulnerable(this);
       (this.shieldRing.material as THREE.MeshBasicMaterial).opacity = invuln ? 0.52 : 0.16;
     }

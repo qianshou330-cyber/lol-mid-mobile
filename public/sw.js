@@ -1,5 +1,5 @@
 // Versioned Service Worker for fast repeat loads & offline-resilient asset caching
-const CACHE_NAME = 'rift-moba-assets-v2';
+const CACHE_NAME = 'rift-moba-assets-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -24,12 +24,13 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Cache-First for immutable binary/media game assets (models, textures, icons, mp3 audio)
+  // Cache-First for immutable binary/media game assets (models, textures, icons, mp3 audio, mp4 loops)
   const isStaticAsset =
     url.pathname.includes('/assets/lol_models/') ||
     url.pathname.includes('/assets/world/') ||
     url.pathname.includes('/assets/ui/') ||
     url.pathname.includes('/assets/vfx/') ||
+    url.pathname.includes('/assets/video/') ||
     url.pathname.includes('/assets/audio/');
 
   if (isStaticAsset) {

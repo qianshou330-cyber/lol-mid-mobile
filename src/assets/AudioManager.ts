@@ -30,15 +30,48 @@ export type SfxName =
   | 'role_assign'
   | 'champ_lock'
   | 'ui_click'
-  | 'ui_cancel';
+  | 'ui_cancel'
+  | 'play_click'
+  | 'find_match_click'
+  | 'lobby_banner_flare'
+  | 'role_primary'
+  | 'draft_pick_intro'
+  | 'draft_your_turn'
+  | 'draft_ally_pick'
+  | 'draft_enemy_pick'
+  | 'lockin_click'
+  | 'eog_nexus_boom'
+  | 'eog_victory_burst'
+  | 'eog_edge_flare'
+  | 'play_again';
+
+export type BgmTrackName =
+  | 'home_lobby'
+  | 'role_assign'
+  | 'champ_select'
+  | 'champ_select_pick'
+  | 'champ_select_final';
 
 const PRELOAD_SFX_KEYS: SfxName[] = [
   'ui_click',
   'ui_cancel',
+  'play_click',
+  'find_match_click',
+  'lobby_banner_flare',
+  'role_primary',
   'match_found',
   'match_accept',
   'role_assign',
+  'draft_pick_intro',
+  'draft_your_turn',
+  'draft_ally_pick',
+  'draft_enemy_pick',
+  'lockin_click',
   'champ_lock',
+  'eog_nexus_boom',
+  'eog_victory_burst',
+  'eog_edge_flare',
+  'play_again',
   'ping_alert',
   'ward_place',
   'summoner_smite',
@@ -73,7 +106,7 @@ class AudioManagerImpl {
   private loadingKeys = new Set<string>();
   private activeVo: HTMLAudioElement | null = null;
   private bgmAudio: HTMLAudioElement | null = null;
-  private bgmTrack: 'role_assign' | 'champ_select' | null = null;
+  private bgmTrack: BgmTrackName | null = null;
 
   private preloadQueue: SfxName[] = [];
   private activePreloads = 0;
@@ -151,8 +184,8 @@ class AudioManagerImpl {
     return this.muted;
   }
 
-  /** Plays official Riot Role Assignment or Champion Select BGM using universal iOS-compatible .mp3 */
-  public playBgm(track: 'role_assign' | 'champ_select' | null): void {
+  /** Plays official Riot Lobby, Role Assignment, or Champion Select BGM using universal iOS-compatible .mp3 */
+  public playBgm(track: BgmTrackName | null): void {
     if (track === this.bgmTrack) {
       if (track && this.bgmAudio && !this.muted && this.bgmAudio.paused) {
         void this.bgmAudio.play().catch(() => {});

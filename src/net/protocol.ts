@@ -26,7 +26,7 @@ export interface RoomSeat {
   lane: LaneId;
   peerId: string | null;
   displayName: string;
-  heroId: HeroId;
+  heroId: HeroId | null;
   skinId: string;
   secondarySummoner: SecondarySummonerId;
   keystoneId: KeystoneId;
@@ -119,7 +119,8 @@ export type NetWorldEvent =
   | { kind: 'ring'; x: number; z: number; r0: number; r1: number; color: number; dur: number }
   | { kind: 'popup'; x: number; z: number; text: string; style: 'physical' | 'magic' | 'true' | 'heal' | 'gold' | 'status' }
   | { kind: 'ping'; pingKind: PingKind; team: Team; x: number; z: number }
-  | { kind: 'chat'; msg: QuickChatMessage };
+  | { kind: 'chat'; msg: QuickChatMessage }
+  | { kind: 'nexus_explode'; winner: Team; loserTeam: Team; x: number; z: number };
 
 export interface WorldStatePacket {
   seq: number;

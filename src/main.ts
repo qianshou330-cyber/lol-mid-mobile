@@ -151,7 +151,29 @@ async function bootstrap(): Promise<void> {
       desktopInput.setEnabled(false);
       hudManager.showMatchEnd(winner, snap);
     },
+    onNexusCinematicStart: () => {
+      inActiveMatch = false;
+      touchInput.setEnabled(false);
+      desktopInput.setEnabled(false);
+      hudManager.enterNexusCinematicMode();
+    },
+    onNexusScreenFlash: (color) => {
+      hudManager.triggerScreenFlash(color);
+    },
+    onNexusRevealCrest: (winner, theme, localTeam) => {
+      hudManager.showNexusAnimatedCrest(winner, theme, localTeam, () => {
+        world.skipCinematicToDashboard();
+      });
+    },
   });
+
+  if (new URLSearchParams(window.location.search).get('verify') === '1') {
+    (window as unknown as Record<string, unknown>).__RIFT_VERIFY__ = {
+      destroyInhibitor: (team: 'blue' | 'red' = 'red') => world.verifyDestroyInhibitorAndFocus(team),
+      explodeNexus: (winner: 'blue' | 'red' = 'blue') => world.verifyTriggerNexusExplosion(winner),
+      skipCinematic: () => world.skipCinematicToDashboard(),
+    };
+  }
 
   // Wire Host/Guest multiplayer network transport
   world.setNetworkHandlers({

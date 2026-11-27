@@ -470,7 +470,10 @@ server.on('upgrade', (req, socket) => {
     if (msg.type === 'start_draft' && isHost && room.phase === 'room') {
       room.phase = 'draft';
       for (const s of room.seats) {
-        if (s.peerId !== null) s.locked = false;
+        if (s.peerId !== null) {
+          s.heroId = null;
+          s.locked = false;
+        }
       }
       broadcastRoomState(room);
       return;
@@ -493,7 +496,7 @@ server.on('upgrade', (req, socket) => {
           // Auto-rebalance any AI bot holding same hero on same team
           const botDup = room.seats.find((s) => s.peerId === null && s.heroId === msg.heroId);
           if (botDup) {
-            const used = new Set(room.seats.map((s) => s.heroId));
+            const used = new Set(room.seats.map((s) => s.heroId).filter(Boolean));
             const free = ALL_HEROES.find((h) => !used.has(h));
             if (free) botDup.heroId = free;
           }
@@ -502,12 +505,12 @@ server.on('upgrade', (req, socket) => {
       if (msg.skinId) cur.skinId = msg.skinId;
       if (msg.secondarySummoner) cur.secondarySummoner = msg.secondarySummoner;
       if (msg.keystoneId) cur.keystoneId = msg.keystoneId;
-      if (typeof msg.locked === 'boolean') cur.locked = msg.locked;
+      if (typeof msg.locked === 'boolean' && cur.heroId) cur.locked = msg.locked;
       broadcastRoomState(room);
 
-      // Auto-launch if all human players locked in!
+      // Auto-launch if all human players picked & locked in!
       const humans = room.seats.filter((s) => s.peerId !== null);
-      if (humans.length > 0 && humans.every((h) => h.locked)) {
+      if (humans.length > 0 && humans.every((h) => h.locked && h.heroId)) {
         room.phase = 'playing';
         const payload = buildLaunchPayload(room);
         for (const c of room.clients.values()) {
@@ -520,7 +523,15 @@ server.on('upgrade', (req, socket) => {
 
     if (msg.type === 'launch_match' && isHost) {
       room.phase = 'playing';
-      for (const s of room.seats) if (s.peerId !== null) s.locked = true;
+      const used = new Set(room.seats.map((s) => s.heroId).filter(Boolean));
+      for (const s of room.seats) {
+        if (!s.heroId) {
+          const fallback = ALL_HEROES.find((h) => !used.has(h)) || 'yasuo';
+          s.heroId = fallback;
+          used.add(fallback);
+        }
+        if (s.peerId !== null) s.locked = true;
+      }
       const payload = buildLaunchPayload(room);
       for (const c of room.clients.values()) {
         c.ws.sendJson({ type: 'match_launch', payload });
