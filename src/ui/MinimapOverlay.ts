@@ -1,31 +1,57 @@
 import { LANE_HALF_LENGTH, SQRT1_2 } from '../config/constants';
-import { riftWorldToUv } from '../config/riftMap';
+import { RIFT_WORLD_SIZE, riftWorldToUv, uvToRiftWorld } from '../config/riftMap';
 import { HERO_LIST } from '../heroes/heroRegistry';
 import type { HeroId } from '../types/hero';
-import type { MapTheme, MinimapUnitDot } from '../types/game';
+import type {
+  MapTheme,
+  MinimapPingRipple,
+  MinimapUnitDot,
+  MinimapVisionCircle,
+  PingKind,
+} from '../types/game';
+
+export interface MinimapCallbacks {
+  onPeekWorld?: (worldX: number, worldZ: number) => void;
+  onPeekEnd?: () => void;
+}
 
 /**
  * Authentic Wild Rift corner minimap backed 100% by official Riot textures:
- * - Full 3-Lane Summoner's Rift: ./assets/world/map/sr_minimap.webp (1:1 UV mapped!)
- * - Howling Abyss (ARAM): ./assets/world/map/aram_minimap.webp
- * - Official Riot Minimap icons for Turrets (tower.png), Inhibitors (inhibitor.png), Nexuses (nexus.png)
- * - Cached circular Official Riot Champion Portraits for all 10 Heroes (zero per-frame allocations!)
+ * - Official 3-lane Rift map (sr_minimap.webp) & Howling Abyss (aram_minimap.webp)
+ * - Smooth offscreen Fog of War shadow mask with real-time allied vision punch-outs
+ * - Official Riot icons for Turrets, Inhibitors, Nexuses, Jungle Camps, Dragon, Baron & Stealth Wards
+ * - Cached circular Official Riot Champion Portraits for all 10 Heroes
+ * - Live Ping ripples, Camera Viewport box, and press-and-drag camera scouting!
  */
 export class MinimapOverlay {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly backdropCanvas: HTMLCanvasElement;
   private readonly backdropCtx: CanvasRenderingContext2D;
+  private readonly fogCanvas: HTMLCanvasElement;
+  private readonly fogCtx: CanvasRenderingContext2D;
+  private readonly callbacks: MinimapCallbacks;
 
   private readonly srImg = new Image();
   private readonly aramImg = new Image();
   private readonly towerImg = new Image();
   private readonly inhibImg = new Image();
   private readonly nexusImg = new Image();
+  private readonly campImg = new Image();
+  private readonly dragonImg = new Image();
+  private readonly baronImg = new Image();
+  private readonly wardBlueImg = new Image();
+
   private srLoaded = false;
   private aramLoaded = false;
+  private campLoaded = false;
+  private dragonLoaded = false;
+  private baronLoaded = false;
+  private wardLoaded = false;
   private cachedTheme: MapTheme | null = null;
   private backdropDirty = true;
+  private draggingPeek = false;
+  private activePointerId: number | null = null;
 
   private blueTowerIcon: HTMLCanvasElement | null = null;
   private redTowerIcon: HTMLCanvasElement | null = null;
@@ -36,15 +62,21 @@ export class MinimapOverlay {
 
   /** Pre-clipped circular offscreen official Riot hero portraits keyed by `${heroId}_${tone}` */
   private readonly portraitCache = new Map<string, HTMLCanvasElement>();
-  private readonly heroRawImgs = new Map<HeroId, HTMLImageElement>();
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, callbacks: MinimapCallbacks = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
+    this.callbacks = callbacks;
+
     this.backdropCanvas = document.createElement('canvas');
     this.backdropCanvas.width = canvas.width;
     this.backdropCanvas.height = canvas.height;
     this.backdropCtx = this.backdropCanvas.getContext('2d')!;
+
+    this.fogCanvas = document.createElement('canvas');
+    this.fogCanvas.width = canvas.width;
+    this.fogCanvas.height = canvas.height;
+    this.fogCtx = this.fogCanvas.getContext('2d')!;
 
     this.srImg.onload = () => {
       this.srLoaded = true;
@@ -76,17 +108,71 @@ export class MinimapOverlay {
     };
     this.nexusImg.src = './assets/ui/minimap/nexus.png';
 
+    this.campImg.onload = () => { this.campLoaded = true; };
+    this.campImg.src = './assets/ui/minimap/camp.png';
+
+    this.dragonImg.onload = () => { this.dragonLoaded = true; };
+    this.dragonImg.src = './assets/ui/minimap/dragon.png';
+
+    this.baronImg.onload = () => { this.baronLoaded = true; };
+    this.baronImg.src = './assets/ui/minimap/baron.png';
+
+    this.wardBlueImg.onload = () => { this.wardLoaded = true; };
+    this.wardBlueImg.src = './assets/ui/minimap/ward_blue.png';
+
     // Preload all 10 official Riot hero avatars for crisp circular minimap portraits
     for (const h of HERO_LIST) {
       const img = new Image();
       img.onload = () => {
-        this.heroRawImgs.set(h.id, img);
         this.portraitCache.set(`${h.id}_self`, this.buildCirclePortrait(img, '#fef08a', '#2ec46c', 22));
         this.portraitCache.set(`${h.id}_blue`, this.buildCirclePortrait(img, '#38bdf8', '#091428', 18));
         this.portraitCache.set(`${h.id}_red`, this.buildCirclePortrait(img, '#f43f5e', '#1a060a', 18));
       };
       img.src = h.avatarPath;
     }
+
+    this.bindPeekDrag();
+  }
+
+  private bindPeekDrag(): void {
+    const emitFromEvent = (e: PointerEvent) => {
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const u = Math.max(0.03, Math.min(0.97, (e.clientX - rect.left) / rect.width));
+      const v = Math.max(0.03, Math.min(0.97, (e.clientY - rect.top) / rect.height));
+      if (this.cachedTheme === 'aram') {
+        const aramSpan = LANE_HALF_LENGTH * SQRT1_2 * 1.18;
+        const wx = ((u - 0.5) / 0.44) * aramSpan;
+        const wz = ((v - 0.5) / 0.44) * aramSpan;
+        this.callbacks.onPeekWorld?.(wx, wz);
+      } else {
+        const wPos = uvToRiftWorld(u, v);
+        this.callbacks.onPeekWorld?.(wPos.x, wPos.z);
+      }
+    };
+
+    this.canvas.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.draggingPeek = true;
+      this.activePointerId = e.pointerId;
+      this.canvas.setPointerCapture?.(e.pointerId);
+      emitFromEvent(e);
+    });
+
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (!this.draggingPeek || e.pointerId !== this.activePointerId) return;
+      e.stopPropagation();
+      emitFromEvent(e);
+    });
+
+    const endDrag = (e: PointerEvent) => {
+      if (!this.draggingPeek || e.pointerId !== this.activePointerId) return;
+      this.draggingPeek = false;
+      this.activePointerId = null;
+      this.callbacks.onPeekEnd?.();
+    };
+    this.canvas.addEventListener('pointerup', endDrag);
+    this.canvas.addEventListener('pointercancel', endDrag);
   }
 
   private buildTintedIcon(img: HTMLImageElement, tint: string, sz: number): HTMLCanvasElement {
@@ -121,7 +207,6 @@ export class MinimapOverlay {
     g.beginPath();
     g.arc(cx, cx, r, 0, Math.PI * 2);
     g.clip();
-    // Slight zoom to trim Riot's black avatar border nicely
     const pad = sz * 0.06;
     g.drawImage(img, -pad, -pad, sz + pad * 2, sz + pad * 2);
     g.restore();
@@ -172,6 +257,9 @@ export class MinimapOverlay {
     theme: MapTheme,
     units: readonly MinimapUnitDot[],
     guidePath?: readonly { x: number; z: number }[],
+    visionSources?: readonly MinimapVisionCircle[],
+    pings?: readonly MinimapPingRipple[],
+    cameraFocus?: { x: number; z: number },
   ): void {
     if (this.backdropDirty || this.cachedTheme !== theme) {
       this.rebuildBackdrop(theme);
@@ -189,7 +277,34 @@ export class MinimapOverlay {
     const mapY = (wz: number) =>
       theme === 'aram' ? ((wz / aramSpan) * 0.44 + 0.5) * h : riftWorldToUv(0, wz).v * h;
 
-    // 0. Glowing golden Lane Guidance Line on minimap while player walks to chosen lane
+    // 0. Wild Rift Fog of War shadow overlay with feathered vision punch-outs (Summoner's Rift)
+    if (theme === 'mid' && visionSources && visionSources.length > 0) {
+      const fctx = this.fogCtx;
+      fctx.globalCompositeOperation = 'source-over';
+      fctx.clearRect(0, 0, w, h);
+      fctx.fillStyle = 'rgba(4, 10, 22, 0.54)';
+      fctx.fillRect(0, 0, w, h);
+
+      fctx.globalCompositeOperation = 'destination-out';
+      const pxPerWorld = w / RIFT_WORLD_SIZE;
+      for (let i = 0; i < visionSources.length; i++) {
+        const vs = visionSources[i];
+        const vx = mapX(vs.x);
+        const vy = mapY(vs.z);
+        const vr = vs.radius * pxPerWorld;
+        const grad = fctx.createRadialGradient(vx, vy, vr * 0.55, vx, vy, vr);
+        grad.addColorStop(0, 'rgba(0,0,0,1)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        fctx.fillStyle = grad;
+        fctx.beginPath();
+        fctx.arc(vx, vy, vr, 0, Math.PI * 2);
+        fctx.fill();
+      }
+      fctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(this.fogCanvas, 0, 0);
+    }
+
+    // 1. Glowing golden Lane Guidance Line on minimap while player walks to chosen lane
     if (guidePath && guidePath.length >= 2) {
       ctx.save();
       ctx.strokeStyle = '#facc15';
@@ -211,7 +326,40 @@ export class MinimapOverlay {
       ctx.restore();
     }
 
-    // 1. 3-Lane Minions
+    // 2. Official Riot Jungle Camp, Dragon, Baron & Stealth Ward Icons
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (u.kind === 'monster') {
+        const px = mapX(u.x);
+        const py = mapY(u.z);
+        if (u.campKind === 'dragon' && this.dragonLoaded) {
+          ctx.drawImage(this.dragonImg, px - 6.5, py - 6.5, 13, 13);
+        } else if (u.campKind === 'baron' && this.baronLoaded) {
+          ctx.drawImage(this.baronImg, px - 7, py - 7, 14, 14);
+        } else if (this.campLoaded) {
+          const sz = u.campKind === 'crab' ? 7.5 : 9;
+          ctx.drawImage(this.campImg, px - sz * 0.5, py - sz * 0.5, sz, sz);
+        } else {
+          ctx.fillStyle = u.campKind === 'baron' ? '#c084fc' : '#facc15';
+          ctx.beginPath();
+          ctx.arc(px, py, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (u.kind === 'ward') {
+        const px = mapX(u.x);
+        const py = mapY(u.z);
+        if (this.wardLoaded) {
+          ctx.drawImage(this.wardBlueImg, px - 5, py - 5, 10, 10);
+        } else {
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // 3. 3-Lane Minions (visible only!)
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       if (u.kind !== 'minion') continue;
@@ -221,7 +369,7 @@ export class MinimapOverlay {
       ctx.fill();
     }
 
-    // 2. Official Riot Inhibitor & Nexus Minimap Icons
+    // 4. Official Riot Inhibitor & Nexus Minimap Icons
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       if (u.kind !== 'inhibitor' && u.kind !== 'nexus') continue;
@@ -249,7 +397,7 @@ export class MinimapOverlay {
       ctx.stroke();
     }
 
-    // 3. Official Riot Turret Minimap Icons
+    // 5. Official Riot Turret Minimap Icons
     const tSz = theme === 'aram' ? 14 : 9.5;
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
@@ -265,7 +413,7 @@ export class MinimapOverlay {
       }
     }
 
-    // 4. Official Circular Champion Portraits (AI Heroes first, Player Hero on top!)
+    // 6. Official Circular Champion Portraits (AI Heroes first, Player Hero on top!)
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       if (u.kind !== 'hero' || u.isPlayer) continue;
@@ -301,6 +449,49 @@ export class MinimapOverlay {
         ctx.fill();
         ctx.stroke();
       }
+    }
+
+    // 7. Expanding Wild Rift Tactical Ping Ripples
+    if (pings && pings.length > 0) {
+      const pingColors: Record<PingKind, string> = {
+        attack: '#ef4444',
+        retreat: '#facc15',
+        omw: '#38bdf8',
+        assist: '#4ade80',
+      };
+      ctx.save();
+      for (let i = 0; i < pings.length; i++) {
+        const pg = pings[i];
+        const t = Math.min(1, pg.age / Math.max(0.1, pg.duration));
+        const px = mapX(pg.x);
+        const py = mapY(pg.z);
+        const pulse = (pg.age * 1.4) % 1;
+        ctx.strokeStyle = pingColors[pg.kind];
+        ctx.globalAlpha = Math.max(0, (1 - t) * (1 - pulse * 0.6));
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(px, py, 4 + pulse * 14, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 8. Crisp White Camera Frustum Frame (shows live camera peek position!)
+    if (cameraFocus && theme === 'mid') {
+      const cx = mapX(cameraFocus.x);
+      const cy = mapY(cameraFocus.z);
+      const bw = 24;
+      const bh = 15;
+      ctx.save();
+      ctx.strokeStyle = this.draggingPeek ? '#fde047' : 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = this.draggingPeek ? 1.8 : 1.2;
+      ctx.strokeRect(
+        Math.max(1, Math.min(w - bw - 1, cx - bw * 0.5)),
+        Math.max(1, Math.min(h - bh - 1, cy - bh * 0.5)),
+        bw,
+        bh,
+      );
+      ctx.restore();
     }
   }
 }

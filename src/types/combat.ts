@@ -5,7 +5,7 @@ export type Team = 'blue' | 'red';
 
 export type DamageType = 'physical' | 'magic' | 'true';
 
-export type UnitKind = 'hero' | 'minion' | 'turret' | 'inhibitor' | 'nexus' | 'summon';
+export type UnitKind = 'hero' | 'minion' | 'turret' | 'inhibitor' | 'nexus' | 'summon' | 'monster';
 
 export type StatusEffectType =
   | 'stun'
@@ -36,6 +36,8 @@ export interface CombatUnit {
   readonly uid: string;
   readonly kind: UnitKind;
   readonly team: Team;
+  /** True for neutral jungle monsters (attackable by both Blue and Red heroes) */
+  readonly isNeutral?: boolean;
   readonly name: string;
   readonly radius: number;
   readonly barHeight: number;

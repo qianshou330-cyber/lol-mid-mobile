@@ -10,14 +10,14 @@ import { audioManager } from '../assets/AudioManager';
 import { AI_BOT_NAMES, LANE_LABELS, ROLE_META } from '../config/riftMap';
 import { HERO_LIST, getHeroConfig } from '../heroes/heroRegistry';
 import type { HeroId, SkillSlot } from '../types/hero';
-import type { LaneId, MapTheme, QualityLevel, RoleSlotId, TeamRosterSlot } from '../types/game';
+import type { LaneId, MapTheme, QualityLevel, RoleSlotId, SecondarySummonerId, TeamRosterSlot } from '../types/game';
 
 export interface HeroSelectStartPayload {
   playerHeroId: HeroId;
   enemyHeroId: HeroId;
   playerSkinId?: string;
   playerLane: LaneId;
-  secondarySummoner: 'ignite' | 'heal';
+  secondarySummoner: SecondarySummonerId;
   mapTheme: MapTheme;
   quality: QualityLevel;
   roster: TeamRosterSlot[];
@@ -44,7 +44,7 @@ export class HeroSelectUI {
   private playerHeroId: HeroId = 'yasuo';
   private enemyHeroId: HeroId = 'zed';
   private playerSkinId = 'classic';
-  private secondarySummoner: 'ignite' | 'heal' = 'ignite';
+  private secondarySummoner: SecondarySummonerId = 'ignite';
   private summonerManuallyPicked = false;
 
   private roster: TeamRosterSlot[] = [];
@@ -509,7 +509,7 @@ export class HeroSelectUI {
             </div>
 
             <div class="draft-controls-right">
-              <div class="summoner-picker" title="召唤师技能（闪现 + 引燃/治疗）">
+              <div class="summoner-picker" title="召唤师技能（闪现 + 引燃/治疗/惩戒）">
                 <span class="sum-chip fixed" title="闪现 (F)">
                   <img id="pick-flash-img" alt="闪现" />
                   <b>闪现</b>
@@ -521,6 +521,10 @@ export class HeroSelectUI {
                 <button type="button" class="sum-chip ${this.secondarySummoner === 'heal' ? 'active' : ''}" data-sum="heal">
                   <img id="pick-heal-img" alt="治疗" />
                   <b>治疗</b>
+                </button>
+                <button type="button" class="sum-chip ${this.secondarySummoner === 'smite' ? 'active' : ''}" data-sum="smite" title="惩戒：打野/控龙核心技能">
+                  <img id="pick-smite-img" alt="惩戒" />
+                  <b>惩戒</b>
                 </button>
               </div>
               ${
@@ -553,10 +557,11 @@ export class HeroSelectUI {
     bindImageWithFallback(this.container.querySelector('#pick-flash-img') as HTMLImageElement, getSummonerIconCandidates('flash'));
     bindImageWithFallback(this.container.querySelector('#pick-ignite-img') as HTMLImageElement, getSummonerIconCandidates('ignite'));
     bindImageWithFallback(this.container.querySelector('#pick-heal-img') as HTMLImageElement, getSummonerIconCandidates('heal'));
+    bindImageWithFallback(this.container.querySelector('#pick-smite-img') as HTMLImageElement, getSummonerIconCandidates('smite'));
 
     this.container.querySelectorAll<HTMLButtonElement>('.sum-chip[data-sum]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.secondarySummoner = btn.dataset.sum as 'ignite' | 'heal';
+        this.secondarySummoner = btn.dataset.sum as SecondarySummonerId;
         this.summonerManuallyPicked = true;
         audioManager.playSfx('ui_click');
         this.rebuildRoster();

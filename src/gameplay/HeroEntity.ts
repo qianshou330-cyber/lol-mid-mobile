@@ -5,9 +5,13 @@ import {
   MAX_LEVEL,
   RECALL_DURATION,
   RED_FOUNTAIN_POS,
+  SUMMONER_SMITE_COOLDOWN,
+  WARD_COOLDOWN_SEC,
+  WARD_MAX_CHARGES,
   xpForNextLevel,
 } from '../config/constants';
 import { getItemSellRefund, ITEM_BY_ID, resolveItemPurchase } from '../config/items';
+import { getRiftBrushIndex } from '../config/riftMap';
 import { AnimationController } from '../engine/AnimationController';
 import { disposeObject3D, type LoadedHeroModel } from '../assets/ModelLoader';
 import type { HeroConfig, HeroId, SkillSlot } from '../types/hero';
@@ -19,6 +23,7 @@ export const SUMMONER_META: Record<SummonerSpellId, { name: string; cooldown: nu
   flash: { name: '闪现', cooldown: 75, desc: '朝目标方向瞬间传送一段距离，可穿越技能弹道与地形' },
   ignite: { name: '引燃', cooldown: 60, desc: '点燃敌方英雄，5秒内造成真实伤害并施加40%重伤减疗' },
   heal: { name: '治疗术', cooldown: 75, desc: '立即回复生命值并获得持续1.5秒的30%爆发移速' },
+  smite: { name: '惩戒', cooldown: SUMMONER_SMITE_COOLDOWN, desc: '对野怪/小兵造成高额真实伤害并回复生命，对英雄施加减速与真伤' },
 };
 
 export interface RecastWindow {
@@ -155,10 +160,27 @@ export class HeroEntity implements CombatUnit {
   public vayneQBuffTimer = 0;
   public vayneRTimer = 0;
 
+  // Phase 2: Jungle Buffs, Brush Stealth & Warding Totem
+  public redBuffTimer = 0;
+  public blueBuffTimer = 0;
+  public baronBuffTimer = 0;
+  public dragonStacks = 0;
+  public shrineSpeedTimer = 0;
+  public redBurnTimer = 0;
+  public redBurnTickAcc = 0;
+  public redBurnTickDamage = 0;
+  public redBurnSourceId?: string;
+  public wardCharges = 1;
+  public wardCooldown = WARD_COOLDOWN_SEC;
+
   // Motion & Terrain
   public moveInputX = 0;
   public moveInputZ = 0;
   public inBrush = false;
+  public inBrushIndex = -1;
+  public brushRevealTimer = 0;
+  /** Controlled by GameWorld Fog of War pass for enemy heroes */
+  public fogHidden = false;
   private dashState: DashState | null = null;
   private knockbackState: KnockbackState | null = null;
   private airborneHeight = 0;
@@ -341,6 +363,8 @@ export class HeroEntity implements CombatUnit {
   public getAttackDamage(): number {
     const s = this.config.stats;
     let ad = s.attackDamage + (this.level - 1) * s.adPerLevel + this.bonusAd;
+    if (this.baronBuffTimer > 0) ad += 35;
+    if (this.dragonStacks > 0) ad *= 1 + this.dragonStacks * 0.08;
     if (this.rivenRTimer > 0) ad *= 1.22;
     if (this.vayneRTimer > 0) ad += 28 + this.level * 2;
     if (this.dariusNoxianMightTimer > 0) ad += 35 + this.level * 4;
@@ -348,7 +372,10 @@ export class HeroEntity implements CombatUnit {
   }
 
   public getAbilityPower(): number {
-    return Math.round(this.config.stats.abilityPower + (this.level - 1) * 4 + this.bonusAp);
+    let ap = this.config.stats.abilityPower + (this.level - 1) * 4 + this.bonusAp;
+    if (this.baronBuffTimer > 0) ap += 50;
+    if (this.dragonStacks > 0) ap *= 1 + this.dragonStacks * 0.08;
+    return Math.round(ap);
   }
 
   public getAttackSpeed(): number {
@@ -357,7 +384,19 @@ export class HeroEntity implements CombatUnit {
 
   public getMoveSpeed(): number {
     const homeguardMult = this.homeguardTimer > 0 ? 1.45 : 1.0;
-    return (this.config.stats.moveSpeed + this.bonusMoveSpeed) * this.getMoveSpeedMultiplier() * homeguardMult;
+    const dragonMult = 1 + this.dragonStacks * 0.05;
+    const shrineMult = this.shrineSpeedTimer > 0 ? 1.22 : 1.0;
+    return (
+      (this.config.stats.moveSpeed + this.bonusMoveSpeed) *
+      this.getMoveSpeedMultiplier() *
+      homeguardMult *
+      dragonMult *
+      shrineMult
+    );
+  }
+
+  public getRecallDuration(): number {
+    return this.baronBuffTimer > 0 ? 2.6 : RECALL_DURATION;
   }
 
   public getEffectiveAttackRange(): number {
@@ -591,6 +630,11 @@ export class HeroEntity implements CombatUnit {
     this.shield = 0;
     this.igniteTimer = 0;
     this.igniteTickAcc = 0;
+    this.redBuffTimer = 0;
+    this.blueBuffTimer = 0;
+    this.baronBuffTimer = 0;
+    this.redBurnTimer = 0;
+    this.brushRevealTimer = 0;
     this.animator?.setSpinning(false);
     this.animator?.setDead(true);
   }
@@ -711,12 +755,19 @@ export class HeroEntity implements CombatUnit {
   }
 
   public update(dt: number, ctx: CombatContext): void {
-    const nearCam = this.isHuman || ctx.isNearCamera(this.position, 30);
+    const nearCam = !this.fogHidden && (this.isHuman || ctx.isNearCamera(this.position, 30));
     this.root.visible = nearCam;
 
-    // Summoner Spell cooldowns & multi-kill window always tick even during respawn
+    // Summoner Spell cooldowns, Warding Totem recharge & multi-kill window always tick even during respawn
     if (this.summonerCooldowns.D > 0) this.summonerCooldowns.D = Math.max(0, this.summonerCooldowns.D - dt);
     if (this.summonerCooldowns.F > 0) this.summonerCooldowns.F = Math.max(0, this.summonerCooldowns.F - dt);
+    if (this.wardCharges < WARD_MAX_CHARGES) {
+      this.wardCooldown -= dt;
+      if (this.wardCooldown <= 0) {
+        this.wardCharges = Math.min(WARD_MAX_CHARGES, this.wardCharges + 1);
+        this.wardCooldown = WARD_COOLDOWN_SEC;
+      }
+    }
     if (this.multiKillTimer > 0) {
       this.multiKillTimer = Math.max(0, this.multiKillTimer - dt);
       if (this.multiKillTimer <= 0) this.multiKillCount = 0;
@@ -736,17 +787,30 @@ export class HeroEntity implements CombatUnit {
       return;
     }
 
-    if (this.homeguardTimer > 0) {
-      this.homeguardTimer = Math.max(0, this.homeguardTimer - dt);
+    if (this.homeguardTimer > 0) this.homeguardTimer = Math.max(0, this.homeguardTimer - dt);
+    if (this.redBuffTimer > 0) this.redBuffTimer = Math.max(0, this.redBuffTimer - dt);
+    if (this.blueBuffTimer > 0) this.blueBuffTimer = Math.max(0, this.blueBuffTimer - dt);
+    if (this.baronBuffTimer > 0) this.baronBuffTimer = Math.max(0, this.baronBuffTimer - dt);
+    if (this.shrineSpeedTimer > 0) this.shrineSpeedTimer = Math.max(0, this.shrineSpeedTimer - dt);
+    if (this.brushRevealTimer > 0) this.brushRevealTimer = Math.max(0, this.brushRevealTimer - dt);
+
+    // Update stealth brush index on Summoner's Rift
+    if (ctx.getTheme() === 'mid') {
+      this.inBrushIndex = getRiftBrushIndex(this.position);
+      this.inBrush = this.inBrushIndex >= 0;
+    } else {
+      this.inBrushIndex = -1;
+      this.inBrush = false;
     }
 
     this.timeSinceHeroDamage += dt;
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
 
-    // Cooldowns & Recasts
+    // Cooldowns & Recasts (Blue Buff grants +18% faster cooldown recovery!)
+    const cdrStep = this.blueBuffTimer > 0 ? dt * 1.18 : dt;
     for (const slot of ['Q', 'W', 'E', 'R'] as SkillSlot[]) {
       if (this.cooldowns[slot] > 0) {
-        this.cooldowns[slot] = Math.max(0, this.cooldowns[slot] - dt);
+        this.cooldowns[slot] = Math.max(0, this.cooldowns[slot] - cdrStep);
       }
       const rc = this.recasts[slot];
       if (rc) {
@@ -765,13 +829,32 @@ export class HeroEntity implements CombatUnit {
       }
     }
 
-    // Resource regen & Garen passive regen
+    // Resource regen (+12/s from Blue Buff), Garen passive regen, & Red Buff out-of-combat regen
     const st = this.config.stats;
     if (st.resourceType === 'mana' || st.resourceType === 'energy') {
-      this.resource = Math.min(this.maxResource, this.resource + st.resourceRegen * dt);
+      const blueBonus = this.blueBuffTimer > 0 ? 12 : 0;
+      this.resource = Math.min(this.maxResource, this.resource + (st.resourceRegen + blueBonus) * dt);
     }
     if (this.config.id === 'garen' && this.timeSinceHeroDamage >= 5.0) {
       this.heal(this.maxHp * 0.022 * dt);
+    }
+    if (this.redBuffTimer > 0 && this.timeSinceHeroDamage >= 4.0) {
+      this.heal(this.maxHp * 0.025 * dt);
+    }
+
+    // Red Buff burn DoT ticks
+    if (this.redBurnTimer > 0) {
+      this.redBurnTimer -= dt;
+      this.redBurnTickAcc += dt;
+      if (this.redBurnTickAcc >= 0.9) {
+        this.redBurnTickAcc -= 0.9;
+        const src = ctx.getAllUnits().find((u) => u.uid === this.redBurnSourceId) ?? this;
+        ctx.dealDamage(src, this, this.redBurnTickDamage, 'true', { suppressPopup: true, skillTag: 'red_buff' });
+      }
+      if (this.redBurnTimer <= 0) {
+        this.redBurnTimer = 0;
+        this.redBurnTickAcc = 0;
+      }
     }
 
     // Fountain fast heal & Homeguard speed refresh
@@ -915,7 +998,7 @@ export class HeroEntity implements CombatUnit {
       this.recallElapsed += dt;
       this.recallRingMesh.visible = true;
       this.recallRingMesh.rotation.z += dt * 3.5;
-      if (this.recallElapsed >= RECALL_DURATION) {
+      if (this.recallElapsed >= this.getRecallDuration()) {
         this.recalling = false;
         this.recallElapsed = 0;
         this.position.copy(this.spawnPoint.lengthSq() > 0.1 ? this.spawnPoint : ownFountain);
@@ -1089,6 +1172,15 @@ export class HeroEntity implements CombatUnit {
     } else if (this.garenQBuffTimer > 0) {
       this.statusAuraRing.visible = true;
       mat.color.setHex(0xfde047);
+    } else if (this.baronBuffTimer > 0) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0xa855f7);
+    } else if (this.redBuffTimer > 0) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0xf97316);
+    } else if (this.blueBuffTimer > 0) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0x38bdf8);
     } else {
       this.statusAuraRing.visible = false;
     }

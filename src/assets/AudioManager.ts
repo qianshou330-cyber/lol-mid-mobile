@@ -21,6 +21,9 @@ export type SfxName =
   | 'summoner_flash'
   | 'summoner_ignite'
   | 'summoner_heal'
+  | 'summoner_smite'
+  | 'ward_place'
+  | 'ping_alert'
   | 'kill'
   | 'match_found'
   | 'match_accept'
@@ -32,6 +35,9 @@ const PRELOAD_SFX_KEYS: SfxName[] = [
   'ui_cancel',
   'match_found',
   'match_accept',
+  'ping_alert',
+  'ward_place',
+  'summoner_smite',
   'attack_melee',
   'attack_ranged',
   'skill_slash',
@@ -362,6 +368,22 @@ class AudioManagerImpl {
         this.tone(ctx, master, 'sine', now, 0.22, 523, 659, 0.15);
         this.tone(ctx, master, 'triangle', now + 0.06, 0.26, 659, 1046, 0.15);
         this.tone(ctx, master, 'sine', now + 0.12, 0.32, 1046, 1318, 0.12);
+        break;
+      }
+      case 'summoner_smite': {
+        this.noiseBurst(ctx, master, now, 0.22, 900, 4800, 0.28);
+        this.tone(ctx, master, 'sawtooth', now, 0.2, 620, 88, 0.22);
+        this.tone(ctx, master, 'sine', now, 0.26, 150, 45, 0.26);
+        break;
+      }
+      case 'ward_place': {
+        this.tone(ctx, master, 'sine', now, 0.14, 740, 1180, 0.14);
+        this.tone(ctx, master, 'triangle', now + 0.06, 0.16, 1180, 1480, 0.1);
+        break;
+      }
+      case 'ping_alert': {
+        this.tone(ctx, master, 'sine', now, 0.11, 1046, 1318, 0.16);
+        this.tone(ctx, master, 'triangle', now + 0.09, 0.18, 1318, 1568, 0.14);
         break;
       }
       case 'kill': {

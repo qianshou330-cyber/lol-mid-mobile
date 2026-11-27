@@ -1,8 +1,15 @@
 import * as THREE from 'three';
 import type { VFXManager } from '../engine/VFXManager';
 import type { CombatUnit, DamageType, Team, WindWallSegment } from '../types/combat';
-import type { MapTheme } from '../types/game';
+import type { MapTheme, PingKind } from '../types/game';
 import type { SfxName } from '../assets/AudioManager';
+
+export interface ActivePingOrder {
+  kind: PingKind;
+  x: number;
+  z: number;
+  remaining: number;
+}
 
 export interface ProjectileSpec {
   id?: string;
@@ -83,6 +90,8 @@ export interface CombatContext {
   getAlliedHero(team: Team): CombatUnit | null;
   getAliveTurrets(team: Team): CombatUnit[];
   getAliveStructures(team: Team): CombatUnit[];
+  getJungleMonsters(): CombatUnit[];
+  getActivePingOrder(team: Team): ActivePingOrder | null;
   dealDamage(
     attacker: CombatUnit,
     target: CombatUnit,

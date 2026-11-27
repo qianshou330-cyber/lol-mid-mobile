@@ -354,6 +354,32 @@ export class OverheadBarsOverlay {
       return { ...baseCache, root, hpFill, trackEl: track };
     }
 
+    if (unit.kind === 'monster') {
+      const isEpicBoss = unit.maxHp >= 2500;
+      const nameTag = document.createElement('div');
+      nameTag.className = isEpicBoss ? 'oh-name-tag monster boss' : 'oh-name-tag monster';
+      nameTag.textContent = unit.name;
+
+      const wrap = document.createElement('div');
+      wrap.className = isEpicBoss ? 'oh-turret-wrap nexus' : 'oh-turret-wrap monster';
+
+      const frameBg = document.createElement('img');
+      frameBg.className = 'oh-frame-img';
+      frameBg.src = './assets/ui/healthbars/turret_frame.png';
+      frameBg.alt = '';
+      frameBg.draggable = false;
+
+      const track = document.createElement('div');
+      track.className = 'oh-turret-track';
+      const hpFill = document.createElement('div');
+      hpFill.className = isEpicBoss ? 'oh-hp-fill boss' : 'oh-hp-fill monster';
+      track.append(hpFill);
+
+      wrap.append(frameBg, track);
+      root.append(nameTag, wrap);
+      return { ...baseCache, root, hpFill, trackEl: track };
+    }
+
     const isBig = unit.kind === 'summon' || unit.maxHp >= 750;
     const wrap = document.createElement('div');
     wrap.className = isBig ? 'oh-minion-wrap big' : 'oh-minion-wrap';

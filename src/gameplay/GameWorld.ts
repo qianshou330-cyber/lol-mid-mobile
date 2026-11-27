@@ -2,23 +2,34 @@ import * as THREE from 'three';
 import {
   ASSIST_GOLD_POOL,
   ASSIST_WINDOW_SEC,
+  BARON_BUFF_DURATION_SEC,
   BLUE_FOUNTAIN_POS,
   BLUE_HERO_SPAWN,
+  BRUSH_REVEAL_ON_ATTACK_SEC,
   FIRST_BLOOD_BONUS,
   FOUNTAIN_HEAL_RADIUS,
   FOUNTAIN_LASER_DPS,
   FOUNTAIN_LASER_RADIUS,
   HERO_KILL_GOLD,
   HERO_KILL_XP,
+  HERO_VISION_RADIUS,
+  JUNGLE_BUFF_DURATION_SEC,
   LANE_HALF_LENGTH,
   LANE_HALF_WIDTH,
+  MINION_VISION_RADIUS,
   MULTIKILL_WINDOW_SEC,
   PASSIVE_GOLD_PER_SEC,
   RED_FOUNTAIN_POS,
   RED_HERO_SPAWN,
+  STRUCTURE_VISION_RADIUS,
+  SUMMONER_SMITE_RANGE,
   TURRET_BACKDOOR_DR,
   TURRET_PLATE_GOLD,
+  WARD_COOLDOWN_SEC,
+  WARD_PLACE_RANGE,
   getRespawnDuration,
+  getSmiteHeroDamage,
+  getSmiteMonsterDamage,
   laneToWorld,
   worldToLane,
   xpForNextLevel,
@@ -26,10 +37,13 @@ import {
 import { getRecommendedNextItems } from '../config/items';
 import {
   LANE_LABELS,
+  RIFT_BRUSH_SPOTS,
   RIFT_FOUNTAINS,
+  RIFT_JUNGLE_CAMPS,
   RIFT_LANE_CLASH_CENTER,
   clampToRiftArena,
   getBlueLaneGuidancePath,
+  getRiftBrushIndex,
   getRiftHeroSpawn,
   hitsRiftCliff,
 } from '../config/riftMap';
@@ -57,21 +71,27 @@ import type {
   LaneId,
   LockedTargetPortrait,
   MapTheme,
+  MinimapPingRipple,
   MinimapUnitDot,
+  MinimapVisionCircle,
+  PingKind,
   QualityLevel,
   ScoreboardEntry,
+  SecondarySummonerId,
   SummonerSlot,
   TeamRosterSlot,
 } from '../types/game';
 import { BattlefieldManager, CoreStructureEntity, MinionEntity, TurretEntity } from './BattlefieldManager';
 import {
   isStructureKind,
+  type ActivePingOrder,
   type ActiveProjectileInfo,
   type CombatContext,
   type ProjectileSpec,
   type ZedShadowInstance,
 } from './CombatContext';
 import { HeroEntity, SUMMONER_META } from './HeroEntity';
+import { JungleManager, JungleMonsterEntity } from './JungleManager';
 import { ProjectileSystem } from './ProjectileSystem';
 import { RiftAIController } from './RiftAI';
 
@@ -112,6 +132,21 @@ const IGNITE_INDICATOR_CFG: SkillConfig = {
   vfxColor: 0xf97316,
 };
 
+const SMITE_INDICATOR_CFG: SkillConfig = {
+  slot: 'E',
+  name: '惩戒',
+  shortDesc: '重击野怪',
+  detailDesc: '对野怪造成高额真实伤害并回复生命',
+  cooldown: 22,
+  cost: 0,
+  range: SUMMONER_SMITE_RANGE,
+  indicatorType: 'circle',
+  indicatorRadius: 1.5,
+  localIconPath: './assets/ui/summoners/smite.png',
+  ddragonSpellImg: 'SummonerSmite.png',
+  vfxColor: 0xfacc15,
+};
+
 interface LaneGuideMarker {
   x: number;
   z: number;
@@ -127,6 +162,7 @@ export class GameWorld implements CombatContext {
   private readonly callbacks: WorldCallbacks;
   private readonly projectiles: ProjectileSystem;
   private readonly castIndicator: CastIndicator3D;
+  private readonly jungle: JungleManager;
 
   private mapRoot: THREE.Group | null = null;
   private mapHandle: BuiltBattlefieldMap | null = null;
@@ -163,6 +199,12 @@ export class GameWorld implements CombatContext {
   private passiveGoldCarry = 0;
   private firstBloodClaimed = false;
   private fountainLaserTick = 0;
+  private blueDragons = 0;
+  private redDragons = 0;
+  private pingRipples: MinimapPingRipple[] = [];
+  private pingSeq = 1;
+  private activeBluePing: ActivePingOrder | null = null;
+  private cachedVisionCircles: MinimapVisionCircle[] = [];
 
   private fpsSmoothed = 60;
   private hudSyncTimer = 0;
@@ -176,6 +218,7 @@ export class GameWorld implements CombatContext {
     this.vfx.setParticleBudget(renderEngine.getParticleBudget());
     this.projectiles = new ProjectileSystem(this.scene);
     this.castIndicator = new CastIndicator3D(this.scene);
+    this.jungle = new JungleManager(this.scene);
   }
 
   public async startMatch(
@@ -185,7 +228,7 @@ export class GameWorld implements CombatContext {
     opts?: {
       playerSkinId?: string;
       playerLane?: LaneId;
-      secondarySummoner?: 'ignite' | 'heal';
+      secondarySummoner?: SecondarySummonerId;
       roster?: TeamRosterSlot[];
       onProgress?: (pct: number, text: string) => void;
     },
@@ -195,10 +238,16 @@ export class GameWorld implements CombatContext {
     this.elapsedSec = 0;
     this.firstBloodClaimed = false;
     this.fountainLaserTick = 0;
+    this.blueDragons = 0;
+    this.redDragons = 0;
+    this.pingRipples.length = 0;
+    this.activeBluePing = null;
+    this.cachedVisionCircles.length = 0;
     this.lockedTargetUid = null;
     this.holdingAttackMode = 'hero';
     this.currentTheme = theme;
     this.playerLane = opts?.playerLane ?? 'mid';
+    this.renderEngine.clearCameraPeek();
     this.renderEngine.setThemeAtmosphere(theme);
 
     // Build effective roster (10 heroes for 3-lane Rift 5v5, or 2 heroes for ARAM 1v1)
@@ -231,7 +280,7 @@ export class GameWorld implements CombatContext {
 
     const uniqueHeroIds = [...new Set(roster.map((r) => r.heroId))];
 
-    opts?.onProgress?.(8, '加载官方三路防御塔、水晶枢纽、小兵与技能特效...');
+    opts?.onProgress?.(8, '加载官方三路防御塔、野怪大小龙、水晶枢纽与技能特效...');
     await Promise.all([
       worldModelBank.preload(theme, (txt) => opts?.onProgress?.(16, txt)),
       vfxTextureBank.preloadCommon(),
@@ -239,13 +288,14 @@ export class GameWorld implements CombatContext {
     ]);
     vfxTextureBank.pruneUnusedHeroes(uniqueHeroIds);
 
-    opts?.onProgress?.(28, theme === 'aram' ? '构建嚎哭深渊桥面战场...' : '构建召唤师峡谷完整三路地形...');
+    opts?.onProgress?.(28, theme === 'aram' ? '构建嚎哭深渊桥面战场...' : '构建召唤师峡谷完整三路与野区...');
     const mapRes = await loadBattlefieldMap(theme);
     this.mapHandle = mapRes;
     this.mapRoot = mapRes.root;
     this.scene.add(this.mapRoot);
 
     this.battlefield = new BattlefieldManager(this.scene, theme);
+    this.jungle.initForTheme(theme === 'mid');
 
     // Instantiate all heroes (5 Blue + 5 Red in 3-lane Rift, or 1v1 in ARAM)
     let blueIdx = 0;
@@ -785,6 +835,11 @@ export class GameWorld implements CombatContext {
         const tx = enemy && enemy.alive ? enemy.position.x : hero.position.x + Math.sin(hero.facingYaw) * 5;
         const tz = enemy && enemy.alive ? enemy.position.z : hero.position.z + Math.cos(hero.facingYaw) * 5;
         this.castIndicator.show(hero.position, IGNITE_INDICATOR_CFG, 0, 1, tx, tz, aim.isCancelling);
+      } else if (spellId === 'smite') {
+        const mon = this.findBestSmiteTarget(hero);
+        const tx = mon ? mon.position.x : hero.position.x + Math.sin(hero.facingYaw) * 5;
+        const tz = mon ? mon.position.z : hero.position.z + Math.cos(hero.facingYaw) * 5;
+        this.castIndicator.show(hero.position, SMITE_INDICATOR_CFG, 0, 1, tx, tz, aim.isCancelling);
       } else {
         this.castIndicator.hide();
       }
@@ -966,7 +1021,199 @@ export class GameWorld implements CombatContext {
       this.playSfx('summoner_heal');
       hero.summonerCooldowns[slot] = SUMMONER_META.heal.cooldown;
       this.pushHudSnapshot();
+      return;
     }
+
+    if (spellId === 'smite') {
+      const target = this.findBestSmiteTarget(hero);
+      if (!target) {
+        if (hero === this.playerHero) {
+          this.vfx.spawnPopup(hero.position, '惩戒范围内无野怪或目标', 'status');
+          this.playSfx('ui_cancel');
+        }
+        return;
+      }
+
+      hero.cancelRecall();
+      const isHero = target.kind === 'hero';
+      const smiteDmg = isHero ? getSmiteHeroDamage(hero.level) : getSmiteMonsterDamage(hero.level);
+
+      // Dramatic golden thunderbolt from sky
+      if (this.isNearCamera(target.position, 36)) {
+        this.vfx.spawnRing(target.position, 0.4, 3.2, 0xfacc15, 0.42, './assets/vfx/common/shockwave.webp');
+        this.vfx.spawnBurst(target.position.clone().add(new THREE.Vector3(0, 1.4, 0)), 0xfde047, 18, 6.5, './assets/vfx/common/spark.webp');
+        this.playSfx('summoner_smite');
+      }
+
+      if (isHero) {
+        target.addStatus({ id: 'chilling_smite_slow', type: 'slow', duration: 2.0, value: 0.25, sourceId: hero.uid });
+        this.vfx.spawnPopup(target.position, '深寒惩戒·减速!', 'status');
+      } else {
+        const healAmt = Math.round(hero.maxHp * 0.12);
+        hero.heal(healAmt);
+        if (hero === this.playerHero) {
+          this.vfx.spawnPopup(hero.position, `+${healAmt} 惩戒回血`, 'heal');
+        }
+      }
+
+      this.dealDamage(hero, target, smiteDmg, 'true', { skillTag: 'summoner_smite' });
+      hero.summonerCooldowns[slot] = SUMMONER_META.smite.cooldown;
+      this.pushHudSnapshot();
+    }
+  }
+
+  private findBestSmiteTarget(hero: HeroEntity): CombatUnit | null {
+    // Priority 1: Epic Dragon/Baron or Jungle Monster within Smite range
+    let bestMonster: JungleMonsterEntity | null = null;
+    let bestMonsterScore = Infinity;
+    for (const m of this.jungle.getAliveMonsters()) {
+      const d = m.position.distanceTo(hero.position);
+      if (d > SUMMONER_SMITE_RANGE + m.radius) continue;
+      const bossBonus = m.campKind === 'baron' || m.campKind === 'dragon' ? -20 : 0;
+      const score = d + (m.hp / Math.max(1, m.maxHp)) * 5 + bossBonus;
+      if (score < bestMonsterScore) {
+        bestMonsterScore = score;
+        bestMonster = m;
+      }
+    }
+    if (bestMonster) return bestMonster;
+
+    // Priority 2: Nearby enemy Hero (Wild Rift Chilling Smite!)
+    const enemyHero = this.getEnemyHero(hero.team, hero.position) as HeroEntity | null;
+    if (
+      enemyHero &&
+      enemyHero.alive &&
+      !enemyHero.isStealthed() &&
+      !(hero.team === 'blue' && enemyHero.fogHidden) &&
+      enemyHero.position.distanceTo(hero.position) <= SUMMONER_SMITE_RANGE + enemyHero.radius
+    ) {
+      return enemyHero;
+    }
+
+    // Priority 3: Nearby enemy lane Siege/Super/Melee minion
+    if (this.battlefield) {
+      let bestMinion: MinionEntity | null = null;
+      let bestDist = Infinity;
+      for (const m of this.battlefield.minions) {
+        if (!m.alive || m.team === hero.team || (hero.team === 'blue' && m.fogHidden)) continue;
+        const d = m.position.distanceTo(hero.position);
+        if (d <= SUMMONER_SMITE_RANGE + m.radius && d < bestDist) {
+          bestDist = d;
+          bestMinion = m;
+        }
+      }
+      if (bestMinion) return bestMinion;
+    }
+    return null;
+  }
+
+  /** Places an official Riot 3D Stealth Ward (sightward.glb) to clear Fog of War & Stealth Brushes for 90s */
+  public placePlayerWard(): void {
+    const p = this.playerHero;
+    if (!p || !p.alive) return;
+    if (this.currentTheme !== 'mid') {
+      this.vfx.spawnPopup(p.position, '大乱斗模式无需插眼', 'status');
+      this.playSfx('ui_cancel');
+      return;
+    }
+    if (p.wardCharges <= 0) {
+      this.vfx.spawnPopup(p.position, `饰品眼充能中 (${Math.ceil(p.wardCooldown)}s)`, 'status');
+      this.playSfx('ui_cancel');
+      return;
+    }
+
+    // Smart ward placement: if a stealth brush is within WARD_PLACE_RANGE, snap cleanly into that brush!
+    let targetPos = new THREE.Vector3(
+      p.position.x + Math.sin(p.facingYaw) * (WARD_PLACE_RANGE * 0.62),
+      0,
+      p.position.z + Math.cos(p.facingYaw) * (WARD_PLACE_RANGE * 0.62),
+    );
+    let bestBrushDist = WARD_PLACE_RANGE + 1.4;
+    for (const b of RIFT_BRUSH_SPOTS) {
+      const d = b.pos.distanceTo(p.position);
+      if (d < bestBrushDist) {
+        bestBrushDist = d;
+        targetPos = b.pos.clone();
+      }
+    }
+    this.clampToArena(targetPos, 0.5);
+
+    p.wardCharges -= 1;
+    if (p.wardCharges === 0 && p.wardCooldown <= 0.1) {
+      p.wardCooldown = WARD_COOLDOWN_SEC;
+    }
+    this.jungle.placeWard(p.uid, p.team, targetPos);
+    this.vfx.spawnRing(targetPos, 0.3, 4.2, 0x38bdf8, 0.45, './assets/vfx/common/ring.webp');
+    this.vfx.spawnPopup(targetPos, '放置侦查守卫 (90s)', 'status');
+    this.playSfx('ward_place');
+    this.pushHudSnapshot();
+  }
+
+  /** Broadcasts a Wild Rift tactical ping (minimap ripple + 3D beacon + AI teammate rally response!) */
+  public triggerPlayerPing(kind: PingKind, worldX?: number, worldZ?: number): void {
+    const p = this.playerHero;
+    if (!p) return;
+
+    let tx = worldX ?? p.position.x;
+    let tz = worldZ ?? p.position.z;
+
+    if (kind === 'assist' && this.currentTheme === 'mid') {
+      // Smart Objective Ping: prioritize live Dragon or Baron pit!
+      const liveBoss =
+        this.jungle.getAliveMonsters().find((m) => m.campKind === 'dragon') ??
+        this.jungle.getAliveMonsters().find((m) => m.campKind === 'baron');
+      if (liveBoss) {
+        tx = liveBoss.position.x;
+        tz = liveBoss.position.z;
+      } else {
+        const dragonSpec = RIFT_JUNGLE_CAMPS.find((c) => c.id === 'dragon');
+        if (dragonSpec) {
+          tx = dragonSpec.pos.x;
+          tz = dragonSpec.pos.z;
+        }
+      }
+    } else if (worldX === undefined && worldZ === undefined) {
+      const focus = this.renderEngine.getCameraFocus();
+      tx = focus.x;
+      tz = focus.z;
+    }
+
+    const colorByKind: Record<PingKind, number> = {
+      attack: 0xef4444,
+      retreat: 0xfacc15,
+      omw: 0x38bdf8,
+      assist: 0x22c55e,
+    };
+    const labelByKind: Record<PingKind, string> = {
+      attack: '【进攻】信号 · 附近队友集火',
+      retreat: '【撤退】信号 · 附近队友回撤',
+      omw: '【正在路上】信号 · 前往支援',
+      assist: '【集合打龙】信号 · 队友靠拢',
+    };
+
+    const pingPos = new THREE.Vector3(tx, 0, tz);
+    this.vfx.spawnRing(pingPos, 0.5, 4.8, colorByKind[kind], 0.85, './assets/vfx/common/ring.webp');
+    this.pingRipples.push({ id: this.pingSeq++, kind, x: tx, z: tz, age: 0, duration: 3.2 });
+    if (this.pingRipples.length > 8) this.pingRipples.shift();
+
+    this.activeBluePing = {
+      kind,
+      x: tx,
+      z: tz,
+      remaining: kind === 'retreat' ? 6.5 : 15.0,
+    };
+
+    this.playSfx('ping_alert');
+    this.callbacks.onAnnounce(labelByKind[kind], kind === 'attack' ? 'red' : kind === 'retreat' ? 'gold' : 'blue');
+    this.pushHudSnapshot();
+  }
+
+  public setMinimapPeek(worldX: number, worldZ: number): void {
+    this.renderEngine.setCameraPeekTarget(worldX, worldZ);
+  }
+
+  public clearMinimapPeek(): void {
+    this.renderEngine.clearCameraPeek();
   }
 
   public findSmartTarget(
@@ -976,7 +1223,7 @@ export class GameWorld implements CombatContext {
   ): CombatUnit | null {
     const enemies = this.getEnemyUnits(hero.team);
 
-    // 1. Honor explicit Wild Rift Portrait Lock on 'hero' mode when player has locked an enemy champion!
+    // 1. Honor explicit Wild Rift Portrait Lock on 'hero' mode when player has locked a visible enemy champion!
     if (hero === this.playerHero && mode === 'hero' && this.lockedTargetUid) {
       const locked = enemies.find(
         (u) =>
@@ -984,6 +1231,7 @@ export class GameWorld implements CombatContext {
           u.alive &&
           !u.isStealthed() &&
           !u.isUntargetable() &&
+          !(u instanceof HeroEntity && u.fogHidden) &&
           u.position.distanceTo(hero.position) <= maxRange + u.radius,
       );
       if (locked) return locked;
@@ -995,6 +1243,9 @@ export class GameWorld implements CombatContext {
     for (let i = 0; i < enemies.length; i++) {
       const u = enemies[i];
       if (!u.alive || u.isStealthed() || u.isUntargetable()) continue;
+      if (hero.team === 'blue' && ((u instanceof HeroEntity && u.fogHidden) || (u instanceof MinionEntity && u.fogHidden))) {
+        continue;
+      }
       if (isStructureKind(u.kind) && this.isStructureInvulnerable(u)) continue;
       const d = u.position.distanceTo(hero.position);
       if (d > maxRange + u.radius) continue;
@@ -1003,19 +1254,21 @@ export class GameWorld implements CombatContext {
       let score: number;
 
       if (mode === 'minion') {
-        // Last-hit button: strictly prioritize minions & summons (executable minions first!)
+        // Last-hit button (X): strictly prioritize minions, jungle monsters & summons!
         if (u.kind === 'minion') score = d - 16 + hpRatio * 4.5 - (u.hp <= hero.getAttackDamage() * 1.15 ? 8 : 0);
+        else if (u.kind === 'monster') score = d - 15 + hpRatio * 4.0;
         else if (u.kind === 'summon') score = d - 10 + hpRatio * 3;
         else if (u.kind === 'hero') score = d + 12;
         else score = d + 16;
       } else if (mode === 'turret') {
-        // Push-turret button: strictly prioritize attackable Turrets / Inhibitors / Nexus!
+        // Push-turret button (C): strictly prioritize attackable Turrets / Inhibitors / Nexus!
         if (isStructureKind(u.kind)) score = d - 24;
         else if (u.kind === 'minion') score = d + 6;
         else score = d + 14;
       } else {
-        // Default main attack: Wild Rift low-HP champion priority
+        // Default main attack (A): Wild Rift low-HP champion priority, also targets nearby monsters/minions cleanly
         if (u.kind === 'hero') score = d - 10 + hpRatio * 3.5;
+        else if (u.kind === 'monster') score = d - 2 + hpRatio * 2.5;
         else if (u.kind === 'minion') score = d + hpRatio * 3;
         else if (u.kind === 'summon') score = d + 1;
         else score = d + 4.5;
@@ -1041,7 +1294,7 @@ export class GameWorld implements CombatContext {
       const enemies = this.getEnemyUnits(team);
       for (let i = 0; i < enemies.length; i++) {
         const u = enemies[i];
-        if (!u.alive || isStructureKind(u.kind) || u.isUntargetable()) continue;
+        if (!u.alive || isStructureKind(u.kind) || u.kind === 'monster' || u.isUntargetable()) continue;
         if (u.position.distanceTo(fountain) <= FOUNTAIN_LASER_RADIUS) {
           const dmg = Math.round(FOUNTAIN_LASER_DPS * step);
           const dx = u.position.x - fountain.x;
@@ -1073,6 +1326,121 @@ export class GameWorld implements CombatContext {
     }
   }
 
+  /** Computes Wild Rift Fog of War, Brush Stealth hiding, Scuttle Shrine speed, & Baron minion empower */
+  private updateFogAndVision(): void {
+    const vc = this.cachedVisionCircles;
+    vc.length = 0;
+
+    if (this.currentTheme !== 'mid') {
+      for (const h of this.heroes) h.fogHidden = false;
+      if (this.battlefield) {
+        for (const m of this.battlefield.minions) {
+          m.fogHidden = false;
+          m.baronEmpowered = false;
+        }
+      }
+      return;
+    }
+
+    const blueBrushSet = new Set<number>();
+    const baronHeroesBlue: HeroEntity[] = [];
+    const baronHeroesRed: HeroEntity[] = [];
+
+    for (let i = 0; i < this.heroes.length; i++) {
+      const h = this.heroes[i];
+      if (!h.alive) continue;
+      if (h.baronBuffTimer > 0) {
+        if (h.team === 'blue') baronHeroesBlue.push(h);
+        else baronHeroesRed.push(h);
+      }
+      if (this.jungle.isPointInAlliedShrine(h.team, h.position)) {
+        h.shrineSpeedTimer = Math.max(h.shrineSpeedTimer, 1.5);
+      }
+      if (h.team === 'blue') {
+        vc.push({ x: h.position.x, z: h.position.z, radius: HERO_VISION_RADIUS });
+        if (h.inBrushIndex >= 0) blueBrushSet.add(h.inBrushIndex);
+      }
+    }
+
+    if (this.battlefield) {
+      for (const s of this.battlefield.getAllStructures()) {
+        if (s.alive && s.team === 'blue') {
+          vc.push({ x: s.position.x, z: s.position.z, radius: STRUCTURE_VISION_RADIUS });
+        }
+      }
+      for (const m of this.battlefield.minions) {
+        if (!m.alive) continue;
+        if (m.team === 'blue') {
+          vc.push({ x: m.position.x, z: m.position.z, radius: MINION_VISION_RADIUS });
+        }
+        // Baron Hand empower for nearby allied lane minions!
+        const baronList = m.team === 'blue' ? baronHeroesBlue : baronHeroesRed;
+        let emp = false;
+        for (let k = 0; k < baronList.length; k++) {
+          if (baronList[k].position.distanceTo(m.position) <= 13.5) {
+            emp = true;
+            break;
+          }
+        }
+        m.baronEmpowered = emp;
+      }
+    }
+
+    // Add placed Blue Stealth Wards & Scuttle Shrines (+ detect warded brushes!)
+    this.jungle.collectTeamVisionCircles('blue', vc);
+    for (const w of this.jungle.wards) {
+      if (w.team !== 'blue') continue;
+      const bIdx = getRiftBrushIndex(w.position);
+      if (bIdx >= 0) blueBrushSet.add(bIdx);
+    }
+
+    const inBlueVision = (x: number, z: number): boolean => {
+      for (let i = 0; i < vc.length; i++) {
+        const c = vc[i];
+        const dx = x - c.x;
+        const dz = z - c.z;
+        if (dx * dx + dz * dz <= c.radius * c.radius) return true;
+      }
+      return false;
+    };
+
+    // Hide enemy heroes outside Blue vision OR hidden inside an unwarded stealth brush!
+    for (let i = 0; i < this.heroes.length; i++) {
+      const h = this.heroes[i];
+      if (h.team === 'blue') {
+        h.fogHidden = false;
+        continue;
+      }
+      if (!h.alive) {
+        h.fogHidden = true;
+        continue;
+      }
+      if (h.brushRevealTimer > 0) {
+        h.fogHidden = false;
+        continue;
+      }
+      const spottedByCircle = inBlueVision(h.position.x, h.position.z);
+      if (!spottedByCircle) {
+        h.fogHidden = true;
+      } else if (h.inBrushIndex >= 0 && !blueBrushSet.has(h.inBrushIndex)) {
+        // Enemy is concealed in an unwarded stealth brush unless a Blue hero/ward enters the same brush!
+        h.fogHidden = true;
+      } else {
+        h.fogHidden = false;
+      }
+    }
+
+    if (this.battlefield) {
+      for (const m of this.battlefield.minions) {
+        if (m.team === 'blue') {
+          m.fogHidden = false;
+        } else {
+          m.fogHidden = !inBlueVision(m.position.x, m.position.z);
+        }
+      }
+    }
+  }
+
   public update(rawDt: number): void {
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
     this.fpsSmoothed += (1 / Math.max(rawDt, 0.001) - this.fpsSmoothed) * 0.08;
@@ -1082,19 +1450,33 @@ export class GameWorld implements CombatContext {
       return;
     }
 
-    this.vfx.setCullCenter(this.playerHero.position, 34);
+    const camFocus = this.renderEngine.getCameraFocus();
+    this.vfx.setCullCenter(new THREE.Vector3(camFocus.x, 0, camFocus.z), 34);
 
     if (!this.winner) {
       this.elapsedSec += dt;
       this.rebuildUnitCache();
 
-      // Auto-clear Portrait Lock if target died, stealthed, or left 16-unit lock range
+      // Tick Ping ripples & active AI Ping rally order
+      for (let i = this.pingRipples.length - 1; i >= 0; i--) {
+        this.pingRipples[i].age += dt;
+        if (this.pingRipples[i].age >= this.pingRipples[i].duration) {
+          this.pingRipples.splice(i, 1);
+        }
+      }
+      if (this.activeBluePing) {
+        this.activeBluePing.remaining -= dt;
+        if (this.activeBluePing.remaining <= 0) this.activeBluePing = null;
+      }
+
+      // Auto-clear Portrait Lock if target died, stealthed, entered Fog/Brush, or left 16.5-unit lock range
       if (this.lockedTargetUid) {
         const lt = this.heroes.find((h) => h.uid === this.lockedTargetUid);
         if (
           !lt ||
           !lt.alive ||
           lt.isStealthed() ||
+          lt.fogHidden ||
           lt.position.distanceTo(this.playerHero.position) > 16.5
         ) {
           this.lockedTargetUid = null;
@@ -1115,17 +1497,20 @@ export class GameWorld implements CombatContext {
         this.triggerPlayerAutoAttack(this.holdingAttackMode);
       }
 
+      // Update Fog of War & Vision before heroes/minions refresh visibility!
+      this.updateFogAndVision();
+
       // Update all 10 heroes + AI controllers
       const heroPosList: THREE.Vector3[] = [];
       for (let i = 0; i < this.heroes.length; i++) {
         const h = this.heroes[i];
         const ai = this.aiControllers.get(h.uid);
         if (ai) ai.update(dt, h, this);
-        h.inBrush = this.mapHandle?.isInsideBrush?.(h.position) ?? false;
         h.update(dt, this);
         if (h.alive) heroPosList.push(h.position);
       }
 
+      this.jungle.update(dt, this.elapsedSec, this);
       this.battlefield.update(dt, this);
       this.updateFountainLasers(dt);
 
@@ -1191,6 +1576,15 @@ export class GameWorld implements CombatContext {
       else blueE.push(h);
     }
 
+    // Neutral Jungle Monsters are attackable by BOTH Blue and Red heroes/skills/projectiles!
+    for (let i = 0; i < this.jungle.monsters.length; i++) {
+      const m = this.jungle.monsters[i];
+      if (!m.alive) continue;
+      all.push(m);
+      blueE.push(m);
+      redE.push(m);
+    }
+
     if (this.battlefield) {
       const bf = this.battlefield;
       for (let i = 0; i < bf.turrets.length; i++) {
@@ -1249,10 +1643,18 @@ export class GameWorld implements CombatContext {
   }
 
   public isNearCamera(pos: THREE.Vector3, radius = 30): boolean {
-    if (!this.playerHero) return true;
-    const dx = pos.x - this.playerHero.position.x;
-    const dz = pos.z - this.playerHero.position.z;
+    const focus = this.renderEngine.getCameraFocus();
+    const dx = pos.x - focus.x;
+    const dz = pos.z - focus.z;
     return dx * dx + dz * dz <= radius * radius;
+  }
+
+  public getJungleMonsters(): CombatUnit[] {
+    return this.jungle.getAliveMonsters();
+  }
+
+  public getActivePingOrder(team: Team): ActivePingOrder | null {
+    return team === 'blue' ? this.activeBluePing : null;
   }
 
   public isStructureInvulnerable(unit: CombatUnit): boolean {
@@ -1394,6 +1796,27 @@ export class GameWorld implements CombatContext {
 
     let finalDmg = Math.max(1, Math.round(rawAmount * mult));
 
+    // Attacking from a stealth brush briefly reveals the attacker (1.5s Wild Rift rule!)
+    if (attacker instanceof HeroEntity && attacker.inBrush) {
+      attacker.brushRevealTimer = BRUSH_REVEAL_ON_ATTACK_SEC;
+    }
+
+    // Red Buff on-hit cinder burn + 20% slow!
+    if (
+      attacker instanceof HeroEntity &&
+      attacker.redBuffTimer > 0 &&
+      opts?.isAutoAttack &&
+      !isStructureKind(target.kind)
+    ) {
+      target.addStatus({ id: 'red_buff_slow', type: 'slow', duration: 2.0, value: 0.2, sourceId: attacker.uid });
+      if (target instanceof HeroEntity) {
+        target.redBurnTimer = 2.0;
+        target.redBurnTickAcc = 0;
+        target.redBurnTickDamage = 9 + attacker.level;
+        target.redBurnSourceId = attacker.uid;
+      }
+    }
+
     // Turret & Lane Minion hero-protection aggro when an enemy hero damages an allied hero!
     if (attacker.kind === 'hero' && target.kind === 'hero' && this.battlefield) {
       this.battlefield.forceTurretHeroAggro(attacker, target.team, this);
@@ -1427,6 +1850,8 @@ export class GameWorld implements CombatContext {
       finalDmg = target.absorbShield(finalDmg);
     } else if (target instanceof MinionEntity) {
       target.triggerHitFlash();
+    } else if (target instanceof JungleMonsterEntity) {
+      target.notifyAttackedBy(attacker.uid);
     }
 
     target.hp = Math.max(0, target.hp - finalDmg);
@@ -1560,6 +1985,65 @@ export class GameWorld implements CombatContext {
           killer === victim ? `${victim.name} 被泉水激光秒杀！` : `${victim.name} 被防御塔/小兵击杀！`,
           victim.team === 'blue' ? 'red' : 'blue',
         );
+      }
+    } else if (victim instanceof JungleMonsterEntity) {
+      victim.markKilled();
+      if (this.isNearCamera(victim.position, 42)) {
+        this.vfx.spawnBurst(victim.position, victim.campKind === 'baron' ? 0xa855f7 : 0xfacc15, 20, 7.5);
+      }
+      if (killerHero) {
+        killerHero.cs += 1;
+        killerHero.gold += victim.spec.goldReward;
+        const leveled = killerHero.gainXp(victim.spec.xpReward);
+        if (killerHero === this.playerHero) {
+          this.playSfx('gold');
+          this.vfx.spawnPopup(victim.position, `+${victim.spec.goldReward}G`, 'gold');
+          if (leveled) this.playSfx('level_up');
+        }
+
+        const sidePrefix = killerHero.team === 'blue' ? '我方' : '敌方';
+        if (victim.campKind === 'red') {
+          killerHero.redBuffTimer = JUNGLE_BUFF_DURATION_SEC;
+          if (killerHero === this.playerHero) {
+            this.vfx.spawnPopup(killerHero.position, '获得红 Buff (灼烧+减速)', 'gold');
+          }
+        } else if (victim.campKind === 'blue') {
+          killerHero.blueBuffTimer = JUNGLE_BUFF_DURATION_SEC;
+          if (killerHero === this.playerHero) {
+            this.vfx.spawnPopup(killerHero.position, '获得蓝 Buff (急速+回蓝)', 'gold');
+          }
+        } else if (victim.campKind === 'crab') {
+          this.jungle.spawnScuttleShrine(killerHero.team, victim.position);
+          if (this.isNearCamera(victim.position, 42) || killerHero === this.playerHero) {
+            this.callbacks.onAnnounce(`${sidePrefix} ${killerHero.name} 击杀迅捷蟹，激活河道视野与加速祭坛！`, killerHero.team);
+          }
+        } else if (victim.campKind === 'dragon') {
+          if (killerHero.team === 'blue') this.blueDragons += 1;
+          else this.redDragons += 1;
+          for (const ally of this.heroes) {
+            if (ally.team === killerHero.team) {
+              ally.dragonStacks += 1;
+              if (ally !== killerHero) ally.gold += 100;
+            }
+          }
+          this.playSfx('kill');
+          this.callbacks.onAnnounce(
+            `【炼狱亚龙】${sidePrefix} ${killerHero.name} 斩获元素亚龙！全队永久 +8% 双攻与移速`,
+            killerHero.team,
+          );
+        } else if (victim.campKind === 'baron') {
+          for (const ally of this.heroes) {
+            if (ally.team === killerHero.team) {
+              if (ally.alive) ally.baronBuffTimer = BARON_BUFF_DURATION_SEC;
+              if (ally !== killerHero) ally.gold += 200;
+            }
+          }
+          this.playSfx('kill');
+          this.callbacks.onAnnounce(
+            `【纳什男爵】${sidePrefix} ${killerHero.name} 击杀大龙！全队获得男爵之手与强化兵线`,
+            killerHero.team,
+          );
+        }
       }
     } else if (victim instanceof MinionEntity) {
       victim.alive = false;
@@ -1716,17 +2200,25 @@ export class GameWorld implements CombatContext {
       });
 
       if (h.alive) {
-        minimapUnits.push({
-          x: h.position.x,
-          z: h.position.z,
-          team: h.team,
-          kind: 'hero',
-          isPlayer: h.isHuman,
-          heroId: h.config.id,
-        });
+        const visibleToBlue = h.team === 'blue' || !h.fogHidden;
+        if (visibleToBlue) {
+          minimapUnits.push({
+            x: h.position.x,
+            z: h.position.z,
+            team: h.team,
+            kind: 'hero',
+            isPlayer: h.isHuman,
+            heroId: h.config.id,
+          });
+        }
 
-        // Wild Rift Portrait Lock wheel: show up to 4 enemy champions within 14.5 units
-        if (h.team === 'red' && !h.isStealthed() && h.position.distanceTo(p.position) <= 14.5) {
+        // Wild Rift Portrait Lock wheel: show up to 4 visible enemy champions within 14.5 units
+        if (
+          h.team === 'red' &&
+          visibleToBlue &&
+          !h.isStealthed() &&
+          h.position.distanceTo(p.position) <= 14.5
+        ) {
           nearbyEnemyPortraits.push({
             uid: h.uid,
             heroId: h.config.id,
@@ -1758,22 +2250,27 @@ export class GameWorld implements CombatContext {
         }
       }
       for (const m of this.battlefield.minions) {
-        if (m.alive) {
+        if (m.alive && (m.team === 'blue' || !m.fogHidden)) {
           minimapUnits.push({ x: m.position.x, z: m.position.z, team: m.team, kind: 'minion' });
         }
       }
     }
+
+    this.jungle.collectMinimapDots(minimapUnits);
 
     const passiveReady =
       (p.config.id === 'annie' && p.anniePassiveStacks >= 4) ||
       (p.config.id === 'darius' && p.dariusNoxianMightTimer > 0) ||
       (p.config.id === 'yasuo' && p.yasuoQStacks >= 2);
     const canShop = this.canPlayerUseShop();
+    const camFocus = this.renderEngine.getCameraFocus();
 
     return {
       elapsedSec: this.elapsedSec,
       blueKills,
       redKills,
+      blueDragons: this.blueDragons,
+      redDragons: this.redDragons,
       playerKills: p.kills,
       playerDeaths: p.deaths,
       playerAssists: p.assists,
@@ -1793,8 +2290,15 @@ export class GameWorld implements CombatContext {
       moveSpeed: Math.round(p.getMoveSpeed() * 62),
       armor: p.armor,
       canUseShop: canShop,
+      hasRedBuff: p.redBuffTimer > 0,
+      hasBlueBuff: p.blueBuffTimer > 0,
+      hasBaronBuff: p.baronBuffTimer > 0,
+      inStealthBrush: p.inBrush,
+      wardCharges: p.wardCharges,
+      wardCooldownRemaining: p.wardCooldown,
+      wardCooldownTotal: WARD_COOLDOWN_SEC,
       recalling: p.recalling,
-      recallProgress: p.recalling ? Math.min(1, p.recallElapsed / 4.0) : 0,
+      recallProgress: p.recalling ? Math.min(1, p.recallElapsed / p.getRecallDuration()) : 0,
       respawnRemaining: p.alive ? 0 : Math.ceil(p.respawnTimer),
       playerHeroId: p.config.id,
       enemyHeroId: e.config.id,
@@ -1818,6 +2322,9 @@ export class GameWorld implements CombatContext {
       lockedTargetUid: this.lockedTargetUid,
       nearbyEnemyPortraits,
       minimapUnits,
+      visionSources: this.cachedVisionCircles,
+      minimapPings: this.pingRipples,
+      cameraFocus: camFocus,
       scoreboard,
       fps: Math.round(this.fpsSmoothed),
       quality: this.renderEngine.getQuality(),
@@ -1838,8 +2345,13 @@ export class GameWorld implements CombatContext {
     this.activeSummonerAim = null;
     this.holdingAutoAttack = false;
     this.lockedTargetUid = null;
+    this.pingRipples.length = 0;
+    this.activeBluePing = null;
+    this.cachedVisionCircles.length = 0;
+    this.renderEngine.clearCameraPeek();
     this.castIndicator.hide();
     this.disposeLaneGuidanceVisual();
+    this.jungle.clear();
     this.vfx.clearAll();
     this.projectiles.clearAll();
     this.cachedAllUnits.length = 0;

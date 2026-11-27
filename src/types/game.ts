@@ -68,16 +68,38 @@ export interface SkillHudState {
   dynamicIconPath?: string;
 }
 
+export type JungleCampKind = 'red' | 'blue' | 'crab' | 'dragon' | 'baron';
+
+export type PingKind = 'attack' | 'retreat' | 'omw' | 'assist';
+
+export interface MinimapVisionCircle {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+export interface MinimapPingRipple {
+  id: number;
+  kind: PingKind;
+  x: number;
+  z: number;
+  age: number;
+  duration: number;
+}
+
 export interface MinimapUnitDot {
   x: number;
   z: number;
   team: Team;
-  kind: 'hero' | 'turret' | 'inhibitor' | 'nexus' | 'minion';
+  kind: 'hero' | 'turret' | 'inhibitor' | 'nexus' | 'minion' | 'monster' | 'ward';
   isPlayer?: boolean;
   heroId?: HeroId;
+  campKind?: JungleCampKind;
 }
 
-export type SummonerSpellId = 'flash' | 'ignite' | 'heal';
+export type SecondarySummonerId = 'ignite' | 'heal' | 'smite';
+
+export type SummonerSpellId = 'flash' | SecondarySummonerId;
 
 export type SummonerSlot = 'D' | 'F';
 
@@ -99,7 +121,7 @@ export interface TeamRosterSlot {
   heroId: HeroId;
   isHuman: boolean;
   skinId?: string;
-  secondarySummoner: 'ignite' | 'heal';
+  secondarySummoner: SecondarySummonerId;
 }
 
 export interface ScoreboardEntry {
@@ -124,6 +146,8 @@ export interface HudSnapshot {
   elapsedSec: number;
   blueKills: number;
   redKills: number;
+  blueDragons: number;
+  redDragons: number;
   playerKills: number;
   playerDeaths: number;
   playerAssists: number;
@@ -143,6 +167,13 @@ export interface HudSnapshot {
   moveSpeed: number;
   armor: number;
   canUseShop: boolean;
+  hasRedBuff: boolean;
+  hasBlueBuff: boolean;
+  hasBaronBuff: boolean;
+  inStealthBrush: boolean;
+  wardCharges: number;
+  wardCooldownRemaining: number;
+  wardCooldownTotal: number;
   recalling: boolean;
   recallProgress: number;
   respawnRemaining: number;
@@ -160,6 +191,9 @@ export interface HudSnapshot {
   lockedTargetUid: string | null;
   nearbyEnemyPortraits: LockedTargetPortrait[];
   minimapUnits: MinimapUnitDot[];
+  visionSources: MinimapVisionCircle[];
+  minimapPings: MinimapPingRipple[];
+  cameraFocus: { x: number; z: number };
   scoreboard: ScoreboardEntry[];
   fps: number;
   quality: QualityLevel;

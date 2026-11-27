@@ -399,7 +399,7 @@ export class TurretEntity extends BaseNpcUnit {
     const maxR = TURRET_STATS.attackRange;
     for (let i = 0; i < enemies.length; i++) {
       const u = enemies[i];
-      if (!u.alive || isStructureKind(u.kind) || u.isUntargetable() || u.isStealthed()) continue;
+      if (!u.alive || isStructureKind(u.kind) || u.kind === 'monster' || u.isUntargetable() || u.isStealthed()) continue;
       const d = u.position.distanceTo(this.position);
       if (d > maxR) continue;
       const r = u.kind === 'summon' ? 0 : u.kind === 'minion' ? 1 : 2;
@@ -538,6 +538,13 @@ export class MinionEntity extends BaseNpcUnit {
   private hitFlash = 0;
   private aggroOverrideTarget: CombatUnit | null = null;
   private aggroOverrideTimer = 0;
+  public fogHidden = false;
+  public baronEmpowered = false;
+
+  public override getDamageReduction(): number {
+    const base = super.getDamageReduction();
+    return this.baronEmpowered ? Math.min(0.75, base + 0.3) : base;
+  }
 
   constructor(
     uid: string,
@@ -602,7 +609,7 @@ export class MinionEntity extends BaseNpcUnit {
 
   public update(dt: number, ctx: CombatContext): void {
     if (!this.alive) return;
-    const nearCam = ctx.isNearCamera(this.position, 28);
+    const nearCam = !this.fogHidden && ctx.isNearCamera(this.position, 28);
     this.root.visible = nearCam;
 
     this.tickStatuses(dt, ctx);
@@ -651,7 +658,7 @@ export class MinionEntity extends BaseNpcUnit {
       let bestScore = Infinity;
       for (let i = 0; i < enemies.length; i++) {
         const u = enemies[i];
-        if (!u.alive || u.isUntargetable() || u.isStealthed()) continue;
+        if (!u.alive || u.kind === 'monster' || u.isUntargetable() || u.isStealthed()) continue;
         if (isStructureKind(u.kind) && ctx.isStructureInvulnerable(u)) continue;
         const dx = u.position.x - this.position.x;
         const dz = u.position.z - this.position.z;
@@ -681,12 +688,13 @@ export class MinionEntity extends BaseNpcUnit {
           this.attackCooldown = this.attackInterval;
           this.attackAnim = 1.0;
           const isStruct = isStructureKind(target.kind);
-          const dmg =
+          const baseDmg =
             this.minionKind === 'super' && isStruct
               ? this.attackDamage * SUPER_MINION_STATS.turretDamageMult
               : this.minionKind === 'siege' && isStruct
                 ? this.attackDamage * SIEGE_MINION_STATS.turretDamageMult
                 : this.attackDamage;
+          const dmg = this.baronEmpowered ? Math.round(baseDmg * 1.45) : baseDmg;
 
           if (this.minionKind === 'siege' && nearCam) {
             ctx.spawnProjectile({

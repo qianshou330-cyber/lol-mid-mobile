@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import { FOUNTAIN_HEAL_RADIUS, LANE_DIR, TURRET_STATS } from '../config/constants';
+import {
+  FOUNTAIN_HEAL_RADIUS,
+  LANE_DIR,
+  SUMMONER_SMITE_COOLDOWN,
+  SUMMONER_SMITE_RANGE,
+  TURRET_STATS,
+  getSmiteMonsterDamage,
+} from '../config/constants';
 import { getRecommendedNextItems, ITEM_BY_ID } from '../config/items';
 import { RIFT_LANE_CLASH_CENTER, RIFT_NEXUS_POS, getRiftLaneWaypoints } from '../config/riftMap';
 import { executeAutoAttack, executeHeroSkill } from '../heroes/skillExecutors';
@@ -8,6 +15,7 @@ import type { LaneId } from '../types/game';
 import type { SkillSlot } from '../types/hero';
 import { isStructureKind, type CombatContext } from './CombatContext';
 import type { HeroEntity } from './HeroEntity';
+import { JungleMonsterEntity } from './JungleManager';
 
 const LANES: LaneId[] = ['top', 'mid', 'bot'];
 
@@ -211,6 +219,68 @@ export class RiftAIController {
       }
     }
 
+    // 10b. Allied AI responds to player Quick Pings (Attack / Objective Assist / Retreat!)
+    if (!isAram) {
+      const ping = ctx.getActivePingOrder(ai.team);
+      if (ping) {
+        const distPing = Math.hypot(ping.x - ai.position.x, ping.z - ai.position.z);
+        if (ping.kind === 'retreat' && distPing <= 34) {
+          const safeTarget = this.findSafeRetreatAnchor(ai, ctx, ownFountain);
+          const dx = safeTarget.x - ai.position.x;
+          const dz = safeTarget.z - ai.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 2.5) {
+            ai.moveInputX = dx / dist;
+            ai.moveInputZ = dz / dist;
+            return;
+          }
+        } else if (
+          (ping.kind === 'attack' || ping.kind === 'assist') &&
+          (ai.role === 'roam' || distPing <= 46)
+        ) {
+          // Fight nearest enemy hero or epic monster at the pinged rally location!
+          const rallyMonster = ctx
+            .getJungleMonsters()
+            .find((m) => m.alive && Math.hypot(m.position.x - ping.x, m.position.z - ping.z) <= 12);
+          const rallyEnemy = ctx
+            .getTeamHeroes(enemyTeam)
+            .find((h) => h.alive && !h.isStealthed() && Math.hypot(h.position.x - ping.x, h.position.z - ping.z) <= 14);
+          if (rallyEnemy && rallyEnemy.position.distanceTo(ai.position) <= 14) {
+            this.engageTarget(ai, rallyEnemy, ctx, true);
+            return;
+          }
+          if (rallyMonster && rallyMonster.position.distanceTo(ai.position) <= 13) {
+            this.tryAiSmiteMonster(ai, rallyMonster, ctx);
+            this.engageTarget(ai, rallyMonster, ctx, false);
+            return;
+          }
+          if (distPing > 4.5) {
+            ai.moveInputX = (ping.x - ai.position.x) / distPing;
+            ai.moveInputZ = (ping.z - ai.position.z) / distPing;
+            return;
+          }
+        }
+      }
+    }
+
+    // 10c. Jungler AI (role === 'roam'): clear own Red/Blue Buffs, Scuttle Crabs, & contest Elemental Dragon/Baron using Smite!
+    if (!isAram && ai.role === 'roam' && hpRatio > 0.36) {
+      const targetCamp = this.pickBestJungleCamp(ai, ctx);
+      if (targetCamp) {
+        const dCamp = targetCamp.position.distanceTo(ai.position);
+        this.tryAiSmiteMonster(ai, targetCamp, ctx);
+        if (dCamp <= 12.5) {
+          this.engageTarget(ai, targetCamp, ctx, false);
+          return;
+        }
+        const dx = targetCamp.position.x - ai.position.x;
+        const dz = targetCamp.position.z - ai.position.z;
+        ai.moveInputX = dx / Math.max(0.1, dCamp);
+        ai.moveInputZ = dz / Math.max(0.1, dCamp);
+        return;
+      }
+    }
+
     // Scan local combat neighborhood cleanly
     const enemies = ctx.getEnemyUnits(ai.team);
     let lastHitMinion: CombatUnit | null = null;
@@ -225,6 +295,7 @@ export class RiftAIController {
     for (let i = 0; i < enemies.length; i++) {
       const u = enemies[i];
       if (!u.alive || u.isUntargetable() || u.isStealthed()) continue;
+      if (u.kind === 'monster' && ai.role !== 'roam') continue;
       if (isStructureKind(u.kind) && ctx.isStructureInvulnerable(u)) continue;
 
       const d = u.position.distanceTo(ai.position);
@@ -267,6 +338,50 @@ export class RiftAIController {
 
     // 14. March along assigned lane waypoints toward enemy base!
     this.marchAlongLane(ai, ctx, isAram);
+  }
+
+  private pickBestJungleCamp(ai: HeroEntity, ctx: CombatContext): CombatUnit | null {
+    const monsters = ctx.getJungleMonsters();
+    let best: CombatUnit | null = null;
+    let bestScore = Infinity;
+
+    for (let i = 0; i < monsters.length; i++) {
+      const m = monsters[i];
+      if (!m.alive || !(m instanceof JungleMonsterEntity)) continue;
+      // Don't solo Baron below Lv.9 or solo Dragon below Lv.4
+      if (m.campKind === 'baron' && ai.level < 9) continue;
+      if (m.campKind === 'dragon' && ai.level < 4) continue;
+      // Prefer own-side Red/Blue buffs, then River Scuttle Crabs, then Dragon!
+      const isEnemyJungle = m.side !== 'river' && m.side !== ai.team;
+      if (isEnemyJungle) continue;
+
+      const d = m.position.distanceTo(ai.position);
+      const priorityBias =
+        m.campKind === 'dragon' ? -14 : m.campKind === 'red' || m.campKind === 'blue' ? -8 : 0;
+      const score = d + priorityBias;
+      if (score < bestScore) {
+        bestScore = score;
+        best = m;
+      }
+    }
+    return best;
+  }
+
+  private tryAiSmiteMonster(ai: HeroEntity, monster: CombatUnit, ctx: CombatContext): void {
+    if (ai.summonerSpells.D !== 'smite' || ai.summonerCooldowns.D > 0.05) return;
+    const d = monster.position.distanceTo(ai.position);
+    if (d > SUMMONER_SMITE_RANGE + monster.radius) return;
+    const smiteDmg = getSmiteMonsterDamage(ai.level);
+    // Execute monster when Smite kills it OR use early for heal if below 65% HP
+    if (monster.hp <= smiteDmg * 1.05 || ai.hp / Math.max(1, ai.maxHp) < 0.65) {
+      ai.summonerCooldowns.D = SUMMONER_SMITE_COOLDOWN;
+      ai.heal(Math.round(ai.maxHp * 0.12));
+      ctx.dealDamage(ai, monster, smiteDmg, 'true', { skillTag: 'summoner_smite' });
+      if (ctx.isNearCamera(monster.position, 32)) {
+        ctx.vfx.spawnRing(monster.position, 0.4, 3.0, 0xfacc15, 0.38);
+        ctx.playSfx('summoner_smite');
+      }
+    }
   }
 
   private marchAlongLane(ai: HeroEntity, ctx: CombatContext, isAram: boolean): void {

@@ -163,13 +163,28 @@ export class RenderEngine {
     }
   }
 
+  private peekTarget: { x: number; z: number } | null = null;
+
+  public setCameraPeekTarget(x: number, z: number): void {
+    this.peekTarget = { x, z };
+  }
+
+  public clearCameraPeek(): void {
+    this.peekTarget = null;
+  }
+
+  public getCameraFocus(): { x: number; z: number } {
+    return { x: this.cameraTarget.x, z: this.cameraTarget.z };
+  }
+
   public followTarget(pos: THREE.Vector3, dt: number, instant = false): void {
-    const desiredX = pos.x;
-    const desiredZ = pos.z;
+    const desiredX = this.peekTarget ? this.peekTarget.x : pos.x;
+    const desiredZ = this.peekTarget ? this.peekTarget.z : pos.z;
     if (instant) {
       this.cameraTarget.set(desiredX, 0.8, desiredZ);
     } else {
-      const alpha = 1 - Math.exp(-8.5 * dt);
+      const rate = this.peekTarget ? 14.0 : 8.5;
+      const alpha = 1 - Math.exp(-rate * dt);
       this.cameraTarget.x += (desiredX - this.cameraTarget.x) * alpha;
       this.cameraTarget.z += (desiredZ - this.cameraTarget.z) * alpha;
     }

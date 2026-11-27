@@ -126,6 +126,35 @@ export function getRespawnDuration(level: number, elapsedSec: number): number {
   return Math.round(Math.max(7, Math.min(38, 6.5 + level * 1.45 + mins * 1.15)));
 }
 
+// ===== Phase 2: Wild Rift Jungle, Smite, Vision & Fog of War Constants =====
+export const SUMMONER_SMITE_COOLDOWN = 22;
+export const SUMMONER_SMITE_RANGE = 9.0;
+
+export function getSmiteMonsterDamage(level: number): number {
+  return 450 + level * 45;
+}
+
+export function getSmiteHeroDamage(level: number): number {
+  return 85 + level * 12;
+}
+
+export const WARD_COOLDOWN_SEC = 35;
+export const WARD_DURATION_SEC = 90;
+export const WARD_MAX_CHARGES = 2;
+export const WARD_MAX_ACTIVE = 2;
+export const WARD_PLACE_RANGE = 6.5;
+
+export const HERO_VISION_RADIUS = 16.5;
+export const MINION_VISION_RADIUS = 9.5;
+export const STRUCTURE_VISION_RADIUS = 14.5;
+export const WARD_VISION_RADIUS = 13.5;
+export const SHRINE_VISION_RADIUS = 11.5;
+
+export const JUNGLE_BUFF_DURATION_SEC = 90;
+export const BARON_BUFF_DURATION_SEC = 90;
+export const SCUTTLE_SHRINE_DURATION_SEC = 60;
+export const BRUSH_REVEAL_ON_ATTACK_SEC = 1.5;
+
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
   low: {
     label: '低',

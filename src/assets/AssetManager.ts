@@ -153,9 +153,20 @@ export function getAttackIconCandidates(): string[] {
   return ['./assets/ui/skills/attack.png'];
 }
 
-export function getSummonerIconCandidates(id: 'flash' | 'ignite' | 'heal'): string[] {
-  const local = `./assets/ui/skills/summoner_${id}.png`;
-  const ddName = id === 'flash' ? 'SummonerFlash' : id === 'ignite' ? 'SummonerDot' : 'SummonerHeal';
+export function getWardIconCandidates(): string[] {
+  return ['./assets/ui/skills/ward.png', 'https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3340.png'];
+}
+
+export function getSummonerIconCandidates(id: 'flash' | 'ignite' | 'heal' | 'smite'): string[] {
+  const local = id === 'smite' ? './assets/ui/summoners/smite.png' : `./assets/ui/skills/summoner_${id}.png`;
+  const ddName =
+    id === 'flash'
+      ? 'SummonerFlash'
+      : id === 'ignite'
+        ? 'SummonerDot'
+        : id === 'smite'
+          ? 'SummonerSmite'
+          : 'SummonerHeal';
   return [local, `https://ddragon.leagueoflegends.com/cdn/16.23.1/img/spell/${ddName}.png`];
 }
 

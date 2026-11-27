@@ -7,6 +7,7 @@ import {
   getRecallIconCandidates,
   getSkillIconCandidates,
   getSummonerIconCandidates,
+  getWardIconCandidates,
   prefetchChampionMeta,
 } from '../assets/AssetManager';
 import { audioManager } from '../assets/AudioManager';
@@ -25,6 +26,7 @@ import type {
   HudSnapshot,
   ItemCategory,
   ItemConfig,
+  PingKind,
   QualityLevel,
   ScoreboardEntry,
   SummonerSlot,
@@ -38,6 +40,10 @@ export interface HudCallbacks {
   onBuyItem: (item: ItemConfig) => void;
   onSellItem: (slotIndex: number) => void;
   onToggleTargetLock: (uid: string | null) => void;
+  onPlaceWard: () => void;
+  onPing: (kind: PingKind) => void;
+  onMinimapPeek: (worldX: number, worldZ: number) => void;
+  onMinimapPeekEnd: () => void;
   onReturnSelect: () => void;
   onPlayAgain: () => void;
 }
@@ -79,6 +85,7 @@ export class HUDManager {
   private elAnnouncer!: HTMLElement;
   private elLaneGuide!: HTMLElement;
   private elScoreboardModal!: HTMLElement;
+  private elBuffStrip!: HTMLElement;
   private elRecallWrap!: HTMLElement;
   private elRecallFill!: HTMLElement;
   private elVitalAvatar!: HTMLImageElement;
@@ -97,6 +104,9 @@ export class HUDManager {
   private elShopDrawer!: HTMLElement;
   private elShopGoldTag!: HTMLElement;
   private elPortraitLocks!: HTMLElement;
+  private elWardBtn!: HTMLButtonElement;
+  private elWardCharges!: HTMLElement;
+  private elWardCdMask!: HTMLElement;
   private elRespawn!: HTMLElement;
   private elRespawnSec!: HTMLElement;
   private elMatchEnd!: HTMLElement;
@@ -144,11 +154,12 @@ export class HUDManager {
 
   private buildDom(): void {
     this.container.innerHTML = `
-      <!-- 左上角：英雄联盟手游布局官方三路小地图 + 泉水金币商店 + 一键快捷推荐出装 -->
+      <!-- 左上角：英雄联盟手游布局官方三路小地图（支持按住拖动侦查视野）+ 泉水金币商店 + 一键快捷推荐出装 -->
       <div class="hud-topleft-cluster">
-        <div id="hud-minimap-wrap" class="hud-minimap-wrap hud-interactive" title="点击收起/展开小地图">
+        <div id="hud-minimap-wrap" class="hud-minimap-wrap hud-interactive" title="按住小地图拖动可侦查全图视野与大小龙">
           <canvas id="hud-minimap-canvas" width="144" height="144"></canvas>
           <span class="minimap-tag">小地图</span>
+          <button id="btn-minimap-collapse" class="minimap-collapse-btn" type="button" title="收起/展开小地图">−</button>
         </div>
         <button id="btn-shop-toggle" class="shop-trigger-btn hud-interactive" type="button" title="打开出装商店（仅泉水内/阵亡时可购买）">
           <img class="shop-coin-img" src="./assets/ui/hud/gold.png" alt="G" />
@@ -158,7 +169,7 @@ export class HUDManager {
       </div>
       <div id="shop-drawer" class="shop-drawer hud-interactive hidden"></div>
 
-      <!-- 右上角：手游风格 5v5 战绩计时条（点击可展开 5v5 K/D/A 全员战绩） -->
+      <!-- 右上角：手游风格 5v5 战绩计时条 + 快捷战术信号条（AI 队友实时响应） -->
       <div class="hud-topright-cluster">
         <button id="btn-scoreboard" class="hud-score-cluster hud-interactive" type="button" title="点击查看 5v5 全员 K/D/A 战绩面板">
           <div class="score-kda">
@@ -181,6 +192,22 @@ export class HUDManager {
         </div>
       </div>
 
+      <!-- 手游官方 4 键战术信号栏（进攻 G / 撤退 V / 路上 / 集合打龙 T，联动 AI 支援！） -->
+      <div id="hud-ping-bar" class="hud-ping-bar hud-interactive">
+        <button type="button" class="ping-btn" data-ping="attack" title="进攻信号 (G) · 附近AI集火">
+          <img src="./assets/ui/pings/attack.png" alt="进攻" />
+        </button>
+        <button type="button" class="ping-btn" data-ping="retreat" title="撤退信号 (V) · 附近AI回撤">
+          <img src="./assets/ui/pings/retreat.png" alt="撤退" />
+        </button>
+        <button type="button" class="ping-btn" data-ping="omw" title="正在路上信号">
+          <img src="./assets/ui/pings/omw.png" alt="路上" />
+        </button>
+        <button type="button" class="ping-btn" data-ping="assist" title="集合打龙/协助 (T) · 打野与队友靠拢">
+          <img src="./assets/ui/pings/assist.png" alt="打龙" />
+        </button>
+      </div>
+
       <!-- 5v5 实时 K/D/A 战绩面板浮层 -->
       <div id="hud-scoreboard-modal" class="scoreboard-modal hud-interactive hidden"></div>
 
@@ -191,8 +218,9 @@ export class HUDManager {
       <div id="hud-announcer" class="hud-announcer"></div>
       <div id="hud-lane-guide" class="hud-lane-guide hidden"></div>
 
-      <!-- 底部中央：手游紧凑状态栏 -->
+      <!-- 底部中央：手游紧凑状态栏 + 活跃野区增益/草丛状态条 -->
       <div class="hud-bottom-status">
+        <div id="hud-buff-strip" class="hud-buff-strip"></div>
         <div id="recall-progress-wrap" class="recall-progress-wrap hidden">
           <div id="recall-progress-fill" class="recall-progress-fill" style="width:0%"></div>
           <span class="recall-progress-label">回城引导中...</span>
@@ -230,8 +258,16 @@ export class HUDManager {
       <!-- 英雄联盟手游：敌方英雄头像锁敌栏（视野内14.5米显示） -->
       <div id="hud-portrait-locks" class="hud-portrait-locks hud-interactive"></div>
 
-      <!-- 右下角：英雄联盟手游双弧技能轮盘 + 补兵/推塔三键 -->
+      <!-- 右下角：英雄联盟手游双弧技能轮盘 + 侦查守卫饰品眼 + 补兵/推塔三键 -->
       <div class="skill-wheel">
+        <button id="btn-ward" class="btn-ward hud-interactive" type="button" title="放置侦查守卫 / 饰品眼 (4) · 照亮迷雾与草丛90秒">
+          <div class="skill-icon-wrap">
+            <img id="ward-icon-img" alt="饰品眼" />
+            <div id="ward-cd-mask" class="skill-cd-mask hidden"></div>
+          </div>
+          <span id="ward-charge-badge" class="ward-charge-badge">1</span>
+        </button>
+
         <button id="btn-recall" class="btn-recall hud-interactive" type="button" title="回城 (B)">
           <img id="recall-icon-img" alt="回城" />
           <span class="recall-key-badge">B</span>
@@ -306,6 +342,7 @@ export class HUDManager {
     this.elAnnouncer = this.container.querySelector('#hud-announcer')!;
     this.elLaneGuide = this.container.querySelector('#hud-lane-guide')!;
     this.elScoreboardModal = this.container.querySelector('#hud-scoreboard-modal')!;
+    this.elBuffStrip = this.container.querySelector('#hud-buff-strip')!;
     this.elRecallWrap = this.container.querySelector('#recall-progress-wrap')!;
     this.elRecallFill = this.container.querySelector('#recall-progress-fill')!;
     this.elVitalAvatar = this.container.querySelector('#vital-avatar')!;
@@ -324,11 +361,20 @@ export class HUDManager {
     this.elShopDrawer = this.container.querySelector('#shop-drawer')!;
     this.elShopGoldTag = this.container.querySelector('#shop-gold-tag')!;
     this.elPortraitLocks = this.container.querySelector('#hud-portrait-locks')!;
+    this.elWardBtn = this.container.querySelector('#btn-ward')!;
+    this.elWardCharges = this.container.querySelector('#ward-charge-badge')!;
+    this.elWardCdMask = this.container.querySelector('#ward-cd-mask')!;
     this.elRespawn = this.container.querySelector('#respawn-banner')!;
     this.elRespawnSec = this.container.querySelector('#respawn-sec')!;
     this.elMatchEnd = this.container.querySelector('#match-end-overlay')!;
     this.elMinimapWrap = this.container.querySelector('#hud-minimap-wrap')!;
-    this.minimap = new MinimapOverlay(this.container.querySelector('#hud-minimap-canvas') as HTMLCanvasElement);
+    this.minimap = new MinimapOverlay(
+      this.container.querySelector('#hud-minimap-canvas') as HTMLCanvasElement,
+      {
+        onPeekWorld: (x, z) => this.callbacks.onMinimapPeek(x, z),
+        onPeekEnd: () => this.callbacks.onMinimapPeekEnd(),
+      },
+    );
 
     // Toggle 5v5 K/D/A Scoreboard modal with 0ms latency
     this.container.querySelector('#btn-scoreboard')!.addEventListener('click', () => {
@@ -343,17 +389,36 @@ export class HUDManager {
     // Pre-build 6 tiny Wild Rift owned-item slots
     this.elVitalItems.innerHTML = Array.from({ length: 6 }, () => `<span class="vital-item-slot"></span>`).join('');
 
-    // Bind official Recall & Auto-Attack icons
+    // Bind official Recall, Auto-Attack & Warding Totem icons
     const recallImg = this.container.querySelector('#recall-icon-img') as HTMLImageElement;
     bindImageWithFallback(recallImg, getRecallIconCandidates());
     const attackImg = this.container.querySelector('#attack-icon-img') as HTMLImageElement;
     bindImageWithFallback(attackImg, getAttackIconCandidates());
+    const wardImg = this.container.querySelector('#ward-icon-img') as HTMLImageElement;
+    bindImageWithFallback(wardImg, getWardIconCandidates());
 
-    // Toggle minimap compact state on tap
-    this.elMinimapWrap.addEventListener('click', () => {
+    // Dedicated minimap collapse button so dragging on the minimap smoothly pans camera!
+    const collapseBtn = this.container.querySelector('#btn-minimap-collapse') as HTMLButtonElement;
+    collapseBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    collapseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       this.minimapCollapsed = !this.minimapCollapsed;
       this.elMinimapWrap.classList.toggle('collapsed', this.minimapCollapsed);
+      collapseBtn.textContent = this.minimapCollapsed ? '+' : '−';
+      if (this.minimapCollapsed) this.callbacks.onMinimapPeekEnd();
       audioManager.playSfx('ui_click');
+    });
+
+    // Wire Warding Totem (饰品眼) & Quick Ping buttons
+    this.elWardBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onPlaceWard();
+    });
+    this.container.querySelectorAll<HTMLButtonElement>('#hud-ping-bar .ping-btn[data-ping]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onPing(btn.dataset.ping as PingKind);
+      });
     });
 
     // Show hero passive tooltip on tap
@@ -595,12 +660,48 @@ export class HUDManager {
       bindImageWithFallback(this.elPassiveImg, getPassiveIconCandidates(hero, snap.passiveReady));
     }
 
-    // Minimap update throttled cleanly with cached offscreen backdrop & hero portraits
+    // Minimap update throttled cleanly with Fog of War, Jungle/Dragon/Baron icons, Pings & Camera box!
     if (!this.minimapCollapsed) {
       c.minimapTick = (c.minimapTick + 1) % 2;
       if (c.minimapTick === 1) {
-        this.minimap.render(snap.theme, snap.minimapUnits, snap.laneGuideWaypoints);
+        this.minimap.render(
+          snap.theme,
+          snap.minimapUnits,
+          snap.laneGuideWaypoints,
+          snap.visionSources,
+          snap.minimapPings,
+          snap.cameraFocus,
+        );
       }
+    }
+
+    // Warding Totem (饰品眼) button state
+    const showWard = snap.theme === 'mid';
+    this.elWardBtn.classList.toggle('hidden', !showWard);
+    if (showWard) {
+      this.elWardBtn.classList.toggle('disabled', snap.wardCharges <= 0);
+      const chStr = String(snap.wardCharges);
+      if (this.elWardCharges.textContent !== chStr) this.elWardCharges.textContent = chStr;
+      if (snap.wardCharges <= 0 && snap.wardCooldownRemaining > 0.1) {
+        this.elWardCdMask.classList.remove('hidden');
+        const cdStr = String(Math.ceil(snap.wardCooldownRemaining));
+        if (this.elWardCdMask.textContent !== cdStr) this.elWardCdMask.textContent = cdStr;
+      } else if (!this.elWardCdMask.classList.contains('hidden')) {
+        this.elWardCdMask.classList.add('hidden');
+      }
+    }
+
+    // Compact Active Jungle Buff / Stealth Brush / Dragon Stack Strip
+    const buffKey = `${snap.inStealthBrush ? 1 : 0}|${snap.hasRedBuff ? 1 : 0}|${snap.hasBlueBuff ? 1 : 0}|${snap.hasBaronBuff ? 1 : 0}|${snap.blueDragons}`;
+    if (buffKey !== (c as unknown as { buffKey?: string }).buffKey) {
+      (c as unknown as { buffKey?: string }).buffKey = buffKey;
+      const pills: string[] = [];
+      if (snap.inStealthBrush) pills.push('<span class="buff-pill brush">草丛隐匿</span>');
+      if (snap.hasRedBuff) pills.push('<span class="buff-pill red">红Buff</span>');
+      if (snap.hasBlueBuff) pills.push('<span class="buff-pill blue">蓝Buff</span>');
+      if (snap.hasBaronBuff) pills.push('<span class="buff-pill baron">男爵之手</span>');
+      if (snap.blueDragons > 0) pills.push(`<span class="buff-pill dragon">亚龙×${snap.blueDragons}</span>`);
+      this.elBuffStrip.innerHTML = pills.join('');
     }
 
     // Lane guidance HUD pill while marching from Fountain to assigned lane

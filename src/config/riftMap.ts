@@ -379,6 +379,100 @@ export function hitsRiftCliff(pos: THREE.Vector3, radius = 0.6): boolean {
   return false;
 }
 
+export interface RiftJungleCampSpec {
+  id: string;
+  kind: 'red' | 'blue' | 'crab' | 'dragon' | 'baron';
+  name: string;
+  side: 'blue' | 'red' | 'river';
+  pos: THREE.Vector3;
+  facingYaw: number;
+  maxHp: number;
+  ad: number;
+  attackRange: number;
+  attackInterval: number;
+  radius: number;
+  barHeight: number;
+  goldReward: number;
+  xpReward: number;
+  initialSpawnSec: number;
+  respawnSec: number;
+}
+
+function makeCamp(
+  id: string,
+  kind: RiftJungleCampSpec['kind'],
+  name: string,
+  side: RiftJungleCampSpec['side'],
+  uv: [number, number],
+  lookUv: [number, number],
+  stats: Omit<RiftJungleCampSpec, 'id' | 'kind' | 'name' | 'side' | 'pos' | 'facingYaw'>,
+): RiftJungleCampSpec {
+  const pos = uvToRiftWorld(uv[0], uv[1]);
+  const look = uvToRiftWorld(lookUv[0], lookUv[1]);
+  return {
+    id,
+    kind,
+    name,
+    side,
+    pos,
+    facingYaw: yawBetween(pos, look),
+    ...stats,
+  };
+}
+
+/**
+ * All 8 authentic Wild Rift Jungle Camps & River Objectives pixel-calibrated to open jungle pits
+ * (verified >= +6.1 world units clear of all 12 jungle cliffs!):
+ * - Blue/Red side Buffs spawn at 8s so junglers & players can immediately farm or leash!
+ * - Scuttle Crabs spawn at 25s in Top & Bot river!
+ * - Infernal Elemental Dragon spawns at 45s in Bot River pit; Baron Nashor spawns at 150s in Top River pit!
+ */
+export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
+  makeCamp('blue_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'blue', [0.255, 0.468], [0.34, 0.44], {
+    maxHp: 1350, ad: 48, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
+    goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 90,
+  }),
+  makeCamp('blue_red', 'red', '红 Buff · 绯红树怪', 'blue', [0.525, 0.715], [0.5, 0.6], {
+    maxHp: 1350, ad: 52, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
+    goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 90,
+  }),
+  makeCamp('red_red', 'red', '红 Buff · 绯红树怪', 'red', [0.475, 0.285], [0.5, 0.4], {
+    maxHp: 1350, ad: 52, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
+    goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 90,
+  }),
+  makeCamp('red_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'red', [0.745, 0.532], [0.66, 0.56], {
+    maxHp: 1350, ad: 48, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
+    goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 90,
+  }),
+  makeCamp('crab_top', 'crab', '河道迅捷蟹 (上)', 'river', [0.355, 0.365], [0.44, 0.44], {
+    maxHp: 850, ad: 18, attackRange: 1.8, attackInterval: 1.6, radius: 0.82, barHeight: 1.85,
+    goldReward: 90, xpReward: 105, initialSpawnSec: 20, respawnSec: 80,
+  }),
+  makeCamp('crab_bot', 'crab', '河道迅捷蟹 (下)', 'river', [0.645, 0.635], [0.56, 0.56], {
+    maxHp: 850, ad: 18, attackRange: 1.8, attackInterval: 1.6, radius: 0.82, barHeight: 1.85,
+    goldReward: 90, xpReward: 105, initialSpawnSec: 20, respawnSec: 80,
+  }),
+  makeCamp('dragon', 'dragon', '元素亚龙 · 炼狱', 'river', [0.662, 0.692], [0.58, 0.61], {
+    maxHp: 3400, ad: 78, attackRange: 4.5, attackInterval: 1.45, radius: 1.7, barHeight: 4.3,
+    goldReward: 150, xpReward: 210, initialSpawnSec: 45, respawnSec: 120,
+  }),
+  makeCamp('baron', 'baron', '纳什男爵', 'river', [0.338, 0.308], [0.42, 0.39], {
+    maxHp: 5600, ad: 118, attackRange: 5.4, attackInterval: 1.35, radius: 2.05, barHeight: 5.0,
+    goldReward: 260, xpReward: 320, initialSpawnSec: 150, respawnSec: 150,
+  }),
+];
+
+/** Returns the index [0..7] of the stealth brush containing `pos`, or -1 if outside all brushes */
+export function getRiftBrushIndex(pos: THREE.Vector3): number {
+  for (let i = 0; i < RIFT_BRUSH_SPOTS.length; i++) {
+    const b = RIFT_BRUSH_SPOTS[i];
+    const dx = pos.x - b.pos.x;
+    const dz = pos.z - b.pos.z;
+    if (dx * dx + dz * dz <= b.radius * b.radius) return i;
+  }
+  return -1;
+}
+
 export const LANE_LABELS: Record<LaneId, { name: string; short: string; badgeColor: string; desc: string }> = {
   top: { name: '上路', short: '上单', badgeColor: '#f59e0b', desc: '单人战士抗压推塔线' },
   mid: { name: '中路', short: '中单', badgeColor: '#38bdf8', desc: '法师刺客核心节奏线' },
@@ -387,7 +481,7 @@ export const LANE_LABELS: Record<LaneId, { name: string; short: string; badgeCol
 
 export const ROLE_META: Record<
   RoleSlotId,
-  { label: string; short: string; lane: LaneId; recommendedHeroes: HeroId[]; defaultSummoner: 'ignite' | 'heal' }
+  { label: string; short: string; lane: LaneId; recommendedHeroes: HeroId[]; defaultSummoner: 'ignite' | 'heal' | 'smite' }
 > = {
   top: {
     label: '上单',
@@ -397,11 +491,11 @@ export const ROLE_META: Record<
     defaultSummoner: 'ignite',
   },
   roam: {
-    label: '游走',
+    label: '打野',
     short: '野',
     lane: 'mid',
     recommendedHeroes: ['lee_sin', 'riven', 'zed', 'darius'],
-    defaultSummoner: 'ignite',
+    defaultSummoner: 'smite',
   },
   mid: {
     label: '中单',

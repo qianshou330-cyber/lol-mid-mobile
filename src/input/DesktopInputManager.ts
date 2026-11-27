@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { SkillSlot } from '../types/hero';
-import type { AttackTargetMode, SummonerSlot } from '../types/game';
+import type { AttackTargetMode, PingKind, SummonerSlot } from '../types/game';
 
 export interface DesktopInputCallbacks {
   onMoveVector: (dx: number, dz: number) => void;
@@ -8,6 +8,8 @@ export interface DesktopInputCallbacks {
   onSummonerCast: (slot: SummonerSlot, worldPoint: THREE.Vector3 | null) => void;
   onAutoAttack: (mode: AttackTargetMode) => void;
   onRecall: () => void;
+  onPlaceWard: () => void;
+  onPing: (kind: PingKind) => void;
   onFirstGesture: () => void;
 }
 
@@ -87,6 +89,14 @@ export class DesktopInputManager {
       this.callbacks.onAutoAttack('turret');
     } else if (k === 'b') {
       this.callbacks.onRecall();
+    } else if (k === '4') {
+      this.callbacks.onPlaceWard();
+    } else if (k === 'g') {
+      this.callbacks.onPing('attack');
+    } else if (k === 'v') {
+      this.callbacks.onPing('retreat');
+    } else if (k === 't') {
+      this.callbacks.onPing('assist');
     }
   };
 

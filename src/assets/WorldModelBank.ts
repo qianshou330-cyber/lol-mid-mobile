@@ -225,6 +225,12 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/inhibitor_red.glb'),
         loadWorldGlb('./assets/world/nexus_blue.glb'),
         loadWorldGlb('./assets/world/nexus_red.glb'),
+        loadWorldGlb('./assets/world/sru_red.glb'),
+        loadWorldGlb('./assets/world/sru_blue.glb'),
+        loadWorldGlb('./assets/world/sru_crab.glb'),
+        loadWorldGlb('./assets/world/sru_dragon.glb'),
+        loadWorldGlb('./assets/world/sru_baron.glb'),
+        loadWorldGlb('./assets/world/sightward.glb'),
       );
     }
 
@@ -600,6 +606,115 @@ class WorldModelBankImpl {
     decal.position.y = 0.06;
     root.add(decal);
 
+    return root;
+  }
+
+  /** Official Riot 3D Jungle Monster (Red/Blue Buff, Scuttle Crab, Dragon, Baron Nashor) */
+  public createJungleMonsterVisual(
+    kind: 'red' | 'blue' | 'crab' | 'dragon' | 'baron',
+  ): { root: THREE.Group; bodyPivot: THREE.Group; setHitFlash: (amount: number) => void } {
+    const root = new THREE.Group();
+    const bodyPivot = new THREE.Group();
+    root.add(bodyPivot);
+
+    const pathByKind: Record<typeof kind, string> = {
+      red: './assets/world/sru_red.glb',
+      blue: './assets/world/sru_blue.glb',
+      crab: './assets/world/sru_crab.glb',
+      dragon: './assets/world/sru_dragon.glb',
+      baron: './assets/world/sru_baron.glb',
+    };
+    const tpl = glbTemplateCache.get(pathByKind[kind]);
+    if (tpl) {
+      const { group, clonedMaterials } = instantiateTemplate(tpl, {
+        cloneMaterial: true,
+        castShadow: false,
+        receiveShadow: true,
+      });
+      bodyPivot.add(group);
+      const hitColor = new THREE.Color(0xffffff);
+      const zeroColor = new THREE.Color(0x000000);
+      return {
+        root,
+        bodyPivot,
+        setHitFlash: (amount: number) => {
+          for (const mat of clonedMaterials) {
+            mat.emissive.copy(amount > 0.01 ? hitColor : zeroColor);
+            mat.emissiveIntensity = amount * 0.75;
+          }
+        },
+      };
+    }
+
+    // Offline fallback body if GLB missing
+    const colorMap: Record<typeof kind, number> = {
+      red: 0xef4444,
+      blue: 0x38bdf8,
+      crab: 0x4ade80,
+      dragon: 0xf97316,
+      baron: 0xa855f7,
+    };
+    const fallback = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.7, 0.9, kind === 'baron' ? 3.5 : kind === 'dragon' ? 2.6 : 1.7, 8),
+      new THREE.MeshStandardMaterial({ color: colorMap[kind], roughness: 0.7 }),
+    );
+    fallback.position.y = kind === 'baron' ? 1.75 : 1.0;
+    bodyPivot.add(fallback);
+    return { root, bodyPivot, setHitFlash: () => {} };
+  }
+
+  /** Official Riot 3D Stealth Ward (sightward.glb) with subtle vision boundary ring */
+  public createWardVisual(team: Team, visionRadius: number): THREE.Group {
+    const root = new THREE.Group();
+    const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
+    const tpl = glbTemplateCache.get('./assets/world/sightward.glb');
+    if (tpl) {
+      const { group } = instantiateTemplate(tpl, {
+        castShadow: false,
+        receiveShadow: false,
+        emissiveHex: accent,
+        emissiveIntensity: 0.35,
+      });
+      root.add(group);
+    } else {
+      const stick = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.16, 1.1, 6),
+        new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.6 }),
+      );
+      stick.position.y = 0.55;
+      root.add(stick);
+    }
+
+    // Subtle ground beacon ring + faint vision perimeter ring for allied wards
+    const innerRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.68, 18),
+      new THREE.MeshBasicMaterial({
+        color: accent,
+        transparent: true,
+        opacity: 0.7,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    innerRing.rotation.x = -Math.PI / 2;
+    innerRing.position.y = 0.05;
+    root.add(innerRing);
+
+    if (team === 'blue') {
+      const outerRing = new THREE.Mesh(
+        new THREE.RingGeometry(visionRadius - 0.18, visionRadius, 36),
+        new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.18,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      outerRing.rotation.x = -Math.PI / 2;
+      outerRing.position.y = 0.04;
+      root.add(outerRing);
+    }
     return root;
   }
 }

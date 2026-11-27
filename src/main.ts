@@ -86,6 +86,8 @@ async function bootstrap(): Promise<void> {
     onSummonerCast: (slot, pt) => world.handleDesktopSummonerCast(slot, pt),
     onAutoAttack: (mode) => world.triggerPlayerAutoAttack(mode),
     onRecall: () => world.triggerPlayerRecall(),
+    onPlaceWard: () => world.placePlayerWard(),
+    onPing: (kind) => world.triggerPlayerPing(kind),
   });
 
   world = new GameWorld(renderEngine, {
@@ -147,6 +149,10 @@ async function bootstrap(): Promise<void> {
     onToggleTargetLock: (uid) => {
       world.togglePlayerTargetLock(uid);
     },
+    onPlaceWard: () => world.placePlayerWard(),
+    onPing: (kind) => world.triggerPlayerPing(kind),
+    onMinimapPeek: (x, z) => world.setMinimapPeek(x, z),
+    onMinimapPeekEnd: () => world.clearMinimapPeek(),
     onReturnSelect: () => {
       touchInput.setEnabled(false);
       desktopInput.setEnabled(false);
