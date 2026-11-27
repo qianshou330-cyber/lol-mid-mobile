@@ -190,6 +190,14 @@ async function bootstrap(): Promise<void> {
         }
       },
       getState: () => world.verifyGetCombatState(),
+      previewRecall: (progress = 0.45) => world.verifyPreviewRecall(progress),
+      previewIndicator: (slot: import('./types/hero').SkillSlot | null, isCancelling = false) =>
+        world.verifyPreviewIndicator(slot, isCancelling),
+      peekUv: (u: number, v: number) => world.verifyPeekUv(u, v),
+      clearPeek: () => world.verifyClearPeek(),
+      getJungleAudit: () => world.verifyGetJungleAudit(),
+      simulateCampAggro: (campId: string) => world.verifySimulateCampAggro(campId),
+      advanceJungleTime: (sec: number) => world.verifyAdvanceJungleTime(sec),
     };
   }
 

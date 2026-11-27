@@ -6517,19 +6517,22 @@ body {
     flex-shrink: 0;
   }
 
-  /* 3. In-Game HUD (667x375 fix: eliminates 94x44px vital-panel vs skill-wheel collision!) */
+  /* 3. In-Game HUD (v1.8.0: Keep bottom-left virtual joystick quadrant 100% BLANK + bottom-center compact vital & recall!) */
   .hud-bottom-status {
-    left: calc(10px + var(--safe-left)) !important;
+    left: 50% !important;
     right: auto !important;
-    transform: none !important;
-    align-items: flex-start !important;
-    bottom: calc(6px + var(--safe-bottom)) !important;
+    transform: translateX(-50%) !important;
+    align-items: center !important;
+    bottom: calc(5px + var(--safe-bottom)) !important;
   }
   .hero-vital-panel {
-    transform: scale(0.76) !important;
-    transform-origin: left bottom !important;
-    padding: 4px 7px !important;
-    gap: 6px !important;
+    transform: scale(0.72) !important;
+    transform-origin: center bottom !important;
+    padding: 3px 6px !important;
+    gap: 5px !important;
+  }
+  .vital-bars {
+    width: 108px !important;
   }
   .vital-right-col {
     display: none !important;
@@ -6545,8 +6548,9 @@ body {
     padding: 2px 9px !important;
   }
   .hud-chat-feed {
-    top: calc(176px + var(--safe-top));
-    max-width: 190px;
+    top: calc(10px + var(--safe-top));
+    left: calc(116px + var(--safe-left));
+    max-width: 175px;
   }
   .match-end-card {
     max-height: 94dvh;
@@ -10030,3 +10034,254 @@ body.cinematic-nexus #joystick-layer {
   .wr-vs-card-names small { font-size: 8px; }
   .wr-vs-card-pct { font-size: 9px; }
 }
+
+/* ============================================================================
+ * v1.8.0: IN-GAME MOBILE DYNAMIC ISLAND SAFE AREA · BOTTOM-CENTER RECALL BAR
+ * · 100% BLANK BOTTOM-LEFT VIRTUAL JOYSTICK QUADRANT
+ * ============================================================================ */
+
+/* Standalone Bottom-Center Wild Rift Recall Channel Bar (detached from vital panel) */
+.recall-progress-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: calc(82px + var(--safe-bottom));
+  transform: translateX(-50%);
+  width: 214px;
+  height: 24px;
+  padding: 2px 3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(6, 18, 36, 0.94), rgba(4, 12, 24, 0.96));
+  border: 1.5px solid rgba(56, 189, 248, 0.85);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.68), 0 0 14px rgba(10, 200, 185, 0.42);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+  z-index: 26;
+}
+
+.recall-bar-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(240, 230, 210, 0.8);
+  flex-shrink: 0;
+  object-fit: cover;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.65);
+}
+
+.recall-bar-track {
+  position: relative;
+  flex: 1;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(9, 24, 48, 0.92);
+  border: 1px solid rgba(200, 170, 110, 0.36);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.recall-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #0284c7 0%, #0ac8b9 72%, #bae6fd 100%);
+  box-shadow: 0 0 10px rgba(10, 200, 185, 0.78);
+  transition: width 70ms linear;
+}
+
+.recall-progress-label {
+  position: relative;
+  z-index: 1;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  color: #f8fafc;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+}
+
+/* Mobile Landscape Dynamic Island Safe Gutters (iPhone 14/15/16 Pro/Max & Android punch-hole, 740..960px wide) */
+@media (min-width: 740px) and (max-width: 960px) and (max-height: 500px) {
+  #hud-layer {
+    --island-safe-x: clamp(44px, 5.5vw, 54px);
+    --safe-left: max(env(safe-area-inset-left, 0px), var(--island-safe-x));
+    --safe-right: max(env(safe-area-inset-right, 0px), var(--island-safe-x));
+  }
+  #hud-layer .hud-topleft-cluster {
+    left: calc(8px + var(--safe-left));
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-rows: auto auto;
+    align-items: start;
+    column-gap: 6px;
+    row-gap: 4px;
+  }
+  #hud-layer .hud-minimap-wrap {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 92px;
+    height: 92px;
+  }
+  #hud-layer .shop-trigger-btn {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 82px;
+    height: 24px;
+    padding: 0 6px;
+    font-size: 10px;
+  }
+  #hud-layer .hud-quick-buy {
+    grid-column: 2;
+    grid-row: 2;
+    width: 106px;
+    gap: 3px;
+  }
+  #hud-layer .quick-buy-pill {
+    padding: 2px 5px 2px 2px;
+  }
+  #hud-layer .quick-buy-pill img {
+    width: 20px;
+    height: 20px;
+  }
+  #hud-layer .hud-topright-cluster {
+    right: calc(8px + var(--safe-right));
+  }
+  #hud-layer .hud-ping-bar {
+    right: calc(8px + var(--safe-right));
+    top: calc(36px + var(--safe-top));
+  }
+  #hud-layer .skill-wheel {
+    right: calc(6px + var(--safe-right));
+    transform: scale(0.76);
+    transform-origin: right bottom;
+  }
+  #hud-layer .hud-portrait-locks {
+    right: calc(8px + var(--safe-right));
+    bottom: calc(182px + var(--safe-bottom));
+  }
+  #hud-layer .cancel-cast-zone {
+    right: calc(10px + var(--safe-right));
+  }
+  #hud-layer .hud-bottom-status {
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    bottom: calc(5px + var(--safe-bottom)) !important;
+  }
+  #hud-layer .hero-vital-panel {
+    transform: scale(0.74) !important;
+    transform-origin: center bottom !important;
+  }
+  #hud-layer .vital-right-col {
+    display: none !important;
+  }
+  #hud-layer .recall-progress-wrap {
+    bottom: calc(56px + var(--safe-bottom));
+    width: 192px;
+    height: 22px;
+  }
+  #hud-layer .hud-chat-feed {
+    top: calc(10px + var(--safe-top));
+    left: calc(214px + var(--safe-left));
+    max-width: 175px;
+  }
+}
+
+/* Narrow Mobile Landscape (e.g. iPhone SE 667x375): guaranteed blank joystick quadrant + centered recall + clean side margins */
+@media (max-width: 739px) and (max-height: 480px) {
+  #hud-layer {
+    --island-safe-x: 34px;
+    --safe-left: max(env(safe-area-inset-left, 0px), var(--island-safe-x));
+    --safe-right: max(env(safe-area-inset-right, 0px), var(--island-safe-x));
+  }
+  #hud-layer .hud-topleft-cluster {
+    left: calc(6px + var(--safe-left));
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-rows: auto auto;
+    align-items: start;
+    column-gap: 5px;
+    row-gap: 3px;
+  }
+  #hud-layer .hud-minimap-wrap {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 82px;
+    height: 82px;
+  }
+  #hud-layer .shop-trigger-btn {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 74px;
+    height: 22px;
+    padding: 0 5px;
+    font-size: 9.5px;
+  }
+  #hud-layer .hud-quick-buy {
+    grid-column: 2;
+    grid-row: 2;
+    width: 96px;
+    gap: 2px;
+  }
+  #hud-layer .quick-buy-pill {
+    padding: 2px 4px 2px 2px;
+  }
+  #hud-layer .quick-buy-pill img {
+    width: 18px;
+    height: 18px;
+  }
+  #hud-layer .hud-topright-cluster {
+    right: calc(6px + var(--safe-right));
+  }
+  #hud-layer .hud-ping-bar {
+    right: calc(6px + var(--safe-right));
+    top: calc(34px + var(--safe-top));
+  }
+  #hud-layer .skill-wheel {
+    right: calc(4px + var(--safe-right));
+    transform: scale(0.68);
+    transform-origin: right bottom;
+  }
+  #hud-layer .hud-portrait-locks {
+    right: calc(6px + var(--safe-right));
+    bottom: calc(168px + var(--safe-bottom));
+  }
+  #hud-layer .cancel-cast-zone {
+    right: calc(8px + var(--safe-right));
+  }
+  #hud-layer .hud-bottom-status {
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    bottom: calc(4px + var(--safe-bottom)) !important;
+  }
+  #hud-layer .hero-vital-panel {
+    transform: scale(0.64) !important;
+    transform-origin: center bottom !important;
+  }
+  #hud-layer .vital-bars {
+    width: 96px !important;
+  }
+  #hud-layer .recall-progress-wrap {
+    bottom: calc(48px + var(--safe-bottom));
+    width: 164px;
+    height: 20px;
+  }
+  #hud-layer .recall-bar-icon {
+    width: 15px;
+    height: 15px;
+  }
+  #hud-layer .recall-bar-track {
+    height: 14px;
+  }
+  #hud-layer .recall-progress-label {
+    font-size: 9px;
+  }
+  #hud-layer .hud-chat-feed {
+    top: calc(96px + var(--safe-top));
+    left: calc(6px + var(--safe-left));
+    max-width: 150px;
+  }
+}
+
+
+

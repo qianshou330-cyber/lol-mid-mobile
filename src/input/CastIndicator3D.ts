@@ -1,210 +1,191 @@
 import * as THREE from 'three';
+import { vfxTextureBank } from '../assets/VfxTextureBank';
 import type { SkillConfig } from '../types/hero';
 
-const NORMAL_COLOR = 0x0ac8b9;
-const CANCEL_COLOR = 0xef4444;
+const NORMAL_TINT = 0xffffff; // Official Riot overlays are already authored in iconic Hextech cyan!
+const CANCEL_TINT = 0xff3b4e;
 
-function makeRangeRingTexture(): THREE.CanvasTexture {
-  const size = 512;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d')!;
-  const cx = size / 2;
-  const r = size * 0.47;
-
-  // Soft outer rim glow
-  const grad = ctx.createRadialGradient(cx, cx, r * 0.86, cx, cx, r * 1.02);
-  grad.addColorStop(0, 'rgba(255,255,255,0)');
-  grad.addColorStop(0.65, 'rgba(255,255,255,0.22)');
-  grad.addColorStop(0.92, 'rgba(255,255,255,0.92)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-
-  // Crisp LoL-style outer dashed compass ticks
-  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(cx, cx, r * 0.965, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 24; i++) {
-    const ang = (i / 24) * Math.PI * 2;
-    const inner = i % 6 === 0 ? r * 0.89 : r * 0.93;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(ang) * inner, cx + Math.sin(ang) * inner);
-    ctx.lineTo(cx + Math.cos(ang) * (r * 0.965), cx + Math.sin(ang) * (r * 0.965));
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeLineIndicatorTexture(): THREE.CanvasTexture {
-  const w = 256;
-  const h = 512;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d')!;
-
-  // Gradient corridor fill (bright toward tip)
-  const grad = ctx.createLinearGradient(0, h, 0, 0);
-  grad.addColorStop(0, 'rgba(255,255,255,0.12)');
-  grad.addColorStop(0.75, 'rgba(255,255,255,0.34)');
-  grad.addColorStop(1, 'rgba(255,255,255,0.72)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(26, 76, w - 52, h - 76);
-
-  // Side rail borders
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.fillRect(22, 86, 6, h - 86);
-  ctx.fillRect(w - 28, 86, 6, h - 86);
-
-  // Subtle internal chevrons pointing forward
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-  ctx.lineWidth = 5;
-  for (const y of [170, 270, 370]) {
-    ctx.beginPath();
-    ctx.moveTo(56, y + 36);
-    ctx.lineTo(w / 2, y);
-    ctx.lineTo(w - 56, y + 36);
-    ctx.stroke();
-  }
-
-  // Crisp arrowhead tip
-  ctx.fillStyle = 'rgba(255,255,255,0.94)';
-  ctx.beginPath();
-  ctx.moveTo(w / 2, 10);
-  ctx.lineTo(w - 14, 96);
-  ctx.lineTo(w - 36, 96);
-  ctx.lineTo(w / 2, 34);
-  ctx.lineTo(36, 96);
-  ctx.lineTo(14, 96);
-  ctx.closePath();
-  ctx.fill();
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeCircleZoneTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d')!;
-  const cx = size / 2;
-  const r = size * 0.45;
-
-  const grad = ctx.createRadialGradient(cx, cx, 4, cx, cx, r);
-  grad.addColorStop(0, 'rgba(255,255,255,0.42)');
-  grad.addColorStop(0.7, 'rgba(255,255,255,0.18)');
-  grad.addColorStop(0.92, 'rgba(255,255,255,0.75)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-
-  // Crosshair reticle + crisp ring
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(cx, cx, r * 0.94, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(cx, cx, r * 0.16, 0, Math.PI * 2);
-  ctx.stroke();
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
+const TEX_RANGE_CIRCLE = './assets/vfx/indicators/range_circle.webp';
+const TEX_LINE_BODY = './assets/vfx/indicators/line_body.webp';
+const TEX_LINE_TIP = './assets/vfx/indicators/line_tip.webp';
+const TEX_AOE_RING = './assets/vfx/indicators/aoe_ring.webp';
+const TEX_AOE_RETICLE = './assets/vfx/indicators/aoe_reticle.webp';
+const TEX_CONE_OVERLAY = './assets/vfx/indicators/cone_overlay.webp';
 
 /**
- * Renders LoL/Wild-Rift style Hextech ground-projected skill aiming indicators
- * (etched corridor arrow, AoE reticle, cone sector, and compass-ticked outer range ring).
+ * 100% Official Riot Games ground-projected skill aiming indicators:
+ * - Outer range circle: directionalcircle.png (range_circle.webp)
+ * - Skillshot corridor & arrowhead tip: locallinemissilebase.png + locallinemissiletarget.png
+ * - AoE landing reticle: base_aoe_ring.png + base_cas_aoering_01.png
+ * - Cone sector: sru_plant_dandelion_cone.png (cone_overlay.webp)
  */
 export class CastIndicator3D {
   private readonly root = new THREE.Group();
+
+  private readonly rangeGroup = new THREE.Group();
   private readonly rangeRing: THREE.Mesh;
   private readonly rangeMat: THREE.MeshBasicMaterial;
 
   private readonly lineGroup = new THREE.Group();
-  private readonly lineMesh: THREE.Mesh;
-  private readonly lineMat: THREE.MeshBasicMaterial;
+  private readonly lineBodyMesh: THREE.Mesh;
+  private readonly lineBodyMat: THREE.MeshBasicMaterial;
+  private readonly lineTipMesh: THREE.Mesh;
+  private readonly lineTipMat: THREE.MeshBasicMaterial;
 
-  private readonly circleMesh: THREE.Mesh;
-  private readonly circleMat: THREE.MeshBasicMaterial;
+  private readonly circleGroup = new THREE.Group();
+  private readonly circleRingMesh: THREE.Mesh;
+  private readonly circleRingMat: THREE.MeshBasicMaterial;
+  private readonly circleInnerMesh: THREE.Mesh;
+  private readonly circleInnerMat: THREE.MeshBasicMaterial;
 
-  private coneMesh: THREE.Mesh | null = null;
+  private readonly coneGroup = new THREE.Group();
+  private readonly coneMesh: THREE.Mesh;
   private readonly coneMat: THREE.MeshBasicMaterial;
+  private readonly coneEdgeLeft: THREE.Mesh;
+  private readonly coneEdgeRight: THREE.Mesh;
+  private readonly coneEdgeMat: THREE.MeshBasicMaterial;
 
   private active = false;
+  private texBound = false;
 
   constructor(scene: THREE.Scene) {
     this.root.visible = false;
-    this.root.position.y = 0.085;
+    this.root.position.y = 0.095;
 
-    const rangeTex = makeRangeRingTexture();
+    // 1. Official Riot Directional Range Circle (directionalcircle.png)
     this.rangeMat = new THREE.MeshBasicMaterial({
-      color: NORMAL_COLOR,
-      map: rangeTex,
+      color: NORMAL_TINT,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.88,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.rangeRing = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.rangeMat);
     this.rangeRing.rotation.x = -Math.PI / 2;
-    this.root.add(this.rangeRing);
+    this.rangeGroup.add(this.rangeRing);
+    this.root.add(this.rangeGroup);
 
-    const lineTex = makeLineIndicatorTexture();
-    this.lineMat = new THREE.MeshBasicMaterial({
-      color: NORMAL_COLOR,
-      map: lineTex,
+    // 2. Official Riot Two-Piece Linear Skillshot (locallinemissilebase + locallinemissiletarget)
+    // Note: PlaneGeometry rotated -PI/2 on X maps texture TOP (v=1, arrowhead tip) to local -Z.
+    // Rotating lineGroup by (yaw + PI) aligns local -Z exactly with aim direction (dirX, dirZ)!
+    this.lineBodyMat = new THREE.MeshBasicMaterial({
+      color: NORMAL_TINT,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.86,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.lineMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.lineMat);
-    this.lineMesh.rotation.x = -Math.PI / 2;
-    this.lineGroup.add(this.lineMesh);
+    this.lineBodyMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.lineBodyMat);
+    this.lineBodyMesh.rotation.x = -Math.PI / 2;
+
+    this.lineTipMat = new THREE.MeshBasicMaterial({
+      color: NORMAL_TINT,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.lineTipMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.lineTipMat);
+    this.lineTipMesh.rotation.x = -Math.PI / 2;
+
+    this.lineGroup.add(this.lineBodyMesh, this.lineTipMesh);
     this.root.add(this.lineGroup);
 
-    const circleTex = makeCircleZoneTexture();
-    this.circleMat = new THREE.MeshBasicMaterial({
-      color: NORMAL_COLOR,
-      map: circleTex,
+    // 3. Official Riot AoE Target Reticle (base_aoe_ring + base_cas_aoering_01)
+    this.circleRingMat = new THREE.MeshBasicMaterial({
+      color: NORMAL_TINT,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.92,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.circleMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.circleMat);
-    this.circleMesh.rotation.x = -Math.PI / 2;
-    this.root.add(this.circleMesh);
+    this.circleRingMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.circleRingMat);
+    this.circleRingMesh.rotation.x = -Math.PI / 2;
 
+    this.circleInnerMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.circleInnerMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 1.85), this.circleInnerMat);
+    this.circleInnerMesh.rotation.x = -Math.PI / 2;
+    this.circleInnerMesh.position.y = -0.004;
+
+    this.circleGroup.add(this.circleRingMesh, this.circleInnerMesh);
+    this.root.add(this.circleGroup);
+
+    // 4. Official Riot Cone Sector (sru_plant_dandelion_cone + crisp etched edge rays)
     this.coneMat = new THREE.MeshBasicMaterial({
-      color: NORMAL_COLOR,
+      color: NORMAL_TINT,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.44,
+      opacity: 0.94,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
+    this.coneMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.coneMat);
+    this.coneMesh.rotation.x = -Math.PI / 2;
 
+    this.coneEdgeMat = new THREE.MeshBasicMaterial({
+      color: 0x38e8ff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.65,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.coneEdgeLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 1), this.coneEdgeMat);
+    this.coneEdgeLeft.rotation.x = -Math.PI / 2;
+    this.coneEdgeRight = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 1), this.coneEdgeMat);
+    this.coneEdgeRight.rotation.x = -Math.PI / 2;
+
+    this.coneGroup.add(this.coneMesh, this.coneEdgeLeft, this.coneEdgeRight);
+    this.root.add(this.coneGroup);
+
+    this.bindOfficialTextures();
     scene.add(this.root);
+  }
+
+  private bindOfficialTextures(): void {
+    const tRange = vfxTextureBank.get(TEX_RANGE_CIRCLE);
+    const tBody = vfxTextureBank.get(TEX_LINE_BODY);
+    const tTip = vfxTextureBank.get(TEX_LINE_TIP);
+    const tAoe = vfxTextureBank.get(TEX_AOE_RING);
+    const tRet = vfxTextureBank.get(TEX_AOE_RETICLE);
+    const tCone = vfxTextureBank.get(TEX_CONE_OVERLAY);
+
+    if (tRange && this.rangeMat.map !== tRange) {
+      this.rangeMat.map = tRange;
+      this.rangeMat.needsUpdate = true;
+    }
+    if (tBody && this.lineBodyMat.map !== tBody) {
+      this.lineBodyMat.map = tBody;
+      this.lineBodyMat.needsUpdate = true;
+    }
+    if (tTip && this.lineTipMat.map !== tTip) {
+      this.lineTipMat.map = tTip;
+      this.lineTipMat.needsUpdate = true;
+    }
+    if (tAoe && this.circleRingMat.map !== tAoe) {
+      this.circleRingMat.map = tAoe;
+      this.circleRingMat.needsUpdate = true;
+    }
+    if (tRet && this.circleInnerMat.map !== tRet) {
+      this.circleInnerMat.map = tRet;
+      this.circleInnerMat.needsUpdate = true;
+    }
+    if (tCone && this.coneMat.map !== tCone) {
+      this.coneMat.map = tCone;
+      this.coneMat.needsUpdate = true;
+    }
+    this.texBound = Boolean(tRange && tBody && tTip && tAoe && tRet && tCone);
   }
 
   public show(
@@ -216,56 +197,79 @@ export class CastIndicator3D {
     targetZ: number,
     isCancelling: boolean,
   ): void {
+    if (!this.texBound) this.bindOfficialTextures();
+
     this.active = true;
     this.root.visible = true;
     this.root.position.set(origin.x, 0.095, origin.z);
 
-    const color = isCancelling ? CANCEL_COLOR : NORMAL_COLOR;
-    this.rangeMat.color.setHex(color);
-    this.lineMat.color.setHex(color);
-    this.circleMat.color.setHex(color);
-    this.coneMat.color.setHex(color);
-
-    const range = Math.max(skill.range, 2.2);
-    this.rangeRing.visible = true;
-    this.rangeRing.scale.set(range, range, 1);
-
-    this.lineGroup.visible = false;
-    this.circleMesh.visible = false;
-    if (this.coneMesh) this.coneMesh.visible = false;
+    const tint = isCancelling ? CANCEL_TINT : NORMAL_TINT;
+    this.rangeMat.color.setHex(tint);
+    this.lineBodyMat.color.setHex(tint);
+    this.lineTipMat.color.setHex(tint);
+    this.circleRingMat.color.setHex(tint);
+    this.circleInnerMat.color.setHex(isCancelling ? CANCEL_TINT : 0x38bdf8);
+    this.coneMat.color.setHex(tint);
+    this.coneEdgeMat.color.setHex(isCancelling ? CANCEL_TINT : 0x38e8ff);
 
     const yaw = Math.atan2(dirX, dirZ);
+    const range = Math.max(skill.range, 2.2);
+
+    // Outer official Riot directional range circle (chevron aligned to aim yaw!)
+    this.rangeGroup.visible = true;
+    this.rangeGroup.rotation.y = yaw + Math.PI;
+    this.rangeRing.scale.set(range * 1.12, range * 1.12, 1);
+
+    this.lineGroup.visible = false;
+    this.circleGroup.visible = false;
+    this.coneGroup.visible = false;
 
     if (skill.indicatorType === 'line') {
-      const width = Math.max(1.1, skill.indicatorWidth ?? 1.35);
+      const width = Math.max(1.2, skill.indicatorWidth ?? 1.45);
+      const tipLen = Math.min(range * 0.42, Math.max(1.4, width * 1.35));
+      const bodyLen = Math.max(0.6, range - tipLen * 0.65);
+
       this.lineGroup.visible = true;
-      this.lineGroup.rotation.y = yaw;
-      this.lineMesh.scale.set(width, range, 1);
-      this.lineMesh.position.set(0, 0.015, range * 0.5);
+      this.lineGroup.rotation.y = yaw + Math.PI;
+
+      this.lineBodyMesh.scale.set(width, bodyLen, 1);
+      this.lineBodyMesh.position.set(0, 0.014, -bodyLen * 0.5);
+
+      this.lineTipMesh.scale.set(width * 1.18, tipLen, 1);
+      this.lineTipMesh.position.set(0, 0.018, -(range - tipLen * 0.5));
     } else if (skill.indicatorType === 'cone') {
-      const angle = skill.indicatorAngle ?? Math.PI * 0.38;
-      if (this.coneMesh) {
-        this.root.remove(this.coneMesh);
-        this.coneMesh.geometry.dispose();
-      }
-      this.coneMesh = new THREE.Mesh(
-        new THREE.CircleGeometry(range, 24, -angle / 2, angle),
-        this.coneMat,
-      );
-      this.coneMesh.rotation.x = -Math.PI / 2;
-      this.coneMesh.rotation.z = yaw - Math.PI / 2;
-      this.coneMesh.position.y = 0.015;
-      this.root.add(this.coneMesh);
+      const angle = skill.indicatorAngle ?? Math.PI * 0.4;
+      const half = angle * 0.5;
+      // sru_plant_dandelion_cone.png places the apex near v=0.05 and the fan edge near v=0.58
+      const coneWidth = Math.max(3.2, 2 * range * Math.tan(half) * 1.65);
+
+      this.coneGroup.visible = true;
+      this.coneGroup.rotation.y = yaw + Math.PI;
+
+      this.coneMesh.scale.set(coneWidth, range * 1.85, 1);
+      this.coneMesh.position.set(0, 0.016, -range * 0.82);
+
+      // Pair of glowing flank boundary rails starting cleanly at caster (0,0,0) and flaring outward at ±half
+      const railHalfLen = range * 0.5;
+      this.coneEdgeLeft.scale.set(1, range, 1);
+      this.coneEdgeLeft.rotation.set(-Math.PI / 2, 0, half);
+      this.coneEdgeLeft.position.set(-Math.sin(half) * railHalfLen, 0.02, -Math.cos(half) * railHalfLen);
+
+      this.coneEdgeRight.scale.set(1, range, 1);
+      this.coneEdgeRight.rotation.set(-Math.PI / 2, 0, -half);
+      this.coneEdgeRight.position.set(Math.sin(half) * railHalfLen, 0.02, -Math.cos(half) * railHalfLen);
     } else if (skill.indicatorType === 'circle') {
       const r = skill.indicatorRadius ?? 2.4;
-      this.circleMesh.visible = true;
-      this.circleMesh.scale.set(r, r, 1);
-      this.circleMesh.position.set(targetX - origin.x, 0.02, targetZ - origin.z);
+      this.circleGroup.visible = true;
+      this.circleGroup.position.set(targetX - origin.x, 0.02, targetZ - origin.z);
+      this.circleGroup.scale.set(r * 1.06, 1, r * 1.06);
+      this.circleInnerMesh.rotation.z = performance.now() * 0.0014;
     } else {
       const r = skill.indicatorRadius ?? range;
-      this.circleMesh.visible = true;
-      this.circleMesh.scale.set(r, r, 1);
-      this.circleMesh.position.set(0, 0.02, 0);
+      this.circleGroup.visible = true;
+      this.circleGroup.position.set(0, 0.02, 0);
+      this.circleGroup.scale.set(r * 1.04, 1, r * 1.04);
+      this.circleInnerMesh.rotation.z = performance.now() * 0.0014;
     }
   }
 

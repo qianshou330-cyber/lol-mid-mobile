@@ -42,6 +42,10 @@ export class MinimapOverlay {
   private readonly redBuffImg = new Image();
   private readonly dragonImg = new Image();
   private readonly baronImg = new Image();
+  private readonly scuttleImg = new Image();
+  private readonly smallCampImg = new Image();
+  private readonly timerGreyImg = new Image();
+  private readonly timerYellowImg = new Image();
   private readonly wardBlueImg = new Image();
   private readonly champDeadImg = new Image();
 
@@ -52,6 +56,10 @@ export class MinimapOverlay {
   private redBuffLoaded = false;
   private dragonLoaded = false;
   private baronLoaded = false;
+  private scuttleLoaded = false;
+  private smallCampLoaded = false;
+  private timerGreyLoaded = false;
+  private timerYellowLoaded = false;
   private wardLoaded = false;
   private champDeadLoaded = false;
   private cachedTheme: MapTheme | null = null;
@@ -136,6 +144,18 @@ export class MinimapOverlay {
 
     this.baronImg.onload = () => { this.baronLoaded = true; };
     this.baronImg.src = './assets/ui/minimap/baron.png';
+
+    this.scuttleImg.onload = () => { this.scuttleLoaded = true; };
+    this.scuttleImg.src = './assets/ui/minimap/scuttle.png';
+
+    this.smallCampImg.onload = () => { this.smallCampLoaded = true; };
+    this.smallCampImg.src = './assets/ui/minimap/small_camp.png';
+
+    this.timerGreyImg.onload = () => { this.timerGreyLoaded = true; };
+    this.timerGreyImg.src = './assets/ui/minimap/timer_grey.png';
+
+    this.timerYellowImg.onload = () => { this.timerYellowLoaded = true; };
+    this.timerYellowImg.src = './assets/ui/minimap/timer_yellow.png';
 
     this.wardBlueImg.onload = () => { this.wardLoaded = true; };
     this.wardBlueImg.src = './assets/ui/minimap/ward_blue.png';
@@ -362,23 +382,68 @@ export class MinimapOverlay {
       ctx.restore();
     }
 
-    // 2. Official Riot Jungle Camp, Blue/Red Buff, Infernal Dragon, Baron & Stealth Ward Icons
+    // 2. Official Riot Jungle Camp, Blue/Red Buff, Scuttle Crab, Infernal Dragon, Baron & Live Respawn Timers
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       if (u.kind === 'monster') {
         const px = mapX(u.x);
         const py = mapY(u.z);
+        if (u.respawnSec && u.respawnSec > 0) {
+          // Pre-spawn / Respawn countdown state!
+          if (u.campKind === 'dragon' || u.campKind === 'baron' || u.campKind === 'crab') {
+            ctx.save();
+            ctx.globalAlpha = 0.45;
+            if (u.campKind === 'dragon' && this.dragonLoaded) {
+              ctx.drawImage(this.dragonImg, px - 6, py - 6, 12, 12);
+            } else if (u.campKind === 'baron' && this.baronLoaded) {
+              ctx.drawImage(this.baronImg, px - 6.5, py - 6.5, 13, 13);
+            } else if (u.campKind === 'crab' && this.scuttleLoaded) {
+              ctx.drawImage(this.scuttleImg, px - 4.5, py - 4.5, 9, 9);
+            }
+            ctx.globalAlpha = 1;
+            const mins = Math.floor(u.respawnSec / 60);
+            const secs = u.respawnSec % 60;
+            const label = mins > 0 ? `${mins}:${String(secs).padStart(2, '0')}` : `${secs}s`;
+            ctx.font = 'bold 8.5px system-ui, -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const tw = ctx.measureText(label).width + 5;
+            ctx.fillStyle = 'rgba(6, 14, 28, 0.86)';
+            ctx.fillRect(px - tw * 0.5, py + 4.5, tw, 9.5);
+            ctx.fillStyle =
+              u.campKind === 'baron'
+                ? '#e9d5ff'
+                : u.campKind === 'dragon'
+                  ? '#fdba74'
+                  : '#7dd3fc';
+            ctx.fillText(label, px, py + 9.4);
+            ctx.restore();
+          } else {
+            const timerImg = u.respawnSec <= 15 ? this.timerYellowImg : this.timerGreyImg;
+            const loaded = u.respawnSec <= 15 ? this.timerYellowLoaded : this.timerGreyLoaded;
+            if (loaded) {
+              ctx.save();
+              ctx.globalAlpha = 0.85;
+              ctx.drawImage(timerImg, px - 4.5, py - 4.5, 9, 9);
+              ctx.restore();
+            }
+          }
+          continue;
+        }
         if (u.campKind === 'dragon' && this.dragonLoaded) {
-          ctx.drawImage(this.dragonImg, px - 6.5, py - 6.5, 13, 13);
+          ctx.drawImage(this.dragonImg, px - 7, py - 7, 14, 14);
         } else if (u.campKind === 'baron' && this.baronLoaded) {
-          ctx.drawImage(this.baronImg, px - 7, py - 7, 14, 14);
+          ctx.drawImage(this.baronImg, px - 7.5, py - 7.5, 15, 15);
+        } else if (u.campKind === 'crab' && this.scuttleLoaded) {
+          ctx.drawImage(this.scuttleImg, px - 5.5, py - 5.5, 11, 11);
         } else if (u.campKind === 'blue' && this.blueBuffLoaded) {
           ctx.drawImage(this.blueBuffImg, px - 5.5, py - 5.5, 11, 11);
         } else if (u.campKind === 'red' && this.redBuffLoaded) {
           ctx.drawImage(this.redBuffImg, px - 5.5, py - 5.5, 11, 11);
+        } else if (this.smallCampLoaded) {
+          ctx.drawImage(this.smallCampImg, px - 4, py - 4, 8, 8);
         } else if (this.campLoaded) {
-          const sz = u.campKind === 'crab' ? 7 : 7.8;
-          ctx.drawImage(this.campImg, px - sz * 0.5, py - sz * 0.5, sz, sz);
+          ctx.drawImage(this.campImg, px - 4, py - 4, 8, 8);
         } else {
           ctx.fillStyle = u.campKind === 'baron' ? '#c084fc' : '#facc15';
           ctx.beginPath();

@@ -43,8 +43,8 @@ export function execMasterYi(
           idx++;
           if (tgt && tgt.alive) {
             c.dealDamage(hero, tgt, idx <= hits.length ? dmg : dmg * 0.25, 'physical', { skillTag: 'yi_q' });
-            c.vfx.spawnBurst(tgt.position, 0xfde047, 10, 6);
-            c.vfx.spawnRing(tgt.position, 0.3, 2.0, 0xfacc15, 0.24);
+            c.vfx.spawnBurst(tgt.position, 0xfde047, 10, 6, './assets/vfx/master_yi/q_slash.webp');
+            c.vfx.spawnRing(tgt.position, 0.3, 2.2, 0xfacc15, 0.26, './assets/vfx/master_yi/q_slash.webp');
           }
         },
         onEnd: (_ok, c) => {
@@ -65,7 +65,8 @@ export function execMasterYi(
       hero.setBuff('yi_w_channel', 2.2);
       hero.addStatus({ id: 'yi_w_dr', type: 'damageReduction', duration: 2.2, value: 0.55 });
       ctx.playSfx('skill_shield');
-      ctx.vfx.spawnRing(hero.position, 0.4, 2.8, 0x4ade80, 0.55);
+      ctx.vfx.spawnGroundDecal(hero.position, 2.6, 0x4ade80, 2.2, './assets/vfx/master_yi/w_heal.webp', { spinSpeed: 1.8 });
+      ctx.vfx.spawnRing(hero.position, 0.4, 2.8, 0x4ade80, 0.55, './assets/vfx/master_yi/w_heal.webp');
       ctx.vfx.spawnPopup(hero.position, '冥想回血!', 'heal');
       return true;
     }
@@ -74,7 +75,7 @@ export function execMasterYi(
       hero.cooldowns.E = hero.getSkillCooldown('E');
       hero.setBuff('yi_e_true', 5.0);
       ctx.playSfx('skill_slash');
-      ctx.vfx.spawnRing(hero.position, 0.3, 2.2, 0xf97316, 0.35);
+      ctx.vfx.spawnRing(hero.position, 0.3, 2.2, 0xf97316, 0.35, './assets/vfx/master_yi/e_beam.webp');
       ctx.vfx.spawnPopup(hero.position, '无极真伤!', 'status');
       return true;
     }
@@ -85,7 +86,7 @@ export function execMasterYi(
       hero.removeStatusesByType('slow');
       hero.addStatus({ id: 'yi_r_haste', type: 'haste', duration: 7.0, value: 0.38 });
       ctx.playSfx('skill_ult');
-      ctx.vfx.spawnRing(hero.position, 0.5, 3.8, 0xfacc15, 0.48, './assets/vfx/common/shockwave.webp');
+      ctx.vfx.spawnRing(hero.position, 0.5, 4.2, 0xfacc15, 0.52, './assets/vfx/master_yi/r_ring.webp');
       ctx.vfx.spawnPopup(hero.position, '高原血统!', 'status');
       return true;
     }
@@ -112,7 +113,7 @@ export function execVi(
       const start = hero.position.clone();
       const dest = clampCastPoint(hero.position, hero.position.x + dir.x * 8.4, hero.position.z + dir.z * 8.4, 8.6, ctx, hero.radius);
       const dmg = 105 + ad * 1.15 + (hero.skillRanks.Q - 1) * 42;
-      ctx.vfx.spawnBeam(start, dir.x, dir.z, 8.2, 1.5, 0xec4899, 0.32);
+      ctx.vfx.spawnBeam(start, dir.x, dir.z, 8.2, 1.5, 0xec4899, 0.34, './assets/vfx/vi/q_shockwave.webp');
       hero.startDash(dest, 30, () => {
         for (const e of ctx.getEnemyUnits(hero.team)) {
           if (!e.alive || isStructureKind(e.kind)) continue;
@@ -120,7 +121,7 @@ export function execVi(
             ctx.dealDamage(hero, e, dmg, 'physical', { skillTag: 'vi_q' });
             e.addStatus({ id: 'vi_q_ku', type: 'knockup', duration: 0.75, value: 1, sourceId: hero.uid });
             grantPassiveShield();
-            ctx.vfx.spawnBurst(e.position, 0xec4899, 12, 6);
+            ctx.vfx.spawnBurst(e.position, 0xec4899, 12, 6, './assets/vfx/vi/q_shockwave.webp');
           }
         }
       });
@@ -133,7 +134,7 @@ export function execVi(
       hero.addStatus({ id: 'vi_w_ms', type: 'haste', duration: 3.0, value: 0.35 });
       hero.setBuff('vi_w_as', 4.0);
       ctx.playSfx('skill_shield');
-      ctx.vfx.spawnRing(hero.position, 0.4, 2.8, 0x38bdf8, 0.38);
+      ctx.vfx.spawnRing(hero.position, 0.4, 2.8, 0x38bdf8, 0.38, './assets/vfx/vi/p_shield.webp');
       return true;
     }
 
@@ -142,7 +143,7 @@ export function execVi(
       hero.attackCooldown = 0;
       ctx.playSfx('skill_impact');
       const dmg = 70 + ad * 1.05 + (hero.skillRanks.E - 1) * 30;
-      ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, 5.8, Math.PI * 0.4, 0xf472b6, 0.34);
+      ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, 5.8, Math.PI * 0.4, 0xf472b6, 0.34, './assets/vfx/vi/q_shockwave.webp');
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (!e.alive || isStructureKind(e.kind)) continue;
         if (isInsideCone(hero.position, dir.x, dir.z, e.position, 5.8, Math.PI * 0.22, e.radius)) {
@@ -167,7 +168,8 @@ export function execVi(
         ctx.dealDamage(hero, target, dmg, 'physical', { skillTag: 'R' });
         target.addStatus({ id: 'vi_r_ku', type: 'knockup', duration: 1.35, value: 1, sourceId: hero.uid });
         grantPassiveShield();
-        ctx.vfx.spawnRing(target.position, 0.5, 4.0, 0xf43f5e, 0.48, './assets/vfx/common/shockwave.webp');
+        ctx.vfx.spawnGroundDecal(target.position, 4.2, 0xf43f5e, 1.15, './assets/vfx/vi/r_crack.webp');
+        ctx.vfx.spawnRing(target.position, 0.5, 4.0, 0xf43f5e, 0.48, './assets/vfx/vi/w_shred.webp');
         ctx.vfx.spawnBurst(target.position, 0xec4899, 22, 8);
       });
       return true;
@@ -201,6 +203,7 @@ export function execAmumu(
         maxHits: 1,
         shape: 'bolt',
         scale: 1.4,
+        vfxTex: './assets/vfx/amumu/q_bandage.webp',
         onHit: (v) => {
           ctx.dealDamage(hero, v, dmg, 'magic', { skillTag: 'amumu_q' });
           v.addStatus({ id: 'amumu_q_stun', type: 'stun', duration: 1.1, value: 1, sourceId: hero.uid });
@@ -208,7 +211,7 @@ export function execAmumu(
           const pullTo = v.position.clone().add(new THREE.Vector3(-dir.x * 1.1, 0, -dir.z * 1.1));
           ctx.clampToArena(pullTo, hero.radius);
           hero.startDash(pullTo, 34);
-          ctx.vfx.spawnBurst(v.position, 0x4ade80, 14, 6);
+          ctx.vfx.spawnBurst(v.position, 0x4ade80, 14, 6, './assets/vfx/amumu/q_bandage.webp');
         },
       });
       return true;
@@ -226,7 +229,7 @@ export function execAmumu(
         uninterruptible: true,
         onTick: (_e, _p, c) => {
           if (c.isNearCamera(hero.position, 38)) {
-            c.vfx.spawnRing(hero.position, 0.6, 4.5, 0x38bdf8, 0.35);
+            c.vfx.spawnRing(hero.position, 0.6, 4.5, 0x38bdf8, 0.35, './assets/vfx/amumu/w_ring.webp');
           }
           for (const e of c.getEnemyUnits(hero.team)) {
             if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(hero.position) <= 4.6 + e.radius) {
@@ -244,7 +247,7 @@ export function execAmumu(
       hero.addStatus({ id: 'amumu_e_dr', type: 'damageReduction', duration: 2.5, value: 0.2 });
       ctx.playSfx('skill_impact');
       const dmg = 75 + ap * 0.55 + (hero.skillRanks.E - 1) * 32;
-      ctx.vfx.spawnRing(hero.position, 0.4, 4.4, 0x22c55e, 0.36);
+      ctx.vfx.spawnRing(hero.position, 0.4, 4.4, 0x22c55e, 0.36, './assets/vfx/amumu/w_ring.webp');
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(hero.position) <= 4.4 + e.radius) {
           ctx.dealDamage(hero, e, dmg, 'magic', { skillTag: 'amumu_e' });
@@ -257,7 +260,8 @@ export function execAmumu(
       hero.cooldowns.R = hero.getSkillCooldown('R');
       ctx.playSfx('skill_ult');
       const dmg = 175 + ap * 0.85 + (hero.skillRanks.R - 1) * 90;
-      ctx.vfx.spawnRing(hero.position, 0.8, 6.8, 0xfacc15, 0.58, './assets/vfx/common/shockwave.webp');
+      ctx.vfx.spawnGroundDecal(hero.position, 6.6, 0xfacc15, 1.4, './assets/vfx/amumu/r_ringfire.webp', { spinSpeed: 1.4 });
+      ctx.vfx.spawnRing(hero.position, 0.8, 6.8, 0x4ade80, 0.62, './assets/vfx/amumu/r_twirl.webp');
       ctx.vfx.spawnBurst(hero.position, 0x4ade80, 26, 9);
       let hit = 0;
       for (const e of ctx.getEnemyUnits(hero.team)) {
@@ -304,8 +308,12 @@ export function execKhazix(
       }
       ctx.playSfx('skill_slash');
       ctx.dealDamage(hero, target, dmg, 'physical', { skillTag: isolated ? 'khazix_q_iso' : 'khazix_q' });
-      ctx.vfx.spawnBurst(target.position, isolated ? 0xc084fc : 0x9333ea, isolated ? 18 : 10, 6.5);
-      if (isolated) ctx.vfx.spawnPopup(target.position, '孤立无援!', 'status');
+      ctx.vfx.spawnSlashArc(hero.position, dir.x, dir.z, 3.2, isolated ? 0xc084fc : 0x9333ea, 0.28, './assets/vfx/khazix/q_slash.webp');
+      ctx.vfx.spawnBurst(target.position, isolated ? 0xc084fc : 0x9333ea, isolated ? 18 : 10, 6.5, './assets/vfx/khazix/q_slash.webp');
+      if (isolated) {
+        ctx.vfx.spawnRing(target.position, 0.4, 2.6, 0xc084fc, 0.48, './assets/vfx/khazix/q_iso.webp');
+        ctx.vfx.spawnPopup(target.position, '孤立无援!', 'status');
+      }
       return true;
     }
 
@@ -329,6 +337,7 @@ export function execKhazix(
           kind: 'linear',
           maxHits: 1,
           shape: 'bolt',
+          vfxTex: './assets/vfx/khazix/q_slash.webp',
           onHit: (v) => {
             ctx.dealDamage(hero, v, dmg, 'physical', { skillTag: 'khazix_w' });
             v.addStatus({ id: 'khazix_w_slow', type: 'slow', duration: 1.8, value: 0.45, sourceId: hero.uid });
@@ -349,7 +358,7 @@ export function execKhazix(
       const dest = clampCastPoint(hero.position, payload.targetX, payload.targetZ, 9.5, ctx, hero.radius);
       const dmg = 85 + ad * 0.65 + (hero.skillRanks.E - 1) * 32;
       hero.startDash(dest, 28, () => {
-        ctx.vfx.spawnRing(hero.position, 0.4, 3.2, 0x9333ea, 0.36);
+        ctx.vfx.spawnRing(hero.position, 0.4, 3.4, 0x9333ea, 0.38, './assets/vfx/khazix/e_leap.webp');
         for (const e of ctx.getEnemyUnits(hero.team)) {
           if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(hero.position) <= 3.1 + e.radius) {
             ctx.dealDamage(hero, e, dmg, 'physical', { skillTag: 'khazix_e' });
@@ -374,6 +383,7 @@ export function execKhazix(
       hero.addStatus({ id: 'khazix_r_ms', type: 'haste', duration: 1.6, value: 0.45 });
       hero.setBuff('khazix_passive', 5.0);
       ctx.playSfx('skill_wind');
+      ctx.vfx.spawnRing(hero.position, 0.3, 2.8, 0x7e22ce, 0.42, './assets/vfx/khazix/p_ring.webp');
       ctx.vfx.spawnBurst(hero.position, 0x7e22ce, 16, 6);
       ctx.vfx.spawnPopup(hero.position, '虚空隐身!', 'status');
       return true;
@@ -395,7 +405,7 @@ export function execXinZhao(
       hero.setBuff('xin_q_buff', 5.5);
       hero.setCounter('xin_q_hits', 3);
       ctx.playSfx('skill_slash');
-      ctx.vfx.spawnRing(hero.position, 0.3, 2.2, 0x60a5fa, 0.32);
+      ctx.vfx.spawnRing(hero.position, 0.3, 2.2, 0x60a5fa, 0.34, './assets/vfx/xin_zhao/q_glow.webp');
       return true;
     }
 
@@ -404,8 +414,8 @@ export function execXinZhao(
       ctx.playSfx('skill_slash');
       const slashDmg = 45 + ad * 0.5 + (hero.skillRanks.W - 1) * 18;
       const thrustDmg = 85 + ad * 0.95 + (hero.skillRanks.W - 1) * 35;
-      ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, 4.6, Math.PI * 0.5, 0x60a5fa, 0.28);
-      ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, 9.6, 1.35, 0x38bdf8, 0.36);
+      ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, 4.6, Math.PI * 0.5, 0x60a5fa, 0.28, './assets/vfx/xin_zhao/w_wave.webp');
+      ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, 9.6, 1.35, 0x38bdf8, 0.36, './assets/vfx/xin_zhao/w_wave.webp');
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (!e.alive || isStructureKind(e.kind)) continue;
         if (isInsideCone(hero.position, dir.x, dir.z, e.position, 4.6, Math.PI * 0.28, e.radius)) {
@@ -433,7 +443,8 @@ export function execXinZhao(
       const dest = target.position.clone().add(new THREE.Vector3(-dir.x * 1.15, 0, -dir.z * 1.15));
       ctx.clampToArena(dest, hero.radius);
       hero.startDash(dest, 32, () => {
-        ctx.vfx.spawnRing(hero.position, 0.4, 3.2, 0xfacc15, 0.35);
+        ctx.vfx.spawnGroundDecal(hero.position, 3.2, 0xfacc15, 0.75, './assets/vfx/xin_zhao/e_crack.webp');
+        ctx.vfx.spawnRing(hero.position, 0.4, 3.2, 0xfacc15, 0.35, './assets/vfx/xin_zhao/q_glow.webp');
         for (const e of ctx.getEnemyUnits(hero.team)) {
           if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(hero.position) <= 3.2 + e.radius) {
             ctx.dealDamage(hero, e, dmg, 'magic', { skillTag: 'xin_e' });
@@ -448,7 +459,8 @@ export function execXinZhao(
       hero.cooldowns.R = hero.getSkillCooldown('R');
       hero.addStatus({ id: 'xin_r_guard', type: 'damageReduction', duration: 4.0, value: 0.45 });
       ctx.playSfx('skill_ult');
-      ctx.vfx.spawnRing(hero.position, 0.6, 5.8, 0x93c5fd, 0.52, './assets/vfx/common/shockwave.webp');
+      ctx.vfx.spawnGroundDecal(hero.position, 5.6, 0x93c5fd, 1.4, './assets/vfx/xin_zhao/r_ring.webp', { spinSpeed: 1.2 });
+      ctx.vfx.spawnRing(hero.position, 0.6, 5.8, 0x93c5fd, 0.55, './assets/vfx/xin_zhao/r_ring.webp');
       ctx.vfx.spawnPopup(hero.position, '新月护卫!', 'status');
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (!e.alive || isStructureKind(e.kind)) continue;
@@ -480,7 +492,7 @@ export function execJarvanIV(
       ctx.playSfx('skill_slash');
       const start = hero.position.clone();
       const end = new THREE.Vector3(start.x + dir.x * 8.6, 0, start.z + dir.z * 8.6);
-      ctx.vfx.spawnBeam(start, dir.x, dir.z, 8.6, 1.4, 0xfacc15, 0.34);
+      ctx.vfx.spawnBeam(start, dir.x, dir.z, 8.6, 1.4, 0xfacc15, 0.34, './assets/vfx/jarvan_iv/w_shield.webp');
       const dmg = 90 + ad * 1.15 + (hero.skillRanks.Q - 1) * 38;
 
       // Check authentic EQ Flag-and-Drag combo!
@@ -502,7 +514,7 @@ export function execJarvanIV(
         const flagPos = hitFlag.position.clone();
         ctx.clampToArena(flagPos, hero.radius);
         hero.startDash(flagPos, 32, () => {
-          ctx.vfx.spawnRing(flagPos, 0.5, 3.6, 0xf59e0b, 0.42);
+          ctx.vfx.spawnRing(flagPos, 0.5, 3.6, 0xf59e0b, 0.42, './assets/vfx/jarvan_iv/r_cracks.webp');
           for (const e of ctx.getEnemyUnits(hero.team)) {
             if (!e.alive || isStructureKind(e.kind)) continue;
             if (pointToSegmentDist(e.position.x, e.position.z, start.x, start.z, flagPos.x, flagPos.z) <= 2.3 + e.radius) {
@@ -526,7 +538,7 @@ export function execJarvanIV(
       }
       const shieldAmt = Math.round(95 + (hero.skillRanks.W - 1) * 35 + hero.maxHp * 0.04 * Math.max(1, enemyHeroCount));
       hero.addShield(shieldAmt, 4.0, 'j4_w_shield');
-      ctx.vfx.spawnRing(hero.position, 0.5, 5.5, 0xfde047, 0.42);
+      ctx.vfx.spawnRing(hero.position, 0.5, 5.5, 0xfde047, 0.42, './assets/vfx/jarvan_iv/w_shield.webp');
       return true;
     }
 
@@ -535,7 +547,7 @@ export function execJarvanIV(
       const pos = clampCastPoint(hero.position, payload.targetX, payload.targetZ, 8.8, ctx, 0.6);
       ctx.playSfx('skill_impact');
       const dmg = 75 + hero.getAbilityPower() * 0.75 + (hero.skillRanks.E - 1) * 32;
-      ctx.vfx.spawnRing(pos, 0.4, 2.8, 0xf59e0b, 0.38);
+      ctx.vfx.spawnRing(pos, 0.4, 2.8, 0xf59e0b, 0.38, './assets/vfx/jarvan_iv/r_cracks.webp');
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(pos) <= 2.6 + e.radius) {
           ctx.dealDamage(hero, e, dmg, 'magic', { skillTag: 'j4_e' });
@@ -549,6 +561,7 @@ export function execJarvanIV(
         duration: 7.0,
         color: 0xfacc15,
         style: 'banner',
+        vfxTex: './assets/vfx/jarvan_iv/w_shield.webp',
         tickInterval: 0.8,
         onTick: (z, c) => {
           for (const ally of c.getAlliedHeroes(hero.team)) {
@@ -571,7 +584,7 @@ export function execJarvanIV(
       ctx.clampToArena(arenaCenter, 2.5);
       hero.startDash(arenaCenter, 30, () => {
         ctx.playSfx('skill_impact');
-        ctx.vfx.spawnRing(arenaCenter, 0.6, 5.2, 0xd97706, 0.55, './assets/vfx/common/shockwave.webp');
+        ctx.vfx.spawnRing(arenaCenter, 0.6, 5.2, 0xd97706, 0.55, './assets/vfx/jarvan_iv/r_cracks.webp');
         ctx.vfx.spawnBurst(arenaCenter, 0xf59e0b, 26, 9);
         ctx.vfx.spawnPopup(arenaCenter, '天崩地裂!', 'status');
         for (const e of ctx.getEnemyUnits(hero.team)) {
@@ -588,6 +601,7 @@ export function execJarvanIV(
           duration: 3.5,
           color: 0xd97706,
           style: 'stone_ring',
+          vfxTex: './assets/vfx/jarvan_iv/r_cracks.webp',
           blocksEnemies: true,
         });
       });

@@ -41,19 +41,21 @@ export class VFXManager {
     this.sharedUnitQuad = new THREE.PlaneGeometry(2, 2);
     this.sharedUnitQuad.userData = { shared: true };
 
-    // Smart-cast auto-lock ground reticle under currently targeted enemy
+    // Smart-cast auto-lock ground reticle under currently targeted enemy (Official Riot circularchampionindicator)
     this.lockRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.85, 1.08, 28),
+      this.sharedUnitQuad,
       new THREE.MeshBasicMaterial({
-        color: 0xf43f5e,
+        color: 0xff4d6d,
+        map: vfxTextureBank.get('./assets/vfx/indicators/target_lock.webp') ?? undefined,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
     this.lockRing.rotation.x = -Math.PI / 2;
-    this.lockRing.position.y = 0.07;
+    this.lockRing.position.y = 0.08;
     this.lockRing.visible = false;
     this.scene.add(this.lockRing);
   }
@@ -79,10 +81,19 @@ export class VFXManager {
       this.lockRing.visible = false;
       return;
     }
+    const mat = this.lockRing.material as THREE.MeshBasicMaterial;
+    if (!mat.map) {
+      const tex = vfxTextureBank.get('./assets/vfx/indicators/target_lock.webp');
+      if (tex) {
+        mat.map = tex;
+        mat.needsUpdate = true;
+      }
+    }
     this.lockRing.visible = true;
-    this.lockRing.position.set(pos.x, 0.07, pos.z);
-    const s = Math.max(0.7, radius * 1.15);
+    this.lockRing.position.set(pos.x, 0.08, pos.z);
+    const s = Math.max(0.85, radius * 1.25);
     this.lockRing.scale.set(s, s, 1);
+    this.lockRing.rotation.z = performance.now() * 0.0022;
   }
 
   public getPopups(): readonly DamagePopup[] {

@@ -23,7 +23,7 @@ export function execJinx(
         ctx.vfx.spawnPopup(hero.position, '切回机枪!', 'status');
       } else {
         hero.setBuff('jinx_rocket', 6.5);
-        ctx.vfx.spawnRing(hero.position, 0.3, 2.5, 0xec4899, 0.36);
+        ctx.vfx.spawnRing(hero.position, 0.3, 2.5, 0xec4899, 0.36, './assets/vfx/jinx/q_ring.webp');
         ctx.vfx.spawnPopup(hero.position, '鱼骨头火箭炮!', 'status');
       }
       ctx.playSfx('skill_impact');
@@ -48,10 +48,11 @@ export function execJinx(
         maxHits: 1,
         shape: 'bolt',
         scale: 1.45,
+        vfxTex: './assets/vfx/jinx/w_zap.webp',
         onHit: (v) => {
           ctx.dealDamage(hero, v, dmg, 'physical', { skillTag: 'jinx_w' });
           v.addStatus({ id: 'jinx_w_slow', type: 'slow', duration: 2.0, value: 0.45, sourceId: hero.uid });
-          ctx.vfx.spawnBurst(v.position, 0x38bdf8, 12, 5.5);
+          ctx.vfx.spawnBurst(v.position, 0x38bdf8, 12, 5.5, './assets/vfx/jinx/w_zap.webp');
         },
       });
       return true;
@@ -75,11 +76,13 @@ export function execJinx(
           duration: 4.8,
           color: 0xf97316,
           style: 'trap',
+          vfxTex: './assets/vfx/jinx/e_trap.webp',
           trapRadius: 1.35,
           trapArmedDelay: 0.45,
           onTrapTrigger: (z, victim, c) => {
             c.dealDamage(hero, victim, dmg, 'magic', { skillTag: 'jinx_e' });
             victim.addStatus({ id: 'jinx_e_root', type: 'root', duration: 1.5, value: 1, sourceId: hero.uid });
+            c.vfx.spawnRing(z.position, 0.3, 2.4, 0xf97316, 0.36, './assets/vfx/jinx/e_trap.webp');
             c.vfx.spawnBurst(z.position, 0xf97316, 16, 6.5);
             c.vfx.spawnPopup(victim.position, '手雷禁锢!', 'status');
           },
@@ -107,10 +110,11 @@ export function execJinx(
         ignoreMinions: true,
         shape: 'bolt',
         scale: 2.3,
+        vfxTex: './assets/vfx/jinx/r_rocket.webp',
         onHit: (v) => {
           ctx.playSfx('skill_impact');
-          ctx.vfx.spawnRing(v.position, 0.7, 5.4, 0xec4899, 0.55, './assets/vfx/common/shockwave.webp');
-          ctx.vfx.spawnBurst(v.position, 0xf472b6, 28, 9.5);
+          ctx.vfx.spawnRing(v.position, 0.7, 5.4, 0xec4899, 0.55, './assets/vfx/jinx/r_rocket.webp');
+          ctx.vfx.spawnBurst(v.position, 0xf472b6, 28, 9.5, './assets/vfx/jinx/q_ring.webp');
           for (const e of ctx.getEnemyUnits(hero.team)) {
             if (!e.alive || isStructureKind(e.kind)) continue;
             if (e.position.distanceTo(v.position) <= 5.0 + e.radius) {
@@ -138,7 +142,7 @@ export function execAshe(
       hero.cooldowns.Q = hero.getSkillCooldown('Q');
       hero.setBuff('ashe_q', 5.0);
       ctx.playSfx('skill_wind');
-      ctx.vfx.spawnRing(hero.position, 0.3, 2.5, 0x7dd3fc, 0.38);
+      ctx.vfx.spawnRing(hero.position, 0.3, 2.5, 0x7dd3fc, 0.38, './assets/vfx/ashe/q_star.webp');
       ctx.vfx.spawnPopup(hero.position, '射手专注!', 'status');
       return true;
     }
@@ -164,6 +168,7 @@ export function execAshe(
           kind: 'linear',
           maxHits: 1,
           shape: 'bolt',
+          vfxTex: './assets/vfx/ashe/arrow.webp',
           onHit: (v) => {
             if (hitSet.has(v.uid)) return;
             hitSet.add(v.uid);
@@ -183,8 +188,8 @@ export function execAshe(
       const mid = hero.position.clone().lerp(target, 0.5);
       ctx.revealVisionArea(hero.team, mid, 12, 4.0);
       ctx.revealVisionArea(hero.team, target, 16, 5.5);
-      ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, hero.position.distanceTo(target), 1.4, 0xbae6fd, 0.55);
-      ctx.vfx.spawnRing(target, 0.6, 7.5, 0xbae6fd, 0.9);
+      ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, hero.position.distanceTo(target), 1.4, 0xbae6fd, 0.55, './assets/vfx/ashe/r_trail.webp');
+      ctx.vfx.spawnRing(target, 0.6, 7.5, 0xbae6fd, 0.9, './assets/vfx/ashe/q_star.webp');
       ctx.vfx.spawnPopup(hero.position, '鹰击照亮迷雾!', 'status');
       return true;
     }
@@ -209,14 +214,15 @@ export function execAshe(
         ignoreMinions: true,
         shape: 'bolt',
         scale: 2.2,
+        vfxTex: './assets/vfx/ashe/r_ice.webp',
         onHit: (v) => {
           const dist = v.position.distanceTo(start);
           const stunDur = Math.min(2.8, 1.1 + dist * 0.085);
           ctx.playSfx('skill_impact');
           ctx.dealDamage(hero, v, dmg, 'magic', { skillTag: 'R' });
           v.addStatus({ id: 'ashe_r_stun', type: 'stun', duration: stunDur, value: 1, sourceId: hero.uid });
-          ctx.vfx.spawnRing(v.position, 0.6, 4.4, 0x38bdf8, 0.52, './assets/vfx/common/shockwave.webp');
-          ctx.vfx.spawnBurst(v.position, 0x7dd3fc, 22, 8);
+          ctx.vfx.spawnRing(v.position, 0.6, 4.4, 0x38bdf8, 0.52, './assets/vfx/ashe/r_ice.webp');
+          ctx.vfx.spawnBurst(v.position, 0x7dd3fc, 22, 8, './assets/vfx/ashe/q_star.webp');
           ctx.vfx.spawnPopup(v.position, `水晶箭晕眩 ${stunDur.toFixed(1)}s!`, 'status');
         },
       });
@@ -251,9 +257,10 @@ export function execCaitlyn(
         maxHits: 8,
         shape: 'bolt',
         scale: 1.6,
+        vfxTex: './assets/vfx/caitlyn/q_shot.webp',
         onHit: (v, idx) => {
           ctx.dealDamage(hero, v, idx === 0 ? baseDmg : baseDmg * 0.68, 'physical', { skillTag: 'caitlyn_q' });
-          ctx.vfx.spawnBurst(v.position, 0xa78bfa, 8, 5);
+          ctx.vfx.spawnBurst(v.position, 0xa78bfa, 8, 5, './assets/vfx/caitlyn/q_shot.webp');
         },
       });
       return true;
@@ -271,12 +278,13 @@ export function execCaitlyn(
         duration: 14.0,
         color: 0xf59e0b,
         style: 'trap',
+        vfxTex: './assets/vfx/caitlyn/w_trap.webp',
         trapRadius: 1.5,
         trapArmedDelay: 0.45,
         onTrapTrigger: (z, victim, c) => {
           victim.addStatus({ id: 'cait_w_root', type: 'root', duration: 1.5, value: 1, sourceId: hero.uid });
           hero.setBuff('cait_headshot', 4.5);
-          c.vfx.spawnRing(z.position, 0.3, 2.4, 0xf59e0b, 0.38);
+          c.vfx.spawnRing(z.position, 0.3, 2.4, 0xf59e0b, 0.38, './assets/vfx/caitlyn/w_ring.webp');
           c.vfx.spawnPopup(victim.position, '踩夹禁锢 · 爆头就绪!', 'status');
         },
       });
@@ -310,6 +318,7 @@ export function execCaitlyn(
         kind: 'linear',
         maxHits: 1,
         shape: 'bolt',
+        vfxTex: './assets/vfx/caitlyn/q_shot.webp',
         onHit: (v) => {
           ctx.dealDamage(hero, v, dmg, 'magic', { skillTag: 'caitlyn_e' });
           v.addStatus({ id: 'cait_e_slow', type: 'slow', duration: 1.2, value: 0.45, sourceId: hero.uid });
@@ -327,6 +336,7 @@ export function execCaitlyn(
       ctx.playSfx('skill_ult');
       const d = normalizeDir(target.position.x - hero.position.x, target.position.z - hero.position.z, hero.facingYaw);
       const dist = target.position.distanceTo(hero.position);
+      ctx.vfx.spawnGroundDecal(target.position, 2.8, 0xef4444, 0.85, './assets/vfx/caitlyn/r_lock.webp', { spinSpeed: 2.2 });
       ctx.vfx.spawnBeam(hero.position, d.x, d.z, dist, 0.35, 0xef4444, 0.65);
       ctx.vfx.spawnPopup(target.position, '红线狙击锁定!', 'status');
       const dmg = 265 + ad * 1.85 + (hero.skillRanks.R - 1) * 140;
@@ -344,10 +354,11 @@ export function execCaitlyn(
         target,
         shape: 'bolt',
         scale: 1.9,
+        vfxTex: './assets/vfx/caitlyn/q_shot.webp',
         onHit: (v) => {
           ctx.playSfx('skill_impact');
           ctx.dealDamage(hero, v, dmg, 'physical', { skillTag: 'R' });
-          ctx.vfx.spawnBurst(v.position, 0xef4444, 20, 8);
+          ctx.vfx.spawnBurst(v.position, 0xef4444, 20, 8, './assets/vfx/caitlyn/r_lock.webp');
         },
       });
       return true;
@@ -380,6 +391,7 @@ export function execMissFortune(
         kind: 'linear',
         maxHits: 1,
         shape: 'bolt',
+        vfxTex: './assets/vfx/miss_fortune/w_blast.webp',
         onHit: (v) => {
           ctx.dealDamage(hero, v, dmg, 'physical', { skillTag: 'mf_q1' });
           // Bounce behind first target for guaranteed 160% crit!
@@ -395,7 +407,7 @@ export function execMissFortune(
             .sort((a, b) => (a.kind === 'hero' ? 0 : 1) - (b.kind === 'hero' ? 0 : 1) || a.position.distanceTo(v.position) - b.position.distanceTo(v.position))[0];
           if (behind) {
             ctx.dealDamage(hero, behind, Math.round(dmg * 1.6), 'physical', { skillTag: 'Q' });
-            ctx.vfx.spawnBurst(behind.position, 0xfacc15, 14, 6);
+            ctx.vfx.spawnBurst(behind.position, 0xfacc15, 14, 6, './assets/vfx/miss_fortune/w_blast.webp');
             ctx.vfx.spawnPopup(behind.position, '弹射暴击!', 'status');
           }
         },
@@ -408,7 +420,7 @@ export function execMissFortune(
       hero.setBuff('mf_w', 4.5);
       hero.addStatus({ id: 'mf_w_ms', type: 'haste', duration: 4.5, value: 0.4 });
       ctx.playSfx('skill_wind');
-      ctx.vfx.spawnRing(hero.position, 0.3, 2.5, 0xfacc15, 0.38);
+      ctx.vfx.spawnRing(hero.position, 0.3, 2.5, 0xfacc15, 0.38, './assets/vfx/miss_fortune/w_blast.webp');
       return true;
     }
 
@@ -425,9 +437,11 @@ export function execMissFortune(
         duration: 2.4,
         color: 0xfb7185,
         style: 'ring',
+        vfxTex: './assets/vfx/miss_fortune/e_zone.webp',
         tickInterval: 0.45,
         onTick: (z, c) => {
           if (c.isNearCamera(z.position, 40)) {
+            c.vfx.spawnRing(z.position, 0.6, 3.8, 0xfb7185, 0.34, './assets/vfx/miss_fortune/e_ring.webp');
             c.vfx.spawnBurst(z.position, 0xfb7185, 6, 4.5);
           }
           for (const e of c.getEnemyUnits(hero.team)) {
@@ -455,7 +469,7 @@ export function execMissFortune(
         allowMove: false,
         onTick: (_e, _p, c) => {
           c.playSfx('attack_ranged');
-          c.vfx.spawnConeFlash(hero.position, dir.x, dir.z, 13.0, Math.PI * 0.36, 0xef4444, 0.24);
+          c.vfx.spawnConeFlash(hero.position, dir.x, dir.z, 13.0, Math.PI * 0.36, 0xef4444, 0.26, './assets/vfx/miss_fortune/r_cone.webp');
           for (const e of c.getEnemyUnits(hero.team)) {
             if (!e.alive || isStructureKind(e.kind)) continue;
             if (isInsideCone(hero.position, dir.x, dir.z, e.position, 13.0, Math.PI * 0.19, e.radius)) {
@@ -484,7 +498,7 @@ export function execLucian(
       primeLightslinger();
       ctx.playSfx('skill_laser');
       const dmg = 85 + ad * 1.05 + (hero.skillRanks.Q - 1) * 35;
-      ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, 10.0, 1.25, 0xe0f2fe, 0.32);
+      ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, 10.0, 1.25, 0xe0f2fe, 0.34, './assets/vfx/lucian/q_beam.webp');
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (!e.alive || isStructureKind(e.kind)) continue;
         const rx = e.position.x - hero.position.x;
@@ -493,7 +507,7 @@ export function execLucian(
         const perp = Math.abs(rx * -dir.z + rz * dir.x);
         if (proj >= 0 && proj <= 10.2 + e.radius && perp <= 1.25 + e.radius) {
           ctx.dealDamage(hero, e, dmg, 'physical', { skillTag: 'lucian_q' });
-          ctx.vfx.spawnBurst(e.position, 0xe0f2fe, 8, 4.5);
+          ctx.vfx.spawnBurst(e.position, 0xe0f2fe, 8, 4.5, './assets/vfx/lucian/q_ring.webp');
         }
       }
       return true;
@@ -517,8 +531,10 @@ export function execLucian(
         kind: 'linear',
         maxHits: 1,
         shape: 'orb',
+        vfxTex: './assets/vfx/lucian/w_star.webp',
         onHit: (v) => {
-          ctx.vfx.spawnRing(v.position, 0.4, 3.2, 0x38bdf8, 0.36);
+          ctx.vfx.spawnGroundDecal(v.position, 3.2, 0x38bdf8, 0.65, './assets/vfx/lucian/w_star.webp');
+          ctx.vfx.spawnRing(v.position, 0.4, 3.2, 0x38bdf8, 0.36, './assets/vfx/lucian/q_ring.webp');
           for (const e of ctx.getEnemyUnits(hero.team)) {
             if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(v.position) <= 3.1 + e.radius) {
               ctx.dealDamage(hero, e, dmg, 'magic', { skillTag: 'lucian_w' });
@@ -543,7 +559,7 @@ export function execLucian(
         ctx,
         hero.radius,
       );
-      ctx.vfx.spawnRing(hero.position, 0.3, 1.9, 0x7dd3fc, 0.28);
+      ctx.vfx.spawnRing(hero.position, 0.3, 2.0, 0x7dd3fc, 0.3, './assets/vfx/lucian/e_dash.webp');
       hero.startDash(dest, 28);
       return true;
     }
@@ -574,6 +590,7 @@ export function execLucian(
             kind: 'linear',
             maxHits: 1,
             shape: 'bolt',
+            vfxTex: './assets/vfx/lucian/q_beam.webp',
             onHit: (v) => {
               c.dealDamage(hero, v, v.kind === 'minion' ? shotDmg * 1.5 : shotDmg, 'physical', {
                 skillTag: 'R',

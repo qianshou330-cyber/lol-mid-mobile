@@ -121,9 +121,12 @@ export class TouchInputManager {
   private getFixedAnchor(): { x: number; y: number } {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const hudEl = document.getElementById('hud-layer') ?? document.documentElement;
+    const safeLeftStr = getComputedStyle(hudEl).getPropertyValue('--safe-left');
+    const safeLeft = Number.parseFloat(safeLeftStr) || 0;
     return {
-      x: Math.max(82, Math.min(130, w * 0.14)),
-      y: Math.max(h * 0.56, h - 98),
+      x: Math.max(82 + safeLeft, Math.min(144 + safeLeft, w * 0.14 + safeLeft)),
+      y: Math.max(h * 0.56, h - 92),
     };
   }
 

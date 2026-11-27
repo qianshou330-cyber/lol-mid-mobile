@@ -14,6 +14,7 @@ import { getItemSellRefund, ITEM_BY_ID, resolveItemPurchase } from '../config/it
 import { getRiftBrushIndex } from '../config/riftMap';
 import { AnimationController } from '../engine/AnimationController';
 import { disposeObject3D, type LoadedHeroModel } from '../assets/ModelLoader';
+import { vfxTextureBank } from '../assets/VfxTextureBank';
 import type { HeroConfig, HeroId, SkillSlot } from '../types/hero';
 import type { CombatUnit, StatusEffect, Team } from '../types/combat';
 import type { ItemConfig, KeystoneId, LaneId, RoleSlotId, SkillHudState, SummonerHudState, SummonerSlot, SummonerSpellId } from '../types/game';
@@ -248,30 +249,67 @@ export class HeroEntity implements CombatUnit {
     this.root.position.copy(spawnPos);
     this.root.rotation.y = this.facingYaw;
 
-    // Recall visual circle
-    this.recallRingMesh = new THREE.Mesh(
-      new THREE.RingGeometry(0.95, 1.35, 32),
+    // Official Riot 3-layer Recall VFX (spinning recall_ring + glow halo + rising skybeam pillar)
+    const recallGroup = new THREE.Group();
+    const recallRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      map: vfxTextureBank.get('./assets/vfx/indicators/recall_ring.webp') ?? undefined,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.94,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const recallBaseRing = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 3.1), recallRingMat);
+    recallBaseRing.rotation.x = -Math.PI / 2;
+    recallBaseRing.position.y = 0.09;
+    recallBaseRing.name = 'recallRingPlane';
+
+    const recallGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.8, 3.8),
       new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
+        map: vfxTextureBank.get('./assets/vfx/indicators/recall_glow.webp') ?? undefined,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.65,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
-    this.recallRingMesh.rotation.x = -Math.PI / 2;
-    this.recallRingMesh.position.y = 0.08;
-    this.recallRingMesh.visible = false;
-    this.root.add(this.recallRingMesh);
+    recallGlow.rotation.x = -Math.PI / 2;
+    recallGlow.position.y = 0.075;
+    recallGlow.name = 'recallGlowPlane';
 
-    // Shield dome
+    const recallBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.15, 1.32, 5.2, 18, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0x38e8ff,
+        map: vfxTextureBank.get('./assets/vfx/indicators/recall_beam.webp') ?? undefined,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    recallBeam.position.y = 2.65;
+    recallBeam.name = 'recallBeamCyl';
+
+    recallGroup.add(recallGlow, recallBaseRing, recallBeam);
+    recallGroup.visible = false;
+    this.recallRingMesh = recallGroup as unknown as THREE.Mesh;
+    this.root.add(recallGroup);
+
+    // Shield dome with official Riot additive aura sheen
     this.shieldBubble = new THREE.Mesh(
       new THREE.SphereGeometry(1.18, 16, 12),
       new THREE.MeshBasicMaterial({
         color: 0x93c5fd,
+        map: vfxTextureBank.get('./assets/vfx/lee_sin/w_shield.webp') ?? undefined,
         transparent: true,
-        opacity: 0.22,
-        wireframe: false,
+        opacity: 0.3,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
@@ -279,19 +317,21 @@ export class HeroEntity implements CombatUnit {
     this.shieldBubble.visible = false;
     this.root.add(this.shieldBubble);
 
-    // Status highlight ring (e.g. Yasuo Q3 tornado ready, Annie stun ready, Garen E spin, Vayne R)
+    // Status highlight ring (official Riot aoe_ring.webp)
     this.statusAuraRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.85, 1.15, 28),
+      new THREE.PlaneGeometry(2.55, 2.55),
       new THREE.MeshBasicMaterial({
         color: 0xfde047,
+        map: vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp') ?? undefined,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.75,
+        opacity: 0.84,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
     this.statusAuraRing.rotation.x = -Math.PI / 2;
-    this.statusAuraRing.position.y = 0.09;
+    this.statusAuraRing.position.y = 0.095;
     this.statusAuraRing.visible = false;
     this.root.add(this.statusAuraRing);
 
@@ -1197,7 +1237,28 @@ export class HeroEntity implements CombatUnit {
     if (this.recalling) {
       this.recallElapsed += dt;
       this.recallRingMesh.visible = true;
-      this.recallRingMesh.rotation.z += dt * 3.5;
+      this.recallRingMesh.rotation.y += dt * 2.1;
+      // Lazy-bind official Riot recall textures if loaded asynchronously
+      this.recallRingMesh.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        const m = child.material as THREE.MeshBasicMaterial;
+        if (m.map) return;
+        const path =
+          child.name === 'recallRingPlane'
+            ? './assets/vfx/indicators/recall_ring.webp'
+            : child.name === 'recallGlowPlane'
+              ? './assets/vfx/indicators/recall_glow.webp'
+              : child.name === 'recallBeamCyl'
+                ? './assets/vfx/indicators/recall_beam.webp'
+                : null;
+        if (path) {
+          const tex = vfxTextureBank.get(path);
+          if (tex) {
+            m.map = tex;
+            m.needsUpdate = true;
+          }
+        }
+      });
       if (this.recallElapsed >= this.getRecallDuration()) {
         this.recalling = false;
         this.recallElapsed = 0;
@@ -1205,7 +1266,7 @@ export class HeroEntity implements CombatUnit {
         this.root.position.copy(this.position);
         this.homeguardTimer = 9.0;
         if (ctx.isNearCamera(this.position)) {
-          ctx.vfx.spawnRing(this.position, 0.6, 3.8, 0x38bdf8, 0.55);
+          ctx.vfx.spawnRing(this.position, 0.6, 3.8, 0x38bdf8, 0.55, './assets/vfx/indicators/recall_ring.webp');
           ctx.playSfx('skill_shield');
         }
       }

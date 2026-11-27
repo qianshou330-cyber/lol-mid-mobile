@@ -105,6 +105,8 @@ export interface MinimapUnitDot {
   heroId?: HeroId;
   campKind?: JungleCampKind;
   dead?: boolean;
+  /** Remaining respawn countdown seconds for unspawned jungle camps & epic objectives */
+  respawnSec?: number;
 }
 
 export type SecondarySummonerId = 'ignite' | 'heal' | 'smite';

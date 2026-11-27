@@ -11,6 +11,7 @@ import {
   prefetchChampionMeta,
 } from '../assets/AssetManager';
 import { audioManager } from '../assets/AudioManager';
+import { RECALL_DURATION } from '../config/constants';
 import {
   ITEM_BY_ID,
   ITEM_CATEGORY_LABELS,
@@ -118,6 +119,7 @@ export class HUDManager {
   private elBuffStrip!: HTMLElement;
   private elRecallWrap!: HTMLElement;
   private elRecallFill!: HTMLElement;
+  private elRecallLabel!: HTMLElement;
   private elVitalAvatar!: HTMLImageElement;
   private elVitalLvl!: HTMLElement;
   private elVitalHpFill!: HTMLElement;
@@ -374,13 +376,18 @@ export class HUDManager {
       <div id="hud-announcer" class="hud-announcer"></div>
       <div id="hud-lane-guide" class="hud-lane-guide hidden"></div>
 
+      <!-- 底部中央独立回城引导条（与左下角虚拟摇杆区域彻底隔离） -->
+      <div id="recall-progress-wrap" class="recall-progress-wrap hidden">
+        <img class="recall-bar-icon" src="./assets/ui/skills/recall.png" alt="回城" />
+        <div class="recall-bar-track">
+          <div id="recall-progress-fill" class="recall-progress-fill" style="width:0%"></div>
+          <span id="recall-progress-label" class="recall-progress-label">回城中 4.0s</span>
+        </div>
+      </div>
+
       <!-- 底部中央：手游紧凑状态栏 + 活跃野区增益/草丛状态条 -->
       <div class="hud-bottom-status">
         <div id="hud-buff-strip" class="hud-buff-strip"></div>
-        <div id="recall-progress-wrap" class="recall-progress-wrap hidden">
-          <div id="recall-progress-fill" class="recall-progress-fill" style="width:0%"></div>
-          <span class="recall-progress-label">回城引导中...</span>
-        </div>
         <div class="hero-vital-panel">
           <div class="vital-avatar-wrap">
             <img id="vital-avatar" class="vital-avatar-img" alt="hero" />
@@ -511,6 +518,7 @@ export class HUDManager {
     this.elBuffStrip = this.container.querySelector('#hud-buff-strip')!;
     this.elRecallWrap = this.container.querySelector('#recall-progress-wrap')!;
     this.elRecallFill = this.container.querySelector('#recall-progress-fill')!;
+    this.elRecallLabel = this.container.querySelector('#recall-progress-label')!;
     this.elVitalAvatar = this.container.querySelector('#vital-avatar')!;
     this.elVitalLvl = this.container.querySelector('#vital-lvl')!;
     this.elVitalHpFill = this.container.querySelector('#vital-hp-fill')!;
@@ -1234,16 +1242,19 @@ export class HUDManager {
       }
     }
 
-    // Recall bar
+    // Recall bar (bottom-center independent channel indicator)
     if (snap.recalling !== c.recalling) {
       c.recalling = snap.recalling;
       this.elRecallWrap.classList.toggle('hidden', !snap.recalling);
     }
     if (snap.recalling) {
       const rw = `${(snap.recallProgress * 100).toFixed(0)}%`;
-      if (rw !== c.recallWidth) {
-        c.recallWidth = rw;
+      const remSec = Math.max(0.1, (1 - snap.recallProgress) * RECALL_DURATION).toFixed(1);
+      const rKey = `${rw}_${remSec}`;
+      if (rKey !== c.recallWidth) {
+        c.recallWidth = rKey;
         this.elRecallFill.style.width = rw;
+        this.elRecallLabel.textContent = `回城中 ${remSec}s`;
       }
     }
 

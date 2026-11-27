@@ -42,6 +42,7 @@ export function execBlitzcrank(
         maxHits: 1,
         shape: 'bolt',
         scale: 1.85,
+        vfxTex: './assets/vfx/blitzcrank/q_cone.webp',
         onHit: (v) => {
           ctx.playSfx('skill_impact');
           ctx.dealDamage(hero, v, dmg, 'magic', { skillTag: 'blitz_q' });
@@ -49,9 +50,9 @@ export function execBlitzcrank(
           // Draw golden grab tether beam & yank victim straight to Blitzcrank's face!
           const dist = v.position.distanceTo(pullOrigin);
           const d = normalizeDir(v.position.x - pullOrigin.x, v.position.z - pullOrigin.z, hero.facingYaw);
-          ctx.vfx.spawnBeam(pullOrigin, d.x, d.z, dist, 0.75, 0xfacc15, 0.42);
+          ctx.vfx.spawnBeam(pullOrigin, d.x, d.z, dist, 0.75, 0xfacc15, 0.42, './assets/vfx/blitzcrank/r_lightning.webp');
           pullUnitToward(v, hero.position, 1.55, 34, ctx, () => {
-            ctx.vfx.spawnRing(v.position, 0.4, 2.5, 0xfacc15, 0.36);
+            ctx.vfx.spawnRing(v.position, 0.4, 2.5, 0xfacc15, 0.36, './assets/vfx/blitzcrank/r_ring.webp');
           });
           ctx.vfx.spawnPopup(v.position, '神钩拉回!', 'status');
         },
@@ -64,7 +65,7 @@ export function execBlitzcrank(
       hero.setBuff('blitz_w', 4.0);
       hero.addStatus({ id: 'blitz_w_ms', type: 'haste', duration: 4.0, value: 0.5 });
       ctx.playSfx('skill_wind');
-      ctx.vfx.spawnRing(hero.position, 0.3, 2.6, 0x38bdf8, 0.38);
+      ctx.vfx.spawnRing(hero.position, 0.3, 2.6, 0x38bdf8, 0.38, './assets/vfx/blitzcrank/p_shield.webp');
       return true;
     }
 
@@ -73,7 +74,7 @@ export function execBlitzcrank(
       hero.attackCooldown = 0;
       hero.setBuff('blitz_e', 5.0);
       ctx.playSfx('skill_slash');
-      ctx.vfx.spawnRing(hero.position, 0.3, 2.2, 0xf59e0b, 0.32);
+      ctx.vfx.spawnRing(hero.position, 0.3, 2.2, 0xf59e0b, 0.32, './assets/vfx/blitzcrank/r_lightning.webp');
       return true;
     }
 
@@ -81,8 +82,9 @@ export function execBlitzcrank(
       hero.cooldowns.R = hero.getSkillCooldown('R');
       ctx.playSfx('skill_ult');
       const dmg = 225 + ap * 0.95 + (hero.skillRanks.R - 1) * 105;
-      ctx.vfx.spawnRing(hero.position, 0.7, 6.4, 0x60a5fa, 0.52, './assets/vfx/common/shockwave.webp');
-      ctx.vfx.spawnBurst(hero.position, 0x38bdf8, 26, 9);
+      ctx.vfx.spawnGroundDecal(hero.position, 6.4, 0x60a5fa, 0.75, './assets/vfx/blitzcrank/r_ring.webp', { spinSpeed: 2.0 });
+      ctx.vfx.spawnRing(hero.position, 0.7, 6.4, 0x60a5fa, 0.52, './assets/vfx/blitzcrank/r_ring.webp');
+      ctx.vfx.spawnBurst(hero.position, 0x38bdf8, 26, 9, './assets/vfx/blitzcrank/r_lightning.webp');
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(hero.position) <= 6.3 + e.radius) {
           // Authentic Static Field: instantly destroys ALL enemy shields!
@@ -139,6 +141,7 @@ export function execThresh(
         maxHits: 1,
         shape: 'bolt',
         scale: 1.65,
+        vfxTex: './assets/vfx/thresh/q_hook.webp',
         onHit: (v) => {
           ctx.playSfx('skill_impact');
           ctx.dealDamage(hero, v, dmg, 'magic', { skillTag: 'thresh_q' });
@@ -148,7 +151,7 @@ export function execThresh(
           hero.heroStrings.thresh_q_target = v.uid;
           hero.recasts.Q = { label: '飞近', remaining: 3.0, tag: 'thresh_q2', targetId: v.uid };
           hero.cooldowns.Q = 0.25;
-          ctx.vfx.spawnRing(v.position, 0.3, 2.4, 0x2dd4bf, 0.4);
+          ctx.vfx.spawnRing(v.position, 0.3, 2.4, 0x2dd4bf, 0.4, './assets/vfx/thresh/w_lantern.webp');
           ctx.vfx.spawnPopup(v.position, '死亡判决!', 'status');
         },
       });
@@ -160,7 +163,8 @@ export function execThresh(
       const pos = clampCastPoint(hero.position, payload.targetX, payload.targetZ, 9.2, ctx, 0.6);
       const shieldAmt = Math.round(115 + ap * 0.65 + hero.getCounter('thresh_souls') * 3 + (hero.skillRanks.W - 1) * 40);
       ctx.playSfx('skill_shield');
-      ctx.vfx.spawnRing(pos, 0.5, 4.2, 0x5eead4, 0.55);
+      ctx.vfx.spawnGroundDecal(pos, 4.0, 0x5eead4, 2.2, './assets/vfx/thresh/w_lantern.webp', { spinSpeed: 1.6 });
+      ctx.vfx.spawnRing(pos, 0.5, 4.2, 0x5eead4, 0.55, './assets/vfx/thresh/w_lantern.webp');
       // Shield Thresh + every allied hero near the lantern!
       hero.addShield(shieldAmt, 4.0, 'thresh_w_shield');
       for (const ally of ctx.getAlliedHeroes(hero.team)) {
@@ -179,7 +183,7 @@ export function execThresh(
       ctx.playSfx('skill_slash');
       const start = hero.position.clone().add(new THREE.Vector3(-dir.x * 2.8, 0, -dir.z * 2.8));
       const end = hero.position.clone().add(new THREE.Vector3(dir.x * 5.6, 0, dir.z * 5.6));
-      ctx.vfx.spawnBeam(start, dir.x, dir.z, 8.4, 2.8, 0x14b8a6, 0.36);
+      ctx.vfx.spawnBeam(start, dir.x, dir.z, 8.4, 2.8, 0x14b8a6, 0.36, './assets/vfx/thresh/e_flay.webp');
       const dmg = 75 + ap * 0.55 + (hero.skillRanks.E - 1) * 32;
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (!e.alive || isStructureKind(e.kind)) continue;
@@ -198,7 +202,7 @@ export function execThresh(
       hero.cooldowns.R = hero.getSkillCooldown('R');
       ctx.playSfx('skill_ult');
       const dmg = 220 + ap * 0.9 + (hero.skillRanks.R - 1) * 110;
-      ctx.vfx.spawnRing(hero.position, 0.8, 5.4, 0x0d9488, 0.55, './assets/vfx/common/shockwave.webp');
+      ctx.vfx.spawnRing(hero.position, 0.8, 5.4, 0x0d9488, 0.55, './assets/vfx/thresh/r_cracks.webp');
       ctx.vfx.spawnPopup(hero.position, '幽冥监牢!', 'status');
       const hitWalls = new Set<string>();
       ctx.spawnPersistentZone({
@@ -209,6 +213,7 @@ export function execThresh(
         duration: 4.0,
         color: 0x14b8a6,
         style: 'ring',
+        vfxTex: './assets/vfx/thresh/r_cracks.webp',
         tickInterval: 0.25,
         onTick: (z, c) => {
           for (const e of c.getEnemyUnits(hero.team)) {
@@ -218,7 +223,7 @@ export function execThresh(
               hitWalls.add(e.uid);
               c.dealDamage(hero, e, dmg, 'magic', { skillTag: 'R' });
               e.addStatus({ id: 'thresh_r_slow', type: 'slow', duration: 2.0, value: 0.7, sourceId: hero.uid });
-              c.vfx.spawnBurst(e.position, 0x2dd4bf, 14, 6);
+              c.vfx.spawnBurst(e.position, 0x2dd4bf, 14, 6, './assets/vfx/thresh/w_lantern.webp');
             }
           }
         },
@@ -241,7 +246,7 @@ export function execLeona(
       hero.attackCooldown = 0;
       hero.setBuff('leona_q', 5.0);
       ctx.playSfx('skill_slash');
-      ctx.vfx.spawnRing(hero.position, 0.3, 2.2, 0xfde047, 0.32);
+      ctx.vfx.spawnRing(hero.position, 0.3, 2.2, 0xfde047, 0.32, './assets/vfx/leona/solar_wave.webp');
       return true;
     }
 
@@ -251,7 +256,8 @@ export function execLeona(
       hero.addStatus({ id: 'leona_w_dr', type: 'damageReduction', duration: 3.0, value: 0.38 });
       hero.addShield(Math.round(80 + hero.armor * 0.7), 2.8, 'leona_w_shield');
       ctx.playSfx('skill_shield');
-      ctx.vfx.spawnRing(hero.position, 0.4, 3.0, 0xf59e0b, 0.45);
+      ctx.vfx.spawnGroundDecal(hero.position, 3.0, 0xf59e0b, 2.5, './assets/vfx/leona/w_shield.webp', { spinSpeed: 1.5 });
+      ctx.vfx.spawnRing(hero.position, 0.4, 3.0, 0xf59e0b, 0.45, './assets/vfx/leona/solar_wave.webp');
       ctx.vfx.spawnPopup(hero.position, '日蚀护体!', 'status');
       return true;
     }
@@ -260,7 +266,7 @@ export function execLeona(
       hero.cooldowns.E = hero.getSkillCooldown('E');
       ctx.playSfx('skill_laser');
       const dmg = 75 + ap * 0.55 + (hero.skillRanks.E - 1) * 32;
-      ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, 10.2, 1.4, 0xfb923c, 0.36);
+      ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, 10.2, 1.4, 0xfb923c, 0.36, './assets/vfx/leona/solar_wave.webp');
       let lastHeroHit: typeof hero | null = null;
       const start = hero.position.clone();
       const end = new THREE.Vector3(start.x + dir.x * 10.2, 0, start.z + dir.z * 10.2);
@@ -290,7 +296,9 @@ export function execLeona(
       const pos = clampCastPoint(hero.position, payload.targetX, payload.targetZ, 13.0, ctx, 0.6);
       ctx.playSfx('skill_ult');
       const dmg = 175 + ap * 0.85 + (hero.skillRanks.R - 1) * 90;
-      ctx.vfx.spawnRing(pos, 0.5, 4.2, 0xfacc15, 0.65, './assets/vfx/common/shockwave.webp');
+      ctx.vfx.spawnGroundDecal(pos, 4.2, 0xfacc15, 1.15, './assets/vfx/leona/r_outer.webp', { spinSpeed: 1.8 });
+      ctx.vfx.spawnGroundDecal(pos, 2.5, 0xfef08a, 1.15, './assets/vfx/leona/r_inner.webp', { spinSpeed: -2.2 });
+      ctx.vfx.spawnRing(pos, 0.5, 4.2, 0xfacc15, 0.65, './assets/vfx/leona/solar_wave.webp');
       ctx.vfx.spawnBurst(pos, 0xfde047, 24, 8.5);
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (!e.alive || isStructureKind(e.kind)) continue;
@@ -327,8 +335,9 @@ export function execNami(
       const pos = clampCastPoint(hero.position, payload.targetX, payload.targetZ, 10.2, ctx, 0.6);
       ctx.playSfx('skill_impact');
       const dmg = 85 + ap * 0.62 + (hero.skillRanks.Q - 1) * 40;
-      ctx.vfx.spawnRing(pos, 0.4, 2.8, 0x22d3ee, 0.55);
-      ctx.vfx.spawnBurst(pos, 0x67e8f9, 16, 6);
+      ctx.vfx.spawnGroundDecal(pos, 2.8, 0x22d3ee, 1.35, './assets/vfx/nami/q_bubble.webp', { spinSpeed: 1.6 });
+      ctx.vfx.spawnRing(pos, 0.4, 2.8, 0x22d3ee, 0.55, './assets/vfx/nami/e_splash.webp');
+      ctx.vfx.spawnBurst(pos, 0x67e8f9, 16, 6, './assets/vfx/nami/r_wave.webp');
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(pos) <= 2.8 + e.radius) {
           ctx.dealDamage(hero, e, dmg, 'magic', { skillTag: 'nami_q' });
@@ -347,7 +356,7 @@ export function execNami(
       const ally = findLowestAllyInRange(hero, ctx, 9.6, true) ?? hero;
       ally.heal(healAmt);
       grantTide(ally);
-      ctx.vfx.spawnRing(ally.position, 0.3, 2.6, 0x4ade80, 0.4);
+      ctx.vfx.spawnRing(ally.position, 0.3, 2.6, 0x4ade80, 0.4, './assets/vfx/nami/w_water.webp');
       ctx.vfx.spawnPopup(ally.position, `+${healAmt}`, 'heal');
       // Bounce wave to nearest enemy hero within 8.5 units of healed ally!
       const enemy = ctx
@@ -356,7 +365,7 @@ export function execNami(
         .sort((a, b) => (a.kind === 'hero' ? 0 : 1) - (b.kind === 'hero' ? 0 : 1) || a.position.distanceTo(ally.position) - b.position.distanceTo(ally.position))[0];
       if (enemy) {
         ctx.dealDamage(hero, enemy, dmgAmt, 'magic', { skillTag: 'nami_w' });
-        ctx.vfx.spawnRing(enemy.position, 0.3, 2.2, 0x22d3ee, 0.35);
+        ctx.vfx.spawnRing(enemy.position, 0.3, 2.2, 0x22d3ee, 0.35, './assets/vfx/nami/e_splash.webp');
       }
       return true;
     }
@@ -369,7 +378,7 @@ export function execNami(
         tgt.setBuff('nami_e_buff', 6.0);
         tgt.setCounter('nami_e_charges', 3);
         grantTide(tgt);
-        ctx.vfx.spawnRing(tgt.position, 0.3, 2.2, 0x38bdf8, 0.36);
+        ctx.vfx.spawnRing(tgt.position, 0.3, 2.2, 0x38bdf8, 0.36, './assets/vfx/nami/e_splash.webp');
       }
       ctx.vfx.spawnPopup(ally.position, '唤潮之佑!', 'status');
       return true;
@@ -394,11 +403,12 @@ export function execNami(
         maxHits: 12,
         shape: 'crescent',
         scale: 3.1,
+        vfxTex: './assets/vfx/nami/w_water.webp',
         onHit: (v) => {
           ctx.dealDamage(hero, v, dmg, 'magic', { skillTag: 'R' });
           v.addStatus({ id: 'nami_r_ku', type: 'knockup', duration: 0.9, value: 1, sourceId: hero.uid });
           v.addStatus({ id: 'nami_r_slow', type: 'slow', duration: 2.6, value: 0.55, sourceId: hero.uid });
-          ctx.vfx.spawnBurst(v.position, 0x22d3ee, 14, 6.5);
+          ctx.vfx.spawnBurst(v.position, 0x22d3ee, 14, 6.5, './assets/vfx/nami/r_wave.webp');
         },
       });
       // Boost allies in the wave path!
@@ -441,6 +451,7 @@ export function execLulu(
           kind: 'linear',
           maxHits: 6,
           shape: 'bolt',
+          vfxTex: './assets/vfx/lulu/q_trail.webp',
           onHit: (v) => {
             if (hitSet.has(v.uid)) return;
             hitSet.add(v.uid);
@@ -459,7 +470,7 @@ export function execLulu(
         // Polymorph enemy assassin!
         enemyHero.addStatus({ id: 'lulu_polymorph', type: 'polymorph', duration: 1.75, value: 1, sourceId: hero.uid });
         ctx.playSfx('skill_impact');
-        ctx.vfx.spawnRing(enemyHero.position, 0.3, 2.5, 0xe879f9, 0.45);
+        ctx.vfx.spawnRing(enemyHero.position, 0.3, 2.5, 0xe879f9, 0.45, './assets/vfx/lulu/e_star.webp');
         ctx.vfx.spawnPopup(enemyHero.position, '变羊术!', 'status');
         return true;
       }
@@ -468,7 +479,7 @@ export function execLulu(
       ally.addStatus({ id: 'lulu_w_ms', type: 'haste', duration: 3.5, value: 0.35, sourceId: hero.uid });
       ally.setBuff('lulu_w_buff', 3.5);
       ctx.playSfx('skill_wind');
-      ctx.vfx.spawnRing(ally.position, 0.3, 2.5, 0xf472b6, 0.4);
+      ctx.vfx.spawnRing(ally.position, 0.3, 2.5, 0xf472b6, 0.4, './assets/vfx/lulu/e_star.webp');
       ctx.vfx.spawnPopup(ally.position, '奇思加速!', 'status');
       return true;
     }
@@ -480,7 +491,7 @@ export function execLulu(
         const shieldAmt = Math.round(115 + ap * 0.65 + (hero.skillRanks.E - 1) * 42);
         injuredAlly.addShield(shieldAmt, 4.0, 'lulu_e_shield');
         ctx.playSfx('skill_shield');
-        ctx.vfx.spawnRing(injuredAlly.position, 0.3, 2.6, 0xc084fc, 0.4);
+        ctx.vfx.spawnRing(injuredAlly.position, 0.3, 2.6, 0xc084fc, 0.4, './assets/vfx/lulu/r_ring.webp');
         ctx.vfx.spawnPopup(injuredAlly.position, `皮克斯盾 +${shieldAmt}`, 'status');
         return true;
       }
@@ -488,7 +499,7 @@ export function execLulu(
       if (enemy) {
         const dmg = 85 + ap * 0.6 + (hero.skillRanks.E - 1) * 35;
         ctx.dealDamage(hero, enemy, dmg, 'magic', { skillTag: 'lulu_e' });
-        ctx.vfx.spawnBurst(enemy.position, 0xc084fc, 12, 5.5);
+        ctx.vfx.spawnBurst(enemy.position, 0xc084fc, 12, 5.5, './assets/vfx/lulu/e_star.webp');
         ctx.playSfx('skill_laser');
         return true;
       }
@@ -507,8 +518,9 @@ export function execLulu(
       ally.recomputeStats(false);
       ally.heal(bonusHp);
       ctx.playSfx('skill_ult');
-      ctx.vfx.spawnRing(ally.position, 0.5, 4.8, 0xa855f7, 0.55, './assets/vfx/common/shockwave.webp');
-      ctx.vfx.spawnBurst(ally.position, 0xe879f9, 24, 8);
+      ctx.vfx.spawnGroundDecal(ally.position, 4.5, 0xa855f7, 1.4, './assets/vfx/lulu/r_runes.webp', { spinSpeed: 1.5 });
+      ctx.vfx.spawnRing(ally.position, 0.5, 4.8, 0xa855f7, 0.55, './assets/vfx/lulu/r_ring.webp');
+      ctx.vfx.spawnBurst(ally.position, 0xe879f9, 24, 8, './assets/vfx/lulu/e_star.webp');
       ctx.vfx.spawnPopup(ally.position, `狂野生长 +${bonusHp}血!`, 'heal');
       // Knock up nearby enemies around the giant ally!
       for (const e of ctx.getEnemyUnits(hero.team)) {
@@ -535,8 +547,9 @@ export function execSoraka(
       const pos = clampCastPoint(hero.position, payload.targetX, payload.targetZ, 10.4, ctx, 0.6);
       ctx.playSfx('skill_fire');
       const dmg = 80 + ap * 0.55 + (hero.skillRanks.Q - 1) * 35;
-      ctx.vfx.spawnRing(pos, 0.4, 3.0, 0xc084fc, 0.45);
-      ctx.vfx.spawnBurst(pos, 0xfde047, 14, 5.5);
+      ctx.vfx.spawnGroundDecal(pos, 3.0, 0xfde047, 0.75, './assets/vfx/soraka/q_star.webp', { spinSpeed: 2.2 });
+      ctx.vfx.spawnRing(pos, 0.4, 3.0, 0xc084fc, 0.45, './assets/vfx/soraka/q_wave.webp');
+      ctx.vfx.spawnBurst(pos, 0xfde047, 14, 5.5, './assets/vfx/soraka/q_star.webp');
       let hitHero = false;
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(pos) <= 2.9 + e.radius) {
@@ -563,8 +576,8 @@ export function execSoraka(
         ally.setBuff('soraka_q_regen', 2.5);
       }
       ctx.playSfx('summoner_heal');
-      ctx.vfx.spawnRing(ally.position, 0.4, 2.8, 0x4ade80, 0.44);
-      ctx.vfx.spawnBurst(ally.position, 0x86efac, 14, 5);
+      ctx.vfx.spawnRing(ally.position, 0.4, 2.8, 0x4ade80, 0.44, './assets/vfx/soraka/e_ring.webp');
+      ctx.vfx.spawnBurst(ally.position, 0x86efac, 14, 5, './assets/vfx/soraka/q_star.webp');
       ctx.vfx.spawnPopup(ally.position, `+${healAmt} 星之灌注`, 'heal');
       return true;
     }
@@ -588,6 +601,7 @@ export function execSoraka(
         duration: 1.6,
         color: 0xa855f7,
         style: 'ring',
+        vfxTex: './assets/vfx/soraka/e_rune.webp',
         tickInterval: 0.4,
         onTick: (z, c) => {
           for (const e of c.getEnemyUnits(hero.team)) {
@@ -597,7 +611,7 @@ export function execSoraka(
           }
         },
         onExpire: (z, c) => {
-          c.vfx.spawnRing(z.position, 0.4, 3.6, 0xc084fc, 0.42);
+          c.vfx.spawnRing(z.position, 0.4, 3.6, 0xc084fc, 0.42, './assets/vfx/soraka/e_ring.webp');
           for (const e of c.getEnemyUnits(hero.team)) {
             if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(z.position) <= z.radius + e.radius) {
               c.dealDamage(hero, e, initDmg * 1.15, 'magic', { skillTag: 'soraka_e2' });
@@ -620,8 +634,9 @@ export function execSoraka(
         const lowBonus = ally.hp / Math.max(1, ally.maxHp) < 0.4 ? 1.5 : 1.0;
         const healAmt = Math.round(baseHeal * lowBonus);
         ally.heal(healAmt);
-        ctx.vfx.spawnRing(ally.position, 0.5, 3.8, 0xfde047, 0.58, './assets/vfx/common/shockwave.webp');
-        ctx.vfx.spawnBurst(ally.position, 0x4ade80, 18, 6.5);
+        ctx.vfx.spawnGroundDecal(ally.position, 3.6, 0xfde047, 0.9, './assets/vfx/soraka/e_rune.webp', { spinSpeed: 1.6 });
+        ctx.vfx.spawnRing(ally.position, 0.5, 3.8, 0xfde047, 0.58, './assets/vfx/soraka/e_ring.webp');
+        ctx.vfx.spawnBurst(ally.position, 0x4ade80, 18, 6.5, './assets/vfx/soraka/q_star.webp');
         ctx.vfx.spawnPopup(ally.position, `+${healAmt} 祈愿!`, 'heal');
       }
       ctx.announce(`${hero.name} 施放全图【祈愿】！全队 ${allies.length} 人瞬间恢复巨额生命`, hero.team);

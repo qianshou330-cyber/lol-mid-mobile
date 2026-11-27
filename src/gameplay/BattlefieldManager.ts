@@ -224,17 +224,17 @@ export class TurretEntity extends BaseNpcUnit {
     this.crystal = visual.crystal;
     scene.add(this.root);
 
+    const turretCautionTex = vfxTextureBank.get('./assets/vfx/indicators/turret_caution.webp');
     this.rangeMat = new THREE.MeshBasicMaterial({
-      color: spec.team === 'blue' ? 0x2ec46c : 0xf59e0b,
+      color: spec.team === 'blue' ? 0x34d399 : 0xf59e0b,
+      map: turretCautionTex ?? undefined,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: spec.team === 'blue' ? 0.2 : 0.34,
+      opacity: spec.team === 'blue' ? 0.26 : 0.44,
       depthWrite: false,
     });
-    this.rangeRing = new THREE.Mesh(
-      new THREE.RingGeometry(TURRET_STATS.attackRange - 0.16, TURRET_STATS.attackRange, 48),
-      this.rangeMat,
-    );
+    const rangeDiam = TURRET_STATS.attackRange * 2.02;
+    this.rangeRing = new THREE.Mesh(new THREE.PlaneGeometry(rangeDiam, rangeDiam), this.rangeMat);
     this.rangeRing.rotation.x = -Math.PI / 2;
     this.rangeRing.position.set(spec.pos.x, 0.06, spec.pos.z);
     scene.add(this.rangeRing);
@@ -465,13 +465,17 @@ export class CoreStructureEntity extends BaseNpcUnit {
     this.destroyedGroup = vis.destroyedGroup;
     scene.add(this.root);
 
+    const inhibTex = vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
+    const inhibDiam = (spec.radius + 0.65) * 2;
     this.shieldRing = new THREE.Mesh(
-      new THREE.RingGeometry(spec.radius + 0.25, spec.radius + 0.55, 28),
+      new THREE.PlaneGeometry(inhibDiam, inhibDiam),
       new THREE.MeshBasicMaterial({
         color: spec.team === 'blue' ? 0x38bdf8 : 0xf43f5e,
+        map: inhibTex ?? undefined,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.52,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );

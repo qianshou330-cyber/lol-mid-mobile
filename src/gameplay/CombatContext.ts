@@ -99,6 +99,8 @@ export interface PersistentZoneSpec {
   color: number;
   tickInterval?: number;
   style?: 'ring' | 'smoke' | 'stone_ring' | 'trap' | 'banner' | 'heal_ring';
+  /** Official Riot ground decal VFX texture path */
+  vfxTex?: string;
   blocksEnemies?: boolean;
   trapRadius?: number;
   trapArmedDelay?: number;

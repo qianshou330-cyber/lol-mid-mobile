@@ -293,21 +293,21 @@ export interface RiftCliffObstacle {
  */
 const RAW_CLIFFS: [number, number, number, 'blue' | 'red', number][] = [
   // NW Blue Jungle cliffs (between Top & Mid, south of river)
-  [0.18, 0.44, 0.036, 'blue', 0.95],
-  [0.29, 0.54, 0.032, 'blue', 0.85],
-  [0.19, 0.6, 0.036, 'blue', 0.92],
+  [0.18, 0.435, 0.034, 'blue', 0.95],
+  [0.295, 0.545, 0.030, 'blue', 0.85],
+  [0.185, 0.605, 0.034, 'blue', 0.92],
   // North Red Jungle cliffs (between Top & Mid, north of river)
-  [0.46, 0.21, 0.038, 'red', 1.0],
-  [0.55, 0.23, 0.034, 'red', 0.92],
-  [0.6, 0.31, 0.028, 'red', 0.82],
+  [0.455, 0.215, 0.034, 'red', 1.0],
+  [0.555, 0.23, 0.032, 'red', 0.92],
+  [0.565, 0.325, 0.028, 'red', 0.84],
   // SE Blue Jungle cliffs (between Mid & Bot, south of river)
-  [0.45, 0.66, 0.032, 'blue', 0.86],
-  [0.45, 0.78, 0.036, 'blue', 0.95],
-  [0.58, 0.78, 0.036, 'blue', 0.92],
+  [0.435, 0.675, 0.028, 'blue', 0.84],
+  [0.445, 0.78, 0.034, 'blue', 0.95],
+  [0.585, 0.775, 0.034, 'blue', 0.92],
   // East Red Jungle cliffs (between Mid & Bot, north of river)
-  [0.73, 0.45, 0.034, 'red', 0.9],
-  [0.81, 0.44, 0.032, 'red', 0.88],
-  [0.8, 0.59, 0.034, 'red', 0.94],
+  [0.705, 0.455, 0.030, 'red', 0.9],
+  [0.82, 0.435, 0.032, 'red', 0.88],
+  [0.815, 0.595, 0.034, 'red', 0.94],
 ];
 
 export const RIFT_JUNGLE_CLIFFS: RiftCliffObstacle[] = RAW_CLIFFS.map(([u, v, rUv, side, heightScale]) => {
@@ -326,6 +326,36 @@ export const RIFT_BRUSH_SPOTS: { pos: THREE.Vector3; radius: number }[] = [
   { pos: uvToRiftWorld(0.285, 0.365), radius: 2.3 }, // Top River Pixel Brush
   { pos: uvToRiftWorld(0.715, 0.635), radius: 2.3 }, // Bot River Pixel Brush
 ];
+
+function pointToSegDist2D(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const lenSq = abx * abx + abz * abz;
+  if (lenSq < 1e-6) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq));
+  return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
+}
+
+/**
+ * Returns minimum Euclidean distance from (x, z) to any Top/Mid/Bot minion lane centerline.
+ * Used by JungleManager to strictly fence jungle monsters inside the jungle (zero lane intrusion!).
+ */
+export function getMinDistanceToMinionLanes(x: number, z: number): number {
+  let best = Infinity;
+  const lanes: LaneId[] = ['top', 'mid', 'bot'];
+  for (let l = 0; l < lanes.length; l++) {
+    const pts = BLUE_TO_RED_WAYPOINTS[lanes[l]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const d = pointToSegDist2D(x, z, pts[i].x, pts[i].z, pts[i + 1].x, pts[i + 1].z);
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
+export function isPointOnMinionLane(x: number, z: number, corridorHalfWidth = 7.8): boolean {
+  return getMinDistanceToMinionLanes(x, z) < corridorHalfWidth;
+}
 
 /** Clamps a world position smoothly inside the full 3-lane Rift perimeter and slides cleanly around jungle cliffs */
 export function clampToRiftArena(pos: THREE.Vector3, radius = 0.6): { hitWall: boolean } {
@@ -422,74 +452,78 @@ function makeCamp(
 
 /**
  * All 16 authentic Wild Rift / Summoner's Rift Jungle Camps & River Objectives pixel-calibrated
- * to open jungle clearings (verified >= +5.64 world units clear of all 12 jungle cliffs!):
- * - Buffs spawn at 3s; Gromp/Wolves/Raptors/Krugs spawn at 6s; Crabs at 20s; Dragon at 45s; Baron at 150s!
+ * strictly inside Riot's painted jungle alcoves & river pits (verified >= 11.5 world units clear
+ * of all 3 minion lanes & clear of all 12 jungle cliffs!):
+ * - Buffs spawn at 3s; Minor camps at 5s; Scuttle Crabs at 12s; Elemental Dragon at 25s; Baron Nashor at 65s!
  */
 export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
-  makeCamp('blue_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'blue', [0.255, 0.468], [0.34, 0.44], {
+  makeCamp('blue_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'blue', [0.262, 0.478], [0.34, 0.44], {
     maxHp: 1350, ad: 48, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
-    goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 90,
+    goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 85,
   }),
-  makeCamp('blue_red', 'red', '红 Buff · 绯红树怪', 'blue', [0.525, 0.715], [0.5, 0.6], {
+  makeCamp('blue_red', 'red', '红 Buff · 绯红树怪', 'blue', [0.522, 0.720], [0.5, 0.62], {
     maxHp: 1350, ad: 52, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
-    goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 90,
+    goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 85,
   }),
-  makeCamp('red_red', 'red', '红 Buff · 绯红树怪', 'red', [0.475, 0.285], [0.5, 0.4], {
+  makeCamp('red_red', 'red', '红 Buff · 绯红树怪', 'red', [0.478, 0.280], [0.5, 0.38], {
     maxHp: 1350, ad: 52, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
-    goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 90,
+    goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 85,
   }),
-  makeCamp('red_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'red', [0.745, 0.532], [0.66, 0.56], {
+  makeCamp('red_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'red', [0.738, 0.522], [0.66, 0.56], {
     maxHp: 1350, ad: 48, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
-    goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 90,
+    goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 85,
   }),
-  // Classic 4 Minor Camps (Blue & Red sides — 100% official Riot 3D models!)
-  makeCamp('blue_gromp', 'gromp', '魔沼蛙', 'blue', [0.140, 0.515], [0.255, 0.468], {
-    maxHp: 980, ad: 38, attackRange: 3.6, attackInterval: 1.45, radius: 0.95, barHeight: 2.35,
-    goldReward: 85, xpReward: 110, initialSpawnSec: 6, respawnSec: 75,
+  // Classic 4 Minor Camps strictly tucked inside painted jungle alcoves (100% clear of Top/Mid/Bot lanes!)
+  makeCamp('blue_gromp', 'gromp', '魔沼蛙', 'blue', [0.165, 0.522], [0.262, 0.478], {
+    maxHp: 980, ad: 38, attackRange: 3.4, attackInterval: 1.45, radius: 0.95, barHeight: 2.35,
+    goldReward: 85, xpReward: 110, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('blue_wolf', 'wolf', '暗影狼', 'blue', [0.265, 0.640], [0.34, 0.58], {
+  makeCamp('blue_wolf', 'wolf', '暗影狼', 'blue', [0.258, 0.612], [0.34, 0.56], {
     maxHp: 920, ad: 36, attackRange: 2.0, attackInterval: 1.25, radius: 0.9, barHeight: 2.1,
-    goldReward: 80, xpReward: 105, initialSpawnSec: 6, respawnSec: 75,
+    goldReward: 80, xpReward: 105, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('blue_raptor', 'raptor', '锋喙鸟', 'blue', [0.465, 0.575], [0.42, 0.52], {
-    maxHp: 880, ad: 34, attackRange: 2.4, attackInterval: 1.25, radius: 0.85, barHeight: 2.15,
-    goldReward: 80, xpReward: 100, initialSpawnSec: 6, respawnSec: 75,
+  makeCamp('blue_raptor', 'raptor', '锋喙鸟', 'blue', [0.486, 0.630], [0.44, 0.58], {
+    maxHp: 880, ad: 34, attackRange: 2.3, attackInterval: 1.25, radius: 0.85, barHeight: 2.15,
+    goldReward: 80, xpReward: 100, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('blue_krug', 'krug', '石甲虫', 'blue', [0.570, 0.875], [0.525, 0.715], {
+  makeCamp('blue_krug', 'krug', '石甲虫', 'blue', [0.556, 0.848], [0.522, 0.720], {
     maxHp: 1040, ad: 40, attackRange: 2.1, attackInterval: 1.4, radius: 0.95, barHeight: 2.25,
-    goldReward: 90, xpReward: 115, initialSpawnSec: 6, respawnSec: 75,
+    goldReward: 90, xpReward: 115, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('red_gromp', 'gromp', '魔沼蛙', 'red', [0.860, 0.485], [0.745, 0.532], {
-    maxHp: 980, ad: 38, attackRange: 3.6, attackInterval: 1.45, radius: 0.95, barHeight: 2.35,
-    goldReward: 85, xpReward: 110, initialSpawnSec: 6, respawnSec: 75,
+  makeCamp('red_gromp', 'gromp', '魔沼蛙', 'red', [0.835, 0.478], [0.738, 0.522], {
+    maxHp: 980, ad: 38, attackRange: 3.4, attackInterval: 1.45, radius: 0.95, barHeight: 2.35,
+    goldReward: 85, xpReward: 110, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('red_wolf', 'wolf', '暗影狼', 'red', [0.735, 0.360], [0.66, 0.42], {
+  makeCamp('red_wolf', 'wolf', '暗影狼', 'red', [0.742, 0.388], [0.66, 0.44], {
     maxHp: 920, ad: 36, attackRange: 2.0, attackInterval: 1.25, radius: 0.9, barHeight: 2.1,
-    goldReward: 80, xpReward: 105, initialSpawnSec: 6, respawnSec: 75,
+    goldReward: 80, xpReward: 105, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('red_raptor', 'raptor', '锋喙鸟', 'red', [0.535, 0.425], [0.58, 0.48], {
-    maxHp: 880, ad: 34, attackRange: 2.4, attackInterval: 1.25, radius: 0.85, barHeight: 2.15,
-    goldReward: 80, xpReward: 100, initialSpawnSec: 6, respawnSec: 75,
+  makeCamp('red_raptor', 'raptor', '锋喙鸟', 'red', [0.514, 0.370], [0.56, 0.42], {
+    maxHp: 880, ad: 34, attackRange: 2.3, attackInterval: 1.25, radius: 0.85, barHeight: 2.15,
+    goldReward: 80, xpReward: 100, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('red_krug', 'krug', '石甲虫', 'red', [0.430, 0.125], [0.475, 0.285], {
+  makeCamp('red_krug', 'krug', '石甲虫', 'red', [0.444, 0.152], [0.478, 0.280], {
     maxHp: 1040, ad: 40, attackRange: 2.1, attackInterval: 1.4, radius: 0.95, barHeight: 2.25,
-    goldReward: 90, xpReward: 115, initialSpawnSec: 6, respawnSec: 75,
+    goldReward: 90, xpReward: 115, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('crab_top', 'crab', '河道迅捷蟹 (上)', 'river', [0.355, 0.365], [0.44, 0.44], {
+  // River Scuttle Crabs centered cleanly inside diagonal river water (spawn at 12s!)
+  makeCamp('crab_top', 'crab', '河道迅捷蟹 (上)', 'river', [0.372, 0.372], [0.43, 0.43], {
     maxHp: 850, ad: 18, attackRange: 1.8, attackInterval: 1.6, radius: 0.82, barHeight: 1.85,
-    goldReward: 90, xpReward: 105, initialSpawnSec: 20, respawnSec: 80,
+    goldReward: 90, xpReward: 105, initialSpawnSec: 12, respawnSec: 65,
   }),
-  makeCamp('crab_bot', 'crab', '河道迅捷蟹 (下)', 'river', [0.645, 0.635], [0.56, 0.56], {
+  makeCamp('crab_bot', 'crab', '河道迅捷蟹 (下)', 'river', [0.628, 0.628], [0.57, 0.57], {
     maxHp: 850, ad: 18, attackRange: 1.8, attackInterval: 1.6, radius: 0.82, barHeight: 1.85,
-    goldReward: 90, xpReward: 105, initialSpawnSec: 20, respawnSec: 80,
+    goldReward: 90, xpReward: 105, initialSpawnSec: 12, respawnSec: 65,
   }),
-  makeCamp('dragon', 'dragon', '元素亚龙 · 炼狱', 'river', [0.662, 0.692], [0.58, 0.61], {
+  // Elemental Dragon dead-center inside painted Dragon Pit floor (spawns at 25s!)
+  makeCamp('dragon', 'dragon', '元素亚龙 · 炼狱', 'river', [0.678, 0.708], [0.60, 0.63], {
     maxHp: 3400, ad: 78, attackRange: 4.5, attackInterval: 1.45, radius: 1.7, barHeight: 4.3,
-    goldReward: 150, xpReward: 210, initialSpawnSec: 45, respawnSec: 120,
+    goldReward: 150, xpReward: 210, initialSpawnSec: 25, respawnSec: 90,
   }),
-  makeCamp('baron', 'baron', '纳什男爵', 'river', [0.338, 0.308], [0.42, 0.39], {
+  // Baron Nashor dead-center inside painted Baron Pit void floor (spawns at 65s!)
+  makeCamp('baron', 'baron', '纳什男爵', 'river', [0.320, 0.275], [0.40, 0.36], {
     maxHp: 5600, ad: 118, attackRange: 5.4, attackInterval: 1.35, radius: 2.05, barHeight: 5.0,
-    goldReward: 260, xpReward: 320, initialSpawnSec: 150, respawnSec: 150,
+    goldReward: 260, xpReward: 320, initialSpawnSec: 65, respawnSec: 120,
   }),
 ];
 

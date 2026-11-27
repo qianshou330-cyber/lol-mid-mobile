@@ -699,12 +699,16 @@ class WorldModelBankImpl {
     const root = new THREE.Group();
     const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
     root.add(group);
+    const fruitTex = vfxTextureBank.get('./assets/vfx/indicators/scuttle_shrine_sigil.webp')
+      ?? vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.65, 0.95, 20),
+      new THREE.PlaneGeometry(2.1, 2.1),
       new THREE.MeshBasicMaterial({
         color: 0x4ade80,
+        map: fruitTex ?? undefined,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
@@ -777,7 +781,7 @@ class WorldModelBankImpl {
     return { root, bodyPivot, setHitFlash: () => {} };
   }
 
-  /** Official Riot 3D Stealth Ward (sightward.glb) with subtle vision boundary ring */
+  /** Official Riot 3D Stealth Ward (sightward.glb) with official Riot indicator vision boundary ring */
   public createWardVisual(team: Team, visionRadius: number): THREE.Group {
     const root = new THREE.Group();
     const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
@@ -799,13 +803,16 @@ class WorldModelBankImpl {
       root.add(stick);
     }
 
-    // Subtle ground beacon ring + faint vision perimeter ring for allied wards
+    // Official Riot textured ground beacon & subtle vision boundary ring
+    const aoeTex = vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
     const innerRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.45, 0.68, 18),
+      new THREE.PlaneGeometry(1.5, 1.5),
       new THREE.MeshBasicMaterial({
         color: accent,
+        map: aoeTex ?? undefined,
         transparent: true,
-        opacity: 0.7,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
@@ -816,11 +823,13 @@ class WorldModelBankImpl {
 
     if (team === 'blue') {
       const outerRing = new THREE.Mesh(
-        new THREE.RingGeometry(visionRadius - 0.18, visionRadius, 36),
+        new THREE.PlaneGeometry(visionRadius * 2, visionRadius * 2),
         new THREE.MeshBasicMaterial({
           color: 0x38bdf8,
+          map: aoeTex ?? undefined,
           transparent: true,
-          opacity: 0.18,
+          opacity: 0.24,
+          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
           depthWrite: false,
         }),

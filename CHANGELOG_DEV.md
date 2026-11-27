@@ -6,6 +6,88 @@
 
 ---
 
+## [v1.8.0] - 2026-11-27
+**主题：局内 1:1 官方化总攻 — 手机横屏灵动岛双侧留白 & 底部中央回城条、左下摇杆区 100% 净空、123 项 Riot 官方技能指示器/35 英雄特效全量补齐、峡谷外围群山松林与大小龙坑雕塑、野怪零侵入兵线电子围栏 & 河蟹/大小龙实时刷新与小地图倒计时**
+
+### Architecture & Official Riot In-Game Asset Pipeline
+- **新增官方技能指示器、小地图野区图标与 25 新英雄技能贴图同步脚本** `scripts/sync-v180-vfx-indicators.mjs`（`package.json` 新增 `npm run sync-v180-vfx`）：
+  - 直接从 CommunityDragon 官方客户端解包仓库同步 **123 项官方第一方局内美术资产**（123/123 成功，0 失败，体积仅 907.8 KB）：
+    - **19 项官方通用指示器与地表法阵**（`public/assets/vfx/indicators/*.webp`）：`range_circle.webp`（`directionalcircle.png`）、`line_body.webp`（`locallinemissilebase.png`）、`line_tip.webp`（`locallinemissiletarget.png`）、`cone_overlay.webp`（`sru_plant_dandelion_cone.png`）、`aoe_ring.webp`（`base_aoe_ring.png`）、`aoe_reticle.webp`（`base_cas_aoering_01.png`）、`target_lock.webp`（`circularchampionindicator.png`）、`turret_caution.webp`（`towercautionring_minimal_fountain_white.png`）、`recall_ring.webp`、`recall_glow.webp`、`recall_beam.webp`、`fountain_rune.webp`（`global_ss_teleport_ring.png`）、`buff_blue_ground.webp`、`buff_red_ground.webp`、`dragon_pit_sigil.webp`、`dragon_spawn_ring.webp`、`baron_pit_sigil.webp`、`baron_spawn_wave.webp`、`scuttle_shrine_sigil.webp`。
+    - **4 项官方小地图野区/计时图标**（`public/assets/ui/minimap/*.png`）：`scuttle.png`、`small_camp.png`、`timer_grey.png`、`timer_yellow.png`。
+    - **100 项 25 新英雄专属技能贴图**（`public/assets/vfx/<heroId>/*.webp`，每英雄 4 张标志性官方贴图，叠加原有 10 英雄达成 **35/35 全英雄池 100% 官方技能贴图覆盖**）。
+  - 重建 `public/assets/local-manifest.json`（自托管官方资产总数由 791 项增至 **914 项**，version `1.8.0`）；升级 `public/sw.js` 缓存至 `rift-moba-assets-v6`。
+
+### Core Feature Upgrades & 1:1 Visual Polish
+1. **手机横屏灵动岛安全留白 + 底部中央独立回城条 + 左下摇杆区 100% 净空**（`src/ui/HUDManager.ts` / `src/styles/main.css` / `src/input/TouchInputManager.ts`）：
+   - 在 `#hud-layer` 的两个手机横屏断点（`740..960px × <=500px` 覆盖 iPhone 14/15/16 Pro/Max 灵动岛与打孔屏，`<=739px × <=480px` 覆盖 iPhone SE）显式注入双侧安全留白变量 `--island-safe-x`（`clamp(44px, 5.5vw, 54px)` / `34px`）与 `max(env(safe-area-inset-*), var(--island-safe-x))`，确保即使浏览器返回 `env(safe-area-inset-*)=0px` 时，左右双侧（无论哪侧旋转握持）所有交互 HUD 与固定摇杆锚点（`TouchInputManager.getFixedAnchor()`）均严格避开灵动岛与圆角遮挡。
+   - 将 `#recall-progress-wrap` 从 `.hud-bottom-status` 解耦为独立底部中央引导条（配备官方 `./assets/ui/skills/recall.png` 图标与实时 `回城中 X.Xs` 倒计时），并将 `.hud-bottom-status` 同步居中收敛在底部正中；将手机端 `.hud-topleft-cluster` 重构为 Wild Rift 原版 2 列网格（小地图居左，商店金币 + 一键推荐出装并排居右），总高度压至 `82~92px`，使整个左下角虚拟摇杆象限（`y: 100..393`）**100% 彻底留白无任何 HUD 遮挡**。
+2. **全量消除局内占位几何体：官方 3D 指示器 + 35 英雄官方技能贴图 + 联机客机官模小兵**（`src/input/CastIndicator3D.ts` / `src/assets/VfxTextureBank.ts` / `src/engine/VFXManager.ts` / `src/gameplay/HeroEntity.ts` / `src/gameplay/BattlefieldManager.ts` / `src/assets/WorldModelBank.ts` / `src/gameplay/GameWorld.ts` / `src/heroes/executors/*.ts`）：
+   - 完全重写 `CastIndicator3D.ts`，移除所有程序化 Canvas2D 绘图，全面接入官方 Riot `range_circle.webp`、`line_body.webp` + `line_tip.webp`、`aoe_ring.webp` + `aoe_reticle.webp`、`cone_overlay.webp` + 双向辉光扇翼导轨。
+   - 替换全部旧版 `RingGeometry` 平面占位圈：锁敌脚环（`VFXManager.ts` -> `target_lock.webp`）、3 层立体官方回城法阵与旋转光柱（`HeroEntity.ts` -> `recall_ring` + `recall_glow` + `recall_beam`）、防御塔警戒圈（`BattlefieldManager.ts` -> `turret_caution.webp`）、水晶/泉水/蜜糖果实/饰品眼/路径指引与持久法阵地面贴花（`WorldModelBank.ts` / `GameWorld.ts`）。
+   - 为全部 25 位新增英雄的 5 个分路执行器（`topExecutors.ts` / `midExecutors.ts` / `jungleExecutors.ts` / `adcExecutors.ts` / `supportExecutors.ts`）接入专属官方 Riot 贴图与地面法阵（如内瑟斯 E 恕瑞玛法阵、嘉文四世 E 德玛西亚军旗 + R 裂地岩柱与龟裂贴花、阿卡丽 W 霞阵、菲奥娜 R 回血阵、索拉卡 E 沉默法阵等）；并将联机 Guest 端远程同步小兵由旧版 `ConeGeometry`/`SphereGeometry`/`BoxGeometry` 占位几何体升级为 `worldModelBank.createMinionVisual()` 官方 3D GLB 模型。
+3. **1:1 官方峡谷外围地貌、大小龙坑与 Buff 巢穴美术补全**（`src/assets/BattlefieldMapBuilder.ts`）：
+   - 将地图外围纯色 `#132016` 垫底替换为 `320×320` 无缝平铺官方岩石纹理 `sr_cliff_stone.webp`；
+   - 在单次 `InstancedMesh` 中构建 **无缝连续 3D 外围群山峡谷围墙**（每 0.055 UV 密集交叠，全覆盖北/南/西/东四边与四角及双泉水后景），顶部覆盖官方手绘松林树冠 `sr_foliage_canopy.webp`，彻底消除地图边缘纯色绿底与接缝；
+   - 为大龙坑与小龙坑分别构建 **开口精准朝向河道的 U 形岩石护墙**，并在男爵坑（`baron_spawn_wave.webp` + 紫色符文环）、小龙坑（`dragon_pit_sigil.webp`）及全部 4 处蓝/红 Buff 巢穴地表镌刻官方旋转符文法阵。
+4. **野区严格落位、防入线电子围栏 & 河蟹/大小龙实时刷新与小地图倒计时**（`src/config/riftMap.ts` / `src/gameplay/JungleManager.ts` / `src/ui/MinimapOverlay.ts` / `src/types/game.ts`）：
+   - 按官方峡谷底图重新标定全部 16 组野怪巢穴坐标（`RIFT_JUNGLE_CAMPS`），实测所有 12 组常规/Buff 营地距三条兵线中心均 **`>= 12.39u`** 且避开全部野区山体碰撞体；
+   - 导出 `getMinDistanceToMinionLanes` 与 `isPointOnMinionLane`，在 `JungleManager.ts` 追击与游走循环中强制叠加 **严格拉脱半径（5.6u/5.0u/0.5u）+ 山体防穿模 + 兵线硬排斥电子围栏**，即使玩家站在兵线内挑衅，野怪也绝不踏入上/中/下三路兵线；
+   - 适配手游快节奏刷新时间轴（红蓝 Buff `3s`、小野 `5s`、上下河道迅捷蟹 `12s`、元素亚龙 `25s`、纳什男爵 `65s`），新增未刷新前的 **3D 坑内脉冲倒计时法阵投影**、刷新全图横幅播报 + 出生冲击波特效，以及小地图实时 `M:SS` 倒计时标签与官方迅捷蟹/史诗野怪图标。
+
+### Root-Cause Bug Fixes（实测与多轮目视审计定位）
+1. **河道迅捷蟹巡逻方向垂直冲出河道（指向中路/野区）**：
+   - *根因*：召唤师峡谷河道沿 NW→SE 对角线 `(+x, +z)` 延伸（与中路 SW→NE `(+x, -z)` 垂直），旧版 `JungleManager.ts` 将河蟹巡逻向量误写为 `(+patrolOffset, -patrolOffset)`，导致河蟹横向走出河道。
+   - *修复*：修正巡逻位移为沿河道主轴 `(+0.707, +0.707)` 往复游动，自动化实测 `crab_top` 从 `(-18.84, -18.84)` 顺河游至 `(-20.96, -20.96)`（距中路兵线 `29.48u`）。
+2. **手机横屏灵动岛媒体查询选择器错写为 `#hud-root`（实际 DOM 为 `#hud-layer`）& 左上快捷出装垂落侵入摇杆区**：
+   - *根因*：`index.html` 中局内 HUD 挂载节点为 `#hud-layer`，旧规则未命中；且 `.hud-topleft-cluster` 垂直堆叠导致高度达 `196px`，底部越过 `y=185` 侵入左摇杆区。
+   - *修复*：全量修正 `src/styles/main.css` 与 `src/input/TouchInputManager.ts` 为 `#hud-layer`，并将手机端 `.hud-topleft-cluster` 改为小地图与商店/推荐出装左右并排网格，总高压缩至 `82~92px`。
+3. **扇形技能指示器（`CastIndicator3D.ts`）两侧光翼角度符号反转导致“倒 V 汇聚”**：
+   - *根因*：`PlaneGeometry` 经 `Euler(-PI/2, 0, rz, 'XYZ')` 变换时先执行 Z 旋转再执行 X 翻转，`coneEdgeLeft/Right` 传入 `-half/+half` 导致远端汇聚至目标而非从施法者脚下张开。
+   - *修复*：翻转左右光翼 `rotation.z` 为 `+half / -half` 并按 `sru_plant_dandelion_cone.png` UV 顶点位置校准 `coneMesh` 纵向偏移，使扇形从施法者精准张开覆盖完整射程。
+4. **外围峡谷围墙疏漏缝隙 & `baron_pit_sigil.webp` 中心暗色矩形**：
+   - *修复*：将外围群山山体间距由 `0.12 UV` 加密至 `0.055 UV` 实现四边 100% 连续无隙交叠，并改用纯圆形无瑕疵的 `baron_spawn_wave.webp` 叠加紫色符文环呈现男爵坑虚空法阵。
+
+### Verification & Test Screenshots（12 幕跨分辨率 CDP 实机验收 + 数学断言全通过）
+- `npm run build`（`tsc --noEmit && vite build`）0 报错，`CLEAN_SUBPATH_URLS` 通过。
+- 自动化脚本 `verify_v180_ingame_official_polish.mjs` 全量验收：**0 HTTP 404、0 Console/Runtime 报错、0 破图、0 HUD 重叠、0 灵动岛越界、0 左下摇杆区侵入**：
+  - `852×393`（iPhone 15/16 Pro 灵动岛）：`leftViolations=[]`, `rightViolations=[]`, `joystickZoneViolations=[]`, `overlaps=[]`, `#recall-progress-wrap` 居中 `cx=426`（`回城中 1.9s`），`.hud-topleft-cluster` 底边仅 `b=100px`；
+  - `667×375`（iPhone SE 横屏）：`leftViolations=[]`, `rightViolations=[]`, `joystickZoneViolations=[]`, `overlaps=[]`, `#recall-progress-wrap` 居中 `cx=334`（`回城中 1.5s`）；
+  - 全部 4 组临线野怪强拉脱测试（`simulateCampAggro`）：`blue_raptor=14.76u`、`blue_krug=12.39u`、`blue_gromp=14.46u`、`red_krug=12.88u`（全部 `finalDistToHome=0`，零入线）；
+  - 目标刷新实测：`t=6.8s` 12 组野怪全刷、`t=14.8s` 双河蟹刷新并沿 NW→SE 河道游动、`t=27.8s` 炼狱亚龙于龙坑苏醒、`t=68.8s` 纳什男爵于男爵坑苏醒。
+
+#### 1) 手机横屏 HUD 对比（旧版左下堆叠 vs v1.8.0 灵动岛双侧留白 + 底部居中回城 + 左下摇杆 100% 净空）
+| 优化前：旧版手机横屏（左下拥挤 + 无灵动岛留白） | 优化后：v1.8.0 iPhone 15/16 Pro（`852×393` 灵动岛双侧留白 + 底部居中回城条） |
+| :---: | :---: |
+| ![Before Mobile HUD](./docs/releases/v1.8.0/before_01_mobile_hud_legacy.jpg) | ![After Island 852](./docs/releases/v1.8.0/01_mobile_island_852_hud.jpg) |
+
+| 优化后：v1.8.0 iPhone SE 横屏（`667×375` 左下摇杆全空白 + 底部居中回城） | 3D 官方回城法阵光柱 + 内瑟斯 E 恕瑞玛官方地面法阵 |
+| :---: | :---: |
+| ![Mobile SE 667](./docs/releases/v1.8.0/02_mobile_se_667_hud_recall.jpg) | ![Nasus E & Recall](./docs/releases/v1.8.0/07_vfx_nasus_e_recall.jpg) |
+
+#### 2) 1:1 官方 Riot 技能指示器 & 35 英雄专属官方技能特效
+| 官方直线技能指示器（阿狸 Q 箭矢 + 方向射程环） | 官方范围落点指示器（墨菲特 R 落点光圈 + 刻度准星） |
+| :---: | :---: |
+| ![Line Indicator](./docs/releases/v1.8.0/03_indicator_line_ahri.jpg) | ![AoE Indicator](./docs/releases/v1.8.0/04_indicator_aoe_malphite.jpg) |
+
+| 官方扇形技能指示器（厄运小姐 R 扇形光幕 + 辉光边轨） | 新英雄官方技能特效（嘉文四世 E 军旗 + R 裂地岩柱与龟裂法阵） |
+| :---: | :---: |
+| ![Cone Indicator](./docs/releases/v1.8.0/05_indicator_cone_mf.jpg) | ![Jarvan IV VFX](./docs/releases/v1.8.0/06_vfx_jarvan_r_e.jpg) |
+
+#### 3) 峡谷边缘连续群山松林、野区法阵、河道迅捷蟹 & 大小龙实时刷新
+| 上路外弯边缘（连续 3D 苔岩群山 + 茂密松林，告别纯绿空地） | 蓝 Buff 巢穴（严格位于野区 + 官方旋转蓝符文法阵） |
+| :---: | :---: |
+| ![Top Edge Canyon](./docs/releases/v1.8.0/08_map_edge_top_canyon.jpg) | ![Blue Buff Sigil](./docs/releases/v1.8.0/09_jungle_blue_buff_sigil.jpg) |
+
+| 河道迅捷蟹实时刷新（沿河道巡逻 + 全图播报 + 小地图双蟹标） | 元素亚龙在雕塑 U 形小龙坑苏醒（金焰法阵 + 小地图亮标） |
+| :---: | :---: |
+| ![Scuttle Crab Live](./docs/releases/v1.8.0/10_river_scuttle_live.jpg) | ![Dragon Pit Live](./docs/releases/v1.8.0/11_dragon_pit_live.jpg) |
+
+| 纳什男爵在紫晶男爵坑苏醒（虚空传送法阵 + 全图播报 + 大龙图标） | — |
+| :---: | :---: |
+| ![Baron Pit Live](./docs/releases/v1.8.0/12_baron_pit_live.jpg) | 全量 12 幕自动化验收通过 · 0 报错 · 0 破图 · 0 侵入兵线 |
+
+---
+
 ## [v1.7.0] - 2026-11-27
 **主题：全客户端 6 大核心页面 1:1 Wild Rift 官方架构重构（去 AI 厚重圆角卡片化、13 项官方客户端美术素材同步、对阵加载页 3px 立绘底部超细加载条、桌面与 iPhone SE 横屏零瑕疵对齐）**
 

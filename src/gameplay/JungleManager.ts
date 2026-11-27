@@ -6,8 +6,15 @@ import {
   WARD_MAX_ACTIVE,
   WARD_VISION_RADIUS,
 } from '../config/constants';
-import { RIFT_HONEYFRUIT_SPOTS, RIFT_JUNGLE_CAMPS, type RiftJungleCampSpec } from '../config/riftMap';
+import {
+  RIFT_HONEYFRUIT_SPOTS,
+  RIFT_JUNGLE_CAMPS,
+  clampToRiftArena,
+  isPointOnMinionLane,
+  type RiftJungleCampSpec,
+} from '../config/riftMap';
 import { worldModelBank } from '../assets/WorldModelBank';
+import { vfxTextureBank } from '../assets/VfxTextureBank';
 import { disposeObject3D } from '../assets/ModelLoader';
 import type { CombatUnit, StatusEffect, Team } from '../types/combat';
 import type { JungleCampKind, MinimapUnitDot, MinimapVisionCircle } from '../types/game';
@@ -41,8 +48,11 @@ export interface HoneyfruitPlant {
 }
 
 /**
- * Neutral Jungle Monster Entity (Red/Blue Buff, Scuttle Crab, Elemental Dragon, Baron Nashor)
- * backed 100% by official Riot 3D GLBs with leash reset, hit flash, and strict camera culling.
+ * Neutral Jungle Monster Entity (Red/Blue Buff, Gromp, Wolf, Raptor, Krug, Scuttle Crab, Elemental Dragon, Baron Nashor)
+ * backed 100% by official Riot 3D GLBs with:
+ * - Strict camp leash + cliff clamping + hard Top/Mid/Bot lane-exclusion fence (zero lane intrusion!)
+ * - 3D pre-spawn pit countdown hologram sigil for Dragon, Baron & River Scuttle Crabs
+ * - Authentic NW-SE diagonal river patrol for Scuttle Crabs
  */
 export class JungleMonsterEntity implements CombatUnit {
   public readonly uid: string;
@@ -87,6 +97,8 @@ export class JungleMonsterEntity implements CombatUnit {
   private readonly root: THREE.Group;
   private readonly bodyPivot: THREE.Group;
   private readonly setHitFlashFn: (amount: number) => void;
+  private readonly spawnHologram: THREE.Mesh | null;
+  private readonly hologramTexPath: string | null;
 
   constructor(spec: RiftJungleCampSpec) {
     this.spec = spec;
@@ -110,13 +122,48 @@ export class JungleMonsterEntity implements CombatUnit {
     this.root.position.copy(this.position);
     this.root.rotation.y = this.facingYaw;
     this.root.visible = false;
+
+    // 3D Pre-spawn Pit/River Countdown Hologram Sigil for Dragon, Baron, and Scuttle Crabs
+    if (spec.kind === 'dragon' || spec.kind === 'baron' || spec.kind === 'crab') {
+      const holoSize = spec.kind === 'baron' ? 6.8 : spec.kind === 'dragon' ? 6.0 : 3.2;
+      const holoColor = spec.kind === 'baron' ? 0xc084fc : spec.kind === 'dragon' ? 0xf97316 : 0x38bdf8;
+      this.hologramTexPath =
+        spec.kind === 'baron'
+          ? './assets/vfx/indicators/baron_spawn_wave.webp'
+          : spec.kind === 'dragon'
+            ? './assets/vfx/indicators/dragon_spawn_ring.webp'
+            : './assets/vfx/indicators/scuttle_shrine_sigil.webp';
+      const holo = new THREE.Mesh(
+        new THREE.PlaneGeometry(holoSize, holoSize),
+        new THREE.MeshBasicMaterial({
+          color: holoColor,
+          map: vfxTextureBank.get(this.hologramTexPath) ?? undefined,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.62,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      holo.rotation.x = -Math.PI / 2;
+      holo.position.set(this.homePos.x, 0.085, this.homePos.z);
+      holo.visible = true;
+      this.spawnHologram = holo;
+    } else {
+      this.spawnHologram = null;
+      this.hologramTexPath = null;
+    }
   }
 
   public getRootObject(): THREE.Object3D {
     return this.root;
   }
 
-  public spawn(elapsedSec: number): void {
+  public getHologramObject(): THREE.Object3D | null {
+    return this.spawnHologram;
+  }
+
+  public spawn(elapsedSec: number, ctx?: CombatContext): void {
     // Scale monster HP gently over match duration (authentic Wild Rift pacing)
     const minuteScale = 1 + Math.min(1.1, (elapsedSec / 60) * 0.09);
     this.maxHp = Math.round(this.spec.maxHp * minuteScale);
@@ -135,6 +182,22 @@ export class JungleMonsterEntity implements CombatUnit {
     this.bleedStacks = 0;
     this.root.position.copy(this.position);
     this.root.rotation.y = this.facingYaw;
+    this.root.visible = ctx ? ctx.isNearCamera(this.position, 36) : true;
+    if (this.spawnHologram) {
+      this.spawnHologram.visible = false;
+    }
+    // Epic birth shockwave VFX if near camera
+    if (ctx && ctx.isNearCamera(this.position, 38)) {
+      if (this.campKind === 'dragon') {
+        ctx.vfx.spawnRing(this.position, 0.8, 6.2, 0xf97316, 0.72, './assets/vfx/indicators/dragon_spawn_ring.webp');
+        ctx.vfx.spawnBurst(this.position, 0xfb923c, 20, 7.5);
+      } else if (this.campKind === 'baron') {
+        ctx.vfx.spawnRing(this.position, 0.9, 7.0, 0xc084fc, 0.78, './assets/vfx/indicators/baron_spawn_wave.webp');
+        ctx.vfx.spawnBurst(this.position, 0xa855f7, 24, 8.2);
+      } else if (this.campKind === 'crab') {
+        ctx.vfx.spawnRing(this.position, 0.4, 3.2, 0x38bdf8, 0.52, './assets/vfx/indicators/scuttle_shrine_sigil.webp');
+      }
+    }
   }
 
   public markKilled(): void {
@@ -149,7 +212,7 @@ export class JungleMonsterEntity implements CombatUnit {
   public notifyAttackedBy(attackerUid: string): void {
     if (!this.alive || this.returningHome) return;
     this.aggroTargetUid = attackerUid;
-    this.aggroTimer = 7.0;
+    this.aggroTimer = 6.5;
     this.hitFlash = 1.0;
   }
 
@@ -196,9 +259,27 @@ export class JungleMonsterEntity implements CombatUnit {
   public update(dt: number, elapsedSec: number, ctx: CombatContext): { spawnedBoss?: JungleCampKind } {
     if (!this.alive) {
       this.respawnTimer -= dt;
+      if (this.spawnHologram) {
+        const nearCam = ctx.isNearCamera(this.homePos, 36);
+        this.spawnHologram.visible = nearCam && this.respawnTimer > 0;
+        if (this.spawnHologram.visible) {
+          const mat = this.spawnHologram.material as THREE.MeshBasicMaterial;
+          if (!mat.map && this.hologramTexPath) {
+            const tex = vfxTextureBank.get(this.hologramTexPath);
+            if (tex) {
+              mat.map = tex;
+              mat.needsUpdate = true;
+            }
+          }
+          this.spawnHologram.rotation.z += dt * (this.respawnTimer < 6 ? 2.4 : 0.9);
+          const pulse = 0.88 + 0.14 * Math.sin(elapsedSec * (this.respawnTimer < 6 ? 7 : 2.5));
+          this.spawnHologram.scale.set(pulse, pulse, 1);
+          mat.opacity = this.respawnTimer < 6 ? 0.85 : 0.56;
+        }
+      }
       if (this.respawnTimer <= 0) {
-        this.spawn(elapsedSec);
-        if (this.campKind === 'dragon' || this.campKind === 'baron') {
+        this.spawn(elapsedSec, ctx);
+        if (this.campKind === 'dragon' || this.campKind === 'baron' || this.campKind === 'crab') {
           return { spawnedBoss: this.campKind };
         }
       }
@@ -216,7 +297,7 @@ export class JungleMonsterEntity implements CombatUnit {
     }
 
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
-    this.animPhase += dt * (this.campKind === 'crab' ? 5.5 : 2.8);
+    this.animPhase += dt * (this.campKind === 'crab' ? 5.2 : 2.8);
     if (this.hitFlash > 0) {
       this.hitFlash = Math.max(0, this.hitFlash - dt * 5.2);
       this.setHitFlashFn(this.hitFlash);
@@ -225,22 +306,30 @@ export class JungleMonsterEntity implements CombatUnit {
       this.attackSwing = Math.max(0, this.attackSwing - dt * 4.5);
     }
 
-    const nearCam = ctx.isNearCamera(this.position, 28);
+    const nearCam = ctx.isNearCamera(this.position, 36);
     this.root.visible = nearCam;
 
     const distHome = this.position.distanceTo(this.homePos);
-    const maxLeash = this.campKind === 'baron' ? 0.5 : this.campKind === 'dragon' ? 7.5 : 9.2;
+    // Strict Wild Rift camp leash radii: monsters stay inside their painted alcoves/pits and NEVER walk onto lanes!
+    const maxLeash =
+      this.campKind === 'baron'
+        ? 0.5
+        : this.campKind === 'dragon'
+          ? 5.0
+          : this.campKind === 'crab'
+            ? 6.4
+            : 5.6;
 
     if (this.returningHome) {
-      this.heal(this.maxHp * 0.22 * dt);
-      if (distHome <= 0.6) {
+      this.heal(this.maxHp * 0.26 * dt);
+      if (distHome <= 0.55) {
         this.position.copy(this.homePos);
         this.returningHome = false;
         this.hp = this.maxHp;
       } else {
         const dx = this.homePos.x - this.position.x;
         const dz = this.homePos.z - this.position.z;
-        const step = Math.min(distHome, 5.2 * dt);
+        const step = Math.min(distHome, 5.8 * dt);
         this.position.x += (dx / distHome) * step;
         this.position.z += (dz / distHome) * step;
         this.facingYaw = Math.atan2(dx, dz);
@@ -248,9 +337,16 @@ export class JungleMonsterEntity implements CombatUnit {
     } else if (this.aggroTargetUid && !this.isStunned()) {
       this.aggroTimer -= dt;
       const target = ctx.getAllUnits().find((u) => u.uid === this.aggroTargetUid && u.alive && !u.isUntargetable());
-      if (!target || this.aggroTimer <= 0 || distHome > maxLeash || target.position.distanceTo(this.homePos) > maxLeash + 4.5) {
+      const targetInLane = target && this.side !== 'river' && isPointOnMinionLane(target.position.x, target.position.z, 7.6);
+      if (
+        !target
+        || this.aggroTimer <= 0
+        || distHome > maxLeash
+        || target.position.distanceTo(this.homePos) > maxLeash + 3.2
+        || targetInLane
+      ) {
         this.aggroTargetUid = null;
-        if (distHome > 0.8 || this.hp < this.maxHp) this.returningHome = true;
+        if (distHome > 0.6 || this.hp < this.maxHp) this.returningHome = true;
       } else {
         const dx = target.position.x - this.position.x;
         const dz = target.position.z - this.position.z;
@@ -295,26 +391,36 @@ export class JungleMonsterEntity implements CombatUnit {
             }
           }
         } else if (this.campKind !== 'baron' && !this.isRooted()) {
-          // Move toward attacker (Baron stays rooted in pit!)
-          const speed = (this.campKind === 'crab' ? 4.4 : 3.6) * this.getMoveSpeedMultiplier();
+          // Move toward attacker with strict cliff-clamping AND lane-exclusion check!
+          const speed = (this.campKind === 'crab' ? 4.2 : 3.5) * this.getMoveSpeedMultiplier();
           const step = Math.min(dist - reach * 0.85, speed * dt);
           if (step > 0) {
-            this.position.x += (dx / dist) * step;
-            this.position.z += (dz / dist) * step;
+            const nextX = this.position.x + (dx / dist) * step;
+            const nextZ = this.position.z + (dz / dist) * step;
+            if (this.side !== 'river' && isPointOnMinionLane(nextX, nextZ, 8.0)) {
+              // Hard fence: jungle monsters NEVER cross onto Top/Mid/Bot lanes!
+              this.aggroTargetUid = null;
+              this.returningHome = true;
+            } else {
+              this.position.x = nextX;
+              this.position.z = nextZ;
+              clampToRiftArena(this.position, this.radius);
+            }
           }
         }
       }
     } else if (this.campKind === 'crab') {
-      // Gentle river patrol for Scuttle Crab
-      const patrolOffset = Math.sin(this.animPhase * 0.25) * 3.8;
-      const targetX = this.homePos.x + patrolOffset * 0.7;
-      const targetZ = this.homePos.z - patrolOffset * 0.7;
+      // Authentic NW-SE diagonal river water patrol (along (+x, +z) river centerline!)
+      const patrolOffset = Math.sin(this.animPhase * 0.22) * 3.4;
+      const targetX = this.homePos.x + patrolOffset * 0.707;
+      const targetZ = this.homePos.z + patrolOffset * 0.707;
       const dx = targetX - this.position.x;
       const dz = targetZ - this.position.z;
       const d = Math.hypot(dx, dz);
       if (d > 0.08) {
         this.position.x += (dx / d) * Math.min(d, 2.2 * dt);
         this.position.z += (dz / d) * Math.min(d, 2.2 * dt);
+        clampToRiftArena(this.position, this.radius);
         this.facingYaw = Math.atan2(dx, dz);
       }
     } else if (this.hp < this.maxHp) {
@@ -335,12 +441,13 @@ export class JungleMonsterEntity implements CombatUnit {
 
   public dispose(): void {
     disposeObject3D(this.root);
+    if (this.spawnHologram) disposeObject3D(this.spawnHologram);
   }
 }
 
 /**
- * Manages all 8 official 3D Summoner's Rift Jungle Camps, River Speed/Vision Shrines,
- * and Placed Stealth Wards (sightward.glb). Disabled cleanly in ARAM mode.
+ * Manages all 16 official 3D Summoner's Rift Jungle Camps, River Speed/Vision Shrines,
+ * River Honeyfruit plants, and Placed Stealth Wards (sightward.glb). Disabled cleanly in ARAM mode.
  */
 export class JungleManager {
   private readonly scene: THREE.Scene;
@@ -350,6 +457,7 @@ export class JungleManager {
   public readonly honeyfruits: HoneyfruitPlant[] = [];
   private active = false;
   private wardSeq = 1;
+  private announcedCrabWave = false;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -358,11 +466,14 @@ export class JungleManager {
   public initForTheme(enabled: boolean): void {
     this.clear();
     this.active = enabled;
+    this.announcedCrabWave = false;
     if (!enabled) return;
     for (const spec of RIFT_JUNGLE_CAMPS) {
       const m = new JungleMonsterEntity(spec);
       this.monsters.push(m);
       this.scene.add(m.getRootObject());
+      const holo = m.getHologramObject();
+      if (holo) this.scene.add(holo);
     }
     for (let i = 0; i < RIFT_HONEYFRUIT_SPOTS.length; i++) {
       const spot = RIFT_HONEYFRUIT_SPOTS[i];
@@ -392,18 +503,22 @@ export class JungleManager {
 
   public spawnScuttleShrine(team: Team, pos: THREE.Vector3): void {
     const color = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
+    const tex = vfxTextureBank.get('./assets/vfx/indicators/scuttle_shrine_sigil.webp')
+      ?? vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
     const mesh = new THREE.Mesh(
-      new THREE.RingGeometry(1.1, 2.1, 28),
+      new THREE.PlaneGeometry(4.4, 4.4),
       new THREE.MeshBasicMaterial({
         color,
+        map: tex ?? undefined,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(pos.x, 0.06, pos.z);
+    mesh.position.set(pos.x, 0.065, pos.z);
     this.scene.add(mesh);
     this.shrines.push({
       id: `shrine_${Date.now()}_${Math.random()}`,
@@ -447,13 +562,23 @@ export class JungleManager {
   public update(dt: number, elapsedSec: number, ctx: CombatContext): void {
     if (!this.active) return;
 
+    let crabSpawnedThisTick = false;
     for (let i = 0; i < this.monsters.length; i++) {
       const res = this.monsters[i].update(dt, elapsedSec, ctx);
       if (res.spawnedBoss === 'dragon') {
-        ctx.announce('元素亚龙（炼狱）已在下路河道巢穴降临！', 'gold');
+        ctx.announce('元素亚龙（炼狱）已在下路河道龙坑降临！', 'gold');
         ctx.playSfx('ping_alert');
       } else if (res.spawnedBoss === 'baron') {
-        ctx.announce('纳什男爵已在上路河道巢穴苏醒！击杀获大龙推进增益', 'gold');
+        ctx.announce('纳什男爵已在上路河道男爵坑苏醒！击杀获大龙推进增益', 'gold');
+        ctx.playSfx('ping_alert');
+      } else if (res.spawnedBoss === 'crab') {
+        crabSpawnedThisTick = true;
+      }
+    }
+    if (crabSpawnedThisTick) {
+      if (!this.announcedCrabWave) {
+        this.announcedCrabWave = true;
+        ctx.announce('上下河道迅捷蟹已刷新！击杀可获河道加速圣坛与视野', 'blue');
         ctx.playSfx('ping_alert');
       }
     }
@@ -472,7 +597,7 @@ export class JungleManager {
         continue;
       }
       hf.phase += dt * 2.4;
-      const nearCam = ctx.isNearCamera(hf.position, 28);
+      const nearCam = ctx.isNearCamera(hf.position, 32);
       hf.mesh.visible = nearCam;
       if (nearCam) {
         hf.mesh.position.y = Math.sin(hf.phase) * 0.06;
@@ -502,7 +627,7 @@ export class JungleManager {
     for (let i = this.shrines.length - 1; i >= 0; i--) {
       const s = this.shrines[i];
       s.remaining -= dt;
-      s.mesh.visible = ctx.isNearCamera(s.position, 28);
+      s.mesh.visible = ctx.isNearCamera(s.position, 32);
       if (s.mesh.visible) {
         s.mesh.rotation.z += dt * 1.2;
       }
@@ -517,8 +642,7 @@ export class JungleManager {
     for (let i = this.wards.length - 1; i >= 0; i--) {
       const w = this.wards[i];
       w.remaining -= dt;
-      // Allied wards are always visible near camera; enemy wards only visible inside blue vision
-      w.mesh.visible = w.team === 'blue' && ctx.isNearCamera(w.position, 28);
+      w.mesh.visible = w.team === 'blue' && ctx.isNearCamera(w.position, 32);
       if (w.remaining <= 0) {
         this.removeWard(w);
       }
@@ -554,14 +678,31 @@ export class JungleManager {
     if (!this.active) return;
     for (let i = 0; i < this.monsters.length; i++) {
       const m = this.monsters[i];
-      if (!m.alive) continue;
-      out.push({
-        x: m.position.x,
-        z: m.position.z,
-        team: 'red',
-        kind: 'monster',
-        campKind: m.campKind,
-      });
+      if (m.alive) {
+        out.push({
+          x: m.position.x,
+          z: m.position.z,
+          team: 'red',
+          kind: 'monster',
+          campKind: m.campKind,
+        });
+      } else if (
+        m.campKind === 'dragon'
+        || m.campKind === 'baron'
+        || m.campKind === 'crab'
+        || m.campKind === 'blue'
+        || m.campKind === 'red'
+      ) {
+        // Show live pre-spawn / respawn countdown marker on minimap for epic objectives, crabs & buffs!
+        out.push({
+          x: m.homePos.x,
+          z: m.homePos.z,
+          team: 'red',
+          kind: 'monster',
+          campKind: m.campKind,
+          respawnSec: Math.max(1, Math.ceil(m.respawnTimer)),
+        });
+      }
     }
     for (let i = 0; i < this.wards.length; i++) {
       const w = this.wards[i];
@@ -578,6 +719,8 @@ export class JungleManager {
   public clear(): void {
     for (const m of this.monsters) {
       this.scene.remove(m.getRootObject());
+      const holo = m.getHologramObject();
+      if (holo) this.scene.remove(holo);
       m.dispose();
     }
     this.monsters.length = 0;

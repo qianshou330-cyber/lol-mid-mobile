@@ -44,10 +44,12 @@ import {
   RIFT_JUNGLE_CLIFFS,
   RIFT_LANE_CLASH_CENTER,
   clampToRiftArena,
+  getMinDistanceToMinionLanes,
   getRiftBrushIndex,
   getRiftHeroSpawn,
   getTeamRoleGuidancePath,
   hitsRiftCliff,
+  uvToRiftWorld,
 } from '../config/riftMap';
 import type { TargetPriorityMode } from '../config/playerProfile';
 import type {
@@ -563,14 +565,16 @@ export class GameWorld implements CombatContext {
     grp.add(inst);
     this.laneGuideInst = inst;
 
-    // Pulsing destination beacon ring at the lane arrival point
+    // Pulsing destination beacon ring at the lane arrival point (Official Riot aoe_ring)
     const dest = pathPts[pathPts.length - 1];
     const beacon = new THREE.Mesh(
-      new THREE.RingGeometry(1.8, 2.5, 32),
+      new THREE.PlaneGeometry(5.2, 5.2),
       new THREE.MeshBasicMaterial({
         color: 0x0ac8b9,
+        map: vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp') ?? undefined,
         transparent: true,
-        opacity: 0.8,
+        opacity: 0.88,
+        blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
@@ -3092,65 +3096,130 @@ export class GameWorld implements CombatContext {
     const group = new THREE.Group();
     group.position.set(spec.position.x, 0.08, spec.position.z);
 
-    // Build crisp 3D visual representation based on style
-    const ringGeo = new THREE.RingGeometry(Math.max(0.2, spec.radius - 0.28), spec.radius, 36);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: spec.color,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: spec.style === 'smoke' ? 0.6 : 0.82,
-      depthWrite: false,
-    });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
+    // 1. Official Riot ground outer indicator ring (aoe_ring.webp)
+    const aoeTex = vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
+    const decalTex = spec.vfxTex ? vfxTextureBank.get(spec.vfxTex) : null;
+    const diam = spec.radius * 2.08;
+
+    const ring = new THREE.Mesh(
+      new THREE.PlaneGeometry(diam, diam),
+      new THREE.MeshBasicMaterial({
+        color: spec.color,
+        map: aoeTex ?? undefined,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: spec.style === 'smoke' ? 0.65 : 0.88,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
     ring.rotation.x = -Math.PI / 2;
     group.add(ring);
 
-    const discGeo = new THREE.CircleGeometry(spec.radius, 32);
-    const discMat = new THREE.MeshBasicMaterial({
-      color: spec.color,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: spec.style === 'smoke' ? 0.44 : spec.style === 'trap' ? 0.32 : 0.22,
-      depthWrite: false,
-    });
-    const disc = new THREE.Mesh(discGeo, discMat);
+    // 2. Official Riot inner zone decal (e.g. Nasus E rune, Akali W smoke, Fiora R healzone, Soraka E rune, MF E zone, Traps)
+    const innerTex =
+      decalTex
+      ?? (spec.style === 'smoke'
+        ? vfxTextureBank.get('./assets/vfx/akali/w_smoke.webp')
+        : spec.style === 'heal_ring'
+          ? vfxTextureBank.get('./assets/vfx/fiora/r_healzone.webp')
+          : vfxTextureBank.get('./assets/vfx/indicators/aoe_reticle.webp'));
+
+    const disc = new THREE.Mesh(
+      new THREE.PlaneGeometry(diam * 0.96, diam * 0.96),
+      new THREE.MeshBasicMaterial({
+        color: decalTex ? 0xffffff : spec.color,
+        map: innerTex ?? undefined,
+        alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: spec.style === 'smoke' ? 0.68 : spec.style === 'trap' ? 0.88 : 0.62,
+        blending: spec.style === 'smoke' ? THREE.NormalBlending : THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
     disc.rotation.x = -Math.PI / 2;
-    disc.position.y = -0.01;
+    disc.position.y = -0.008;
     group.add(disc);
 
     if (spec.style === 'stone_ring') {
-      // Jarvan IV R Cataclysm 3D Crater Stone Pillars!
-      const count = 14;
-      const pGeo = new THREE.ConeGeometry(0.68, 2.35, 5);
-      const pMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78, metalness: 0.2 });
+      // Jarvan IV R Cataclysm: Official Riot crater cracks + sculpted textured rock spires!
+      const wallTex = vfxTextureBank.get('./assets/vfx/jarvan_iv/r_wall.webp');
+      const crackTex = vfxTextureBank.get('./assets/vfx/jarvan_iv/r_cracks.webp');
+      if (crackTex) {
+        const crackDecal = new THREE.Mesh(
+          new THREE.PlaneGeometry(diam * 1.12, diam * 1.12),
+          new THREE.MeshBasicMaterial({
+            color: 0xf59e0b,
+            map: crackTex,
+            alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
+            transparent: true,
+            opacity: 0.72,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        crackDecal.rotation.x = -Math.PI / 2;
+        crackDecal.position.y = 0.01;
+        group.add(crackDecal);
+      }
+      const count = 16;
+      const pGeo = new THREE.CylinderGeometry(0.46, 0.96, 2.15, 6);
+      const pMat = new THREE.MeshStandardMaterial({
+        color: wallTex ? 0xecd4a8 : 0xb45309,
+        map: wallTex ?? undefined,
+        roughness: 0.84,
+        metalness: 0.14,
+      });
       for (let i = 0; i < count; i++) {
         const ang = (i / count) * Math.PI * 2;
         const pillar = new THREE.Mesh(pGeo, pMat);
-        pillar.position.set(Math.cos(ang) * spec.radius, 1.05, Math.sin(ang) * spec.radius);
-        pillar.rotation.y = -ang;
+        const hScale = 0.78 + ((i * 37) % 5) * 0.13;
+        pillar.scale.set(1.0 + (i % 2) * 0.14, hScale, 0.9 + ((i + 1) % 2) * 0.14);
+        pillar.position.set(Math.cos(ang) * spec.radius, 0.85 * hScale, Math.sin(ang) * spec.radius);
+        pillar.rotation.set((i % 2 ? 0.12 : -0.12), -ang * 1.4, (i % 3 - 1) * 0.1);
         group.add(pillar);
       }
     } else if (spec.style === 'banner') {
-      // Jarvan IV E Demacian Standard golden lance!
+      // Jarvan IV E Demacian Standard: Golden lance + Official Riot Demacian Flag banner texture!
       const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.12, 3.0, 8),
-        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.3 }),
+        new THREE.CylinderGeometry(0.07, 0.11, 3.1, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.65, roughness: 0.25, emissive: 0x78350f, emissiveIntensity: 0.3 }),
       );
-      pole.position.y = 1.5;
+      pole.position.y = 1.55;
+      const flagTex = vfxTextureBank.get('./assets/vfx/jarvan_iv/e_flag.webp');
       const flag = new THREE.Mesh(
-        new THREE.BoxGeometry(0.95, 0.6, 0.08),
-        new THREE.MeshBasicMaterial({ color: 0x2563eb }),
+        new THREE.PlaneGeometry(1.35, 1.45),
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          map: flagTex ?? undefined,
+          transparent: true,
+          opacity: 0.95,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
       );
-      flag.position.set(0.45, 2.45, 0);
+      flag.position.set(0.55, 2.25, 0);
       group.add(pole, flag);
     } else if (spec.style === 'trap') {
-      const jaws = new THREE.Mesh(
-        new THREE.TorusGeometry(Math.max(0.45, spec.radius * 0.6), 0.12, 8, 18),
-        new THREE.MeshBasicMaterial({ color: spec.color }),
+      // Caitlyn W Yordle Snap Trap / Jinx E Flame Chompers official Riot trap crest
+      const trapTex = decalTex ?? vfxTextureBank.get('./assets/vfx/caitlyn/w_trap.webp');
+      const emblem = new THREE.Mesh(
+        new THREE.PlaneGeometry(Math.max(1.4, spec.radius * 1.45), Math.max(1.4, spec.radius * 1.45)),
+        new THREE.MeshBasicMaterial({
+          color: trapTex ? 0xffffff : spec.color,
+          map: trapTex ?? undefined,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
       );
-      jaws.rotation.x = Math.PI / 2;
-      jaws.position.y = 0.15;
-      group.add(jaws);
+      emblem.rotation.x = -Math.PI / 2;
+      emblem.position.y = 0.05;
+      group.add(emblem);
     }
 
     this.scene.add(group);
@@ -3714,52 +3783,16 @@ export class GameWorld implements CombatContext {
       mRoot.visible = nm.alive;
     }
 
-    // 4. Sync stylized Guest visual minion proxies + minimap cache
+    // 4. Sync official Riot 3D GLB Guest minions + minimap cache
     if (this.guestMinionGroup) {
       const seenMinions = new Set<string>();
       for (const nm of packet.minions) {
         seenMinions.add(nm.uid);
         let entry = this.guestMinionPool.get(nm.uid);
         if (!entry) {
-          const g = new THREE.Group();
-          const isBlue = nm.team === 'blue';
-          const cloakCol = isBlue ? 0x1d4ed8 : 0x991b1b;
-          const trimCol = isBlue ? 0x60a5fa : 0xfca5a5;
-          const isCannon = nm.maxHp >= 650;
-          const scale = isCannon ? 1.25 : nm.maxHp < 380 ? 0.9 : 1.0;
-
-          const shadow = new THREE.Mesh(
-            new THREE.CircleGeometry(0.45 * scale, 12),
-            new THREE.MeshBasicMaterial({ color: 0x050914, transparent: true, opacity: 0.45 }),
-          );
-          shadow.rotation.x = -Math.PI / 2;
-          shadow.position.y = 0.03;
-
-          const cloak = new THREE.Mesh(
-            new THREE.ConeGeometry(0.38 * scale, 0.92 * scale, 7),
-            new THREE.MeshStandardMaterial({ color: cloakCol, roughness: 0.65, metalness: 0.15 }),
-          );
-          cloak.position.y = 0.48 * scale;
-
-          const head = new THREE.Mesh(
-            new THREE.SphereGeometry(0.22 * scale, 8, 8),
-            new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.35 }),
-          );
-          head.position.y = 0.96 * scale;
-
-          const crest = new THREE.Mesh(
-            new THREE.BoxGeometry(0.26 * scale, 0.14 * scale, 0.18 * scale),
-            new THREE.MeshStandardMaterial({
-              color: 0xd4af37,
-              emissive: trimCol,
-              emissiveIntensity: 0.3,
-              metalness: 0.6,
-              roughness: 0.35,
-            }),
-          );
-          crest.position.set(0, 1.06 * scale, 0.06 * scale);
-
-          g.add(shadow, cloak, head, crest);
+          const mKind = nm.maxHp >= 650 ? 'siege' : nm.maxHp < 380 ? 'caster' : 'melee';
+          const vis = worldModelBank.createMinionVisual(nm.team, mKind);
+          const g = vis.root;
           g.position.set(nm.x, 0, nm.z);
           this.guestMinionGroup.add(g);
           entry = { group: g, tx: nm.x, tz: nm.z, team: nm.team, hp: nm.hp, maxHp: nm.maxHp };
@@ -4023,6 +4056,133 @@ export class GameWorld implements CombatContext {
       quickChats: [...this.quickChats],
       surrenderVote: this.surrenderVote ? { ...this.surrenderVote } : null,
     };
+  }
+
+  public verifyPreviewRecall(progress = 0.45): boolean {
+    if (!this.playerHero) return false;
+    this.playerHero.moveInputX = 0;
+    this.playerHero.moveInputZ = 0;
+    if (progress <= 0) {
+      this.playerHero.recalling = false;
+      this.playerHero.recallElapsed = 0;
+    } else {
+      this.playerHero.recalling = true;
+      this.playerHero.recallElapsed = this.playerHero.getRecallDuration() * Math.max(0.05, Math.min(0.95, progress));
+    }
+    this.playerHero.update(0.016, this);
+    this.pushHudSnapshot();
+    this.renderEngine.render();
+    return true;
+  }
+
+  public verifyPreviewIndicator(slot: SkillSlot | null, isCancelling = false): boolean {
+    if (!this.playerHero) return false;
+    if (!slot) {
+      this.castIndicator.hide();
+      this.renderEngine.render();
+      return true;
+    }
+    const skill = this.playerHero.config.skills[slot];
+    const dirX = Math.SQRT1_2;
+    const dirZ = -Math.SQRT1_2;
+    const targetDist = Math.min(skill.range * 0.72, 6.2);
+    const tx = this.playerHero.position.x + dirX * targetDist;
+    const tz = this.playerHero.position.z + dirZ * targetDist;
+    this.castIndicator.show(this.playerHero.position, skill, dirX, dirZ, tx, tz, isCancelling);
+    this.renderEngine.render();
+    return true;
+  }
+
+  public verifyPeekUv(u: number, v: number): { x: number; z: number } {
+    const p = uvToRiftWorld(u, v);
+    this.renderEngine.setCameraPeekTarget(p.x, p.z);
+    // Force immediate camera snap & entity visibility refresh at peek point!
+    this.renderEngine.followTarget(p, 0.016, true);
+    this.jungle.update(0.016, this.elapsedSec, this);
+    this.pushHudSnapshot();
+    this.renderEngine.render();
+    return { x: p.x, z: p.z };
+  }
+
+  public verifyClearPeek(): void {
+    this.renderEngine.clearCameraPeek();
+    if (this.playerHero) {
+      this.renderEngine.followTarget(this.playerHero.position, 0.016, true);
+    }
+    this.renderEngine.render();
+  }
+
+  public verifyGetJungleAudit(): Array<{
+    id: string;
+    kind: string;
+    side: string;
+    alive: boolean;
+    visible: boolean;
+    respawnTimer: number;
+    x: number;
+    z: number;
+    distToLane: number;
+    hp: number;
+  }> {
+    return this.jungle.monsters.map((m) => ({
+      id: m.spec.id,
+      kind: m.campKind,
+      side: m.side,
+      alive: m.alive,
+      visible: m.getRootObject().visible,
+      respawnTimer: Number(m.respawnTimer.toFixed(2)),
+      x: Number(m.position.x.toFixed(2)),
+      z: Number(m.position.z.toFixed(2)),
+      distToLane: Number(getMinDistanceToMinionLanes(m.position.x, m.position.z).toFixed(2)),
+      hp: Math.round(m.hp),
+    }));
+  }
+
+  public verifySimulateCampAggro(campId: string): { found: boolean; minDistToLane: number; finalDistToHome: number } {
+    const m = this.jungle.monsters.find((x) => x.spec.id === campId);
+    if (!m || !this.playerHero) return { found: false, minDistToLane: 0, finalDistToHome: 0 };
+    if (!m.alive) m.spawn(this.elapsedSec, this);
+    // Place player hero directly on the nearest lane next to the camp and provoke aggro, stepping 4.5s!
+    const pullTarget = m.homePos.clone();
+    if (campId.includes('raptor')) {
+      pullTarget.set(0, 0, 0); // Mid lane center
+    } else if (campId === 'blue_krug') {
+      pullTarget.copy(uvToRiftWorld(0.56, 0.925)); // Bot lane
+    } else if (campId === 'red_krug') {
+      pullTarget.copy(uvToRiftWorld(0.44, 0.072)); // Top lane
+    } else if (campId === 'blue_gromp') {
+      pullTarget.copy(uvToRiftWorld(0.075, 0.52)); // Top lane
+    } else {
+      pullTarget.copy(uvToRiftWorld(0.5, 0.5));
+    }
+    const saved = this.playerHero.position.clone();
+    this.playerHero.position.copy(pullTarget);
+    m.notifyAttackedBy(this.playerHero.uid);
+    let minLane = getMinDistanceToMinionLanes(m.position.x, m.position.z);
+    for (let i = 0; i < 90; i++) {
+      m.update(0.05, this.elapsedSec + i * 0.05, this);
+      const d = getMinDistanceToMinionLanes(m.position.x, m.position.z);
+      if (d < minLane) minLane = d;
+    }
+    this.playerHero.position.copy(saved);
+    return {
+      found: true,
+      minDistToLane: Number(minLane.toFixed(2)),
+      finalDistToHome: Number(m.position.distanceTo(m.homePos).toFixed(2)),
+    };
+  }
+
+  public verifyAdvanceJungleTime(sec: number): number {
+    const dt = 0.25;
+    const steps = Math.max(1, Math.round(sec / dt));
+    for (let i = 0; i < steps; i++) {
+      this.elapsedSec += dt;
+      this.jungle.update(dt, this.elapsedSec, this);
+      this.vfx.update(dt);
+    }
+    this.pushHudSnapshot();
+    this.renderEngine.render();
+    return Number(this.elapsedSec.toFixed(2));
   }
 
   public pushHudSnapshot(): void {

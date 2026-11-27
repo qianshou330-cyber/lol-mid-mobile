@@ -11,11 +11,13 @@ import {
 import {
   RIFT_BRUSH_SPOTS,
   RIFT_FOUNTAINS,
+  RIFT_JUNGLE_CAMPS,
   RIFT_JUNGLE_CLIFFS,
   RIFT_WORLD_SIZE,
   uvToRiftWorld,
 } from '../config/riftMap';
 import type { MapTheme } from '../types/game';
+import { vfxTextureBank } from './VfxTextureBank';
 import { worldModelBank } from './WorldModelBank';
 
 export interface BuiltBattlefieldMap {
@@ -238,18 +240,23 @@ function createFountainPad(pos: THREE.Vector3, team: 'blue' | 'red', isAram: boo
   const pad = new THREE.Group();
   pad.position.copy(pos);
 
+  const fountainTex = vfxTextureBank.get('./assets/vfx/indicators/fountain_rune.webp')
+    ?? vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
+  const ringDiam = isAram ? 8.6 : 8.5;
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(isAram ? 3.55 : 3.6, isAram ? 4.25 : 4.2, 24),
+    new THREE.PlaneGeometry(ringDiam, ringDiam),
     new THREE.MeshBasicMaterial({
       color,
+      map: fountainTex ?? undefined,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: isAram ? 0.62 : 0.48,
+      opacity: isAram ? 0.72 : 0.62,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     }),
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = isAram ? 0.26 : 0.08;
+  ring.position.y = isAram ? 0.26 : 0.085;
 
   if (isAram) {
     const disc = new THREE.Mesh(
@@ -527,13 +534,27 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
   }
 
   // ===== FULL 3-LANE OFFICIAL SUMMONER'S RIFT (5v5 TOP / MID / BOT + RIVER + JUNGLE!) =====
-  // 1. Wide dark forest backdrop skirt outside playable perimeter
+  // 1. Seamless textured outer canyon & forest valley skirt (eliminates flat green void beyond map edges!)
+  const cliffStoneTex = !isInline
+    ? loadMapTex('./assets/world/map/sr_cliff_stone.webp', { repeatX: 1, repeatY: 1 })
+    : undefined;
+  if (cliffStoneTex) {
+    cliffStoneTex.wrapS = THREE.MirroredRepeatWrapping;
+    cliffStoneTex.wrapT = THREE.MirroredRepeatWrapping;
+  }
+  const outerTerrainTex = !isInline
+    ? loadMapTex('./assets/world/map/sr_cliff_stone.webp', { repeatX: 20, repeatY: 20 })
+    : undefined;
+  if (outerTerrainTex) {
+    outerTerrainTex.wrapS = THREE.MirroredRepeatWrapping;
+    outerTerrainTex.wrapT = THREE.MirroredRepeatWrapping;
+  }
   const outerSkirt = new THREE.Mesh(
-    new THREE.PlaneGeometry(260, 260),
-    makeMat(0x132016, { roughness: 0.98, metalness: 0.0 }),
+    new THREE.PlaneGeometry(320, 320),
+    makeMat(0x283929, { map: outerTerrainTex, roughness: 0.98, metalness: 0.0 }),
   );
   outerSkirt.rotation.x = -Math.PI / 2;
-  outerSkirt.position.y = -0.06;
+  outerSkirt.position.y = -0.07;
   group.add(outerSkirt);
 
   // 2. Single-pass 2560x2560 Pixel-Stitched Full 5x5 Official Riot Summoner's Rift (160x160, 1 draw call!)
@@ -560,37 +581,156 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
   riverPivot.add(riverPlane);
   group.add(riverPivot);
 
-  // 4. Sculpted Organic Hand-Painted Riot Mossy Cliff Plateaus placed 1:1 on RIFT_JUNGLE_CLIFFS!
-  const cliffStoneTex = !isInline
-    ? loadMapTex('./assets/world/map/sr_cliff_stone.webp', { repeatX: 1, repeatY: 1 })
-    : undefined;
-  if (cliffStoneTex) {
-    cliffStoneTex.wrapS = THREE.MirroredRepeatWrapping;
-    cliffStoneTex.wrapT = THREE.MirroredRepeatWrapping;
+  // 4. Sculpted Organic Hand-Painted Riot Mossy Cliffs:
+  //    (a) 12 Interior Jungle Cliffs (1:1 collision + visual)
+  //    (b) Continuous 3D Outer Perimeter Mountain Canyon Rim framing ALL 4 map edges & corners
+  //    (c) Sculpted U-Shaped Baron Pit & Dragon Pit Rim Outcrops (opening toward diagonal river!)
+  interface CliffSpecItem {
+    x: number;
+    z: number;
+    sx: number;
+    sy: number;
+    sz: number;
+    ry: number;
+    tint: number;
+  }
+  const cliffItems: CliffSpecItem[] = [];
+
+  // (a) 12 Interior Jungle Cliffs
+  RIFT_JUNGLE_CLIFFS.forEach((c, idx) => {
+    cliffItems.push({
+      x: c.x,
+      z: c.z,
+      sx: c.radius * 0.95,
+      sy: 2.35 * c.heightScale,
+      sz: c.radius * 0.95,
+      ry: idx * 0.85,
+      tint: c.side === 'blue' ? 0xc9d7c2 : 0xb6c3c7,
+    });
+  });
+
+  // (b) Continuous Unbroken 3D Outer Perimeter Mountain Canyon Wall framing ALL 4 map borders & corners
+  const outerCliffUvs: [number, number, number, number, number][] = [];
+  // Generate dense overlapping border boulders every 0.055 UV (~8.8u apart, radius 6.6..7.8u => 100% continuous!)
+  for (let i = 0; i <= 16; i++) {
+    const t = 0.04 + (i / 16) * 0.92;
+    const alt = i % 2 === 0;
+    const r = alt ? 7.4 : 6.6;
+    const h = alt ? 3.05 : 2.65;
+    // West border (outside Top lane + behind Blue Fountain)
+    outerCliffUvs.push([-0.012, t, r, h, alt ? 0x889e86 : 0x94aa90]);
+    // North border (outside Top lane + behind Red Fountain)
+    outerCliffUvs.push([t, -0.012, r, h, alt ? 0x869a8a : 0x92a692]);
+    // East border (outside Bot lane + behind Red Fountain)
+    outerCliffUvs.push([1.012, t, r, h, alt ? 0x8b9ba0 : 0x96a79b]);
+    // South border (outside Bot lane + behind Blue Fountain)
+    outerCliffUvs.push([t, 1.012, r, h, alt ? 0x889e86 : 0x94aa90]);
+  }
+  // Lush corner mountain clusters covering NW, SE, SW (Blue Fountain backdrop), and NE (Red Fountain backdrop)
+  outerCliffUvs.push(
+    [0.012, 0.012, 8.8, 3.3, 0x7b907c], [0.052, 0.012, 6.8, 2.7, 0x869c84], [0.012, 0.052, 6.8, 2.7, 0x869c84],
+    [0.988, 0.988, 8.8, 3.3, 0x7b907c], [0.948, 0.988, 6.8, 2.7, 0x869c84], [0.988, 0.948, 6.8, 2.7, 0x869c84],
+    [-0.018, 1.018, 9.2, 3.3, 0x728690], [1.018, -0.018, 9.2, 3.3, 0x768090],
+  );
+  outerCliffUvs.forEach(([u, v, rad, h, tint], i) => {
+    const p = uvToRiftWorld(u, v);
+    cliffItems.push({ x: p.x, z: p.z, sx: rad, sy: h, sz: rad * 0.92, ry: i * 1.13, tint });
+  });
+
+  // (c) Sculpted U-Shaped Baron Pit & Dragon Pit Rim Cliffs (opening cleanly toward river!)
+  const baronCamp = RIFT_JUNGLE_CAMPS.find((c) => c.id === 'baron');
+  if (baronCamp) {
+    // Baron Pit opens SE (+x, +z => angle +PI/4). Back horseshoe spans NW arc [0.68*PI .. 1.82*PI]
+    for (let i = 0; i < 7; i++) {
+      const ang = Math.PI * (0.72 + (i / 6) * 1.06);
+      const r = 6.35;
+      cliffItems.push({
+        x: baronCamp.pos.x + Math.cos(ang) * r,
+        z: baronCamp.pos.z + Math.sin(ang) * r,
+        sx: 2.35 + (i % 2) * 0.35,
+        sy: 2.35 + (i === 3 ? 0.55 : 0),
+        sz: 2.25,
+        ry: ang + 0.5,
+        tint: 0x9b8db8, // subtle void-infused Baron pit basalt
+      });
+    }
+  }
+  const dragonCamp = RIFT_JUNGLE_CAMPS.find((c) => c.id === 'dragon');
+  if (dragonCamp) {
+    // Dragon Pit opens NW (-x, -z => angle -3*PI/4). Back horseshoe spans SE arc [-0.28*PI .. +0.78*PI]
+    for (let i = 0; i < 7; i++) {
+      const ang = Math.PI * (-0.28 + (i / 6) * 1.06);
+      const r = 6.15;
+      cliffItems.push({
+        x: dragonCamp.pos.x + Math.cos(ang) * r,
+        z: dragonCamp.pos.z + Math.sin(ang) * r,
+        sx: 2.25 + (i % 2) * 0.35,
+        sy: 2.2 + (i === 3 ? 0.45 : 0),
+        sz: 2.15,
+        ry: ang + 0.4,
+        tint: 0xb7b59e, // warm elemental canyon stone
+      });
+    }
   }
 
   const cliffInst = new THREE.InstancedMesh(
     createOrganicCliffGeometry(),
     makeMat(0xffffff, { map: cliffStoneTex, roughness: 0.94, metalness: 0.02 }),
-    RIFT_JUNGLE_CLIFFS.length,
+    cliffItems.length,
   );
   cliffInst.receiveShadow = true;
-  const cOrderCliff = new THREE.Color(0xc9d7c2);
-  const cChaosCliff = new THREE.Color(0xb6c3c7);
-
-  RIFT_JUNGLE_CLIFFS.forEach((c, idx) => {
+  const tmpColor = new THREE.Color();
+  cliffItems.forEach((c, idx) => {
     dummy.position.set(c.x, -0.08, c.z);
-    dummy.rotation.set(0, idx * 0.85, 0);
-    dummy.scale.set(c.radius * 0.95, 2.35 * c.heightScale, c.radius * 0.95);
+    dummy.rotation.set(0, c.ry, 0);
+    dummy.scale.set(c.sx, c.sy, c.sz);
     dummy.updateMatrix();
     cliffInst.setMatrixAt(idx, dummy.matrix);
-    cliffInst.setColorAt(idx, c.side === 'blue' ? cOrderCliff : cChaosCliff);
+    tmpColor.setHex(c.tint);
+    cliffInst.setColorAt(idx, tmpColor);
   });
   cliffInst.instanceMatrix.needsUpdate = true;
   if (cliffInst.instanceColor) cliffInst.instanceColor.needsUpdate = true;
   group.add(cliffInst);
 
-  // 5. Official Riot Hand-Painted Foliage Tree Canopies crowning every jungle cliff & outer forest rim!
+  // 4.5 Official Riot Ground Rune Sigils for Baron Pit, Dragon Pit, and All 4 Blue/Red Buff Alcoves!
+  const addGroundSigil = (pos: THREE.Vector3, size: number, color: number, texPath: string, opacity: number, spin = false) => {
+    const tex = vfxTextureBank.get(texPath);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(size, size),
+      new THREE.MeshBasicMaterial({
+        color,
+        map: tex ?? undefined,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(pos.x, 0.045, pos.z);
+    group.add(mesh);
+    if (spin) animatedRings.push(mesh);
+  };
+
+  if (baronCamp) {
+    // Seamless swirling Void Baron Pit sigil (darkstarmode ring + outer purple dragon-rune aura)
+    addGroundSigil(baronCamp.pos, 9.6, 0xc084fc, './assets/vfx/indicators/baron_spawn_wave.webp', 0.56, true);
+    addGroundSigil(baronCamp.pos, 8.2, 0xa855f7, './assets/vfx/indicators/dragon_pit_sigil.webp', 0.36, true);
+  }
+  if (dragonCamp) {
+    addGroundSigil(dragonCamp.pos, 8.6, 0xf97316, './assets/vfx/indicators/dragon_pit_sigil.webp', 0.48, true);
+  }
+  for (const camp of RIFT_JUNGLE_CAMPS) {
+    if (camp.kind === 'blue') {
+      addGroundSigil(camp.pos, 5.4, 0x60a5fa, './assets/vfx/indicators/buff_blue_ground.webp', 0.56, true);
+    } else if (camp.kind === 'red') {
+      addGroundSigil(camp.pos, 5.4, 0xfb923c, './assets/vfx/indicators/buff_red_ground.webp', 0.56, true);
+    }
+  }
+
+  // 5. Official Riot Hand-Painted Foliage Tree Canopies crowning every jungle cliff & dense outer forest rim!
   const canopyTex = !isInline ? loadMapTex('./assets/world/map/sr_foliage_canopy.webp') : undefined;
   const canopyGeo = createCrossedFoliageCardGeo(4.8, 3.6, 0.34);
   const canopyMat = makeMat(0xffffff, {
@@ -608,15 +748,30 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     canopyList.push([c.x + c.radius * 0.38, 1.05 * c.heightScale, c.z - c.radius * 0.32, 0.95, idx * 1.4 + 0.7]);
     canopyList.push([c.x - c.radius * 0.36, 1.0 * c.heightScale, c.z + c.radius * 0.34, 0.98, idx * 2.1 + 1.5]);
   });
-  // Frame the outer north-west & south-east forest perimeter outside Top & Bot lanes
-  const perimeterUv: [number, number][] = [
-    [0.02, 0.22], [0.02, 0.42], [0.02, 0.62], [0.18, 0.02], [0.38, 0.02], [0.58, 0.02],
-    [0.98, 0.36], [0.98, 0.56], [0.98, 0.76], [0.42, 0.98], [0.62, 0.98], [0.82, 0.98],
-  ];
-  perimeterUv.forEach(([u, v], i) => {
+  // Crown every outer canyon cliff & deep forest rim (2 dense overlapping canopies per outer rock!)
+  outerCliffUvs.forEach(([u, v, _rad, h], i) => {
     const p = uvToRiftWorld(u, v);
-    canopyList.push([p.x, 0.2, p.z, 1.35, i * 0.75]);
+    canopyList.push([p.x, h * 0.58, p.z, 1.55 + (i % 3) * 0.18, i * 0.75]);
+    canopyList.push([
+      p.x + Math.cos(i * 1.7) * 3.1,
+      h * 0.35,
+      p.z + Math.sin(i * 1.7) * 3.1,
+      1.32 + (i % 2) * 0.2,
+      i * 1.35 + 0.6,
+    ]);
   });
+  // Extra deep forest trees beyond the cliffs so camera panning near Top/Bot edges sees continuous woods!
+  for (let s = 0; s < 14; s++) {
+    const t = 0.05 + (s / 13) * 0.9;
+    const pW = uvToRiftWorld(-0.045, t);
+    const pE = uvToRiftWorld(1.045, t);
+    const pN = uvToRiftWorld(t, -0.045);
+    const pS = uvToRiftWorld(t, 1.045);
+    canopyList.push([pW.x, 0.45, pW.z, 1.85, s * 0.9]);
+    canopyList.push([pE.x, 0.45, pE.z, 1.85, s * 1.1]);
+    canopyList.push([pN.x, 0.45, pN.z, 1.85, s * 1.3]);
+    canopyList.push([pS.x, 0.45, pS.z, 1.85, s * 1.5]);
+  }
 
   const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, canopyList.length);
   canopyInst.receiveShadow = true;
