@@ -29,6 +29,7 @@ export class DesktopInputManager {
   private rightDragging = false;
   private lastDragEmitMs = 0;
   private enabled = false;
+  private mirroredView = false;
 
   constructor(camera: THREE.Camera, callbacks: DesktopInputCallbacks) {
     this.camera = camera;
@@ -40,6 +41,10 @@ export class DesktopInputManager {
     window.addEventListener('mousedown', this.onMouseDown);
     window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('blur', this.onBlur);
+  }
+
+  public setMirroredView(mirrored: boolean): void {
+    this.mirroredView = mirrored;
   }
 
   public setEnabled(enabled: boolean): void {
@@ -72,7 +77,7 @@ export class DesktopInputManager {
   private onMouseDown = (e: MouseEvent): void => {
     if (!this.enabled || e.button !== 2 || !this.callbacks.onMoveTarget) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('.hud-interactive, button, select, input, .scoreboard-modal, .shop-drawer')) return;
+    if (target?.closest('.hud-interactive, button, select, input, textarea, .scoreboard-modal, .shop-drawer')) return;
     this.callbacks.onFirstGesture();
     this.updateNdc(e);
     const pt = this.getMouseWorldPoint();
@@ -98,7 +103,8 @@ export class DesktopInputManager {
 
   private onKeyDown = (e: KeyboardEvent): void => {
     if (!this.enabled) return;
-    if ((e.target as HTMLElement)?.tagName === 'SELECT') return;
+    const tag = (e.target as HTMLElement)?.tagName;
+    if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
     this.callbacks.onFirstGesture();
 
     const k = e.key.toLowerCase();
@@ -162,8 +168,9 @@ export class DesktopInputManager {
     if (this.keys.has('arrowdown')) dz += 1;
     const len = Math.hypot(dx, dz);
     if (len > 0) {
-      dx /= len;
-      dz /= len;
+      const sign = this.mirroredView ? -1 : 1;
+      dx = (dx / len) * sign;
+      dz = (dz / len) * sign;
     }
     this.callbacks.onMoveVector(dx, dz);
   }

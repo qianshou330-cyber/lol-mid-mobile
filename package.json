@@ -8,6 +8,8 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
+    "relay": "node server/local-relay.mjs",
+    "transcode-audio": "node scripts/transcode-ios-audio.mjs",
     "sync-assets": "node scripts/sync-ddragon-assets.mjs",
     "sync-models": "node scripts/sync-lol-models.mjs",
     "sync-world": "node scripts/sync-world-assets.mjs"

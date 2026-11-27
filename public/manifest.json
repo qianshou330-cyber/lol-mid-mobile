@@ -1,0 +1,19 @@
+{
+  "name": "召唤师峡谷 · 5V5 好友开黑 3D MOBA",
+  "short_name": "峡谷开黑 5V5",
+  "description": "手机与电脑跨端 3D 召唤师峡谷 5V5 三路推塔 & 极地大乱斗，支持创建房间发链接直接与朋友联机开黑！",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#091428",
+  "theme_color": "#091428",
+  "icons": [
+    {
+      "src": "./assets/ui/lobby/map_sr.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

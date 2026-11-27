@@ -56,8 +56,16 @@ export class MinimapOverlay {
   private champDeadLoaded = false;
   private cachedTheme: MapTheme | null = null;
   private backdropDirty = true;
+  private mirroredView = false;
   private draggingPeek = false;
   private activePointerId: number | null = null;
+
+  public setMirroredView(mirrored: boolean): void {
+    if (this.mirroredView !== mirrored) {
+      this.mirroredView = mirrored;
+      this.backdropDirty = true;
+    }
+  }
 
   private blueTowerIcon: HTMLCanvasElement | null = null;
   private redTowerIcon: HTMLCanvasElement | null = null;
@@ -153,8 +161,10 @@ export class MinimapOverlay {
     const emitFromEvent = (e: PointerEvent) => {
       const rect = this.canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      const u = Math.max(0.03, Math.min(0.97, (e.clientX - rect.left) / rect.width));
-      const v = Math.max(0.03, Math.min(0.97, (e.clientY - rect.top) / rect.height));
+      const rawU = Math.max(0.03, Math.min(0.97, (e.clientX - rect.left) / rect.width));
+      const rawV = Math.max(0.03, Math.min(0.97, (e.clientY - rect.top) / rect.height));
+      const u = this.mirroredView ? 1 - rawU : rawU;
+      const v = this.mirroredView ? 1 - rawV : rawV;
       if (this.cachedTheme === 'aram') {
         const aramSpan = LANE_HALF_LENGTH * SQRT1_2 * 1.18;
         const wx = ((u - 0.5) / 0.44) * aramSpan;
@@ -250,18 +260,25 @@ export class MinimapOverlay {
     ctx.fillStyle = theme === 'aram' ? '#091829' : '#0b191c';
     ctx.fillRect(0, 0, w, h);
 
+    const drawMapImage = (img: HTMLImageElement, alpha: number) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (this.mirroredView) {
+        ctx.translate(w * 0.5, h * 0.5);
+        ctx.rotate(Math.PI);
+        ctx.drawImage(img, -w * 0.5, -h * 0.5, w, h);
+      } else {
+        ctx.drawImage(img, 0, 0, w, h);
+      }
+      ctx.restore();
+    };
+
     if (theme === 'aram') {
       if (this.aramLoaded) {
-        ctx.save();
-        ctx.globalAlpha = 0.94;
-        ctx.drawImage(this.aramImg, 0, 0, w, h);
-        ctx.restore();
+        drawMapImage(this.aramImg, 0.94);
       }
     } else if (this.srLoaded) {
-      ctx.save();
-      ctx.globalAlpha = 0.96;
-      ctx.drawImage(this.srImg, 0, 0, w, h);
-      ctx.restore();
+      drawMapImage(this.srImg, 0.96);
     }
 
     this.cachedTheme = theme;
@@ -287,10 +304,14 @@ export class MinimapOverlay {
     ctx.drawImage(this.backdropCanvas, 0, 0);
 
     const aramSpan = LANE_HALF_LENGTH * SQRT1_2 * 1.18;
-    const mapX = (wx: number) =>
-      theme === 'aram' ? ((wx / aramSpan) * 0.44 + 0.5) * w : riftWorldToUv(wx, 0).u * w;
-    const mapY = (wz: number) =>
-      theme === 'aram' ? ((wz / aramSpan) * 0.44 + 0.5) * h : riftWorldToUv(0, wz).v * h;
+    const mapX = (wx: number) => {
+      const x = theme === 'aram' ? ((wx / aramSpan) * 0.44 + 0.5) * w : riftWorldToUv(wx, 0).u * w;
+      return this.mirroredView ? w - x : x;
+    };
+    const mapY = (wz: number) => {
+      const y = theme === 'aram' ? ((wz / aramSpan) * 0.44 + 0.5) * h : riftWorldToUv(0, wz).v * h;
+      return this.mirroredView ? h - y : y;
+    };
 
     // 0. Wild Rift Fog of War shadow overlay with feathered vision punch-outs (Summoner's Rift)
     if (theme === 'mid' && visionSources && visionSources.length > 0) {

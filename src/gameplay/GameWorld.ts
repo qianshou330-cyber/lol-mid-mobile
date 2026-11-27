@@ -34,7 +34,7 @@ import {
   worldToLane,
   xpForNextLevel,
 } from '../config/constants';
-import { getRecommendedNextItems } from '../config/items';
+import { getRecommendedNextItems, ITEM_BY_ID } from '../config/items';
 import {
   LANE_LABELS,
   ROLE_META,
@@ -44,11 +44,19 @@ import {
   RIFT_JUNGLE_CLIFFS,
   RIFT_LANE_CLASH_CENTER,
   clampToRiftArena,
-  getBlueRoleGuidancePath,
   getRiftBrushIndex,
   getRiftHeroSpawn,
+  getTeamRoleGuidancePath,
   hitsRiftCliff,
 } from '../config/riftMap';
+import type { TargetPriorityMode } from '../config/playerProfile';
+import type {
+  NetHeroState,
+  NetUnitCompact,
+  NetWorldEvent,
+  RemotePlayerCmd,
+  WorldStatePacket,
+} from '../net/protocol';
 import { getHeroConfig } from '../heroes/heroRegistry';
 import { executeAutoAttack, executeHeroSkill } from '../heroes/skillExecutors';
 import { audioManager, type SfxName } from '../assets/AudioManager';
@@ -78,10 +86,12 @@ import type {
   MinimapVisionCircle,
   PingKind,
   QualityLevel,
+  QuickChatMessage,
   RoleSlotId,
   ScoreboardEntry,
   SecondarySummonerId,
   SummonerSlot,
+  SurrenderVoteState,
   TeamRosterSlot,
 } from '../types/game';
 import { BattlefieldManager, CoreStructureEntity, MinionEntity, TurretEntity } from './BattlefieldManager';
@@ -208,8 +218,38 @@ export class GameWorld implements CombatContext {
   private redDragons = 0;
   private pingRipples: MinimapPingRipple[] = [];
   private pingSeq = 1;
-  private activeBluePing: ActivePingOrder | null = null;
+  private activeTeamPing: Record<Team, ActivePingOrder | null> = { blue: null, red: null };
   private cachedVisionCircles: MinimapVisionCircle[] = [];
+
+  // Dual-perspective & Multiplayer (Offline / Host / Guest) state
+  public netRole: 'offline' | 'host' | 'guest' = 'offline';
+  public localTeam: Team = 'blue';
+  private localPlayerUid = 'hero_blue_0';
+  private targetPriority: TargetPriorityMode = 'low_hp';
+  private netPingMs: number | null = null;
+  private quickChats: QuickChatMessage[] = [];
+  private quickChatSeq = 1;
+  private surrenderVote: SurrenderVoteState | null = null;
+  private surrenderVoters = new Set<string>();
+
+  // Host networking state
+  private remoteHoldAttack = new Map<string, AttackTargetMode>();
+  private remoteMoveTargets = new Map<string, THREE.Vector3>();
+  private remoteLockTargets = new Map<string, string | null>();
+  private hostSyncTimer = 0;
+  private netSeq = 0;
+  private pendingNetEvents: NetWorldEvent[] = [];
+  private onHostBroadcastState?: (packet: WorldStatePacket) => void;
+  private onGuestSendCmd?: (uid: string, cmd: RemotePlayerCmd) => void;
+
+  // Guest interpolation targets
+  private guestHeroTargets = new Map<string, { x: number; z: number; yaw: number; moving: boolean }>();
+  private guestMinionPool = new Map<
+    string,
+    { group: THREE.Group; tx: number; tz: number; team: Team; hp: number; maxHp: number }
+  >();
+  private guestWardPool = new Map<string, THREE.Mesh>();
+  private guestMinionGroup: THREE.Group | null = null;
 
   private fpsSmoothed = 60;
   private hudSyncTimer = 0;
@@ -226,6 +266,22 @@ export class GameWorld implements CombatContext {
     this.jungle = new JungleManager(this.scene);
   }
 
+  public setTargetPriority(mode: TargetPriorityMode): void {
+    this.targetPriority = mode;
+  }
+
+  public setNetPingMs(ms: number | null): void {
+    this.netPingMs = ms;
+  }
+
+  public setNetworkHandlers(handlers: {
+    onHostBroadcastState?: (packet: WorldStatePacket) => void;
+    onGuestSendCmd?: (uid: string, cmd: RemotePlayerCmd) => void;
+  }): void {
+    this.onHostBroadcastState = handlers.onHostBroadcastState;
+    this.onGuestSendCmd = handlers.onGuestSendCmd;
+  }
+
   public async startMatch(
     playerHeroId: HeroId,
     enemyHeroId: HeroId,
@@ -236,6 +292,8 @@ export class GameWorld implements CombatContext {
       playerRole?: RoleSlotId;
       secondarySummoner?: SecondarySummonerId;
       roster?: TeamRosterSlot[];
+      localPlayerUid?: string;
+      netRole?: 'offline' | 'host' | 'guest';
       onProgress?: (pct: number, text: string) => void;
     },
   ): Promise<void> {
@@ -247,22 +305,33 @@ export class GameWorld implements CombatContext {
     this.blueDragons = 0;
     this.redDragons = 0;
     this.pingRipples.length = 0;
-    this.activeBluePing = null;
+    this.activeTeamPing = { blue: null, red: null };
     this.cachedVisionCircles.length = 0;
     this.lockedTargetUid = null;
     this.playerMoveTarget = null;
     this.holdingAttackMode = 'hero';
+    this.quickChats = [];
+    this.surrenderVote = null;
+    this.surrenderVoters.clear();
+    this.pendingNetEvents = [];
+    this.netSeq = 0;
+    this.hostSyncTimer = 0;
+    this.netRole = opts?.netRole ?? 'offline';
     this.currentTheme = theme;
-    const humanRosterRole = opts?.roster?.find((r) => r.isHuman)?.role;
+
+    const targetLocalUid =
+      opts?.localPlayerUid ?? opts?.roster?.find((r) => r.isHuman)?.uid ?? 'hero_blue_0';
+    this.localPlayerUid = targetLocalUid;
+    const localSlot = opts?.roster?.find((r) => r.uid === targetLocalUid) ?? opts?.roster?.find((r) => r.isHuman);
     this.playerRole =
       opts?.playerRole ??
-      humanRosterRole ??
+      localSlot?.role ??
       (opts?.playerLane === 'top' ? 'top' : opts?.playerLane === 'bot' ? 'bot_adc' : 'mid');
-    this.playerLane = opts?.playerLane ?? ROLE_META[this.playerRole].lane;
+    this.playerLane = opts?.playerLane ?? localSlot?.lane ?? ROLE_META[this.playerRole].lane;
     this.renderEngine.clearCameraPeek();
     this.renderEngine.setThemeAtmosphere(theme);
 
-    // Build effective roster (10 heroes for 3-lane Rift 5v5, or 2 heroes for ARAM 1v1)
+    // Build effective roster (10 heroes for 3-lane Rift 5v5, or 2-4 heroes for ARAM)
     const roster: TeamRosterSlot[] =
       opts?.roster && opts.roster.length >= 2
         ? opts.roster
@@ -309,42 +378,63 @@ export class GameWorld implements CombatContext {
     this.battlefield = new BattlefieldManager(this.scene, theme);
     this.jungle.initForTheme(theme === 'mid');
 
-    // Instantiate all heroes (5 Blue + 5 Red in 3-lane Rift, or 1v1 in ARAM)
+    if (this.netRole === 'guest') {
+      this.guestMinionGroup = new THREE.Group();
+      this.scene.add(this.guestMinionGroup);
+    }
+
+    // Instantiate all heroes (5 Blue + 5 Red in 3-lane Rift, or 1v1/2v2 in ARAM)
     let blueIdx = 0;
     let redIdx = 0;
     for (const slot of roster) {
       const cfg = getHeroConfig(slot.heroId);
       let spawnPos: THREE.Vector3;
       if (theme === 'aram') {
-        spawnPos = slot.team === 'blue' ? BLUE_HERO_SPAWN.clone() : RED_HERO_SPAWN.clone();
+        const base = slot.team === 'blue' ? BLUE_HERO_SPAWN.clone() : RED_HERO_SPAWN.clone();
+        const offsetIdx = slot.team === 'blue' ? blueIdx++ : redIdx++;
+        base.x += (offsetIdx % 2 === 0 ? -1 : 1) * offsetIdx * 1.1;
+        base.z += (offsetIdx % 2 === 0 ? 1 : -1) * offsetIdx * 1.1;
+        spawnPos = base;
       } else {
         const teamSlotIdx = slot.team === 'blue' ? blueIdx++ : redIdx++;
         spawnPos = getRiftHeroSpawn(slot.team, teamSlotIdx);
       }
       const entity = new HeroEntity(slot.uid, slot.team, cfg, spawnPos, {
         isHuman: slot.isHuman,
+        peerId: slot.peerId,
         displayName: slot.displayName,
         lane: slot.lane,
         role: slot.role,
+        keystoneId: slot.keystoneId,
       });
       entity.summonerSpells = { D: slot.secondarySummoner, F: 'flash' };
       entity.homeguardTimer = theme === 'mid' ? 12.0 : 8.0;
       this.scene.add(entity.root);
       this.heroes.push(entity);
 
-      if (slot.isHuman) {
+      if (slot.uid === this.localPlayerUid) {
         this.playerHero = entity;
+        this.localTeam = slot.team;
         this.playerLane = slot.lane;
-      } else {
+        this.playerRole = slot.role;
+      }
+
+      if (this.netRole !== 'guest' && !slot.isHuman) {
         this.aiControllers.set(entity.uid, new RiftAIController(slot.lane));
-        if (slot.team === 'red' && (!this.enemyHero || slot.lane === this.playerLane)) {
-          this.enemyHero = entity;
-        }
       }
     }
 
-    if (!this.playerHero) this.playerHero = this.heroes[0];
-    if (!this.enemyHero) this.enemyHero = this.heroes.find((h) => h.team === 'red') ?? this.heroes[1];
+    if (!this.playerHero) {
+      this.playerHero = this.heroes.find((h) => h.isHuman) ?? this.heroes[0];
+      this.localTeam = this.playerHero.team;
+      this.localPlayerUid = this.playerHero.uid;
+      this.playerLane = this.playerHero.assignedLane;
+      this.playerRole = this.playerHero.role;
+    }
+    this.enemyHero =
+      this.heroes.find((h) => h.team !== this.localTeam && h.assignedLane === this.playerLane) ??
+      this.heroes.find((h) => h.team !== this.localTeam) ??
+      this.heroes[1];
 
     // Load all active champion 3D models in parallel with live progress updates
     let loadedCount = 0;
@@ -362,9 +452,9 @@ export class GameWorld implements CombatContext {
       }),
     );
 
-    // Build animated glowing 3D lane/jungle guidance path from Blue Fountain -> Player's chosen role!
+    // Build animated glowing 3D lane/jungle guidance path from player's OWN (Blue or Red) Fountain!
     if (theme === 'mid') {
-      this.buildLaneGuidanceVisual(this.playerRole);
+      this.buildLaneGuidanceVisual(this.localTeam, this.playerRole);
     }
 
     opts?.onProgress?.(100, '欢迎来到召唤师峡谷！');
@@ -375,10 +465,11 @@ export class GameWorld implements CombatContext {
 
     if (theme === 'mid') {
       const roleLabel = ROLE_META[this.playerRole]?.label ?? LANE_LABELS[this.playerLane].name;
+      const sideLabel = this.localTeam === 'red' ? '红方' : '蓝方';
       this.callbacks.onAnnounce(
         this.playerRole === 'roam'
-          ? '全军出击！沿金色指引前往野区刷 Buff 控龙'
-          : `全军出击！沿金色指引前往【${roleLabel}】对线推塔`,
+          ? `全军出击（${sideLabel}）！沿金色指引前往野区刷 Buff 控龙`
+          : `全军出击（${sideLabel}）！沿金色指引前往【${roleLabel}】对线推塔`,
         'gold',
       );
     } else {
@@ -386,9 +477,9 @@ export class GameWorld implements CombatContext {
     }
   }
 
-  private buildLaneGuidanceVisual(role: RoleSlotId): void {
+  private buildLaneGuidanceVisual(team: Team, role: RoleSlotId): void {
     this.disposeLaneGuidanceVisual();
-    const pathPts = getBlueRoleGuidancePath(role);
+    const pathPts = getTeamRoleGuidancePath(team, role);
     this.laneGuidePath = pathPts;
     this.laneGuideActive = true;
     this.laneGuideElapsed = 0;
@@ -551,6 +642,12 @@ export class GameWorld implements CombatContext {
     this.pushHudSnapshot();
   }
 
+  private forwardGuestCmd(cmd: RemotePlayerCmd): boolean {
+    if (this.netRole !== 'guest' || !this.playerHero) return false;
+    this.onGuestSendCmd?.(this.playerHero.uid, cmd);
+    return true;
+  }
+
   public setPlayerMove(dx: number, dz: number): void {
     if (!this.playerHero) return;
     if (Math.hypot(dx, dz) > 0.05) {
@@ -558,6 +655,9 @@ export class GameWorld implements CombatContext {
     }
     this.playerHero.moveInputX = dx;
     this.playerHero.moveInputZ = dz;
+    if (this.netRole === 'guest') {
+      this.onGuestSendCmd?.(this.playerHero.uid, { kind: 'move', dx: Number(dx.toFixed(2)), dz: Number(dz.toFixed(2)) });
+    }
   }
 
   public setPlayerMoveTarget(worldPoint: THREE.Vector3, showRipple = true): void {
@@ -565,17 +665,21 @@ export class GameWorld implements CombatContext {
     const target = worldPoint.clone();
     target.y = 0;
     this.clampToArena(target, this.playerHero.radius);
-    this.playerMoveTarget = target;
-    this.playerHero.cancelRecall();
     if (showRipple) {
       this.vfx.spawnRing(target, 0.14, 0.9, 0x22d3ee, 0.28, './assets/vfx/common/ring.webp');
     }
+    if (this.forwardGuestCmd({ kind: 'move_target', x: Number(target.x.toFixed(2)), z: Number(target.z.toFixed(2)) })) {
+      return;
+    }
+    this.playerMoveTarget = target;
+    this.playerHero.cancelRecall();
   }
 
   public setHoldingAutoAttack(holding: boolean, mode: AttackTargetMode = 'hero'): void {
     this.holdingAutoAttack = holding;
+    if (holding) this.holdingAttackMode = mode;
+    if (this.forwardGuestCmd({ kind: 'attack', holding, mode })) return;
     if (holding) {
-      this.holdingAttackMode = mode;
       this.triggerPlayerAutoAttack(mode);
     }
   }
@@ -584,16 +688,31 @@ export class GameWorld implements CombatContext {
     if (!uid || this.lockedTargetUid === uid) {
       this.lockedTargetUid = null;
     } else {
-      const unit = this.heroes.find((h) => h.uid === uid && h.alive && h.team === 'red' && !h.isStealthed());
+      const unit = this.heroes.find((h) => h.uid === uid && h.alive && h.team !== this.localTeam && !h.isStealthed());
       this.lockedTargetUid = unit ? unit.uid : null;
     }
     this.playSfx('ui_click');
+    if (this.forwardGuestCmd({ kind: 'lock_target', uid: this.lockedTargetUid })) {
+      this.pushHudSnapshot();
+      return;
+    }
     this.pushHudSnapshot();
   }
 
   public triggerPlayerAutoAttack(mode: AttackTargetMode = 'hero'): void {
     const hero = this.playerHero;
     if (!hero || !hero.alive || hero.isStunned()) return;
+    if (this.forwardGuestCmd({ kind: 'attack', holding: true, mode })) {
+      window.setTimeout(() => {
+        if (!this.holdingAutoAttack) this.forwardGuestCmd({ kind: 'attack', holding: false, mode });
+      }, 120);
+      return;
+    }
+    this.executeHeroAutoAttack(hero, mode);
+  }
+
+  private executeHeroAutoAttack(hero: HeroEntity, mode: AttackTargetMode): void {
+    if (!hero.alive || hero.isStunned()) return;
     const target = this.findSmartTarget(hero, hero.getEffectiveAttackRange() + 3.4, mode);
     if (!target) return;
 
@@ -615,6 +734,10 @@ export class GameWorld implements CombatContext {
 
   public triggerPlayerRecall(): void {
     if (!this.playerHero || !this.playerHero.alive) return;
+    if (this.forwardGuestCmd({ kind: 'recall' })) {
+      this.playSfx('recall');
+      return;
+    }
     this.playerMoveTarget = null;
     this.playerHero.moveInputX = 0;
     this.playerHero.moveInputZ = 0;
@@ -624,6 +747,10 @@ export class GameWorld implements CombatContext {
 
   public upgradePlayerSkill(slot: SkillSlot): void {
     if (!this.playerHero) return;
+    if (this.forwardGuestCmd({ kind: 'upgrade', slot })) {
+      this.playSfx('level_up');
+      return;
+    }
     if (this.playerHero.upgradeSkill(slot)) {
       this.playSfx('level_up');
       this.pushHudSnapshot();
@@ -631,11 +758,14 @@ export class GameWorld implements CombatContext {
   }
 
   /** Authentic Wild Rift rule: shop purchase/sale ONLY allowed inside own Fountain or while respawning! */
+  public canHeroUseShop(hero: HeroEntity): boolean {
+    if (!hero.alive) return true;
+    const ownFountain = this.getFountainPosition(hero.team);
+    return hero.position.distanceTo(ownFountain) <= FOUNTAIN_HEAL_RADIUS + 2.8;
+  }
+
   public canPlayerUseShop(): boolean {
-    if (!this.playerHero) return false;
-    if (!this.playerHero.alive) return true;
-    const ownFountain = this.getFountainPosition(this.playerHero.team);
-    return this.playerHero.position.distanceTo(ownFountain) <= FOUNTAIN_HEAL_RADIUS + 2.8;
+    return this.playerHero ? this.canHeroUseShop(this.playerHero) : false;
   }
 
   public buyPlayerItem(item: ItemConfig): boolean {
@@ -644,6 +774,10 @@ export class GameWorld implements CombatContext {
       this.playSfx('ui_cancel');
       this.callbacks.onAnnounce('请回城至泉水（或阵亡复活期间）再购买装备！', 'gold');
       return false;
+    }
+    if (this.forwardGuestCmd({ kind: 'buy', itemId: item.id })) {
+      this.playSfx('gold');
+      return true;
     }
     const res = this.playerHero.buyItem(item);
     if (res.ok) {
@@ -668,6 +802,10 @@ export class GameWorld implements CombatContext {
       this.callbacks.onAnnounce('仅在泉水内或复活期间可出售装备！', 'gold');
       return false;
     }
+    if (this.forwardGuestCmd({ kind: 'sell', slotIndex })) {
+      this.playSfx('gold');
+      return true;
+    }
     const res = this.playerHero.sellItem(slotIndex);
     if (res.ok && res.item) {
       this.playSfx('gold');
@@ -676,6 +814,83 @@ export class GameWorld implements CombatContext {
       return true;
     }
     return false;
+  }
+
+  public sendQuickChat(text: string): void {
+    if (!this.playerHero) return;
+    const clean = text.trim().slice(0, 36);
+    if (!clean) return;
+    if (this.forwardGuestCmd({ kind: 'quick_chat', text: clean })) {
+      this.playSfx('ping_alert');
+      return;
+    }
+    this.pushQuickChatMessage(this.playerHero.displayName, this.playerHero.team, clean);
+  }
+
+  private pushQuickChatMessage(senderName: string, team: Team, text: string): void {
+    const msg: QuickChatMessage = {
+      id: this.quickChatSeq++,
+      senderName,
+      team,
+      text,
+      timestamp: Date.now(),
+    };
+    this.quickChats.push(msg);
+    if (this.quickChats.length > 5) this.quickChats.shift();
+    if (this.netRole === 'host') {
+      this.pendingNetEvents.push({ kind: 'chat', msg });
+    }
+    this.playSfx('ping_alert');
+    this.pushHudSnapshot();
+  }
+
+  public initiateOrVoteSurrender(accept: boolean): void {
+    if (!this.playerHero || this.winner) return;
+    if (this.forwardGuestCmd({ kind: 'surrender_vote', accept })) {
+      return;
+    }
+    this.processSurrenderVote(this.playerHero, accept);
+  }
+
+  private processSurrenderVote(voter: HeroEntity, accept: boolean): void {
+    if (this.winner) return;
+    const teamHumans = this.heroes.filter((h) => h.team === voter.team && h.isHuman && !h.isOfflineBot);
+    const needed = Math.max(1, Math.ceil(teamHumans.length * 0.6));
+    if (!this.surrenderVote || !this.surrenderVote.active) {
+      if (this.elapsedSec < 180) {
+        if (voter === this.playerHero) {
+          this.callbacks.onAnnounce(`开局 3 分钟后方可发起投降投票（剩余 ${Math.ceil(180 - this.elapsedSec)}s）`, 'gold');
+        }
+        return;
+      }
+      this.surrenderVoters.clear();
+      this.surrenderVote = {
+        active: true,
+        team: voter.team,
+        yesCount: 0,
+        noCount: 0,
+        needed,
+        remainingSec: 25,
+        localVoted: false,
+      };
+    }
+    if (this.surrenderVote.team !== voter.team || this.surrenderVoters.has(voter.uid)) return;
+    this.surrenderVoters.add(voter.uid);
+    if (accept) this.surrenderVote.yesCount += 1;
+    else this.surrenderVote.noCount += 1;
+    if (voter === this.playerHero) this.surrenderVote.localVoted = true;
+
+    if (this.surrenderVote.yesCount >= this.surrenderVote.needed) {
+      const winnerTeam: Team = voter.team === 'blue' ? 'red' : 'blue';
+      this.surrenderVote.active = false;
+      this.announce(`${voter.team === 'blue' ? '蓝方' : '红方'}已同意投降，对局结束！`, 'gold');
+      this.finishMatch(winnerTeam);
+    } else if (this.surrenderVote.noCount > teamHumans.length - this.surrenderVote.needed) {
+      this.surrenderVote = null;
+      this.surrenderVoters.clear();
+      this.announce('投降投票未通过，继续战斗！', 'gold');
+    }
+    this.pushHudSnapshot();
   }
 
   public handleSkillAimUpdate(slot: SkillSlot, aim: SkillAimState): void {
@@ -694,6 +909,20 @@ export class GameWorld implements CombatContext {
 
     if (aim.isCancelling) {
       this.playSfx('ui_cancel');
+      return;
+    }
+
+    if (
+      this.forwardGuestCmd({
+        kind: 'skill',
+        slot,
+        dirX: Number(aim.dirX.toFixed(3)),
+        dirZ: Number(aim.dirZ.toFixed(3)),
+        distanceRatio: Number(aim.distanceRatio.toFixed(2)),
+        isQuickTap: aim.isQuickTap,
+      })
+    ) {
+      if (slot === 'R') audioManager.playHeroSignatureSfx(hero.config.id);
       return;
     }
 
@@ -725,6 +954,7 @@ export class GameWorld implements CombatContext {
     let dirZ = Math.cos(hero.facingYaw);
     let targetX = hero.position.x + dirX * Math.min(skill.range, 6);
     let targetZ = hero.position.z + dirZ * Math.min(skill.range, 6);
+    let ratio = 0.7;
 
     if (worldPoint) {
       const dx = worldPoint.x - hero.position.x;
@@ -735,8 +965,23 @@ export class GameWorld implements CombatContext {
         dirZ = dz / dist;
       }
       const clampedDist = Math.min(dist, skill.range);
+      ratio = Math.min(1, clampedDist / Math.max(1, skill.range));
       targetX = hero.position.x + dirX * clampedDist;
       targetZ = hero.position.z + dirZ * clampedDist;
+    }
+
+    if (
+      this.forwardGuestCmd({
+        kind: 'skill',
+        slot,
+        dirX: Number(dirX.toFixed(3)),
+        dirZ: Number(dirZ.toFixed(3)),
+        distanceRatio: Number(ratio.toFixed(2)),
+        isQuickTap: !worldPoint,
+      })
+    ) {
+      if (slot === 'R') audioManager.playHeroSignatureSfx(hero.config.id);
+      return;
     }
 
     const smartTarget = this.findSmartTarget(hero, skill.range + 1.5);
@@ -917,6 +1162,18 @@ export class GameWorld implements CombatContext {
       }
       ratio = 1;
     }
+    if (
+      this.forwardGuestCmd({
+        kind: 'summoner',
+        slot,
+        dirX: Number(dirX.toFixed(3)),
+        dirZ: Number(dirZ.toFixed(3)),
+        distanceRatio: Number(ratio.toFixed(2)),
+        isQuickTap: aim.isQuickTap,
+      })
+    ) {
+      return;
+    }
     this.executeSummonerSpell(hero, slot, dirX, dirZ, ratio);
   }
 
@@ -936,6 +1193,18 @@ export class GameWorld implements CombatContext {
         dirZ = dz / dist;
         ratio = Math.min(1, Math.max(0.35, dist / FLASH_INDICATOR_CFG.range));
       }
+    }
+    if (
+      this.forwardGuestCmd({
+        kind: 'summoner',
+        slot,
+        dirX: Number(dirX.toFixed(3)),
+        dirZ: Number(dirZ.toFixed(3)),
+        distanceRatio: Number(ratio.toFixed(2)),
+        isQuickTap: !worldPoint,
+      })
+    ) {
+      return;
     }
     this.executeSummonerSpell(hero, slot, dirX, dirZ, ratio);
   }
@@ -1122,7 +1391,7 @@ export class GameWorld implements CombatContext {
       enemyHero &&
       enemyHero.alive &&
       !enemyHero.isStealthed() &&
-      !(hero.team === 'blue' && enemyHero.fogHidden) &&
+      !(hero.team === this.localTeam && enemyHero.fogHidden) &&
       enemyHero.position.distanceTo(hero.position) <= SUMMONER_SMITE_RANGE + enemyHero.radius
     ) {
       return enemyHero;
@@ -1133,7 +1402,7 @@ export class GameWorld implements CombatContext {
       let bestMinion: MinionEntity | null = null;
       let bestDist = Infinity;
       for (const m of this.battlefield.minions) {
-        if (!m.alive || m.team === hero.team || (hero.team === 'blue' && m.fogHidden)) continue;
+        if (!m.alive || m.team === hero.team || (hero.team === this.localTeam && m.fogHidden)) continue;
         const d = m.position.distanceTo(hero.position);
         if (d <= SUMMONER_SMITE_RANGE + m.radius && d < bestDist) {
           bestDist = d;
@@ -1149,14 +1418,27 @@ export class GameWorld implements CombatContext {
   public placePlayerWard(): void {
     const p = this.playerHero;
     if (!p || !p.alive) return;
+    if (this.forwardGuestCmd({ kind: 'ward' })) {
+      this.playSfx('ward_place');
+      return;
+    }
+    this.placeHeroWard(p);
+  }
+
+  private placeHeroWard(p: HeroEntity): void {
+    if (!p.alive) return;
     if (this.currentTheme !== 'mid') {
-      this.vfx.spawnPopup(p.position, '大乱斗模式无需插眼', 'status');
-      this.playSfx('ui_cancel');
+      if (p === this.playerHero) {
+        this.vfx.spawnPopup(p.position, '大乱斗模式无需插眼', 'status');
+        this.playSfx('ui_cancel');
+      }
       return;
     }
     if (p.wardCharges <= 0) {
-      this.vfx.spawnPopup(p.position, `饰品眼充能中 (${Math.ceil(p.wardCooldown)}s)`, 'status');
-      this.playSfx('ui_cancel');
+      if (p === this.playerHero) {
+        this.vfx.spawnPopup(p.position, `饰品眼充能中 (${Math.ceil(p.wardCooldown)}s)`, 'status');
+        this.playSfx('ui_cancel');
+      }
       return;
     }
 
@@ -1181,22 +1463,34 @@ export class GameWorld implements CombatContext {
       p.wardCooldown = WARD_COOLDOWN_SEC;
     }
     this.jungle.placeWard(p.uid, p.team, targetPos);
-    this.vfx.spawnRing(targetPos, 0.3, 4.2, 0x38bdf8, 0.45, './assets/vfx/common/ring.webp');
-    this.vfx.spawnPopup(targetPos, '放置侦查守卫 (90s)', 'status');
-    this.playSfx('ward_place');
-    this.pushHudSnapshot();
+    const wardColor = p.team === 'blue' ? 0x38bdf8 : 0xf43f5e;
+    this.vfx.spawnRing(targetPos, 0.3, 4.2, wardColor, 0.45, './assets/vfx/common/ring.webp');
+    if (this.netRole === 'host') {
+      this.pendingNetEvents.push({ kind: 'ring', x: targetPos.x, z: targetPos.z, r0: 0.3, r1: 4.2, color: wardColor, dur: 0.45 });
+    }
+    if (p === this.playerHero) {
+      this.vfx.spawnPopup(targetPos, '放置侦查守卫 (90s)', 'status');
+      this.playSfx('ward_place');
+      this.pushHudSnapshot();
+    }
   }
 
   /** Broadcasts a Wild Rift tactical ping (minimap ripple + 3D beacon + AI teammate rally response!) */
   public triggerPlayerPing(kind: PingKind, worldX?: number, worldZ?: number): void {
     const p = this.playerHero;
     if (!p) return;
+    if (this.forwardGuestCmd({ kind: 'ping', pingKind: kind, x: worldX, z: worldZ })) {
+      this.playSfx('ping_alert');
+      return;
+    }
+    this.triggerHeroPing(p, kind, worldX, worldZ);
+  }
 
+  private triggerHeroPing(p: HeroEntity, kind: PingKind, worldX?: number, worldZ?: number): void {
     let tx = worldX ?? p.position.x;
     let tz = worldZ ?? p.position.z;
 
     if (kind === 'assist' && this.currentTheme === 'mid') {
-      // Smart Objective Ping: prioritize live Dragon or Baron pit!
       const liveBoss =
         this.jungle.getAliveMonsters().find((m) => m.campKind === 'dragon') ??
         this.jungle.getAliveMonsters().find((m) => m.campKind === 'baron');
@@ -1210,7 +1504,7 @@ export class GameWorld implements CombatContext {
           tz = dragonSpec.pos.z;
         }
       }
-    } else if (worldX === undefined && worldZ === undefined) {
+    } else if (worldX === undefined && worldZ === undefined && p === this.playerHero) {
       const focus = this.renderEngine.getCameraFocus();
       tx = focus.x;
       tz = focus.z;
@@ -1230,20 +1524,25 @@ export class GameWorld implements CombatContext {
     };
 
     const pingPos = new THREE.Vector3(tx, 0, tz);
-    this.vfx.spawnRing(pingPos, 0.5, 4.8, colorByKind[kind], 0.85, './assets/vfx/common/ring.webp');
-    this.pingRipples.push({ id: this.pingSeq++, kind, x: tx, z: tz, age: 0, duration: 3.2 });
-    if (this.pingRipples.length > 8) this.pingRipples.shift();
-
-    this.activeBluePing = {
+    this.activeTeamPing[p.team] = {
       kind,
       x: tx,
       z: tz,
       remaining: kind === 'retreat' ? 6.5 : 15.0,
     };
 
-    this.playSfx('ping_alert');
-    this.callbacks.onAnnounce(labelByKind[kind], kind === 'attack' ? 'red' : kind === 'retreat' ? 'gold' : 'blue');
-    this.pushHudSnapshot();
+    if (this.netRole === 'host') {
+      this.pendingNetEvents.push({ kind: 'ping', pingKind: kind, team: p.team, x: tx, z: tz });
+    }
+
+    if (p.team === this.localTeam) {
+      this.vfx.spawnRing(pingPos, 0.5, 4.8, colorByKind[kind], 0.85, './assets/vfx/common/ring.webp');
+      this.pingRipples.push({ id: this.pingSeq++, kind, x: tx, z: tz, age: 0, duration: 3.2 });
+      if (this.pingRipples.length > 8) this.pingRipples.shift();
+      this.playSfx('ping_alert');
+      this.callbacks.onAnnounce(`${p.displayName} ${labelByKind[kind]}`, kind === 'attack' ? 'red' : kind === 'retreat' ? 'gold' : 'blue');
+      this.pushHudSnapshot();
+    }
   }
 
   public setMinimapPeek(worldX: number, worldZ: number): void {
@@ -1261,15 +1560,16 @@ export class GameWorld implements CombatContext {
   ): CombatUnit | null {
     const enemies = this.getEnemyUnits(hero.team);
 
-    // 1. Honor explicit Wild Rift Portrait Lock on 'hero' mode when player has locked a visible enemy champion!
-    if (hero === this.playerHero && mode === 'hero' && this.lockedTargetUid) {
+    // 1. Honor explicit Wild Rift Portrait Lock on 'hero' mode when a human player locked an enemy!
+    const lockUid = hero === this.playerHero ? this.lockedTargetUid : this.remoteLockTargets.get(hero.uid) ?? null;
+    if (mode === 'hero' && lockUid) {
       const locked = enemies.find(
         (u) =>
-          u.uid === this.lockedTargetUid &&
+          u.uid === lockUid &&
           u.alive &&
           !u.isStealthed() &&
           !u.isUntargetable() &&
-          !(u instanceof HeroEntity && u.fogHidden) &&
+          !(hero.team === this.localTeam && u instanceof HeroEntity && u.fogHidden) &&
           u.position.distanceTo(hero.position) <= maxRange + u.radius,
       );
       if (locked) return locked;
@@ -1277,11 +1577,12 @@ export class GameWorld implements CombatContext {
 
     let best: CombatUnit | null = null;
     let bestScore = Infinity;
+    const hpWeight = hero === this.playerHero && this.targetPriority === 'nearest' ? 0.5 : 3.5;
 
     for (let i = 0; i < enemies.length; i++) {
       const u = enemies[i];
       if (!u.alive || u.isStealthed() || u.isUntargetable()) continue;
-      if (hero.team === 'blue' && ((u instanceof HeroEntity && u.fogHidden) || (u instanceof MinionEntity && u.fogHidden))) {
+      if (hero.team === this.localTeam && ((u instanceof HeroEntity && u.fogHidden) || (u instanceof MinionEntity && u.fogHidden))) {
         continue;
       }
       if (isStructureKind(u.kind) && this.isStructureInvulnerable(u)) continue;
@@ -1292,20 +1593,17 @@ export class GameWorld implements CombatContext {
       let score: number;
 
       if (mode === 'minion') {
-        // Last-hit button (X): strictly prioritize minions, jungle monsters & summons!
         if (u.kind === 'minion') score = d - 16 + hpRatio * 4.5 - (u.hp <= hero.getAttackDamage() * 1.15 ? 8 : 0);
         else if (u.kind === 'monster') score = d - 15 + hpRatio * 4.0;
         else if (u.kind === 'summon') score = d - 10 + hpRatio * 3;
         else if (u.kind === 'hero') score = d + 12;
         else score = d + 16;
       } else if (mode === 'turret') {
-        // Push-turret button (C): strictly prioritize attackable Turrets / Inhibitors / Nexus!
         if (isStructureKind(u.kind)) score = d - 24;
         else if (u.kind === 'minion') score = d + 6;
         else score = d + 14;
       } else {
-        // Default main attack (A): Wild Rift low-HP champion priority, also targets nearby monsters/minions cleanly
-        if (u.kind === 'hero') score = d - 10 + hpRatio * 3.5;
+        if (u.kind === 'hero') score = d - 10 + hpRatio * hpWeight;
         else if (u.kind === 'monster') score = d - 2 + hpRatio * 2.5;
         else if (u.kind === 'minion') score = d + hpRatio * 3;
         else if (u.kind === 'summon') score = d + 1;
@@ -1350,7 +1648,6 @@ export class GameWorld implements CombatContext {
             );
             this.playSfx('turret_shot');
           }
-          // Direct fountain execution bypassing invulnerability shields
           u.hp = Math.max(0, u.hp - dmg);
           if (this.isNearCamera(u.position, 35)) {
             this.vfx.spawnPopup(u.position, `${dmg}`, 'true');
@@ -1358,13 +1655,13 @@ export class GameWorld implements CombatContext {
           if (u.hp <= 0) {
             this.handleUnitDeath(u, u);
           }
-          break; // Fountain laser focuses one invader per tick
+          break;
         }
       }
     }
   }
 
-  /** Computes Wild Rift Fog of War, Brush Stealth hiding, Scuttle Shrine speed, & Baron minion empower */
+  /** Computes Wild Rift Fog of War, Brush Stealth hiding, Scuttle Shrine speed, & Baron minion empower for localTeam */
   private updateFogAndVision(): void {
     const vc = this.cachedVisionCircles;
     vc.length = 0;
@@ -1380,7 +1677,8 @@ export class GameWorld implements CombatContext {
       return;
     }
 
-    const blueBrushSet = new Set<number>();
+    const viewerTeam = this.localTeam;
+    const viewerBrushSet = new Set<number>();
     const baronHeroesBlue: HeroEntity[] = [];
     const baronHeroesRed: HeroEntity[] = [];
 
@@ -1394,24 +1692,23 @@ export class GameWorld implements CombatContext {
       if (this.jungle.isPointInAlliedShrine(h.team, h.position)) {
         h.shrineSpeedTimer = Math.max(h.shrineSpeedTimer, 1.5);
       }
-      if (h.team === 'blue') {
+      if (h.team === viewerTeam) {
         vc.push({ x: h.position.x, z: h.position.z, radius: HERO_VISION_RADIUS });
-        if (h.inBrushIndex >= 0) blueBrushSet.add(h.inBrushIndex);
+        if (h.inBrushIndex >= 0) viewerBrushSet.add(h.inBrushIndex);
       }
     }
 
     if (this.battlefield) {
       for (const s of this.battlefield.getAllStructures()) {
-        if (s.alive && s.team === 'blue') {
+        if (s.alive && s.team === viewerTeam) {
           vc.push({ x: s.position.x, z: s.position.z, radius: STRUCTURE_VISION_RADIUS });
         }
       }
       for (const m of this.battlefield.minions) {
         if (!m.alive) continue;
-        if (m.team === 'blue') {
+        if (m.team === viewerTeam) {
           vc.push({ x: m.position.x, z: m.position.z, radius: MINION_VISION_RADIUS });
         }
-        // Baron Hand empower for nearby allied lane minions!
         const baronList = m.team === 'blue' ? baronHeroesBlue : baronHeroesRed;
         let emp = false;
         for (let k = 0; k < baronList.length; k++) {
@@ -1424,15 +1721,15 @@ export class GameWorld implements CombatContext {
       }
     }
 
-    // Add placed Blue Stealth Wards & Scuttle Shrines (+ detect warded brushes!)
-    this.jungle.collectTeamVisionCircles('blue', vc);
+    // Add placed viewerTeam Stealth Wards & Scuttle Shrines (+ detect warded brushes!)
+    this.jungle.collectTeamVisionCircles(viewerTeam, vc);
     for (const w of this.jungle.wards) {
-      if (w.team !== 'blue') continue;
+      if (w.team !== viewerTeam) continue;
       const bIdx = getRiftBrushIndex(w.position);
-      if (bIdx >= 0) blueBrushSet.add(bIdx);
+      if (bIdx >= 0) viewerBrushSet.add(bIdx);
     }
 
-    const inBlueVision = (x: number, z: number): boolean => {
+    const inViewerVision = (x: number, z: number): boolean => {
       for (let i = 0; i < vc.length; i++) {
         const c = vc[i];
         const dx = x - c.x;
@@ -1442,10 +1739,10 @@ export class GameWorld implements CombatContext {
       return false;
     };
 
-    // Hide enemy heroes outside Blue vision OR hidden inside an unwarded stealth brush!
+    // Hide enemy heroes outside viewerTeam vision OR concealed inside an unwarded stealth brush!
     for (let i = 0; i < this.heroes.length; i++) {
       const h = this.heroes[i];
-      if (h.team === 'blue') {
+      if (h.team === viewerTeam) {
         h.fogHidden = false;
         continue;
       }
@@ -1457,11 +1754,10 @@ export class GameWorld implements CombatContext {
         h.fogHidden = false;
         continue;
       }
-      const spottedByCircle = inBlueVision(h.position.x, h.position.z);
+      const spottedByCircle = inViewerVision(h.position.x, h.position.z);
       if (!spottedByCircle) {
         h.fogHidden = true;
-      } else if (h.inBrushIndex >= 0 && !blueBrushSet.has(h.inBrushIndex)) {
-        // Enemy is concealed in an unwarded stealth brush unless a Blue hero/ward enters the same brush!
+      } else if (h.inBrushIndex >= 0 && !viewerBrushSet.has(h.inBrushIndex)) {
         h.fogHidden = true;
       } else {
         h.fogHidden = false;
@@ -1470,10 +1766,10 @@ export class GameWorld implements CombatContext {
 
     if (this.battlefield) {
       for (const m of this.battlefield.minions) {
-        if (m.team === 'blue') {
+        if (m.team === viewerTeam) {
           m.fogHidden = false;
         } else {
-          m.fogHidden = !inBlueVision(m.position.x, m.position.z);
+          m.fogHidden = !inViewerVision(m.position.x, m.position.z);
         }
       }
     }
@@ -1491,20 +1787,90 @@ export class GameWorld implements CombatContext {
     const camFocus = this.renderEngine.getCameraFocus();
     this.vfx.setCullCenter(new THREE.Vector3(camFocus.x, 0, camFocus.z), 34);
 
+    // Guest multiplayer client: smoothly interpolate authoritative Host snapshots at 60fps
+    if (this.netRole === 'guest') {
+      for (let i = 0; i < this.pingRipples.length - 1 + 1; i++) {
+        // handled below
+      }
+      for (let i = this.pingRipples.length - 1; i >= 0; i--) {
+        this.pingRipples[i].age += dt;
+        if (this.pingRipples[i].age >= this.pingRipples[i].duration) this.pingRipples.splice(i, 1);
+      }
+      const alpha = 1 - Math.exp(-15 * dt);
+      const heroPosList: THREE.Vector3[] = [];
+      for (let i = 0; i < this.heroes.length; i++) {
+        const h = this.heroes[i];
+        const tgt = this.guestHeroTargets.get(h.uid);
+        if (tgt) {
+          h.position.x += (tgt.x - h.position.x) * alpha;
+          h.position.z += (tgt.z - h.position.z) * alpha;
+          const dyaw = Math.atan2(Math.sin(tgt.yaw - h.facingYaw), Math.cos(tgt.yaw - h.facingYaw));
+          h.facingYaw += dyaw * alpha;
+          h.root.position.set(h.position.x, 0, h.position.z);
+          h.root.rotation.y = h.facingYaw;
+          if (h.alive) {
+            h.animator?.playLoop(tgt.moving ? 'run' : 'idle');
+          }
+        }
+        h.root.visible = h.alive && !h.fogHidden;
+        if (this.isNearCamera(h.position, 42)) h.animator?.update(dt);
+        if (h.alive) heroPosList.push(h.position);
+      }
+      for (const mp of this.guestMinionPool.values()) {
+        const dx = mp.tx - mp.group.position.x;
+        const dz = mp.tz - mp.group.position.z;
+        if (dx * dx + dz * dz > 0.0004) {
+          mp.group.rotation.y = Math.atan2(dx, dz);
+        }
+        mp.group.position.x += dx * alpha;
+        mp.group.position.z += dz * alpha;
+      }
+      this.updateFogAndVision();
+      this.updateLaneGuidance(dt);
+      if (this.activeAimSlot || this.activeSummonerSlot) {
+        this.updateCastIndicatorVisual();
+      }
+      this.mapHandle?.update?.(dt, heroPosList);
+      this.vfx.update(dt);
+      this.renderEngine.followTarget(this.playerHero.position, dt);
+      this.renderEngine.tickDynamicGovernor(rawDt);
+      this.renderEngine.render();
+
+      this.hudSyncTimer += dt;
+      if (this.hudSyncTimer >= 0.08) {
+        this.hudSyncTimer = 0;
+        this.pushHudSnapshot();
+      }
+      return;
+    }
+
     if (!this.winner) {
       this.elapsedSec += dt;
       this.rebuildUnitCache();
 
-      // Tick Ping ripples & active AI Ping rally order
+      // Tick Ping ripples & active Blue/Red AI Ping rally orders
       for (let i = this.pingRipples.length - 1; i >= 0; i--) {
         this.pingRipples[i].age += dt;
         if (this.pingRipples[i].age >= this.pingRipples[i].duration) {
           this.pingRipples.splice(i, 1);
         }
       }
-      if (this.activeBluePing) {
-        this.activeBluePing.remaining -= dt;
-        if (this.activeBluePing.remaining <= 0) this.activeBluePing = null;
+      for (const team of ['blue', 'red'] as Team[]) {
+        const ord = this.activeTeamPing[team];
+        if (ord) {
+          ord.remaining -= dt;
+          if (ord.remaining <= 0) this.activeTeamPing[team] = null;
+        }
+      }
+
+      // Tick Surrender vote countdown
+      if (this.surrenderVote && this.surrenderVote.active) {
+        this.surrenderVote.remainingSec -= dt;
+        if (this.surrenderVote.remainingSec <= 0) {
+          this.surrenderVote = null;
+          this.surrenderVoters.clear();
+          this.announce('投降投票超时未通过，继续战斗！', 'gold');
+        }
       }
 
       // Auto-clear Portrait Lock if target died, stealthed, entered Fog/Brush, or left 16.5-unit lock range
@@ -1532,7 +1898,37 @@ export class GameWorld implements CombatContext {
       }
 
       if (this.holdingAutoAttack && this.playerHero.alive && this.playerHero.attackCooldown <= 0) {
-        this.triggerPlayerAutoAttack(this.holdingAttackMode);
+        this.executeHeroAutoAttack(this.playerHero, this.holdingAttackMode);
+      }
+
+      // Execute held auto-attacks & click-move steering for remote human friends (Host mode)
+      for (const [uid, mode] of this.remoteHoldAttack.entries()) {
+        const h = this.heroes.find((x) => x.uid === uid);
+        if (h && h.alive && h.attackCooldown <= 0) {
+          this.executeHeroAutoAttack(h, mode);
+        }
+      }
+      for (const [uid, tgt] of this.remoteMoveTargets.entries()) {
+        const h = this.heroes.find((x) => x.uid === uid);
+        if (!h || !h.alive || h.recalling) {
+          this.remoteMoveTargets.delete(uid);
+          if (h) {
+            h.moveInputX = 0;
+            h.moveInputZ = 0;
+          }
+          continue;
+        }
+        const mdx = tgt.x - h.position.x;
+        const mdz = tgt.z - h.position.z;
+        const mDist = Math.hypot(mdx, mdz);
+        if (mDist <= 0.45) {
+          this.remoteMoveTargets.delete(uid);
+          h.moveInputX = 0;
+          h.moveInputZ = 0;
+        } else {
+          h.moveInputX = mdx / mDist;
+          h.moveInputZ = mdz / mDist;
+        }
       }
 
       // Update Fog of War & Vision before heroes/minions refresh visibility!
@@ -1576,7 +1972,7 @@ export class GameWorld implements CombatContext {
       // Broadcast any respawned lane Inhibitors (180s respawn!)
       const respawnedInhibs = this.battlefield.consumeRespawnedInhibitors();
       for (const inh of respawnedInhibs) {
-        this.callbacks.onAnnounce(`${inh.name} 已重生！敌方该路超级兵已停止刷新`, inh.team);
+        this.announce(`${inh.name} 已重生！敌方该路超级兵已停止刷新`, inh.team);
       }
 
       this.projectiles.update(dt, this);
@@ -1601,6 +1997,15 @@ export class GameWorld implements CombatContext {
       }
 
       this.mapHandle?.update?.(dt, heroPosList);
+    }
+
+    // Host broadcasts compressed authoritative state snapshot at 20Hz
+    if (this.netRole === 'host' && this.onHostBroadcastState) {
+      this.hostSyncTimer += dt;
+      if (this.hostSyncTimer >= 0.05) {
+        this.hostSyncTimer = 0;
+        this.onHostBroadcastState(this.packWorldStatePacket());
+      }
     }
 
     this.vfx.update(dt);
@@ -1684,6 +2089,9 @@ export class GameWorld implements CombatContext {
     this.castIndicator.hide();
     this.holdingAutoAttack = false;
     this.playSfx('kill');
+    if (this.netRole === 'host' && this.onHostBroadcastState) {
+      this.onHostBroadcastState(this.packWorldStatePacket());
+    }
     const snap = this.buildHudSnapshot();
     this.callbacks.onMatchEnd(winner, snap);
   }
@@ -1713,7 +2121,7 @@ export class GameWorld implements CombatContext {
   }
 
   public getActivePingOrder(team: Team): ActivePingOrder | null {
-    return team === 'blue' ? this.activeBluePing : null;
+    return this.activeTeamPing[team];
   }
 
   public isStructureInvulnerable(unit: CombatUnit): boolean {
@@ -1867,7 +2275,7 @@ export class GameWorld implements CombatContext {
   }
 
   public getAlliedHero(team: Team): CombatUnit | null {
-    if (team === 'blue' && this.playerHero) return this.playerHero;
+    if (team === this.localTeam && this.playerHero) return this.playerHero;
     return this.heroes.find((h) => h.team === team) ?? null;
   }
 
@@ -1978,6 +2386,73 @@ export class GameWorld implements CombatContext {
       target.triggerHitFlash();
     } else if (target instanceof JungleMonsterEntity) {
       target.notifyAttackedBy(attacker.uid);
+    }
+
+    // Record accurate post-match 10-player damage/tank/turret telemetry!
+    if (finalDmg > 0) {
+      if (target instanceof HeroEntity) {
+        target.damageTaken += finalDmg;
+        if (attacker instanceof HeroEntity && attacker.team !== target.team) {
+          attacker.damageDealtToHeroes += finalDmg;
+        }
+      } else if (isStructureKind(target.kind) && attacker instanceof HeroEntity) {
+        attacker.turretDamage += finalDmg;
+      }
+    }
+
+    // Execute 4 Wild Rift Keystones on Hero-vs-Hero combat (guarded against recursive procs!)
+    if (
+      finalDmg > 0 &&
+      attacker instanceof HeroEntity &&
+      target instanceof HeroEntity &&
+      attacker.team !== target.team &&
+      opts?.skillTag !== 'keystone_proc'
+    ) {
+      if (attacker.keystoneId === 'conqueror') {
+        attacker.conquerorStacks = Math.min(5, attacker.conquerorStacks + 1);
+        attacker.conquerorTimer = 6.0;
+        if (attacker.conquerorStacks >= 5) {
+          attacker.heal(Math.max(4, Math.round(finalDmg * 0.08)));
+        }
+      } else if (attacker.keystoneId === 'lethal_tempo' && opts?.isAutoAttack) {
+        attacker.lethalStacks = Math.min(5, attacker.lethalStacks + 1);
+        attacker.lethalTimer = 6.0;
+      } else if (attacker.keystoneId === 'electrocute' && attacker.electrocuteCd <= 0) {
+        if (attacker.electrocuteTargetUid !== target.uid) {
+          attacker.electrocuteTargetUid = target.uid;
+          attacker.electrocuteHits = 1;
+          attacker.electrocuteWindow = 3.0;
+        } else {
+          attacker.electrocuteHits += 1;
+          attacker.electrocuteWindow = 3.0;
+        }
+        if (attacker.electrocuteHits >= 3) {
+          attacker.electrocuteCd = 16.0;
+          attacker.electrocuteHits = 0;
+          attacker.electrocuteTargetUid = '';
+          const burst = Math.round(40 + attacker.level * 11 + attacker.getAttackDamage() * 0.35 + attacker.getAbilityPower() * 0.25);
+          this.vfx.spawnRing(target.position, 0.3, 2.4, 0xef4444, 0.35, './assets/vfx/common/shockwave.webp');
+          this.vfx.spawnPopup(target.position, `电刑 ${burst}!`, 'magic', true);
+          if (this.netRole === 'host') {
+            this.pendingNetEvents.push({ kind: 'ring', x: target.position.x, z: target.position.z, r0: 0.3, r1: 2.4, color: 0xef4444, dur: 0.35 });
+            this.pendingNetEvents.push({ kind: 'popup', x: target.position.x, z: target.position.z, text: `电刑 ${burst}!`, style: 'magic' });
+          }
+          this.dealDamage(attacker, target, burst, attacker.bonusAp > attacker.bonusAd ? 'magic' : 'physical', {
+            skillTag: 'keystone_proc',
+            suppressPopup: true,
+          });
+        }
+      } else if (attacker.keystoneId === 'grasp' && opts?.isAutoAttack && attacker.graspCd <= 0) {
+        attacker.graspCd = 4.0;
+        const graspDmg = Math.round(attacker.maxHp * 0.04);
+        const graspHeal = Math.round(attacker.maxHp * 0.025);
+        attacker.graspBonusHp += 8;
+        attacker.recomputeStats(false);
+        attacker.heal(graspHeal);
+        this.vfx.spawnRing(attacker.position, 0.3, 1.9, 0x22c55e, 0.32);
+        this.vfx.spawnPopup(attacker.position, `+${graspHeal} 不灭`, 'heal');
+        this.dealDamage(attacker, target, graspDmg, 'magic', { skillTag: 'keystone_proc', suppressPopup: true });
+      }
     }
 
     target.hp = Math.max(0, target.hp - finalDmg);
@@ -2296,12 +2771,471 @@ export class GameWorld implements CombatContext {
   }
 
   public announce(text: string, tone: 'gold' | 'blue' | 'red' = 'gold'): void {
+    if (this.netRole === 'host') {
+      this.pendingNetEvents.push({ kind: 'announce', text, tone });
+    }
     this.callbacks.onAnnounce(text, tone);
+  }
+
+  /** Host executes an authoritative remote player command from a connected friend */
+  public applyRemotePlayerCommand(uid: string, cmd: RemotePlayerCmd): void {
+    if (this.netRole !== 'host' || this.winner) return;
+    const hero = this.heroes.find((h) => h.uid === uid);
+    if (!hero) return;
+
+    switch (cmd.kind) {
+      case 'move':
+        if (Math.hypot(cmd.dx, cmd.dz) > 0.05) this.remoteMoveTargets.delete(uid);
+        hero.moveInputX = Math.max(-1, Math.min(1, cmd.dx));
+        hero.moveInputZ = Math.max(-1, Math.min(1, cmd.dz));
+        break;
+      case 'move_target': {
+        const pt = new THREE.Vector3(cmd.x, 0, cmd.z);
+        this.clampToArena(pt, hero.radius);
+        this.remoteMoveTargets.set(uid, pt);
+        hero.cancelRecall();
+        break;
+      }
+      case 'attack':
+        if (cmd.holding) {
+          this.remoteHoldAttack.set(uid, cmd.mode);
+          this.executeHeroAutoAttack(hero, cmd.mode);
+        } else {
+          this.remoteHoldAttack.delete(uid);
+        }
+        break;
+      case 'skill': {
+        if (!hero.alive) return;
+        const aim: SkillAimState = {
+          slot: cmd.slot,
+          dirX: cmd.dirX,
+          dirZ: cmd.dirZ,
+          distanceRatio: cmd.distanceRatio,
+          isQuickTap: cmd.isQuickTap,
+          isCancelling: false,
+        };
+        const resolved = this.resolveAimTarget(hero, cmd.slot, aim);
+        const ok = executeHeroSkill(
+          hero,
+          {
+            slot: cmd.slot,
+            dirX: resolved.dirX,
+            dirZ: resolved.dirZ,
+            targetX: resolved.targetX,
+            targetZ: resolved.targetZ,
+            targetUnit: resolved.targetUnit,
+            isSmartCast: cmd.isQuickTap,
+          },
+          this,
+        );
+        if (ok) {
+          this.pendingNetEvents.push({
+            kind: 'ring',
+            x: hero.position.x,
+            z: hero.position.z,
+            r0: 0.35,
+            r1: 2.3,
+            color: hero.config.skills[cmd.slot].vfxColor,
+            dur: 0.32,
+          });
+        }
+        break;
+      }
+      case 'summoner':
+        if (hero.alive) {
+          this.executeSummonerSpell(hero, cmd.slot, cmd.dirX, cmd.dirZ, cmd.distanceRatio);
+        }
+        break;
+      case 'upgrade':
+        hero.upgradeSkill(cmd.slot);
+        break;
+      case 'buy': {
+        if (!this.canHeroUseShop(hero)) return;
+        const item = ITEM_BY_ID.get(cmd.itemId);
+        if (item) {
+          const res = hero.buyItem(item);
+          if (res.ok) {
+            this.pendingNetEvents.push({
+              kind: 'popup',
+              x: hero.position.x,
+              z: hero.position.z,
+              text: `${res.synthesized ? '合成' : '购买'} ${item.name}`,
+              style: 'gold',
+            });
+          }
+        }
+        break;
+      }
+      case 'sell':
+        if (this.canHeroUseShop(hero)) hero.sellItem(cmd.slotIndex);
+        break;
+      case 'recall':
+        if (hero.alive) {
+          this.remoteMoveTargets.delete(uid);
+          hero.moveInputX = 0;
+          hero.moveInputZ = 0;
+          hero.startRecall();
+        }
+        break;
+      case 'ward':
+        this.placeHeroWard(hero);
+        break;
+      case 'lock_target':
+        this.remoteLockTargets.set(uid, cmd.uid);
+        break;
+      case 'ping':
+        this.triggerHeroPing(hero, cmd.pingKind, cmd.x, cmd.z);
+        break;
+      case 'quick_chat':
+        this.pushQuickChatMessage(hero.displayName, hero.team, cmd.text);
+        break;
+      case 'surrender_vote':
+        this.processSurrenderVote(hero, cmd.accept);
+        break;
+    }
+  }
+
+  /** Seamlessly mounts or unmounts RiftAIController when a connected friend drops offline / reconnects */
+  public setPeerOfflineTakeover(uid: string, offline: boolean, nickname?: string): void {
+    if (this.netRole !== 'host') return;
+    const hero = this.heroes.find((h) => h.uid === uid);
+    if (!hero) return;
+    hero.isOfflineBot = offline;
+    const label = nickname ?? hero.displayName;
+    if (offline) {
+      this.remoteHoldAttack.delete(uid);
+      this.remoteMoveTargets.delete(uid);
+      if (!this.aiControllers.has(uid)) {
+        this.aiControllers.set(uid, new RiftAIController(hero.assignedLane));
+      }
+      this.announce(`${label}（${hero.name}）暂时离线，AI 已自动托管守线`, 'gold');
+    } else {
+      this.aiControllers.delete(uid);
+      hero.moveInputX = 0;
+      hero.moveInputZ = 0;
+      this.announce(`${label}（${hero.name}）已重新连入战场！`, hero.team);
+      if (this.onHostBroadcastState) {
+        this.onHostBroadcastState(this.packWorldStatePacket());
+      }
+    }
+  }
+
+  /** Packs compact 20Hz authoritative snapshot for Guest clients */
+  public packWorldStatePacket(): WorldStatePacket {
+    const q1 = (n: number) => Math.round(n * 10) / 10;
+    const q2 = (n: number) => Math.round(n * 100) / 100;
+
+    let blueKills = 0;
+    let redKills = 0;
+    const heroes: NetHeroState[] = this.heroes.map((h) => {
+      if (h.team === 'blue') blueKills += h.kills;
+      else redKills += h.kills;
+      let buffs = 0;
+      if (h.redBuffTimer > 0) buffs |= 1;
+      if (h.blueBuffTimer > 0) buffs |= 2;
+      if (h.baronBuffTimer > 0) buffs |= 4;
+      if (h.inBrush) buffs |= 8;
+      if (h.isStealthed()) buffs |= 16;
+      const reqXp = xpForNextLevel(h.level);
+      return {
+        uid: h.uid,
+        x: q1(h.position.x),
+        z: q1(h.position.z),
+        yaw: q2(h.facingYaw),
+        hp: Math.ceil(h.hp),
+        maxHp: h.maxHp,
+        shield: h.shield,
+        res: Math.floor(h.resource),
+        maxRes: h.maxResource,
+        lvl: h.level,
+        xpRatio: q2(Math.min(1, h.xp / Math.max(1, reqXp))),
+        sp: h.skillPoints,
+        gold: Math.floor(h.gold),
+        cs: h.cs,
+        k: h.kills,
+        d: h.deaths,
+        a: h.assists,
+        dmg: h.damageDealtToHeroes,
+        taken: h.damageTaken,
+        turretDmg: h.turretDamage,
+        alive: h.alive,
+        respawn: h.alive ? 0 : Math.ceil(h.respawnTimer),
+        recalling: h.recalling,
+        recallProg: h.recalling ? q2(Math.min(1, h.recallElapsed / h.getRecallDuration())) : 0,
+        moving: Math.hypot(h.moveInputX, h.moveInputZ) > 0.08,
+        offlineBot: h.isOfflineBot,
+        items: [...h.ownedItemIds],
+        ranks: [h.skillRanks.Q, h.skillRanks.W, h.skillRanks.E, h.skillRanks.R],
+        cds: [q1(h.cooldowns.Q), q1(h.cooldowns.W), q1(h.cooldowns.E), q1(h.cooldowns.R)],
+        sumCds: [q1(h.summonerCooldowns.D), q1(h.summonerCooldowns.F)],
+        wardCharges: h.wardCharges,
+        wardCd: q1(h.wardCooldown),
+        buffs,
+      };
+    });
+
+    const structures: NetUnitCompact[] = [];
+    const minions: NetUnitCompact[] = [];
+    if (this.battlefield) {
+      for (const s of this.battlefield.getAllStructures()) {
+        structures.push({
+          uid: s.uid,
+          team: s.team,
+          kind: s.kind === 'nexus' ? 'nexus' : s.kind === 'inhibitor' ? 'inhibitor' : 'turret',
+          x: q1(s.position.x),
+          z: q1(s.position.z),
+          hp: Math.ceil(s.hp),
+          maxHp: s.maxHp,
+          alive: s.alive,
+        });
+      }
+      for (const m of this.battlefield.minions) {
+        if (!m.alive) continue;
+        minions.push({
+          uid: m.uid,
+          team: m.team,
+          kind: 'minion',
+          x: q1(m.position.x),
+          z: q1(m.position.z),
+          hp: Math.ceil(m.hp),
+          maxHp: m.maxHp,
+          alive: true,
+        });
+      }
+    }
+
+    const monsters: NetUnitCompact[] = this.jungle.monsters.map((m) => ({
+      uid: m.uid,
+      team: 'red',
+      kind: 'monster',
+      x: q1(m.position.x),
+      z: q1(m.position.z),
+      hp: Math.ceil(m.hp),
+      maxHp: m.maxHp,
+      alive: m.alive,
+      subKind: m.campKind,
+    }));
+
+    const wards: NetUnitCompact[] = this.jungle.wards.map((w) => ({
+      uid: w.id,
+      team: w.team,
+      kind: 'ward',
+      x: q1(w.position.x),
+      z: q1(w.position.z),
+      hp: 3,
+      maxHp: 3,
+      alive: true,
+    }));
+
+    const events = this.pendingNetEvents.splice(0, 40);
+
+    return {
+      seq: ++this.netSeq,
+      elapsedSec: q1(this.elapsedSec),
+      blueKills,
+      redKills,
+      blueDragons: this.blueDragons,
+      redDragons: this.redDragons,
+      winner: this.winner,
+      surrenderVote: this.surrenderVote ? { ...this.surrenderVote } : null,
+      heroes,
+      structures,
+      minions,
+      monsters,
+      wards,
+      events,
+    };
+  }
+
+  /** Guest applies incoming authoritative Host snapshot and replays VFX/SFX/Chat events */
+  public applyRemoteWorldSnapshot(packet: WorldStatePacket): void {
+    if (this.netRole !== 'guest' || !this.running) return;
+    this.elapsedSec = packet.elapsedSec;
+    this.blueDragons = packet.blueDragons;
+    this.redDragons = packet.redDragons;
+    this.surrenderVote = packet.surrenderVote;
+
+    // 1. Sync all heroes
+    for (const nh of packet.heroes) {
+      const h = this.heroes.find((x) => x.uid === nh.uid);
+      if (!h) continue;
+      const wasAlive = h.alive;
+      h.alive = nh.alive;
+      h.hp = nh.hp;
+      h.maxHp = nh.maxHp;
+      h.shield = nh.shield;
+      h.resource = nh.res;
+      h.maxResource = nh.maxRes;
+      h.level = nh.lvl;
+      h.xp = nh.xpRatio * xpForNextLevel(nh.lvl);
+      h.skillPoints = nh.sp;
+      h.gold = nh.gold;
+      h.cs = nh.cs;
+      h.kills = nh.k;
+      h.deaths = nh.d;
+      h.assists = nh.a;
+      h.damageDealtToHeroes = nh.dmg;
+      h.damageTaken = nh.taken;
+      h.turretDamage = nh.turretDmg;
+      h.respawnTimer = nh.respawn;
+      h.recalling = nh.recalling;
+      h.recallElapsed = nh.recallProg * h.getRecallDuration();
+      h.isOfflineBot = nh.offlineBot;
+      h.ownedItemIds = [...nh.items];
+      h.skillRanks = { Q: nh.ranks[0], W: nh.ranks[1], E: nh.ranks[2], R: nh.ranks[3] };
+      h.cooldowns = { Q: nh.cds[0], W: nh.cds[1], E: nh.cds[2], R: nh.cds[3] };
+      h.summonerCooldowns = { D: nh.sumCds[0], F: nh.sumCds[1] };
+      h.wardCharges = nh.wardCharges;
+      h.wardCooldown = nh.wardCd;
+      h.redBuffTimer = (nh.buffs & 1) ? 10 : 0;
+      h.blueBuffTimer = (nh.buffs & 2) ? 10 : 0;
+      h.baronBuffTimer = (nh.buffs & 4) ? 10 : 0;
+      h.inBrush = Boolean(nh.buffs & 8);
+      if (this.currentTheme === 'mid') {
+        h.inBrushIndex = getRiftBrushIndex(h.position);
+      }
+      if (wasAlive && !h.alive) {
+        h.animator?.setDead(true);
+      } else if (!wasAlive && h.alive) {
+        h.animator?.setDead(false);
+        h.position.set(nh.x, 0, nh.z);
+        h.root.position.set(nh.x, 0, nh.z);
+      }
+      this.guestHeroTargets.set(h.uid, { x: nh.x, z: nh.z, yaw: nh.yaw, moving: nh.moving });
+    }
+
+    // 2. Sync structures (turrets/inhibitors/nexuses)
+    if (this.battlefield) {
+      const structs = this.battlefield.getAllStructures();
+      for (const ns of packet.structures) {
+        const s = structs.find((x) => x.uid === ns.uid);
+        if (!s) continue;
+        s.hp = ns.hp;
+        s.maxHp = ns.maxHp;
+        if (s.alive !== ns.alive) {
+          s.alive = ns.alive;
+          s.root.visible = ns.alive;
+        }
+      }
+    }
+
+    // 3. Sync Jungle Monsters
+    for (const nm of packet.monsters) {
+      const m = this.jungle.monsters.find((x) => x.uid === nm.uid);
+      if (!m) continue;
+      m.position.set(nm.x, 0, nm.z);
+      const mRoot = m.getRootObject();
+      mRoot.position.set(nm.x, 0, nm.z);
+      m.hp = nm.hp;
+      m.maxHp = nm.maxHp;
+      m.alive = nm.alive;
+      mRoot.visible = nm.alive;
+    }
+
+    // 4. Sync stylized Guest visual minion proxies + minimap cache
+    if (this.guestMinionGroup) {
+      const seenMinions = new Set<string>();
+      for (const nm of packet.minions) {
+        seenMinions.add(nm.uid);
+        let entry = this.guestMinionPool.get(nm.uid);
+        if (!entry) {
+          const g = new THREE.Group();
+          const isBlue = nm.team === 'blue';
+          const cloakCol = isBlue ? 0x1d4ed8 : 0x991b1b;
+          const trimCol = isBlue ? 0x60a5fa : 0xfca5a5;
+          const isCannon = nm.maxHp >= 650;
+          const scale = isCannon ? 1.25 : nm.maxHp < 380 ? 0.9 : 1.0;
+
+          const shadow = new THREE.Mesh(
+            new THREE.CircleGeometry(0.45 * scale, 12),
+            new THREE.MeshBasicMaterial({ color: 0x050914, transparent: true, opacity: 0.45 }),
+          );
+          shadow.rotation.x = -Math.PI / 2;
+          shadow.position.y = 0.03;
+
+          const cloak = new THREE.Mesh(
+            new THREE.ConeGeometry(0.38 * scale, 0.92 * scale, 7),
+            new THREE.MeshStandardMaterial({ color: cloakCol, roughness: 0.65, metalness: 0.15 }),
+          );
+          cloak.position.y = 0.48 * scale;
+
+          const head = new THREE.Mesh(
+            new THREE.SphereGeometry(0.22 * scale, 8, 8),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.35 }),
+          );
+          head.position.y = 0.96 * scale;
+
+          const crest = new THREE.Mesh(
+            new THREE.BoxGeometry(0.26 * scale, 0.14 * scale, 0.18 * scale),
+            new THREE.MeshStandardMaterial({
+              color: 0xd4af37,
+              emissive: trimCol,
+              emissiveIntensity: 0.3,
+              metalness: 0.6,
+              roughness: 0.35,
+            }),
+          );
+          crest.position.set(0, 1.06 * scale, 0.06 * scale);
+
+          g.add(shadow, cloak, head, crest);
+          g.position.set(nm.x, 0, nm.z);
+          this.guestMinionGroup.add(g);
+          entry = { group: g, tx: nm.x, tz: nm.z, team: nm.team, hp: nm.hp, maxHp: nm.maxHp };
+          this.guestMinionPool.set(nm.uid, entry);
+        } else {
+          entry.tx = nm.x;
+          entry.tz = nm.z;
+          entry.hp = nm.hp;
+          entry.maxHp = nm.maxHp;
+        }
+        entry.group.visible = true;
+      }
+      for (const [uid, entry] of this.guestMinionPool.entries()) {
+        if (!seenMinions.has(uid)) {
+          this.guestMinionGroup.remove(entry.group);
+          disposeObject3D(entry.group);
+          this.guestMinionPool.delete(uid);
+        }
+      }
+    }
+
+    // 5. Replay reliable gameplay events (rings, popups, announcements, pings, quick chats)
+    for (const ev of packet.events) {
+      if (ev.kind === 'announce') {
+        this.callbacks.onAnnounce(ev.text, ev.tone, ev.iconPath);
+      } else if (ev.kind === 'ring') {
+        this.vfx.spawnRing(new THREE.Vector3(ev.x, 0, ev.z), ev.r0, ev.r1, ev.color, ev.dur);
+      } else if (ev.kind === 'popup') {
+        this.vfx.spawnPopup(new THREE.Vector3(ev.x, 0, ev.z), ev.text, ev.style);
+      } else if (ev.kind === 'ping' && ev.team === this.localTeam) {
+        const colorByKind: Record<PingKind, number> = { attack: 0xef4444, retreat: 0xfacc15, omw: 0x38bdf8, assist: 0x22c55e };
+        this.vfx.spawnRing(new THREE.Vector3(ev.x, 0, ev.z), 0.5, 4.8, colorByKind[ev.pingKind], 0.85, './assets/vfx/common/ring.webp');
+        this.pingRipples.push({ id: this.pingSeq++, kind: ev.pingKind, x: ev.x, z: ev.z, age: 0, duration: 3.2 });
+        this.playSfx('ping_alert');
+      } else if (ev.kind === 'chat') {
+        if (!this.quickChats.some((c) => c.id === ev.msg.id)) {
+          this.quickChats.push(ev.msg);
+          if (this.quickChats.length > 5) this.quickChats.shift();
+          this.playSfx('ping_alert');
+        }
+      }
+    }
+
+    // 6. Trigger Victory/Defeat modal cleanly when Host announces winner
+    if (packet.winner && !this.winner) {
+      this.winner = packet.winner;
+      this.activeAimSlot = null;
+      this.castIndicator.hide();
+      this.holdingAutoAttack = false;
+      this.playSfx('kill');
+      this.callbacks.onMatchEnd(packet.winner, this.buildHudSnapshot());
+    }
   }
 
   private buildHudSnapshot(): HudSnapshot {
     const p = this.playerHero!;
-    const e = this.enemyHero ?? this.heroes.find((h) => h.team === 'red') ?? p;
+    const viewerTeam = this.localTeam;
+    const e = this.enemyHero ?? this.heroes.find((h) => h.team !== viewerTeam) ?? p;
     const reqXp = xpForNextLevel(p.level);
 
     let blueKills = 0;
@@ -2315,6 +3249,11 @@ export class GameWorld implements CombatContext {
       if (h.team === 'blue') blueKills += h.kills;
       else redKills += h.kills;
 
+      const kdaScore = (h.kills * 3 + h.assists * 1.8) / Math.max(1, h.deaths + 1);
+      const scoreRating = Number(
+        Math.min(16, Math.max(3.5, 5.2 + kdaScore * 1.15 + h.damageDealtToHeroes / 4500 + h.turretDamage / 2500 + h.cs * 0.025)).toFixed(1),
+      );
+
       scoreboard.push({
         uid: h.uid,
         displayName: h.displayName,
@@ -2322,34 +3261,40 @@ export class GameWorld implements CombatContext {
         team: h.team,
         lane: h.assignedLane,
         role: h.role,
-        isPlayer: h.isHuman,
+        isPlayer: h.uid === p.uid,
+        isHuman: h.isHuman,
+        isOfflineBot: h.isOfflineBot,
         level: h.level,
         kills: h.kills,
         deaths: h.deaths,
         assists: h.assists,
         cs: h.cs,
         gold: Math.floor(h.gold),
+        damageDealt: h.damageDealtToHeroes,
+        damageTaken: h.damageTaken,
+        turretDamage: h.turretDamage,
         alive: h.alive,
         ownedItemIds: [...h.ownedItemIds],
+        scoreRating,
       });
 
       if (h.alive) {
-        const visibleToBlue = h.team === 'blue' || !h.fogHidden;
-        if (visibleToBlue) {
+        const visibleToViewer = h.team === viewerTeam || !h.fogHidden;
+        if (visibleToViewer) {
           minimapUnits.push({
             x: h.position.x,
             z: h.position.z,
             team: h.team,
             kind: 'hero',
-            isPlayer: h.isHuman,
+            isPlayer: h.uid === p.uid,
             heroId: h.config.id,
           });
         }
 
         // Wild Rift Portrait Lock wheel: show up to 4 visible enemy champions within 14.5 units
         if (
-          h.team === 'red' &&
-          visibleToBlue &&
+          h.team !== viewerTeam &&
+          visibleToViewer &&
           !h.isStealthed() &&
           h.position.distanceTo(p.position) <= 14.5
         ) {
@@ -2367,12 +3312,24 @@ export class GameWorld implements CombatContext {
           z: h.position.z,
           team: h.team,
           kind: 'hero',
-          isPlayer: h.isHuman,
+          isPlayer: h.uid === p.uid,
           heroId: h.config.id,
           dead: true,
         });
       }
     }
+
+    // Assign Wild Rift MVP (highest rating on winning team) & SVP (highest rating on losing team)
+    const winTeam: Team = this.winner ?? (blueKills >= redKills ? 'blue' : 'red');
+    const loseTeam: Team = winTeam === 'blue' ? 'red' : 'blue';
+    const topWin = scoreboard
+      .filter((s) => s.team === winTeam)
+      .sort((a, b) => (b.scoreRating ?? 0) - (a.scoreRating ?? 0))[0];
+    const topLose = scoreboard
+      .filter((s) => s.team === loseTeam)
+      .sort((a, b) => (b.scoreRating ?? 0) - (a.scoreRating ?? 0))[0];
+    if (topWin) topWin.mvpBadge = 'MVP';
+    if (topLose) topLose.mvpBadge = 'SVP';
 
     nearbyEnemyPortraits.sort((a, b) => a.hpRatio - b.hpRatio);
     if (nearbyEnemyPortraits.length > 4) nearbyEnemyPortraits.length = 4;
@@ -2394,8 +3351,13 @@ export class GameWorld implements CombatContext {
         }
       }
       for (const m of this.battlefield.minions) {
-        if (m.alive && (m.team === 'blue' || !m.fogHidden)) {
+        if (m.alive && (m.team === viewerTeam || !m.fogHidden)) {
           minimapUnits.push({ x: m.position.x, z: m.position.z, team: m.team, kind: 'minion' });
+        }
+      }
+      if (this.netRole === 'guest') {
+        for (const mp of this.guestMinionPool.values()) {
+          minimapUnits.push({ x: mp.group.position.x, z: mp.group.position.z, team: mp.team, kind: 'minion' });
         }
       }
     }
@@ -2415,6 +3377,7 @@ export class GameWorld implements CombatContext {
       redKills,
       blueDragons: this.blueDragons,
       redDragons: this.redDragons,
+      localTeam: viewerTeam,
       playerKills: p.kills,
       playerDeaths: p.deaths,
       playerAssists: p.assists,
@@ -2474,6 +3437,10 @@ export class GameWorld implements CombatContext {
       fps: Math.round(this.fpsSmoothed),
       quality: this.renderEngine.getQuality(),
       winner: this.winner,
+      isMultiplayer: this.netRole !== 'offline',
+      netPingMs: this.netPingMs,
+      quickChats: [...this.quickChats],
+      surrenderVote: this.surrenderVote ? { ...this.surrenderVote } : null,
     };
   }
 
@@ -2491,8 +3458,16 @@ export class GameWorld implements CombatContext {
     this.holdingAutoAttack = false;
     this.lockedTargetUid = null;
     this.pingRipples.length = 0;
-    this.activeBluePing = null;
+    this.activeTeamPing = { blue: null, red: null };
     this.cachedVisionCircles.length = 0;
+    this.remoteHoldAttack.clear();
+    this.remoteMoveTargets.clear();
+    this.remoteLockTargets.clear();
+    this.guestHeroTargets.clear();
+    this.pendingNetEvents = [];
+    this.quickChats = [];
+    this.surrenderVote = null;
+    this.surrenderVoters.clear();
     this.renderEngine.clearCameraPeek();
     this.castIndicator.hide();
     this.disposeLaneGuidanceVisual();
@@ -2503,6 +3478,14 @@ export class GameWorld implements CombatContext {
     this.cachedBlueEnemies.length = 0;
     this.cachedRedEnemies.length = 0;
     this.aiControllers.clear();
+
+    if (this.guestMinionGroup) {
+      this.scene.remove(this.guestMinionGroup);
+      disposeObject3D(this.guestMinionGroup);
+      this.guestMinionGroup = null;
+      this.guestMinionPool.clear();
+      this.guestWardPool.clear();
+    }
 
     for (const h of this.heroes) {
       this.scene.remove(h.root);

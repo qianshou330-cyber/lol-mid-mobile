@@ -612,6 +612,23 @@ export function getBlueRoleGuidancePath(role: RoleSlotId): THREE.Vector3[] {
   return getBlueLaneGuidancePath(ROLE_META[role].lane);
 }
 
+/** Symmetric 3D rollout guidance path from EITHER Blue or Red Fountain to assigned lane / first jungle buff */
+export function getTeamRoleGuidancePath(team: Team, role: RoleSlotId): THREE.Vector3[] {
+  if (team === 'blue') return getBlueRoleGuidancePath(role);
+  if (role === 'roam') {
+    return [
+      RIFT_FOUNTAINS.red.clone(),
+      uvToRiftWorld(0.89, 0.16),
+      uvToRiftWorld(0.84, 0.28),
+      uvToRiftWorld(0.76, 0.42),
+      uvToRiftWorld(0.745, 0.532),
+    ];
+  }
+  const lane = ROLE_META[role].lane;
+  const full = RED_TO_BLUE_WAYPOINTS[lane];
+  return [RIFT_FOUNTAINS.red.clone(), ...full.slice(0, 5)];
+}
+
 export const AI_BOT_NAMES = [
   '疾风之刃',
   '暗影行者',

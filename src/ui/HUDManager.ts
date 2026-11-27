@@ -19,6 +19,12 @@ import {
   resolveItemPurchase,
 } from '../config/items';
 import { LANE_LABELS, ROLE_META } from '../config/riftMap';
+import {
+  appendMatchHistory,
+  loadPlayerProfile,
+  updatePlayerSettings,
+  type PlayerSettings,
+} from '../config/playerProfile';
 import { getHeroConfig } from '../heroes/heroRegistry';
 import type { TouchInputManager } from '../input/TouchInputManager';
 import type { Team } from '../types/combat';
@@ -42,6 +48,9 @@ export interface HudCallbacks {
   onToggleTargetLock: (uid: string | null) => void;
   onPlaceWard: () => void;
   onPing: (kind: PingKind) => void;
+  onQuickChat: (text: string) => void;
+  onSurrenderVote: (accept: boolean) => void;
+  onSettingsChange: (settings: PlayerSettings) => void;
   onMinimapPeek: (worldX: number, worldZ: number) => void;
   onMinimapPeekEnd: () => void;
   onReturnSelect: () => void;
@@ -55,9 +64,20 @@ const QUALITY_LABEL: Record<QualityLevel, string> = {
   high: '高',
 };
 
+const QUICK_CHAT_PRESETS = [
+  '集合打大龙！',
+  '来中路抱团推塔！',
+  '小心草丛别浪！',
+  '漂亮！666！',
+  '等我大招转好！',
+  '回城补装备马上去',
+];
+
 const SVG_SOUND_ON = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 6.8a4.5 4.5 0 0 1 0 6.4M15.8 4.6a7.6 7.6 0 0 1 0 10.8" stroke-linecap="round"/></svg>`;
 const SVG_SOUND_OFF = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 7.5l4 5m0-5l-4 5" stroke-linecap="round"/></svg>`;
 const SVG_LIST = `<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke-linecap="round"/></svg>`;
+const SVG_GEAR = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="2.8"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M15.3 4.7l-1.6 1.6M6.3 13.7l-1.6 1.6" stroke-linecap="round"/></svg>`;
+const SVG_CHAT = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3.5 4.5h13a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H8l-3.5 2.5v-2.5H3.5A1.5 1.5 0 0 1 2 13V6a1.5 1.5 0 0 1 1.5-1.5z" stroke-linejoin="round"/></svg>`;
 
 export class HUDManager {
   private readonly container: HTMLElement;
@@ -70,8 +90,12 @@ export class HUDManager {
   private shopOpen = false;
   private shopCategory: 'all' | ItemCategory = 'all';
   private scoreboardOpen = false;
+  private settingsOpen = false;
+  private chatMenuOpen = false;
   private minimapCollapsed = false;
   private lastSnap: HudSnapshot | null = null;
+  private lastChatSig = '';
+  private lastSurrenderSig = '';
 
   // Cached DOM references updated cleanly with strict dirty-checking
   private elBlueKills!: HTMLElement;
@@ -79,11 +103,17 @@ export class HUDManager {
   private elTimer!: HTMLElement;
   private elCs!: HTMLElement;
   private elFps!: HTMLElement;
+  private elPingMs!: HTMLElement;
   private elQualityBtn!: HTMLButtonElement;
   private elMuteBtn!: HTMLButtonElement;
   private elAnnouncer!: HTMLElement;
   private elLaneGuide!: HTMLElement;
   private elScoreboardModal!: HTMLElement;
+  private elSettingsModal!: HTMLElement;
+  private elExitModal!: HTMLElement;
+  private elChatFeed!: HTMLElement;
+  private elChatMenu!: HTMLElement;
+  private elSurrenderCard!: HTMLElement;
   private elBuffStrip!: HTMLElement;
   private elRecallWrap!: HTMLElement;
   private elRecallFill!: HTMLElement;
@@ -139,6 +169,10 @@ export class HUDManager {
     this.buildDom();
   }
 
+  public setMirroredView(mirrored: boolean): void {
+    this.minimap.setMirroredView(mirrored);
+  }
+
   public show(): void {
     this.container.classList.remove('hidden');
   }
@@ -148,8 +182,14 @@ export class HUDManager {
     this.elMatchEnd.classList.add('hidden');
     this.shopOpen = false;
     this.scoreboardOpen = false;
+    this.settingsOpen = false;
+    this.chatMenuOpen = false;
     this.elShopDrawer.classList.add('hidden');
     this.elScoreboardModal.classList.add('hidden');
+    this.elSettingsModal.classList.add('hidden');
+    this.elExitModal.classList.add('hidden');
+    this.elChatMenu.classList.add('hidden');
+    this.elSurrenderCard.classList.add('hidden');
   }
 
   private buildDom(): void {
@@ -186,14 +226,16 @@ export class HUDManager {
         </button>
 
         <div class="hud-tools-cluster hud-interactive">
+          <span id="hud-ping-ms" class="hud-mini-chip ping-pill hidden">24ms</span>
           <span class="hud-mini-chip fps-pill"><span id="hud-fps" class="fps-badge">60</span>FPS</span>
           <button id="btn-quality" class="hud-mini-chip" type="button" title="切换画质档位">画质:高</button>
+          <button id="btn-settings" class="hud-mini-chip icon-only" type="button" title="局内操控与音频设置">${SVG_GEAR}</button>
           <button id="btn-mute" class="hud-mini-chip icon-only" type="button" title="开关声音">${SVG_SOUND_ON}</button>
-          <button id="btn-back-select" class="hud-mini-chip icon-only" type="button" title="返回匹配大厅"><img class="hud-tool-ico" src="./assets/ui/lobby/back.png" alt="返回" /></button>
+          <button id="btn-back-select" class="hud-mini-chip icon-only" type="button" title="返回大厅">${`<img class="hud-tool-ico" src="./assets/ui/lobby/back.png" alt="返回" />`}</button>
         </div>
       </div>
 
-      <!-- 手游官方 4 键战术信号栏（进攻 G / 撤退 V / 路上 / 集合打龙 T，联动 AI 支援！） -->
+      <!-- 手游官方 4 键战术信号栏 + 快捷聊天气泡按钮 -->
       <div id="hud-ping-bar" class="hud-ping-bar hud-interactive">
         <button type="button" class="ping-btn" data-ping="attack" title="进攻信号 (G) · 附近AI集火">
           <img src="./assets/ui/pings/attack.png" alt="进攻" />
@@ -207,10 +249,43 @@ export class HUDManager {
         <button type="button" class="ping-btn" data-ping="assist" title="集合打龙/协助 (T) · 打野与队友靠拢">
           <img src="./assets/ui/pings/assist.png" alt="打龙" />
         </button>
+        <button id="btn-quick-chat" type="button" class="ping-btn chat-toggle" title="快捷语音短语与队伍聊天">
+          ${SVG_CHAT}
+        </button>
       </div>
+
+      <!-- 快捷聊天气泡流 & 预设战术短语菜单 -->
+      <div id="hud-chat-feed" class="hud-chat-feed"></div>
+      <div id="hud-chat-menu" class="hud-chat-menu hud-interactive hidden">
+        <div class="hud-chat-presets">
+          ${QUICK_CHAT_PRESETS.map((txt) => `<button type="button" class="hud-chat-chip" data-chat="${txt}">${txt}</button>`).join('')}
+        </div>
+        <div class="hud-chat-input-row">
+          <input id="hud-chat-input" type="text" maxlength="32" placeholder="输入快捷消息..." />
+          <button id="btn-hud-chat-send" type="button" class="hex-btn primary">发送</button>
+        </div>
+      </div>
+
+      <!-- 投降投票浮窗 -->
+      <div id="hud-surrender-card" class="hud-surrender-card hud-interactive hidden"></div>
 
       <!-- 5v5 实时 K/D/A 战绩面板浮层 -->
       <div id="hud-scoreboard-modal" class="scoreboard-modal hud-interactive hidden"></div>
+
+      <!-- 局内操控、音量与联机设置弹窗 -->
+      <div id="hud-settings-modal" class="hud-settings-modal hud-interactive hidden"></div>
+
+      <!-- 防误触退出对局确认弹窗 -->
+      <div id="hud-exit-modal" class="hud-exit-modal hud-interactive hidden">
+        <div class="hud-exit-card">
+          <h3>确认离开当前对局？</h3>
+          <p>若你在好友联机局中离开，AI 将临时接管你的英雄；你也可以稍后通过同一房间链接重连回来。</p>
+          <div class="hud-exit-actions">
+            <button id="btn-cancel-exit" type="button" class="hex-btn ghost">继续战斗</button>
+            <button id="btn-confirm-exit" type="button" class="hex-btn primary">确认返回大厅</button>
+          </div>
+        </div>
+      </div>
 
       <!-- 右上方取消施法区 -->
       <div id="cancel-cast-zone" class="cancel-cast-zone">取消施法</div>
@@ -338,11 +413,17 @@ export class HUDManager {
     this.elTimer = this.container.querySelector('#hud-timer')!;
     this.elCs = this.container.querySelector('#hud-cs')!;
     this.elFps = this.container.querySelector('#hud-fps')!;
+    this.elPingMs = this.container.querySelector('#hud-ping-ms')!;
     this.elQualityBtn = this.container.querySelector('#btn-quality')!;
     this.elMuteBtn = this.container.querySelector('#btn-mute')!;
     this.elAnnouncer = this.container.querySelector('#hud-announcer')!;
     this.elLaneGuide = this.container.querySelector('#hud-lane-guide')!;
     this.elScoreboardModal = this.container.querySelector('#hud-scoreboard-modal')!;
+    this.elSettingsModal = this.container.querySelector('#hud-settings-modal')!;
+    this.elExitModal = this.container.querySelector('#hud-exit-modal')!;
+    this.elChatFeed = this.container.querySelector('#hud-chat-feed')!;
+    this.elChatMenu = this.container.querySelector('#hud-chat-menu')!;
+    this.elSurrenderCard = this.container.querySelector('#hud-surrender-card')!;
     this.elBuffStrip = this.container.querySelector('#hud-buff-strip')!;
     this.elRecallWrap = this.container.querySelector('#recall-progress-wrap')!;
     this.elRecallFill = this.container.querySelector('#recall-progress-fill')!;
@@ -475,10 +556,58 @@ export class HUDManager {
       });
     }
 
-    // Wire top-right utility buttons
+    // Wire top-right utility buttons (Safe Exit Confirmation prevents accidental mobile taps!)
     this.container.querySelector('#btn-back-select')!.addEventListener('click', () => {
       audioManager.playSfx('ui_click');
+      this.elExitModal.classList.remove('hidden');
+    });
+    this.container.querySelector('#btn-cancel-exit')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_click');
+      this.elExitModal.classList.add('hidden');
+    });
+    this.container.querySelector('#btn-confirm-exit')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_click');
+      this.elExitModal.classList.add('hidden');
       this.callbacks.onReturnSelect();
+    });
+
+    // Wire Settings gear button
+    this.container.querySelector('#btn-settings')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.settingsOpen = !this.settingsOpen;
+      this.elSettingsModal.classList.toggle('hidden', !this.settingsOpen);
+      if (this.settingsOpen) this.renderSettingsModal();
+      audioManager.playSfx('ui_click');
+    });
+
+    // Wire Quick Tactical Chat popover
+    this.container.querySelector('#btn-quick-chat')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.chatMenuOpen = !this.chatMenuOpen;
+      this.elChatMenu.classList.toggle('hidden', !this.chatMenuOpen);
+      audioManager.playSfx('ui_click');
+    });
+    this.elChatMenu.querySelectorAll<HTMLButtonElement>('.hud-chat-chip[data-chat]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const text = btn.dataset.chat ?? '';
+        if (text) this.callbacks.onQuickChat(text);
+        this.chatMenuOpen = false;
+        this.elChatMenu.classList.add('hidden');
+      });
+    });
+    const chatInput = this.elChatMenu.querySelector('#hud-chat-input') as HTMLInputElement | null;
+    const sendChat = () => {
+      const txt = chatInput?.value.trim() ?? '';
+      if (!txt) return;
+      this.callbacks.onQuickChat(txt);
+      if (chatInput) chatInput.value = '';
+      this.chatMenuOpen = false;
+      this.elChatMenu.classList.add('hidden');
+    };
+    this.elChatMenu.querySelector('#btn-hud-chat-send')?.addEventListener('click', sendChat);
+    chatInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendChat();
     });
 
     this.elQualityBtn.addEventListener('click', () => {
@@ -500,6 +629,108 @@ export class HUDManager {
         this.renderShopDrawer(this.lastSnap);
       }
       audioManager.playSfx('ui_click');
+    });
+  }
+
+  private renderSettingsModal(): void {
+    const s = loadPlayerProfile().settings;
+    const canSurrender = (this.lastSnap?.elapsedSec ?? 0) >= 180;
+    this.elSettingsModal.innerHTML = `
+      <div class="hud-settings-card">
+        <div class="sb-header">
+          <span class="sb-vs">局内操控、音效与视角设置</span>
+          <button id="btn-close-settings" class="sb-close" type="button">✕</button>
+        </div>
+        <div class="settings-grid">
+          <div class="settings-row">
+            <span>左手摇杆模式</span>
+            <div class="select-pill-group">
+              <button type="button" class="select-pill ${s.joystickMode === 'dynamic' ? 'active' : ''}" data-set-joy="dynamic">动态跟随</button>
+              <button type="button" class="select-pill ${s.joystickMode === 'fixed' ? 'active' : ''}" data-set-joy="fixed">固定位置</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <span>摇杆灵敏度 <b>${Math.round(s.joystickSensitivity * 100)}%</b></span>
+            <input id="set-joy-sens" type="range" min="70" max="140" value="${Math.round(s.joystickSensitivity * 100)}" />
+          </div>
+          <div class="settings-row">
+            <span>背景音乐 (BGM) <b>${Math.round(s.bgmVolume * 100)}%</b></span>
+            <input id="set-bgm-vol" type="range" min="0" max="100" value="${Math.round(s.bgmVolume * 100)}" />
+          </div>
+          <div class="settings-row">
+            <span>局内音效与语音 <b>${Math.round(s.sfxVolume * 100)}%</b></span>
+            <input id="set-sfx-vol" type="range" min="0" max="100" value="${Math.round(s.sfxVolume * 100)}" />
+          </div>
+          <div class="settings-row">
+            <span>普攻锁敌优先</span>
+            <div class="select-pill-group">
+              <button type="button" class="select-pill ${s.targetPriority === 'low_hp' ? 'active' : ''}" data-set-prio="low_hp">绝对血量最少</button>
+              <button type="button" class="select-pill ${s.targetPriority === 'nearest' ? 'active' : ''}" data-set-prio="nearest">距离最近</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <span>红方 180° 手游镜像视角</span>
+            <div class="select-pill-group">
+              <button type="button" class="select-pill ${s.redSideMirrorCamera ? 'active' : ''}" data-set-mirror="1">开启 (推荐)</button>
+              <button type="button" class="select-pill ${!s.redSideMirrorCamera ? 'active' : ''}" data-set-mirror="0">经典原向</button>
+            </div>
+          </div>
+        </div>
+        <div class="settings-footer">
+          <button id="btn-trigger-surrender" type="button" class="hex-btn ghost" ${canSurrender ? '' : 'title="开局 3 分钟后可用"'}>
+            ${canSurrender ? '发起投降投票' : `发起投降 (${Math.max(0, Math.ceil(180 - (this.lastSnap?.elapsedSec ?? 0)))}s 后)`}
+          </button>
+          <button id="btn-done-settings" type="button" class="hex-btn primary">完成</button>
+        </div>
+      </div>
+    `;
+
+    const close = () => {
+      this.settingsOpen = false;
+      this.elSettingsModal.classList.add('hidden');
+    };
+    this.elSettingsModal.querySelector('#btn-close-settings')?.addEventListener('click', close);
+    this.elSettingsModal.querySelector('#btn-done-settings')?.addEventListener('click', close);
+
+    this.elSettingsModal.querySelectorAll<HTMLButtonElement>('[data-set-joy]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const next = updatePlayerSettings({ joystickMode: b.dataset.setJoy as 'dynamic' | 'fixed' }).settings;
+        this.callbacks.onSettingsChange(next);
+        this.renderSettingsModal();
+      });
+    });
+    this.elSettingsModal.querySelectorAll<HTMLButtonElement>('[data-set-prio]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const next = updatePlayerSettings({ targetPriority: b.dataset.setPrio as 'low_hp' | 'nearest' }).settings;
+        this.callbacks.onSettingsChange(next);
+        this.renderSettingsModal();
+      });
+    });
+    this.elSettingsModal.querySelectorAll<HTMLButtonElement>('[data-set-mirror]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const next = updatePlayerSettings({ redSideMirrorCamera: b.dataset.setMirror === '1' }).settings;
+        this.callbacks.onSettingsChange(next);
+        this.renderSettingsModal();
+      });
+    });
+    this.elSettingsModal.querySelector('#set-joy-sens')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value) / 100;
+      const next = updatePlayerSettings({ joystickSensitivity: val }).settings;
+      this.callbacks.onSettingsChange(next);
+    });
+    this.elSettingsModal.querySelector('#set-bgm-vol')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value) / 100;
+      const next = updatePlayerSettings({ bgmVolume: val }).settings;
+      this.callbacks.onSettingsChange(next);
+    });
+    this.elSettingsModal.querySelector('#set-sfx-vol')?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value) / 100;
+      const next = updatePlayerSettings({ sfxVolume: val }).settings;
+      this.callbacks.onSettingsChange(next);
+    });
+    this.elSettingsModal.querySelector('#btn-trigger-surrender')?.addEventListener('click', () => {
+      this.callbacks.onSurrenderVote(true);
+      close();
     });
   }
 
@@ -695,7 +926,8 @@ export class HUDManager {
     }
 
     // Compact Active Jungle Buff / Stealth Brush / Dragon Stack Strip (with Riot official circular icons!)
-    const buffKey = `${snap.inStealthBrush ? 1 : 0}|${snap.hasRedBuff ? 1 : 0}|${snap.hasBlueBuff ? 1 : 0}|${snap.hasBaronBuff ? 1 : 0}|${snap.blueDragons}`;
+    const ownDragons = snap.localTeam === 'red' ? snap.redDragons : snap.blueDragons;
+    const buffKey = `${snap.inStealthBrush ? 1 : 0}|${snap.hasRedBuff ? 1 : 0}|${snap.hasBlueBuff ? 1 : 0}|${snap.hasBaronBuff ? 1 : 0}|${ownDragons}`;
     if (buffKey !== (c as unknown as { buffKey?: string }).buffKey) {
       (c as unknown as { buffKey?: string }).buffKey = buffKey;
       const pills: string[] = [];
@@ -711,8 +943,8 @@ export class HUDManager {
       if (snap.hasBaronBuff) {
         pills.push('<span class="buff-pill baron"><img src="./assets/ui/buffs/baron.png" alt="" />男爵之手</span>');
       }
-      if (snap.blueDragons > 0) {
-        pills.push(`<span class="buff-pill dragon"><img src="./assets/ui/buffs/dragon.png" alt="" />亚龙×${snap.blueDragons}</span>`);
+      if (ownDragons > 0) {
+        pills.push(`<span class="buff-pill dragon"><img src="./assets/ui/buffs/dragon.png" alt="" />亚龙×${ownDragons}</span>`);
       }
       this.elBuffStrip.innerHTML = pills.join('');
     }
@@ -1008,6 +1240,57 @@ export class HUDManager {
       ui.lvlBtn.classList.toggle('hidden', !st.canLevelUp);
     }
 
+    // Live Ping Latency pill in multiplayer matches
+    if (snap.isMultiplayer && typeof snap.netPingMs === 'number') {
+      this.elPingMs.classList.remove('hidden');
+      const ms = Math.round(snap.netPingMs);
+      const pingTxt = `${ms}ms`;
+      if (this.elPingMs.textContent !== pingTxt) this.elPingMs.textContent = pingTxt;
+      this.elPingMs.classList.toggle('good', ms < 65);
+      this.elPingMs.classList.toggle('warn', ms >= 65 && ms < 130);
+      this.elPingMs.classList.toggle('bad', ms >= 130);
+    } else if (!this.elPingMs.classList.contains('hidden')) {
+      this.elPingMs.classList.add('hidden');
+    }
+
+    // Live Quick Tactical Chat bubbles (auto-fade after 7s)
+    const nowMs = Date.now();
+    const recentChats = (snap.quickChats ?? []).filter((m) => nowMs - m.timestamp < 7500);
+    const chatSig = recentChats.map((m) => m.id).join(',');
+    if (chatSig !== this.lastChatSig) {
+      this.lastChatSig = chatSig;
+      this.elChatFeed.innerHTML = recentChats
+        .map(
+          (m) => `
+          <div class="hud-chat-bubble ${m.team === snap.localTeam ? 'ally' : 'enemy'}">
+            <b>${m.senderName}:</b> ${m.text}
+          </div>`,
+        )
+        .join('');
+    }
+
+    // Surrender vote card (only shown to voting team)
+    const sv = snap.surrenderVote;
+    const showSv = Boolean(sv && sv.active && sv.team === snap.localTeam);
+    const svSig = showSv && sv ? `${sv.yesCount}:${sv.noCount}:${Math.ceil(sv.remainingSec)}:${sv.localVoted}` : '';
+    if (svSig !== this.lastSurrenderSig) {
+      this.lastSurrenderSig = svSig;
+      this.elSurrenderCard.classList.toggle('hidden', !showSv);
+      if (showSv && sv) {
+        this.elSurrenderCard.innerHTML = `
+          <div class="sv-head"><strong>投降投票 (${sv.yesCount}/${sv.needed})</strong><span>${Math.ceil(sv.remainingSec)}s</span></div>
+          <div class="sv-actions">
+            ${
+              sv.localVoted
+                ? '<span class="sv-voted">你已投票，等待队友回应...</span>'
+                : '<button id="btn-sv-yes" type="button" class="hex-btn primary">同意</button><button id="btn-sv-no" type="button" class="hex-btn ghost">拒绝</button>'
+            }
+          </div>`;
+        this.elSurrenderCard.querySelector('#btn-sv-yes')?.addEventListener('click', () => this.callbacks.onSurrenderVote(true));
+        this.elSurrenderCard.querySelector('#btn-sv-no')?.addEventListener('click', () => this.callbacks.onSurrenderVote(false));
+      }
+    }
+
     // Respawn countdown
     if (snap.respawnRemaining !== c.respawn) {
       c.respawn = snap.respawnRemaining;
@@ -1025,13 +1308,14 @@ export class HUDManager {
       const cfg = getHeroConfig(entry.heroId);
       const role = ROLE_META[entry.role];
       const avatarSrc = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
+      const botTag = entry.isOfflineBot ? ' · AI托管' : '';
       return `
         <div class="sb-row ${entry.team} ${entry.isPlayer ? 'self' : ''} ${entry.alive ? '' : 'dead'}">
           <span class="sb-role" title="${role?.label ?? '中路'}"><img src="${role?.iconPath ?? './assets/ui/lobby/pos_middle.png'}" alt="${role?.short ?? '中'}" /></span>
           <img class="sb-avatar" src="${avatarSrc}" alt="${cfg.name}" />
           <div class="sb-names">
             <b>${cfg.name}${entry.isPlayer ? ' (你)' : ''}</b>
-            <small>Lv.${entry.level} · ${entry.displayName}</small>
+            <small>Lv.${entry.level} · ${entry.displayName}${botTag}</small>
           </div>
           <span class="sb-kda" title="击杀/阵亡/助攻">${entry.kills}/${entry.deaths}/${entry.assists}</span>
           <span class="sb-cs">${entry.cs}兵</span>
@@ -1039,11 +1323,14 @@ export class HUDManager {
         </div>`;
     };
 
+    const blueLabel = snap.localTeam === 'blue' ? `蓝方我队 (${snap.blueKills})` : `蓝方敌队 (${snap.blueKills})`;
+    const redLabel = snap.localTeam === 'red' ? `红方我队 (${snap.redKills})` : `红方敌队 (${snap.redKills})`;
+
     this.elScoreboardModal.innerHTML = `
       <div class="sb-header">
-        <span class="sb-team-title blue">蓝方我队 (${snap.blueKills})</span>
-        <span class="sb-vs">5V5 实时战绩 (K/D/A)</span>
-        <span class="sb-team-title red">红方敌队 (${snap.redKills})</span>
+        <span class="sb-team-title blue">${blueLabel}</span>
+        <span class="sb-vs">实时战绩 (K/D/A)</span>
+        <span class="sb-team-title red">${redLabel}</span>
         <button id="btn-close-sb" class="sb-close" type="button">✕</button>
       </div>
       <div class="sb-cols">
@@ -1071,40 +1358,131 @@ export class HUDManager {
   }
 
   public showMatchEnd(winner: Team, snap: HudSnapshot): void {
-    const isWin = winner === 'blue';
+    const isWin = winner === snap.localTeam;
     const isFullRift = snap.theme === 'mid';
     const bannerSrc = isWin ? './assets/ui/eog/victory_banner.png' : './assets/ui/eog/defeat_banner.png';
+
+    // Persist match record to localStorage history!
+    const me = snap.scoreboard.find((e) => e.isPlayer);
+    if (me) {
+      appendMatchHistory({
+        id: `${Date.now()}_${snap.playerHeroId}`,
+        timestamp: Date.now(),
+        mapTheme: snap.theme,
+        heroId: snap.playerHeroId,
+        role: snap.playerRole,
+        team: snap.localTeam,
+        won: isWin,
+        kills: snap.playerKills,
+        deaths: snap.playerDeaths,
+        assists: snap.playerAssists,
+        cs: snap.cs,
+        gold: snap.gold,
+        damageDealt: me.damageDealt,
+        durationSec: Math.round(snap.elapsedSec),
+        mvpBadge: me.mvpBadge,
+        isMultiplayer: Boolean(snap.isMultiplayer),
+      });
+    }
+
+    const maxDmg = Math.max(100, ...snap.scoreboard.map((e) => e.damageDealt));
+    const blues = snap.scoreboard.filter((e) => e.team === 'blue');
+    const reds = snap.scoreboard.filter((e) => e.team === 'red');
+    const renderEogRow = (entry: ScoreboardEntry) => {
+      const cfg = getHeroConfig(entry.heroId);
+      const av = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
+      const pct = Math.min(100, Math.round((entry.damageDealt / maxDmg) * 100));
+      const badge = entry.mvpBadge
+        ? `<span class="eog-medal ${entry.mvpBadge.toLowerCase()}">${entry.mvpBadge}</span>`
+        : '';
+      return `
+        <div class="eog-row ${entry.team} ${entry.isPlayer ? 'self' : ''}">
+          <img class="eog-row-av" src="${av}" alt="${cfg.name}" />
+          <div class="eog-row-name">
+            <b>${entry.displayName}${badge}</b>
+            <small>${cfg.name} · 评分 ${(entry.scoreRating ?? 6.5).toFixed(1)}</small>
+          </div>
+          <span class="eog-row-kda">${entry.kills}/${entry.deaths}/${entry.assists}</span>
+          <div class="eog-dmg-bar-wrap" title="对英雄输出 ${entry.damageDealt} · 承伤 ${entry.damageTaken} · 推塔 ${entry.turretDamage}">
+            <div class="eog-dmg-track"><div class="eog-dmg-fill ${entry.team}" style="width:${pct}%"></div></div>
+            <small>输出 ${entry.damageDealt}</small>
+          </div>
+          <span class="eog-row-gold">${entry.gold}G</span>
+        </div>`;
+    };
+
+    const mvpEntry = snap.scoreboard.find((e) => e.mvpBadge === 'MVP');
+    const durM = String(Math.floor(snap.elapsedSec / 60)).padStart(2, '0');
+    const durS = String(Math.floor(snap.elapsedSec % 60)).padStart(2, '0');
+
     this.elMatchEnd.classList.remove('hidden');
     this.elMatchEnd.innerHTML = `
       <div class="match-end-card ${isWin ? 'victory' : 'defeat'} hud-interactive">
-        <div class="eog-banner-wrap">
-          <img class="eog-helmet-crest" src="./assets/ui/eog/helmet_emblem.png" alt="" />
-          <img class="eog-banner-img" src="${bannerSrc}" alt="${isWin ? 'VICTORY' : 'DEFEAT'}" />
-          <h2 class="eog-banner-title">${isWin ? 'VICTORY · 胜利' : 'DEFEAT · 失败'}</h2>
+        <div class="eog-tabs-bar">
+          <button type="button" class="eog-tab-btn active" data-eog-tab="summary">战局总览</button>
+          <button type="button" class="eog-tab-btn" data-eog-tab="stats">全员数据 · MVP (${snap.scoreboard.length}人)</button>
+          <button id="btn-export-eog-png" type="button" class="eog-share-btn" title="生成战绩卡片 PNG 发群炫耀">保存战绩图</button>
         </div>
-        <p style="margin:0;font-size:12px;color:#93a4bc;">
-          ${
-            isFullRift
-              ? isWin
-                ? '三路推进成功，彻底摧毁敌方主水晶枢纽！'
-                : '我方主水晶枢纽已被敌军摧毁。'
-              : isWin
-                ? '成功摧毁敌方守护塔！'
-                : '我方守护塔已被摧毁。'
-          }
-        </p>
-        <div class="match-end-stats">
-          <div>团队击杀<strong>${snap.blueKills} : ${snap.redKills}</strong></div>
-          <div>个人 KDA<strong>${snap.playerKills}/${snap.playerDeaths}/${snap.playerAssists}</strong></div>
-          <div>补刀数<strong>${snap.cs}</strong></div>
-          <div>总经济<strong>${snap.gold}G</strong></div>
+
+        <div id="eog-pane-summary" class="eog-pane">
+          <div class="eog-banner-wrap">
+            <img class="eog-helmet-crest" src="./assets/ui/eog/helmet_emblem.png" alt="" />
+            <img class="eog-banner-img" src="${bannerSrc}" alt="${isWin ? 'VICTORY' : 'DEFEAT'}" />
+            <h2 class="eog-banner-title">${isWin ? 'VICTORY · 胜利' : 'DEFEAT · 失败'}</h2>
+          </div>
+          <p class="eog-subtitle">
+            ${
+              isFullRift
+                ? isWin
+                  ? `用时 ${durM}:${durS} · 摧毁敌方主水晶枢纽！`
+                  : `用时 ${durM}:${durS} · 我方主水晶已被攻破。`
+                : isWin
+                  ? `用时 ${durM}:${durS} · 极地桥面大获全胜！`
+                  : `用时 ${durM}:${durS} · 敌方推倒了我方水晶。`
+            }
+            ${mvpEntry ? ` · 全场 MVP：<b>${mvpEntry.displayName} (${getHeroConfig(mvpEntry.heroId).name})</b>` : ''}
+          </p>
+          <div class="match-end-stats">
+            <div>团队击杀<strong>${snap.blueKills} : ${snap.redKills}</strong></div>
+            <div>个人 KDA<strong>${snap.playerKills}/${snap.playerDeaths}/${snap.playerAssists}</strong></div>
+            <div>英雄输出<strong>${me?.damageDealt ?? 0}</strong></div>
+            <div>总经济<strong>${snap.gold}G</strong></div>
+          </div>
         </div>
+
+        <div id="eog-pane-stats" class="eog-pane hidden">
+          <div class="eog-cols">
+            <div class="eog-col">
+              <div class="eog-col-title blue">蓝方 (${snap.blueKills})</div>
+              ${blues.map(renderEogRow).join('')}
+            </div>
+            <div class="eog-col">
+              <div class="eog-col-title red">红方 (${snap.redKills})</div>
+              ${reds.map(renderEogRow).join('')}
+            </div>
+          </div>
+        </div>
+
         <div class="match-end-actions">
-          <button id="btn-end-again" type="button" class="hex-btn primary">再来一局</button>
+          <button id="btn-end-again" type="button" class="hex-btn primary">${snap.isMultiplayer ? '回房间再来一局' : '再来一局'}</button>
           <button id="btn-end-select" type="button" class="hex-btn ghost">返回大厅</button>
         </div>
       </div>
     `;
+
+    this.elMatchEnd.querySelectorAll<HTMLButtonElement>('.eog-tab-btn[data-eog-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.eogTab;
+        this.elMatchEnd.querySelectorAll('.eog-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        this.elMatchEnd.querySelector('#eog-pane-summary')?.classList.toggle('hidden', tab !== 'summary');
+        this.elMatchEnd.querySelector('#eog-pane-stats')?.classList.toggle('hidden', tab !== 'stats');
+        audioManager.playSfx('ui_click');
+      });
+    });
+
+    this.elMatchEnd.querySelector('#btn-export-eog-png')?.addEventListener('click', () => {
+      this.exportMatchCardPng(winner, snap);
+    });
 
     this.elMatchEnd.querySelector('#btn-end-again')?.addEventListener('click', () => {
       this.elMatchEnd.classList.add('hidden');
@@ -1114,5 +1492,65 @@ export class HUDManager {
       this.elMatchEnd.classList.add('hidden');
       this.callbacks.onReturnSelect();
     });
+  }
+
+  /** Renders a crisp 960x540 PNG Match Summary Card to download/share in friend group chats */
+  private exportMatchCardPng(winner: Team, snap: HudSnapshot): void {
+    const c = document.createElement('canvas');
+    c.width = 960;
+    c.height = 540;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+
+    const isWin = winner === snap.localTeam;
+    const grad = ctx.createLinearGradient(0, 0, 960, 540);
+    grad.addColorStop(0, '#091428');
+    grad.addColorStop(0.5, isWin ? '#0d2638' : '#2a1019');
+    grad.addColorStop(1, '#050c18');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 960, 540);
+
+    ctx.strokeStyle = isWin ? '#0ac8b9' : '#f43f5e';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(18, 18, 924, 504);
+
+    ctx.fillStyle = isWin ? '#0ac8b9' : '#fb7185';
+    ctx.font = 'bold 40px system-ui, sans-serif';
+    ctx.fillText(isWin ? 'VICTORY · 召唤师峡谷胜利' : 'DEFEAT · 召唤师峡谷战报', 42, 74);
+
+    ctx.fillStyle = '#c8aa6e';
+    ctx.font = 'bold 24px system-ui, sans-serif';
+    ctx.fillText(`比分 ${snap.blueKills} : ${snap.redKills}   |   用时 ${Math.floor(snap.elapsedSec / 60)}分${Math.floor(snap.elapsedSec % 60)}秒`, 42, 112);
+
+    const drawCol = (rows: ScoreboardEntry[], x0: number, title: string, accent: string) => {
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 18px system-ui, sans-serif';
+      ctx.fillText(title, x0, 152);
+      rows.forEach((r, idx) => {
+        const y = 172 + idx * 62;
+        ctx.fillStyle = r.isPlayer ? 'rgba(200, 170, 110, 0.22)' : 'rgba(255,255,255,0.05)';
+        ctx.fillRect(x0, y, 424, 52);
+        ctx.fillStyle = '#f0e6d2';
+        ctx.font = 'bold 16px system-ui, sans-serif';
+        const tag = r.mvpBadge ? ` [${r.mvpBadge}]` : '';
+        ctx.fillText(`${r.displayName} (${getHeroConfig(r.heroId).name})${tag}`, x0 + 12, y + 22);
+        ctx.fillStyle = '#93a8bf';
+        ctx.font = '14px system-ui, sans-serif';
+        ctx.fillText(`KDA ${r.kills}/${r.deaths}/${r.assists}  ·  输出 ${r.damageDealt}  ·  经济 ${r.gold}G`, x0 + 12, y + 42);
+      });
+    };
+
+    drawCol(snap.scoreboard.filter((e) => e.team === 'blue'), 42, `蓝方 (${snap.blueKills})`, '#38bdf8');
+    drawCol(snap.scoreboard.filter((e) => e.team === 'red'), 494, `红方 (${snap.redKills})`, '#fb7185');
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.fillText('召唤师峡谷 · 5V5 好友开黑 3D MOBA', 42, 504);
+
+    const a = document.createElement('a');
+    a.download = `rift_match_${Date.now()}.png`;
+    a.href = c.toDataURL('image/png');
+    a.click();
+    this.showAnnouncement('战绩卡片 PNG 已保存，快发群里炫耀吧！', 'gold');
   }
 }

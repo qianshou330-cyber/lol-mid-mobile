@@ -66,6 +66,8 @@ const PRELOAD_SFX_KEYS: SfxName[] = [
 class AudioManagerImpl {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private bgmVolume = 0.3;
+  private sfxVolume = 0.65;
   private preloaded = false;
   private bufferCache = new Map<string, AudioBuffer | null>();
   private loadingKeys = new Set<string>();
@@ -115,6 +117,24 @@ class AudioManagerImpl {
     return this.muted;
   }
 
+  public getVolumes(): { bgm: number; sfx: number } {
+    return { bgm: this.bgmVolume, sfx: this.sfxVolume };
+  }
+
+  public setBgmVolume(vol: number): void {
+    this.bgmVolume = Math.max(0, Math.min(1, vol));
+    if (this.bgmAudio) {
+      this.bgmAudio.volume = this.bgmVolume;
+    }
+  }
+
+  public setSfxVolume(vol: number): void {
+    this.sfxVolume = Math.max(0, Math.min(1, vol));
+    if (this.activeVo) {
+      this.activeVo.volume = Math.min(1, this.sfxVolume * 1.05);
+    }
+  }
+
   public setMuted(m: boolean): void {
     this.muted = m;
     if (m && this.activeVo) {
@@ -131,7 +151,7 @@ class AudioManagerImpl {
     return this.muted;
   }
 
-  /** Plays official Riot Role Assignment or Champion Select BGM at gentle 28% volume */
+  /** Plays official Riot Role Assignment or Champion Select BGM using universal iOS-compatible .mp3 */
   public playBgm(track: 'role_assign' | 'champ_select' | null): void {
     if (track === this.bgmTrack) {
       if (track && this.bgmAudio && !this.muted && this.bgmAudio.paused) {
@@ -146,13 +166,20 @@ class AudioManagerImpl {
     }
     this.bgmTrack = track;
     if (!track) return;
-    const rel = `./assets/audio/bgm/${track}.ogg`;
-    if (isLocalManifestLoaded() && !hasLocalAsset(rel)) return;
+    const relMp3 = `./assets/audio/bgm/${track}.mp3`;
+    const relOgg = `./assets/audio/bgm/${track}.ogg`;
+    const rel =
+      !isLocalManifestLoaded() || hasLocalAsset(relMp3)
+        ? relMp3
+        : hasLocalAsset(relOgg)
+          ? relOgg
+          : null;
+    if (!rel) return;
     const audio = new Audio(rel);
     audio.loop = true;
-    audio.volume = 0.28;
+    audio.volume = this.bgmVolume;
     this.bgmAudio = audio;
-    if (!this.muted) {
+    if (!this.muted && this.bgmVolume > 0.01) {
       void audio.play().catch(() => {});
     }
   }
@@ -162,11 +189,11 @@ class AudioManagerImpl {
   }
 
   /**
-   * Plays an official Riot .ogg sound effect from ./assets/audio/sfx/<key>.ogg (preloaded on unlock),
+   * Plays an official Riot sound effect from ./assets/audio/sfx/<key>.mp3 (universal iOS/Android/Desktop),
    * falling back to lightweight WebAudio synth only if offline or buffer is still decoding.
    */
   public playSfx(name: SfxName, customKey?: string): void {
-    if (this.muted) return;
+    if (this.muted || this.sfxVolume <= 0.01) return;
     this.unlock();
     const ctx = this.ctx;
     if (!ctx) return;
@@ -174,7 +201,7 @@ class AudioManagerImpl {
     const lookupKey = customKey ?? name;
     const cached = this.bufferCache.get(lookupKey);
     if (cached) {
-      this.playAudioBuffer(ctx, cached, 0.55);
+      this.playAudioBuffer(ctx, cached, 0.72 * this.sfxVolume);
       return;
     }
 
@@ -188,10 +215,10 @@ class AudioManagerImpl {
 
   /**
    * Plays the champion's Chinese selection voice line:
-   * Local ./assets/audio/vo/<id>_choose.ogg -> CommunityDragon zh_CN choose-VO -> Web Audio chime.
+   * Local ./assets/audio/vo/<id>_choose.mp3 (iOS-safe) -> .ogg -> CommunityDragon zh_CN choose-VO -> click chime.
    */
   public playChampionChooseVo(hero: HeroConfig): void {
-    if (this.muted) return;
+    if (this.muted || this.sfxVolume <= 0.01) return;
     this.unlock();
 
     if (this.activeVo) {
@@ -202,13 +229,17 @@ class AudioManagerImpl {
     const inlineVo = (
       window as unknown as { __INLINE_ASSETS__?: { vo?: Record<string, string> } }
     ).__INLINE_ASSETS__?.vo?.[hero.id];
-    const candidates = inlineVo
-      ? [inlineVo]
-      : [
-          `./assets/audio/vo/${hero.id}_choose.ogg`,
-          `./assets/audio/vo/${hero.id}_choose.mp3`,
-          `${CDRAGON_ZH_VO_BASE}/${hero.championKey}.ogg`,
-        ];
+    const manifestLoaded = isLocalManifestLoaded();
+    const candidates: string[] = [];
+    if (inlineVo) {
+      candidates.push(inlineVo);
+    } else {
+      const mp3 = `./assets/audio/vo/${hero.id}_choose.mp3`;
+      const ogg = `./assets/audio/vo/${hero.id}_choose.ogg`;
+      if (!manifestLoaded || hasLocalAsset(mp3)) candidates.push(mp3);
+      if (!manifestLoaded || hasLocalAsset(ogg)) candidates.push(ogg);
+      candidates.push(`${CDRAGON_ZH_VO_BASE}/${hero.championKey}.ogg`);
+    }
 
     let idx = 0;
     const tryPlay = () => {
@@ -217,7 +248,7 @@ class AudioManagerImpl {
         return;
       }
       const audio = new Audio();
-      audio.volume = 0.65;
+      audio.volume = Math.min(1, this.sfxVolume * 1.0);
       audio.src = candidates[idx++];
       this.activeVo = audio;
       audio.onerror = () => tryPlay();
@@ -230,37 +261,44 @@ class AudioManagerImpl {
 
   /** Plays the champion's official Riot signature audio cue (e.g. on Ultimate cast) */
   public playHeroSignatureSfx(heroId: string): void {
-    if (this.muted) return;
+    if (this.muted || this.sfxVolume <= 0.01) return;
     this.unlock();
     const ctx = this.ctx;
     if (!ctx) return;
     const key = `hero_${heroId}`;
     const cached = this.bufferCache.get(key);
     if (cached) {
-      this.playAudioBuffer(ctx, cached, 0.45);
+      this.playAudioBuffer(ctx, cached, 0.65 * this.sfxVolume);
       return;
     }
     if (!this.bufferCache.has(key) && !this.loadingKeys.has(key)) {
       this.loadingKeys.add(key);
       void this.tryLoadLocalBuffer(ctx, key).then(() => {
         const loaded = this.bufferCache.get(key);
-        if (loaded && !this.muted) this.playAudioBuffer(ctx, loaded, 0.45);
+        if (loaded && !this.muted) this.playAudioBuffer(ctx, loaded, 0.65 * this.sfxVolume);
       });
     }
   }
 
   /** Plays the champion's official Chinese ban/defeat voice line on hero takedown */
   public playChampionBanVo(hero: HeroConfig): void {
-    if (this.muted) return;
+    if (this.muted || this.sfxVolume <= 0.01) return;
     this.unlock();
-    const rel = `./assets/audio/vo/${hero.id}_ban.ogg`;
-    if (isLocalManifestLoaded() && !hasLocalAsset(rel)) return;
+    const relMp3 = `./assets/audio/vo/${hero.id}_ban.mp3`;
+    const relOgg = `./assets/audio/vo/${hero.id}_ban.ogg`;
+    const rel =
+      !isLocalManifestLoaded() || hasLocalAsset(relMp3)
+        ? relMp3
+        : hasLocalAsset(relOgg)
+          ? relOgg
+          : null;
+    if (!rel) return;
     if (this.activeVo) {
       this.activeVo.pause();
       this.activeVo = null;
     }
     const audio = new Audio(rel);
-    audio.volume = 0.62;
+    audio.volume = Math.min(1, this.sfxVolume * 0.95);
     this.activeVo = audio;
     void audio.play().catch(() => {});
   }
@@ -273,7 +311,7 @@ class AudioManagerImpl {
     }
     const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
     const manifestLoaded = !isDev && isLocalManifestLoaded();
-    for (const ext of ['ogg', 'mp3', 'wav']) {
+    for (const ext of ['mp3', 'ogg', 'wav']) {
       const rel = `./assets/audio/sfx/${key}.${ext}`;
       if (manifestLoaded && !hasLocalAsset(rel)) continue;
       try {

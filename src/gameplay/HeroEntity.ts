@@ -16,7 +16,8 @@ import { AnimationController } from '../engine/AnimationController';
 import { disposeObject3D, type LoadedHeroModel } from '../assets/ModelLoader';
 import type { HeroConfig, HeroId, SkillSlot } from '../types/hero';
 import type { CombatUnit, StatusEffect, Team } from '../types/combat';
-import type { ItemConfig, LaneId, RoleSlotId, SkillHudState, SummonerHudState, SummonerSlot, SummonerSpellId } from '../types/game';
+import type { ItemConfig, KeystoneId, LaneId, RoleSlotId, SkillHudState, SummonerHudState, SummonerSlot, SummonerSpellId } from '../types/game';
+import { getRecommendedKeystone } from '../config/keystones';
 import { isStructureKind, type CombatContext } from './CombatContext';
 
 export const SUMMONER_META: Record<SummonerSpellId, { name: string; cooldown: number; desc: string }> = {
@@ -60,8 +61,11 @@ export class HeroEntity implements CombatUnit {
   public name: string;
   public displayName: string;
   public isHuman = false;
+  public peerId?: string;
+  public isOfflineBot = false;
   public assignedLane: LaneId = 'mid';
   public role: RoleSlotId = 'mid';
+  public keystoneId: KeystoneId = 'conqueror';
   public spawnPoint = new THREE.Vector3();
   public homeguardTimer = 10.0;
 
@@ -78,11 +82,26 @@ export class HeroEntity implements CombatUnit {
   public kills = 0;
   public deaths = 0;
   public assists = 0;
+  public damageDealtToHeroes = 0;
+  public damageTaken = 0;
+  public turretDamage = 0;
   public killStreak = 0;
   public multiKillCount = 0;
   public multiKillTimer = 0;
   /** Tracks enemy hero UIDs that recently damaged this hero -> elapsedSec timestamp (10s assist window) */
   public readonly damageContributors = new Map<string, number>();
+
+  // Keystone runtime states (Conqueror / Electrocute / Lethal Tempo / Grasp)
+  public conquerorStacks = 0;
+  public conquerorTimer = 0;
+  public electrocuteCd = 0;
+  public electrocuteTargetUid = '';
+  public electrocuteHits = 0;
+  public electrocuteWindow = 0;
+  public lethalStacks = 0;
+  public lethalTimer = 0;
+  public graspCd = 0;
+  public graspBonusHp = 0;
 
   public maxHp = 600;
   public hp = 600;
@@ -196,16 +215,18 @@ export class HeroEntity implements CombatUnit {
     team: Team,
     config: HeroConfig,
     spawnPos: THREE.Vector3,
-    meta?: { isHuman?: boolean; displayName?: string; lane?: LaneId; role?: RoleSlotId },
+    meta?: { isHuman?: boolean; peerId?: string; displayName?: string; lane?: LaneId; role?: RoleSlotId; keystoneId?: KeystoneId },
   ) {
     this.uid = uid;
     this.team = team;
     this.config = config;
     this.name = config.name;
     this.isHuman = meta?.isHuman ?? false;
+    this.peerId = meta?.peerId;
     this.displayName = meta?.displayName ?? config.name;
     this.assignedLane = meta?.lane ?? 'mid';
     this.role = meta?.role ?? 'mid';
+    this.keystoneId = meta?.keystoneId ?? getRecommendedKeystone(config.id);
     this.spawnPoint.copy(spawnPos);
     this.position.copy(spawnPos);
     this.facingYaw = team === 'blue' ? Math.PI * 0.75 : -Math.PI * 0.25;
@@ -321,7 +342,7 @@ export class HeroEntity implements CombatUnit {
   public recomputeStats(refill = false): void {
     const s = this.config.stats;
     const prevMaxHp = this.maxHp;
-    this.maxHp = Math.round(s.maxHp + (this.level - 1) * s.hpPerLevel + this.bonusHp);
+    this.maxHp = Math.round(s.maxHp + (this.level - 1) * s.hpPerLevel + this.bonusHp + this.graspBonusHp);
     if (refill) {
       this.hp = this.maxHp;
     } else if (this.maxHp > prevMaxHp) {
@@ -363,6 +384,9 @@ export class HeroEntity implements CombatUnit {
   public getAttackDamage(): number {
     const s = this.config.stats;
     let ad = s.attackDamage + (this.level - 1) * s.adPerLevel + this.bonusAd;
+    if (this.keystoneId === 'conqueror' && this.conquerorStacks > 0 && this.bonusAp <= this.bonusAd) {
+      ad += this.conquerorStacks * (2.5 + this.level * 0.45);
+    }
     if (this.baronBuffTimer > 0) ad += 35;
     if (this.dragonStacks > 0) ad *= 1 + this.dragonStacks * 0.08;
     if (this.rivenRTimer > 0) ad *= 1.22;
@@ -373,13 +397,17 @@ export class HeroEntity implements CombatUnit {
 
   public getAbilityPower(): number {
     let ap = this.config.stats.abilityPower + (this.level - 1) * 4 + this.bonusAp;
+    if (this.keystoneId === 'conqueror' && this.conquerorStacks > 0 && this.bonusAp > this.bonusAd) {
+      ap += this.conquerorStacks * (4 + this.level * 0.8);
+    }
     if (this.baronBuffTimer > 0) ap += 50;
     if (this.dragonStacks > 0) ap *= 1 + this.dragonStacks * 0.08;
     return Math.round(ap);
   }
 
   public getAttackSpeed(): number {
-    return this.config.stats.attackSpeed * (1 + (this.level - 1) * 0.03 + this.bonusAttackSpeed);
+    const lethalBonus = this.keystoneId === 'lethal_tempo' ? this.lethalStacks * 0.09 : 0;
+    return this.config.stats.attackSpeed * (1 + (this.level - 1) * 0.03 + this.bonusAttackSpeed + lethalBonus);
   }
 
   public getMoveSpeed(): number {
@@ -793,6 +821,23 @@ export class HeroEntity implements CombatUnit {
     if (this.baronBuffTimer > 0) this.baronBuffTimer = Math.max(0, this.baronBuffTimer - dt);
     if (this.shrineSpeedTimer > 0) this.shrineSpeedTimer = Math.max(0, this.shrineSpeedTimer - dt);
     if (this.brushRevealTimer > 0) this.brushRevealTimer = Math.max(0, this.brushRevealTimer - dt);
+    if (this.conquerorTimer > 0) {
+      this.conquerorTimer = Math.max(0, this.conquerorTimer - dt);
+      if (this.conquerorTimer <= 0) this.conquerorStacks = 0;
+    }
+    if (this.electrocuteCd > 0) this.electrocuteCd = Math.max(0, this.electrocuteCd - dt);
+    if (this.electrocuteWindow > 0) {
+      this.electrocuteWindow = Math.max(0, this.electrocuteWindow - dt);
+      if (this.electrocuteWindow <= 0) {
+        this.electrocuteHits = 0;
+        this.electrocuteTargetUid = '';
+      }
+    }
+    if (this.lethalTimer > 0) {
+      this.lethalTimer = Math.max(0, this.lethalTimer - dt);
+      if (this.lethalTimer <= 0) this.lethalStacks = 0;
+    }
+    if (this.graspCd > 0) this.graspCd = Math.max(0, this.graspCd - dt);
 
     // Update stealth brush index on Summoner's Rift
     if (ctx.getTheme() === 'mid') {

@@ -49,9 +49,20 @@ export class OverheadBarsOverlay {
     this.viewH = window.innerHeight;
   };
 
+  private localTeam: 'blue' | 'red' = 'blue';
+  private localPlayerUid = 'hero_blue_0';
+
   constructor(layer: HTMLElement) {
     this.layer = layer;
     window.addEventListener('resize', this.onResize, { passive: true });
+  }
+
+  public setLocalViewer(team: 'blue' | 'red', playerUid: string): void {
+    if (this.localTeam !== team || this.localPlayerUid !== playerUid) {
+      this.localTeam = team;
+      this.localPlayerUid = playerUid;
+      this.clear();
+    }
   }
 
   public update(
@@ -67,7 +78,7 @@ export class OverheadBarsOverlay {
 
     for (let i = 0; i < units.length; i++) {
       const unit = units[i];
-      if (!unit.alive || !unit.getRootObject().visible || (unit.team === 'red' && unit.isStealthed())) continue;
+      if (!unit.alive || !unit.getRootObject().visible || (unit.team !== this.localTeam && unit.isStealthed())) continue;
       seenUids.add(unit.uid);
 
       let entry = this.unitBars.get(unit.uid);
@@ -160,7 +171,7 @@ export class OverheadBarsOverlay {
           }
         }
       } else if (unit.kind === 'minion' && entry.trackEl) {
-        const executable = unit.team === 'red' && unit.hp <= playerAd * 1.15;
+        const executable = unit.team !== this.localTeam && unit.hp <= playerAd * 1.15;
         if (executable !== entry.lastExecutable) {
           entry.lastExecutable = executable;
           entry.trackEl.classList.toggle('executable', executable);
@@ -263,7 +274,7 @@ export class OverheadBarsOverlay {
   private createBarForUnit(unit: CombatUnit): UnitBarElements {
     const root = document.createElement('div');
     root.className = 'overhead-bar';
-    const isEnemy = unit.team === 'red';
+    const isEnemy = unit.team !== this.localTeam;
     const baseCache = {
       lastVisible: true,
       lastTransform: '',
@@ -280,12 +291,12 @@ export class OverheadBarsOverlay {
       const statusRow = document.createElement('div');
       statusRow.className = 'oh-status-row';
 
-      const nameTag = document.createElement('div');
-      nameTag.className = `oh-name-tag ${unit.isHuman ? 'self' : isEnemy ? 'enemy' : 'ally'}`;
-      nameTag.textContent = unit.isHuman ? unit.name : `${unit.name}`;
-
-      const isSelf = unit.isHuman;
+      const isSelf = unit.uid === this.localPlayerUid;
       const barTone = isSelf ? 'self' : isEnemy ? 'enemy' : 'ally';
+      const nameTag = document.createElement('div');
+      nameTag.className = `oh-name-tag ${barTone}`;
+      nameTag.textContent = unit.isHuman && unit.displayName ? unit.displayName : unit.name;
+
       const wrap = document.createElement('div');
       wrap.className = `oh-hero-wrap ${isSelf ? 'self' : 'enemy'}`;
 

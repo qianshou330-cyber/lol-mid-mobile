@@ -14,11 +14,16 @@ import {
   computeItemGoldEfficiency,
 } from '../config/items';
 import { AI_BOT_NAMES, ROLE_META } from '../config/riftMap';
+import { KEYSTONE_LIST, getRecommendedKeystone } from '../config/keystones';
+import { loadPlayerProfile, updatePlayerNickname } from '../config/playerProfile';
 import { getWildRiftProfile } from '../config/wildriftMeta';
 import { HERO_LIST, getHeroConfig } from '../heroes/heroRegistry';
+import { buildInviteLink, resolveRelayUrl, roomClient } from '../net/RoomClient';
+import type { FriendRoomMode, MatchLaunchPayload, RoomStateSnapshot } from '../net/protocol';
 import type { HeroId, SkillSlot } from '../types/hero';
 import type {
   ItemCategory,
+  KeystoneId,
   LaneId,
   MapTheme,
   QualityLevel,
@@ -37,10 +42,13 @@ export interface HeroSelectStartPayload {
   mapTheme: MapTheme;
   quality: QualityLevel;
   roster: TeamRosterSlot[];
+  localPlayerUid?: string;
+  netRole?: 'offline' | 'host' | 'guest';
+  roomCode?: string;
 }
 
-type ClientPhase = 'home' | 'room' | 'matching' | 'match_found' | 'role_select' | 'draft';
-type HomeDrawer = 'none' | 'mode' | 'champions' | 'armory';
+type ClientPhase = 'home' | 'room' | 'matching' | 'match_found' | 'role_select' | 'draft' | 'online_room' | 'online_draft';
+type HomeDrawer = 'none' | 'mode' | 'champions' | 'armory' | 'friends' | 'history' | 'nickname';
 
 const ALL_ROLES: RoleSlotId[] = ['top', 'roam', 'mid', 'bot_adc', 'bot_sup'];
 
@@ -73,9 +81,18 @@ export class HeroSelectUI {
   private enemyHeroId: HeroId = 'zed';
   private playerSkinId = 'classic';
   private secondarySummoner: SecondarySummonerId = 'ignite';
+  private playerKeystone: KeystoneId = 'conqueror';
   private summonerManuallyPicked = false;
 
   private roster: TeamRosterSlot[] = [];
+
+  // Online Friend Room state
+  private onlineState: RoomStateSnapshot | null = null;
+  private onlineError = '';
+  private onlineToast = '';
+  private friendJoinCode = '';
+  private friendRelayInput = '';
+  private friendCreateMode: FriendRoomMode = 'coop_5v5';
 
   // Matchmaking / Ready-Check / Countdown timers
   private queueElapsedSec = 0;
@@ -98,17 +115,102 @@ export class HeroSelectUI {
     this.container = container;
     this.quality = initialQuality;
     this.onEnterRift = onEnterRift;
+    this.friendRelayInput = resolveRelayUrl();
+    this.bindRoomClientEvents();
     this.rebuildRoster();
     this.render();
+    this.checkUrlInviteAutoJoin();
   }
 
-  public show(): void {
+  private bindRoomClientEvents(): void {
+    roomClient.setCallbacks({
+      onRoomState: (state) => {
+        this.onlineState = state;
+        this.onlineError = '';
+        if (!this.container.classList.contains('hidden')) {
+          if (state.phase === 'draft') {
+            if (this.phase !== 'online_draft') {
+              audioManager.playBgm('champ_select');
+            }
+            this.phase = 'online_draft';
+          } else if (state.phase === 'room') {
+            if (this.phase === 'online_draft') audioManager.stopBgm();
+            this.phase = 'online_room';
+          }
+          this.homeDrawer = 'none';
+          this.render();
+        }
+      },
+      onError: (msg) => {
+        this.onlineError = msg;
+        if (!this.container.classList.contains('hidden')) this.render();
+      },
+      onMatchLaunch: (payload: MatchLaunchPayload) => {
+        this.launchOnlineMatch(payload);
+      },
+    });
+  }
+
+  private checkUrlInviteAutoJoin(): void {
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room')?.trim().toUpperCase();
+    if (!roomParam) return;
+    this.friendJoinCode = roomParam;
+    const relay = resolveRelayUrl();
+    if (relay) {
+      this.friendRelayInput = relay;
+      void roomClient.joinRoom(roomParam, relay).catch((err) => {
+        this.onlineError = err instanceof Error ? err.message : String(err);
+        this.homeDrawer = 'friends';
+        this.render();
+      });
+    } else {
+      this.homeDrawer = 'friends';
+      this.render();
+    }
+  }
+
+  private launchOnlineMatch(payload: MatchLaunchPayload): void {
+    const myPeerId = loadPlayerProfile().clientId;
+    const mySlot = payload.roster.find((r) => r.peerId === myPeerId) ?? payload.roster[0];
+    const oppSlot = payload.roster.find((r) => r.team !== mySlot.team) ?? payload.roster[1] ?? mySlot;
+    const isHost = payload.hostPeerId === myPeerId;
+    this.onEnterRift({
+      playerHeroId: mySlot.heroId,
+      enemyHeroId: oppSlot.heroId,
+      playerSkinId: mySlot.skinId,
+      playerLane: mySlot.lane,
+      playerRole: mySlot.role,
+      secondarySummoner: mySlot.secondarySummoner,
+      mapTheme: payload.mapTheme,
+      quality: this.quality,
+      roster: payload.roster.map((r) => ({ ...r })),
+      localPlayerUid: mySlot.uid,
+      netRole: isHost ? 'host' : 'guest',
+      roomCode: payload.roomCode,
+    });
+  }
+
+  public show(keepOnlineRoom = false): void {
     this.clearTimers();
     audioManager.stopBgm();
-    this.phase = 'home';
-    this.homeDrawer = 'none';
     this.matchAcceptedFlash = false;
     this.container.classList.remove('hidden');
+    if (keepOnlineRoom && roomClient.isConnectedInRoom() && this.onlineState) {
+      this.phase = 'online_room';
+      this.homeDrawer = 'none';
+      if (roomClient.isHost()) {
+        roomClient.send({ type: 'return_to_room' });
+      }
+      this.render();
+      return;
+    }
+    if (!keepOnlineRoom && roomClient.isConnectedInRoom()) {
+      roomClient.disconnect(true);
+      this.onlineState = null;
+    }
+    this.phase = 'home';
+    this.homeDrawer = 'none';
     this.rebuildRoster();
     this.render();
   }
@@ -143,6 +245,7 @@ export class HeroSelectUI {
    * across all 10 official heroes and all 5 Wild Rift roles (Top / Jungle / Mid / Bot ADC / Support)!
    */
   private rebuildRoster(): void {
+    const myNick = loadPlayerProfile().nickname;
     if (this.mapTheme === 'aram') {
       if (this.secondarySummoner === 'smite') {
         this.secondarySummoner = 'ignite';
@@ -153,7 +256,7 @@ export class HeroSelectUI {
       this.roster = [
         {
           uid: 'hero_blue_0',
-          displayName: '你',
+          displayName: myNick,
           team: 'blue',
           role: 'mid',
           lane: 'mid',
@@ -161,6 +264,7 @@ export class HeroSelectUI {
           isHuman: true,
           skinId: this.playerSkinId,
           secondarySummoner: this.secondarySummoner,
+          keystoneId: this.playerKeystone,
         },
         {
           uid: 'hero_red_0',
@@ -171,6 +275,7 @@ export class HeroSelectUI {
           heroId: oppId,
           isHuman: false,
           secondarySummoner: 'ignite',
+          keystoneId: getRecommendedKeystone(oppId),
         },
       ];
       return;
@@ -205,7 +310,7 @@ export class HeroSelectUI {
       if (role === this.playerRole) {
         nextRoster.push({
           uid: 'hero_blue_0',
-          displayName: '你',
+          displayName: myNick,
           team: 'blue',
           role,
           lane: meta.lane,
@@ -213,17 +318,20 @@ export class HeroSelectUI {
           isHuman: true,
           skinId: this.playerSkinId,
           secondarySummoner: this.secondarySummoner,
+          keystoneId: this.playerKeystone,
         });
       } else {
+        const botHero = pickUnusedForRole(role);
         nextRoster.push({
           uid: `hero_blue_${blueSeq++}`,
           displayName: AI_BOT_NAMES[botNameIdx++ % AI_BOT_NAMES.length],
           team: 'blue',
           role,
           lane: meta.lane,
-          heroId: pickUnusedForRole(role),
+          heroId: botHero,
           isHuman: false,
           secondarySummoner: meta.defaultSummoner,
+          keystoneId: getRecommendedKeystone(botHero),
         });
       }
     }
@@ -242,6 +350,7 @@ export class HeroSelectUI {
         heroId: hid,
         isHuman: false,
         secondarySummoner: meta.defaultSummoner,
+        keystoneId: getRecommendedKeystone(hid),
       });
     }
 
@@ -409,6 +518,10 @@ export class HeroSelectUI {
     this.container.dataset.phase = this.phase;
     if (this.phase === 'home') {
       this.renderHomeLobby();
+    } else if (this.phase === 'online_room') {
+      this.renderOnlineRoom();
+    } else if (this.phase === 'online_draft') {
+      this.renderOnlineDraft();
     } else if (this.phase === 'room' || this.phase === 'matching' || this.phase === 'match_found') {
       this.renderPartyRoom();
     } else if (this.phase === 'role_select') {
@@ -424,6 +537,10 @@ export class HeroSelectUI {
   private renderHomeLobby(): void {
     const hero = getHeroConfig(this.showcaseHeroId);
     const profile = getWildRiftProfile(this.showcaseHeroId);
+    const playerProf = loadPlayerProfile();
+    const totalGames = playerProf.history.length;
+    const wins = playerProf.history.filter((h) => h.won).length;
+    const winPct = totalGames > 0 ? Math.round((wins / totalGames) * 100) : 62;
     const isFullRift = this.mapTheme === 'mid';
     const splashSrc = `./assets/ui/home_splash/${hero.id}.jpg`;
 
@@ -436,26 +553,26 @@ export class HeroSelectUI {
           <div class="wr-home-glow-arc"></div>
         </div>
 
-        <!-- 顶部手游状态栏：左（官方召唤师头像金环 + 7级熟练度 + 翡翠段位） / 右（官方蓝色精粹 + 画质 + 声音） -->
+        <!-- 顶部手游状态栏：左（可点击改昵称的召唤师档案 + 战绩胜率） / 右（蓝色精粹 + 画质 + 声音） -->
         <header class="wr-home-topbar">
-          <div class="wr-profile-pill">
+          <button id="btn-edit-nickname" type="button" class="wr-profile-pill wr-profile-btn" title="点击修改召唤师昵称">
             <div class="wr-avatar-crest">
               <img class="wr-avatar-photo" src="./assets/ui/lobby/summoner_icon.jpg" alt="召唤师" />
               <img class="wr-avatar-ring" src="./assets/ui/lobby/ring_player.png" alt="" />
-              <span class="wr-avatar-lvl">40</span>
+              <span class="wr-avatar-lvl">${40 + Math.min(59, wins)}</span>
             </div>
             <div class="wr-profile-meta">
               <div class="wr-profile-name-row">
-                <strong>峡谷召唤师</strong>
+                <strong>${playerProf.nickname}</strong>
                 <img class="wr-mastery-tag" src="./assets/ui/lobby/mastery7.png" alt="7级熟练度" title="英雄成就 7 级" />
-                <span class="wr-online-dot">在线</span>
+                <span class="wr-online-dot">改名</span>
               </div>
               <div class="wr-rank-row">
                 <img class="wr-rank-emblem" src="./assets/ui/lobby/emblem_emerald.png" alt="翡翠" />
-                <span>璀璨翡翠 II · 胜率 62%</span>
+                <span>璀璨翡翠 II · ${totalGames > 0 ? `${totalGames}场 胜率 ${winPct}%` : '胜率 62%'}</span>
               </div>
             </div>
-          </div>
+          </button>
 
           <div class="wr-topbar-right">
             <div class="wr-currency-pill" title="蓝色精粹 · 英雄商城官方货币">
@@ -492,16 +609,24 @@ export class HeroSelectUI {
           </div>
         </section>
 
-        <!-- 底部手游导航栏（左下：英雄图鉴 / 装备性价比） + 右下超大【开始】按钮与模式浮标 -->
+        <!-- 底部手游导航栏（左下：好友开黑 / 英雄图鉴 / 装备库 / 战绩） + 右下超大【开始】按钮 -->
         <footer class="wr-home-bottombar">
           <nav class="wr-home-nav">
+            <button id="btn-open-friends" type="button" class="wr-nav-tile friends-cta ${this.homeDrawer === 'friends' ? 'active' : ''}">
+              <span class="wr-nav-icon"><img class="wr-nav-img-ico" src="./assets/ui/lobby/map_sr.png" alt="" /></span>
+              <span class="wr-nav-text"><b>好友开黑</b><small>建房/房间码联机</small></span>
+            </button>
             <button id="btn-open-champions" type="button" class="wr-nav-tile ${this.homeDrawer === 'champions' ? 'active' : ''}">
               <span class="wr-nav-icon"><img class="wr-nav-img-ico" src="./assets/ui/eog/helmet_emblem.png" alt="" /></span>
-              <span class="wr-nav-text"><b>英雄图鉴</b><small>10 位官方 3D 英雄</small></span>
+              <span class="wr-nav-text"><b>英雄图鉴</b><small>10 位官方 3D</small></span>
             </button>
             <button id="btn-open-armory" type="button" class="wr-nav-tile ${this.homeDrawer === 'armory' ? 'active' : ''}">
               <span class="wr-nav-icon"><img class="wr-nav-img-ico" src="./assets/ui/hud/shop_icon.png" alt="" /></span>
-              <span class="wr-nav-text"><b>备战 · 装备库</b><small>手游装备性价比</small></span>
+              <span class="wr-nav-text"><b>备战库</b><small>装备性价比</small></span>
+            </button>
+            <button id="btn-open-history" type="button" class="wr-nav-tile ${this.homeDrawer === 'history' ? 'active' : ''}">
+              <span class="wr-nav-icon"><img class="wr-nav-img-ico" src="./assets/ui/lobby/emblem_emerald.png" alt="" /></span>
+              <span class="wr-nav-text"><b>战绩</b><small>${totalGames} 场记录</small></span>
             </button>
           </nav>
 
@@ -525,10 +650,20 @@ export class HeroSelectUI {
         ${this.homeDrawer === 'mode' ? this.buildModeModalHtml() : ''}
         ${this.homeDrawer === 'champions' ? this.buildChampionsDrawerHtml() : ''}
         ${this.homeDrawer === 'armory' ? this.buildArmoryDrawerHtml() : ''}
+        ${this.homeDrawer === 'friends' ? this.buildFriendsDrawerHtml() : ''}
+        ${this.homeDrawer === 'history' ? this.buildHistoryDrawerHtml() : ''}
+        ${this.homeDrawer === 'nickname' ? this.buildNicknameDrawerHtml() : ''}
       </div>
     `;
 
     // Bind Home events
+    this.container.querySelector('#btn-edit-nickname')?.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playSfx('ui_click');
+      this.homeDrawer = this.homeDrawer === 'nickname' ? 'none' : 'nickname';
+      this.render();
+    });
+
     this.container.querySelectorAll('#init-quality-group .select-pill').forEach((el) => {
       el.addEventListener('click', () => {
         this.quality = (el as HTMLElement).dataset.q as QualityLevel;
@@ -550,6 +685,7 @@ export class HeroSelectUI {
       this.showcaseHeroId = next.id;
       this.playerHeroId = next.id;
       this.playerSkinId = next.skins?.[0]?.id ?? 'classic';
+      this.playerKeystone = getRecommendedKeystone(next.id);
       audioManager.playChampionChooseVo(next);
       this.rebuildRoster();
       this.render();
@@ -561,6 +697,19 @@ export class HeroSelectUI {
       audioManager.unlock();
       audioManager.playSfx('ui_click');
       this.homeDrawer = this.homeDrawer === 'mode' ? 'none' : 'mode';
+      this.render();
+    });
+    this.container.querySelector('#btn-open-friends')?.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playSfx('ui_click');
+      this.onlineError = '';
+      this.homeDrawer = this.homeDrawer === 'friends' ? 'none' : 'friends';
+      this.render();
+    });
+    this.container.querySelector('#btn-open-history')?.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playSfx('ui_click');
+      this.homeDrawer = this.homeDrawer === 'history' ? 'none' : 'history';
       this.render();
     });
     this.container.querySelector('#btn-open-champions')?.addEventListener('click', () => {
@@ -794,6 +943,446 @@ export class HeroSelectUI {
         audioManager.playSfx('ui_click');
         this.render();
       });
+    });
+
+    // Nickname save
+    this.container.querySelector('#btn-save-nick')?.addEventListener('click', () => {
+      const inp = this.container.querySelector<HTMLInputElement>('#wr-nick-input');
+      if (inp && inp.value.trim()) {
+        updatePlayerNickname(inp.value.trim());
+        audioManager.playSfx('ui_click');
+        this.homeDrawer = 'none';
+        this.rebuildRoster();
+        this.render();
+      }
+    });
+
+    // Friends Room modal controls
+    this.container.querySelectorAll<HTMLButtonElement>('[data-fmode]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.friendCreateMode = b.dataset.fmode as FriendRoomMode;
+        audioManager.playSfx('ui_click');
+        this.render();
+      });
+    });
+
+    this.container.querySelector('#btn-create-friend-room')?.addEventListener('click', async () => {
+      const relayInp = this.container.querySelector<HTMLInputElement>('#wr-relay-url-input');
+      const relay = (relayInp?.value ?? this.friendRelayInput).trim();
+      this.friendRelayInput = relay;
+      this.onlineError = '';
+      try {
+        audioManager.playSfx('ui_click');
+        await roomClient.createRoom(this.friendCreateMode, relay);
+      } catch (err) {
+        this.onlineError = err instanceof Error ? err.message : String(err);
+        this.render();
+      }
+    });
+
+    this.container.querySelector('#btn-join-friend-room')?.addEventListener('click', async () => {
+      const codeInp = this.container.querySelector<HTMLInputElement>('#wr-join-code-input');
+      const relayInp = this.container.querySelector<HTMLInputElement>('#wr-relay-url-input');
+      const code = (codeInp?.value ?? this.friendJoinCode).trim().toUpperCase();
+      const relay = (relayInp?.value ?? this.friendRelayInput).trim();
+      this.friendJoinCode = code;
+      this.friendRelayInput = relay;
+      this.onlineError = '';
+      try {
+        audioManager.playSfx('ui_click');
+        await roomClient.joinRoom(code, relay);
+      } catch (err) {
+        this.onlineError = err instanceof Error ? err.message : String(err);
+        this.render();
+      }
+    });
+  }
+
+  private buildNicknameDrawerHtml(): string {
+    const prof = loadPlayerProfile();
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-mode-modal wr-nick-modal" role="dialog" aria-label="修改召唤师昵称">
+          <div class="wr-modal-header">
+            <h2>自定义召唤师昵称</h2>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+          </div>
+          <p class="wr-modal-desc">你的昵称会持久化保存，并在好友开黑房间、局内头顶血条与战后 MVP 榜单中实时展示。</p>
+          <div class="wr-nick-row">
+            <input id="wr-nick-input" type="text" maxlength="14" value="${prof.nickname}" placeholder="输入 1~14 字昵称" />
+            <button id="btn-save-nick" type="button" class="hex-btn primary">保存昵称</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  private buildFriendsDrawerHtml(): string {
+    const relayVal = this.friendRelayInput || resolveRelayUrl();
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-sheet-modal wr-friends-modal" role="dialog" aria-label="好友联机开黑">
+          <div class="wr-modal-header">
+            <div>
+              <h2>好友联机开黑 · 房主权威实时同步</h2>
+              <small style="font-size:10px;color:#93a6bd;">支持 1v1/2v2 极地单挑、2~5人组队打电脑、2v2~5v5 朋友内战（空位自动补齐 AI）</small>
+            </div>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+          </div>
+          <div class="wr-friends-grid">
+            <div class="wr-friends-panel">
+              <h3>创建开黑房间</h3>
+              <div class="wr-fmode-pills">
+                <button type="button" class="select-pill ${this.friendCreateMode === 'coop_5v5' ? 'active' : ''}" data-fmode="coop_5v5">组队打人机 5V5</button>
+                <button type="button" class="select-pill ${this.friendCreateMode === 'custom_5v5' ? 'active' : ''}" data-fmode="custom_5v5">好友内战 5V5</button>
+                <button type="button" class="select-pill ${this.friendCreateMode === 'aram_duel' ? 'active' : ''}" data-fmode="aram_duel">极地单挑 1V1/2V2</button>
+              </div>
+              <button id="btn-create-friend-room" type="button" class="hex-btn primary wr-full-btn">创建房间并生成邀请链接</button>
+            </div>
+            <div class="wr-friends-panel">
+              <h3>加入好友房间</h3>
+              <div class="wr-nick-row">
+                <input id="wr-join-code-input" type="text" maxlength="8" value="${this.friendJoinCode}" placeholder="输入房间码 如 WR8K2P" style="text-transform:uppercase;" />
+                <button id="btn-join-friend-room" type="button" class="hex-btn primary">加入</button>
+              </div>
+              <label class="wr-relay-label">
+                <span>中继服务地址 (WSS/WS)</span>
+                <input id="wr-relay-url-input" type="text" value="${relayVal}" placeholder="ws://127.0.0.1:8787 或 wss://你的worker.workers.dev" />
+              </label>
+              <small class="wr-relay-hint">本地联调运行 <code>node server/local-relay.mjs</code>；公网开黑可免费一键部署 <code>server/worker.ts</code> 到 Cloudflare Workers。</small>
+            </div>
+          </div>
+          ${this.onlineError ? `<div class="wr-online-err">${this.onlineError}</div>` : ''}
+        </div>
+      </div>`;
+  }
+
+  private buildHistoryDrawerHtml(): string {
+    const history = loadPlayerProfile().history;
+    const wins = history.filter((h) => h.won).length;
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-sheet-modal" role="dialog" aria-label="历史战绩档案">
+          <div class="wr-modal-header">
+            <div>
+              <h2>召唤师历史战绩（最近 ${history.length} 局 · ${wins} 胜 ${history.length - wins} 负）</h2>
+            </div>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+          </div>
+          <div class="wr-history-list">
+            ${
+              history.length === 0
+                ? '<div class="wr-history-empty">暂无历史对局记录，快去打一局峡谷或大乱斗吧！</div>'
+                : history
+                    .map((r) => {
+                      const cfg = getHeroConfig(r.heroId);
+                      const av = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
+                      const mins = Math.floor(r.durationSec / 60);
+                      const secs = String(r.durationSec % 60).padStart(2, '0');
+                      return `
+                        <div class="wr-history-row ${r.won ? 'win' : 'lose'}">
+                          <img src="${av}" alt="${cfg.name}" />
+                          <div class="wr-hist-main">
+                            <b>${r.won ? '胜利' : '失败'} · ${cfg.name} ${r.mvpBadge ? `<span class="eog-medal ${r.mvpBadge.toLowerCase()}">${r.mvpBadge}</span>` : ''}</b>
+                            <small>${r.mapTheme === 'mid' ? '5V5 峡谷' : '极地大乱斗'}${r.isMultiplayer ? ' · 联机' : ''} · ${mins}:${secs}</small>
+                          </div>
+                          <span class="wr-hist-kda">${r.kills}/${r.deaths}/${r.assists}</span>
+                          <span class="wr-hist-dmg">输出 ${r.damageDealt}</span>
+                          <span class="wr-hist-gold">${r.gold}G</span>
+                        </div>`;
+                    })
+                    .join('')
+            }
+          </div>
+        </div>
+      </div>`;
+  }
+
+  /* ============================================================================
+   * 1B. LIVE ONLINE FRIEND ROOM & SYNCED MULTIPLAYER DRAFT
+   * ============================================================================ */
+  private renderOnlineRoom(): void {
+    const st = this.onlineState;
+    if (!st) {
+      this.phase = 'home';
+      this.renderHomeLobby();
+      return;
+    }
+    const myPeerId = loadPlayerProfile().clientId;
+    const isHost = st.hostPeerId === myPeerId;
+    const mySeat = st.seats.find((s) => s.peerId === myPeerId);
+    const blues = st.seats.filter((s) => s.team === 'blue');
+    const reds = st.seats.filter((s) => s.team === 'red');
+    const humanCount = st.seats.filter((s) => s.peerId !== null).length;
+
+    const renderSeat = (seat: RoomStateSnapshot['seats'][number]) => {
+      const isMe = seat.peerId === myPeerId;
+      const isHuman = seat.peerId !== null;
+      const role = ROLE_META[seat.role];
+      const canSwitch = !isHuman && (st.mode !== 'coop_5v5' || seat.team === 'blue');
+      const canKick = isHost && isHuman && seat.peerId !== st.hostPeerId;
+      return `
+        <div class="or-seat ${seat.team} ${isMe ? 'me' : ''} ${isHuman ? 'human' : 'bot'}">
+          <img class="or-role-ico" src="${role?.iconPath ?? './assets/ui/lobby/pos_middle.png'}" alt="${role?.short ?? ''}" />
+          <div class="or-seat-meta">
+            <b>${seat.displayName}${seat.peerId === st.hostPeerId ? ' (房主)' : isMe ? ' (你)' : ''}</b>
+            <small>${role?.label ?? '中路'} · ${isHuman ? (seat.ready ? '已准备' : '等待准备') : '自动补位 AI'}</small>
+          </div>
+          ${canSwitch ? `<button type="button" class="or-seat-btn" data-switch-seat="${seat.seatIndex}">换到此位</button>` : ''}
+          ${canKick ? `<button type="button" class="or-seat-btn danger" data-kick-seat="${seat.seatIndex}">踢出</button>` : ''}
+        </div>`;
+    };
+
+    this.container.innerHTML = `
+      <div class="wr-room-root online-room-root">
+        <div class="wr-room-bg">
+          <img src="./assets/ui/lobby/queue_bg.jpg" alt="" />
+          <div class="wr-room-scrim"></div>
+        </div>
+
+        <header class="wr-room-header">
+          <div class="wr-room-head-left">
+            <button id="btn-leave-online-room" type="button" class="wr-back-btn"><img class="wr-back-ico" src="./assets/ui/lobby/back.png" alt="" />退出房间</button>
+            <div class="or-code-badge">
+              <span>房间码</span>
+              <strong id="or-room-code">${st.roomCode}</strong>
+              <button id="btn-copy-invite" type="button" class="or-copy-btn">复制邀请链接</button>
+            </div>
+          </div>
+          <div class="select-controls-top">
+            ${
+              isHost
+                ? `<div class="select-pill-group">
+                    <button type="button" class="select-pill ${st.mode === 'coop_5v5' ? 'active' : ''}" data-omode="coop_5v5">打人机</button>
+                    <button type="button" class="select-pill ${st.mode === 'custom_5v5' ? 'active' : ''}" data-omode="custom_5v5">5V5内战</button>
+                    <button type="button" class="select-pill ${st.mode === 'aram_duel' ? 'active' : ''}" data-omode="aram_duel">极地单挑</button>
+                  </div>`
+                : `<span class="or-mode-ro">${st.mode === 'coop_5v5' ? '好友打人机 5V5' : st.mode === 'custom_5v5' ? '好友内战 5V5' : '极地单挑'}</span>`
+            }
+          </div>
+        </header>
+
+        <main class="or-body">
+          <section class="or-teams">
+            <div class="or-team-col blue">
+              <div class="or-col-head blue">蓝方队伍 (${blues.filter((s) => s.peerId).length}真人)</div>
+              <div class="or-seat-list">${blues.map(renderSeat).join('')}</div>
+            </div>
+            <div class="or-team-col red">
+              <div class="or-col-head red">红方队伍 (${reds.filter((s) => s.peerId).length}真人)</div>
+              <div class="or-seat-list">${reds.map(renderSeat).join('')}</div>
+            </div>
+          </section>
+
+          <aside class="or-chat-panel">
+            <div class="or-chat-title">房间聊天 (${humanCount}人在线)</div>
+            <div class="or-chat-log" id="or-chat-log">
+              ${st.chat.map((c) => `<div class="or-chat-line"><b>${c.sender}:</b> ${c.text}</div>`).join('')}
+            </div>
+            <div class="or-chat-input-row">
+              <input id="or-chat-input" type="text" maxlength="50" placeholder="发消息喊朋友换位..." />
+              <button id="btn-or-chat-send" type="button" class="hex-btn primary">发</button>
+            </div>
+          </aside>
+        </main>
+
+        <footer class="wr-room-footer">
+          ${this.onlineToast ? `<span class="or-toast">${this.onlineToast}</span>` : ''}
+          ${
+            isHost
+              ? `<button id="btn-online-start-draft" type="button" class="wr-find-match-btn">
+                  <span class="wr-play-cta-shine"></span>
+                  <strong>进入好友选人 (${humanCount}人)</strong>
+                  <small>未满席位由 AI 自动补齐</small>
+                </button>`
+              : `<button id="btn-online-toggle-ready" type="button" class="wr-find-match-btn">
+                  <strong>${mySeat?.ready ? '已准备 · 等待房主开局' : '点击准备'}</strong>
+                </button>`
+          }
+        </footer>
+      </div>`;
+
+    this.container.querySelector('#btn-leave-online-room')?.addEventListener('click', () => {
+      roomClient.disconnect(true);
+      this.onlineState = null;
+      this.phase = 'home';
+      this.render();
+    });
+
+    this.container.querySelector('#btn-copy-invite')?.addEventListener('click', () => {
+      const link = buildInviteLink(st.roomCode, roomClient.getActiveRelayUrl());
+      void navigator.clipboard?.writeText(link).catch(() => {});
+      this.onlineToast = `邀请链接已复制：?room=${st.roomCode}`;
+      audioManager.playSfx('ui_click');
+      this.render();
+      window.setTimeout(() => {
+        this.onlineToast = '';
+        if (this.phase === 'online_room') this.render();
+      }, 3000);
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-omode]').forEach((b) => {
+      b.addEventListener('click', () => {
+        roomClient.send({ type: 'set_mode', mode: b.dataset.omode as FriendRoomMode });
+      });
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-switch-seat]').forEach((b) => {
+      b.addEventListener('click', () => {
+        roomClient.send({ type: 'switch_seat', seatIndex: Number(b.dataset.switchSeat) });
+      });
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-kick-seat]').forEach((b) => {
+      b.addEventListener('click', () => {
+        roomClient.send({ type: 'kick_seat', seatIndex: Number(b.dataset.kickSeat) });
+      });
+    });
+
+    const chatInp = this.container.querySelector<HTMLInputElement>('#or-chat-input');
+    const sendMsg = () => {
+      const txt = chatInp?.value.trim() ?? '';
+      if (!txt) return;
+      roomClient.send({ type: 'room_chat', text: txt });
+      if (chatInp) chatInp.value = '';
+    };
+    this.container.querySelector('#btn-or-chat-send')?.addEventListener('click', sendMsg);
+    chatInp?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendMsg();
+    });
+
+    this.container.querySelector('#btn-online-toggle-ready')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_click');
+      roomClient.send({ type: 'toggle_ready' });
+    });
+
+    this.container.querySelector('#btn-online-start-draft')?.addEventListener('click', () => {
+      audioManager.playSfx('match_accept');
+      roomClient.send({ type: 'start_draft' });
+    });
+  }
+
+  private renderOnlineDraft(): void {
+    const st = this.onlineState;
+    if (!st) {
+      this.phase = 'home';
+      this.renderHomeLobby();
+      return;
+    }
+    const myPeerId = loadPlayerProfile().clientId;
+    const isHost = st.hostPeerId === myPeerId;
+    const mySeat = st.seats.find((s) => s.peerId === myPeerId) ?? st.seats[0];
+    const hero = getHeroConfig(mySeat.heroId);
+    const isFullRift = st.mapTheme === 'mid';
+    const blues = st.seats.filter((s) => s.team === 'blue');
+    const reds = st.seats.filter((s) => s.team === 'red');
+
+    const renderSlot = (seat: RoomStateSnapshot['seats'][number]) => {
+      const cfg = getHeroConfig(seat.heroId);
+      const role = ROLE_META[seat.role];
+      const av = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
+      const isMe = seat.peerId === myPeerId;
+      return `
+        <div class="draft-slot ${seat.team} ${isMe ? 'human' : ''}">
+          <span class="draft-role-pill icon-pill" title="${role.label}"><img src="${isMe ? role.activeIconPath : role.iconPath}" alt="${role.short}" /></span>
+          <img class="draft-slot-avatar" src="${av}" alt="${cfg.name}" />
+          <div class="draft-slot-meta">
+            <b>${cfg.name}${seat.peerId && seat.locked ? ' ✓' : ''}</b>
+            <small>${seat.displayName}${isMe ? ' (你)' : ''}</small>
+          </div>
+        </div>`;
+    };
+
+    this.container.innerHTML = `
+      <header class="select-header draft-header">
+        <div class="select-brand">
+          <h1 class="select-title">好友同步选人 · 房间 ${st.roomCode} (${mySeat.team === 'red' ? '红方' : '蓝方'})</h1>
+        </div>
+        <div class="select-controls-top">
+          ${isHost ? '<button id="btn-online-force-launch" type="button" class="hex-btn primary">立即开战</button>' : ''}
+          <button id="btn-online-back-room" type="button" class="hex-btn ghost">返回房间</button>
+        </div>
+      </header>
+
+      <div class="draft-body">
+        <aside class="draft-team-col blue">
+          <div class="draft-col-title blue">蓝队 (${blues.length})</div>
+          <div class="draft-slot-list">${blues.map(renderSlot).join('')}</div>
+        </aside>
+
+        <main class="draft-center-col">
+          <div class="hero-grid draft-grid" id="online-hero-grid" style="--grid-cols:5"></div>
+
+          <div class="draft-bottom-bar">
+            <div class="draft-controls-right" style="width:100%;justify-content:space-between;">
+              <div class="summoner-picker">
+                <button type="button" class="sum-chip ${mySeat.secondarySummoner === 'ignite' ? 'active' : ''}" data-osum="ignite"><img src="./assets/ui/skills/summoner_ignite.png" alt="引燃" /><b>引燃</b></button>
+                <button type="button" class="sum-chip ${mySeat.secondarySummoner === 'heal' ? 'active' : ''}" data-osum="heal"><img src="./assets/ui/skills/summoner_heal.png" alt="治疗" /><b>治疗</b></button>
+                ${isFullRift ? `<button type="button" class="sum-chip ${mySeat.secondarySummoner === 'smite' ? 'active' : ''}" data-osum="smite"><img src="./assets/ui/summoners/smite.png" alt="惩戒" /><b>惩戒</b></button>` : ''}
+              </div>
+              <select id="online-keystone-select" title="核心基石符文">
+                ${KEYSTONE_LIST.map((k) => `<option value="${k.id}" ${k.id === mySeat.keystoneId ? 'selected' : ''}>${k.name}</option>`).join('')}
+              </select>
+              <button id="btn-online-lock" type="button" class="hex-btn primary draft-lock-btn">
+                ${mySeat.locked ? '已锁定 · 等待好友' : `锁定 ${hero.name}`}
+              </button>
+            </div>
+          </div>
+        </main>
+
+        <aside class="draft-team-col red">
+          <div class="draft-col-title red">红队 (${reds.length})</div>
+          <div class="draft-slot-list">${reds.map(renderSlot).join('')}</div>
+        </aside>
+      </div>`;
+
+    const grid = this.container.querySelector('#online-hero-grid')!;
+    for (const h of HERO_LIST) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `hero-card ${h.id === mySeat.heroId ? 'selected-player' : ''}`;
+      const img = document.createElement('img');
+      img.className = 'hero-card-img';
+      img.alt = h.name;
+      bindImageWithFallback(img, getHeroSplashCandidates(h));
+      const foot = document.createElement('div');
+      foot.className = 'hero-card-foot';
+      foot.innerHTML = `<span class="hero-card-name">${h.name}</span><span class="hero-card-role">${h.role}</span>`;
+      btn.append(img, foot);
+      btn.addEventListener('click', () => {
+        audioManager.unlock();
+        audioManager.playChampionChooseVo(h);
+        roomClient.send({ type: 'update_pick', heroId: h.id, keystoneId: getRecommendedKeystone(h.id), locked: false });
+      });
+      grid.appendChild(btn);
+    }
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-osum]').forEach((b) => {
+      b.addEventListener('click', () => {
+        audioManager.playSfx('ui_click');
+        roomClient.send({ type: 'update_pick', secondarySummoner: b.dataset.osum as SecondarySummonerId });
+      });
+    });
+
+    this.container.querySelector('#online-keystone-select')?.addEventListener('change', (ev) => {
+      roomClient.send({ type: 'update_pick', keystoneId: (ev.target as HTMLSelectElement).value as KeystoneId });
+    });
+
+    this.container.querySelector('#btn-online-lock')?.addEventListener('click', () => {
+      audioManager.playSfx('champ_lock');
+      roomClient.send({ type: 'update_pick', locked: !mySeat.locked });
+    });
+
+    this.container.querySelector('#btn-online-force-launch')?.addEventListener('click', () => {
+      audioManager.playSfx('champ_lock');
+      roomClient.send({ type: 'launch_match' });
+    });
+
+    this.container.querySelector('#btn-online-back-room')?.addEventListener('click', () => {
+      if (isHost) roomClient.send({ type: 'return_to_room' });
+      else {
+        this.phase = 'online_room';
+        this.render();
+      }
     });
   }
 
@@ -1301,6 +1890,9 @@ export class HeroSelectUI {
                     : ''
                 }
               </div>
+              <select id="keystone-select" title="核心基石符文（征服者/电刑/致命节奏/不灭之握）">
+                ${KEYSTONE_LIST.map((k) => `<option value="${k.id}" ${k.id === this.playerKeystone ? 'selected' : ''}>${k.name}</option>`).join('')}
+              </select>
               ${
                 hero.skins && hero.skins.length > 1
                   ? `<select id="skin-select" title="皮肤模型">
@@ -1400,6 +1992,7 @@ export class HeroSelectUI {
         this.playerHeroId = h.id;
         this.showcaseHeroId = h.id;
         this.playerSkinId = h.skins?.[0]?.id ?? 'classic';
+        this.playerKeystone = getRecommendedKeystone(h.id);
         if (!this.summonerManuallyPicked && this.playerRole !== 'roam') {
           this.secondarySummoner = h.id === 'ezreal' || h.id === 'vayne' ? 'heal' : ROLE_META[this.playerRole].defaultSummoner;
         }
@@ -1448,6 +2041,11 @@ export class HeroSelectUI {
         this.phase = 'room';
         this.render();
       }
+    });
+
+    this.container.querySelector('#keystone-select')?.addEventListener('change', (ev) => {
+      this.playerKeystone = (ev.target as HTMLSelectElement).value as KeystoneId;
+      this.rebuildRoster();
     });
 
     this.container.querySelector('#skin-select')?.addEventListener('change', (ev) => {

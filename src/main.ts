@@ -2,12 +2,14 @@ import './styles/main.css';
 import { getHeroSplashCandidates, loadLocalAssetManifest } from './assets/AssetManager';
 import { audioManager } from './assets/AudioManager';
 import { dataDragonService } from './assets/DataDragonService';
+import { loadPlayerProfile, type PlayerSettings } from './config/playerProfile';
 import { ROLE_META } from './config/riftMap';
 import { RenderEngine } from './engine/RenderEngine';
 import { GameWorld } from './gameplay/GameWorld';
 import { getHeroConfig } from './heroes/heroRegistry';
 import { DesktopInputManager } from './input/DesktopInputManager';
 import { TouchInputManager } from './input/TouchInputManager';
+import { roomClient } from './net/RoomClient';
 import { HeroSelectUI, type HeroSelectStartPayload } from './ui/HeroSelectUI';
 import { HUDManager } from './ui/HUDManager';
 import { OrientationGuard } from './ui/OrientationGuard';
@@ -43,6 +45,17 @@ function initOfficialUiSpriteVars(): void {
   }
 }
 
+function registerAssetServiceWorker(): void {
+  if (!('serviceWorker' in navigator)) return;
+  const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+  if (isDev) return;
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('./sw.js').catch(() => {
+      // Non-fatal if SW disabled in private browsing
+    });
+  });
+}
+
 function detectDefaultQuality(): QualityLevel {
   const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   return isTouch ? 'medium' : 'high';
@@ -50,6 +63,8 @@ function detectDefaultQuality(): QualityLevel {
 
 async function bootstrap(): Promise<void> {
   initOfficialUiSpriteVars();
+  registerAssetServiceWorker();
+
   // Prevent iOS Safari pinch zoom & context menu long-press
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -71,12 +86,17 @@ async function bootstrap(): Promise<void> {
   const loadingBlueRow = document.getElementById('loading-blue-row');
   const loadingRedRow = document.getElementById('loading-red-row');
 
-  const initialQuality = detectDefaultQuality();
+  const profile = loadPlayerProfile();
+  audioManager.setBgmVolume(profile.settings.bgmVolume);
+  audioManager.setSfxVolume(profile.settings.sfxVolume);
+
+  const initialQuality = profile.settings.preferredQuality ?? detectDefaultQuality();
   const renderEngine = new RenderEngine(canvasRoot, initialQuality);
   const overheadOverlay = new OverheadBarsOverlay(overheadLayer);
   new OrientationGuard();
 
   let lastStartPayload: HeroSelectStartPayload | null = null;
+  let inActiveMatch = false;
   let hudManager!: HUDManager;
   let world!: GameWorld;
 
@@ -106,6 +126,18 @@ async function bootstrap(): Promise<void> {
     onPing: (kind) => world.triggerPlayerPing(kind),
   });
 
+  const applyAllSettings = (settings: PlayerSettings) => {
+    audioManager.setBgmVolume(settings.bgmVolume);
+    audioManager.setSfxVolume(settings.sfxVolume);
+    touchInput.setJoystickConfig(settings.joystickMode, settings.joystickSensitivity);
+    world.setTargetPriority(settings.targetPriority);
+    const mirror = world.localTeam === 'red' && settings.redSideMirrorCamera;
+    renderEngine.setMirroredView(mirror);
+    touchInput.setMirroredView(mirror);
+    desktopInput.setMirroredView(mirror);
+    hudManager?.setMirroredView(mirror);
+  };
+
   world = new GameWorld(renderEngine, {
     onHudUpdate: (snap) => hudManager.update(snap),
     onAnnounce: (text, tone, iconPath) => hudManager.showAnnouncement(text, tone, iconPath),
@@ -114,27 +146,44 @@ async function bootstrap(): Promise<void> {
       hudManager.syncHeroIcons(heroId);
     },
     onMatchEnd: (winner, snap) => {
+      inActiveMatch = false;
       touchInput.setEnabled(false);
       desktopInput.setEnabled(false);
       hudManager.showMatchEnd(winner, snap);
     },
   });
 
+  // Wire Host/Guest multiplayer network transport
+  world.setNetworkHandlers({
+    onHostBroadcastState: (packet) => roomClient.sendHostState(packet),
+    onGuestSendCmd: (uid, cmd) => roomClient.sendGuestCmd(uid, cmd),
+  });
+  roomClient.setCallbacks({
+    onGuestCmd: (_peerId, uid, cmd) => world.applyRemotePlayerCommand(uid, cmd),
+    onHostState: (packet) => world.applyRemoteWorldSnapshot(packet),
+    onPeerPresence: (_peerId, uid, connected, nickname) => {
+      world.setPeerOfflineTakeover(uid, !connected, nickname);
+    },
+    onPingMs: (ms) => world.setNetPingMs(ms),
+  });
+
   const renderVsLoadingCards = (payload: HeroSelectStartPayload) => {
     const blues = payload.roster.filter((r) => r.team === 'blue');
     const reds = payload.roster.filter((r) => r.team === 'red');
+    const localUid = payload.localPlayerUid ?? payload.roster.find((r) => r.isHuman)?.uid;
     const buildCard = (slot: HeroSelectStartPayload['roster'][number]) => {
       const cfg = getHeroConfig(slot.heroId);
       const role = ROLE_META[slot.role];
       const splash = getHeroSplashCandidates(cfg)[0] ?? cfg.avatarPath;
+      const isMe = slot.uid === localUid;
       return `
-        <div class="wr-vs-card ${slot.team} ${slot.isHuman ? 'human' : ''}">
+        <div class="wr-vs-card ${slot.team} ${isMe ? 'human' : ''}">
           <img class="wr-vs-card-splash" src="${splash}" alt="${cfg.name}" />
           <div class="wr-vs-card-scrim"></div>
           <span class="wr-vs-role-chip"><img src="${role.iconPath}" alt="${role.label}" /></span>
           <div class="wr-vs-card-foot">
             <strong>${cfg.name}</strong>
-            <small>${slot.isHuman ? '你 · ' + role.label : slot.displayName}</small>
+            <small>${isMe ? `你 · ${role.label}` : slot.displayName}</small>
           </div>
         </div>`;
     };
@@ -146,11 +195,17 @@ async function bootstrap(): Promise<void> {
     if (loadingBgImg) {
       loadingBgImg.src = payload.mapTheme === 'mid' ? './assets/ui/loading/sr_bg.webp' : './assets/ui/loading/ha_bg.webp';
     }
-    loadingTitle.textContent = payload.mapTheme === 'mid' ? '召唤师峡谷 · 5V5 对局加载中' : '嚎哭深渊 · 极地大乱斗加载中';
+    loadingTitle.textContent =
+      payload.mapTheme === 'mid'
+        ? payload.roomCode
+          ? `好友联机 · 房间 ${payload.roomCode} 加载中`
+          : '召唤师峡谷 · 5V5 对局加载中'
+        : '嚎哭深渊 · 极地大乱斗加载中';
   };
 
   const startMatchFlow = async (payload: HeroSelectStartPayload) => {
     lastStartPayload = payload;
+    inActiveMatch = false;
     audioManager.stopBgm();
     heroSelect.hide();
     hudManager.hide();
@@ -172,18 +227,40 @@ async function bootstrap(): Promise<void> {
       playerRole: payload.playerRole,
       secondarySummoner: payload.secondarySummoner,
       roster: payload.roster,
+      localPlayerUid: payload.localPlayerUid,
+      netRole: payload.netRole ?? 'offline',
       onProgress: (pct, text) => {
         loadingBarFill.style.width = `${pct}%`;
         loadingDetail.textContent = text;
       },
     });
 
+    // Apply Red-side 180-degree Wild Rift mirror perspective + settings!
+    const currentSettings = loadPlayerProfile().settings;
+    applyAllSettings(currentSettings);
+    overheadOverlay.setLocalViewer(world.localTeam, world.playerHero?.uid ?? 'hero_blue_0');
+
     loadingOverlay.classList.add('hidden');
     hudManager.syncHeroIcons(payload.playerHeroId);
     hudManager.show();
     touchInput.setEnabled(true);
     desktopInput.setEnabled(true);
+    inActiveMatch = true;
   };
+
+  // Guard accidental tab close / swipe back during an active match
+  window.addEventListener('beforeunload', (e) => {
+    if (inActiveMatch && world.netRole !== 'offline') {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+  // Ensure instant AI-takeover notification on tab close / swipe-back (prevents BFCache hung sockets on iOS/Chrome)
+  window.addEventListener('pagehide', () => {
+    if (roomClient.isConnectedInRoom()) {
+      roomClient.disconnect(false);
+    }
+  });
 
   hudManager = new HUDManager(hudLayer, touchInput, {
     onQualityCycle: (next) => world.setQuality(next),
@@ -199,22 +276,43 @@ async function bootstrap(): Promise<void> {
     },
     onPlaceWard: () => world.placePlayerWard(),
     onPing: (kind) => world.triggerPlayerPing(kind),
+    onQuickChat: (text) => world.sendQuickChat(text),
+    onSurrenderVote: (accept) => world.initiateOrVoteSurrender(accept),
+    onSettingsChange: (next) => applyAllSettings(next),
     onMinimapPeek: (x, z) => world.setMinimapPeek(x, z),
     onMinimapPeekEnd: () => world.clearMinimapPeek(),
     onReturnSelect: () => {
+      inActiveMatch = false;
       touchInput.setEnabled(false);
       desktopInput.setEnabled(false);
       world.cleanupMatch();
       overheadOverlay.clear();
       hudManager.hide();
-      heroSelect.show();
+      renderEngine.setMirroredView(false);
+      touchInput.setMirroredView(false);
+      desktopInput.setMirroredView(false);
+      hudManager.setMirroredView(false);
+      heroSelect.show(false);
     },
     onPlayAgain: () => {
+      if (lastStartPayload?.netRole && lastStartPayload.netRole !== 'offline' && roomClient.isConnectedInRoom()) {
+        // Keep ALL friends together in the exact same room for the next match!
+        inActiveMatch = false;
+        touchInput.setEnabled(false);
+        desktopInput.setEnabled(false);
+        world.cleanupMatch();
+        overheadOverlay.clear();
+        hudManager.hide();
+        heroSelect.show(true);
+        return;
+      }
       if (lastStartPayload) {
         void startMatchFlow(lastStartPayload);
       }
     },
   });
+
+  applyAllSettings(profile.settings);
 
   const heroSelect = new HeroSelectUI(selectLayer, initialQuality, (payload) => {
     void startMatchFlow(payload);

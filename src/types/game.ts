@@ -122,6 +122,26 @@ export interface SummonerHudState {
   canCast: boolean;
 }
 
+export type KeystoneId = 'conqueror' | 'electrocute' | 'lethal_tempo' | 'grasp';
+
+export interface QuickChatMessage {
+  id: number;
+  senderName: string;
+  team: Team;
+  text: string;
+  timestamp: number;
+}
+
+export interface SurrenderVoteState {
+  active: boolean;
+  team: Team;
+  yesCount: number;
+  noCount: number;
+  needed: number;
+  remainingSec: number;
+  localVoted: boolean;
+}
+
 export interface TeamRosterSlot {
   uid: string;
   displayName: string;
@@ -130,8 +150,10 @@ export interface TeamRosterSlot {
   lane: LaneId;
   heroId: HeroId;
   isHuman: boolean;
+  peerId?: string;
   skinId?: string;
   secondarySummoner: SecondarySummonerId;
+  keystoneId?: KeystoneId;
 }
 
 export interface ScoreboardEntry {
@@ -142,14 +164,21 @@ export interface ScoreboardEntry {
   lane: LaneId;
   role: RoleSlotId;
   isPlayer: boolean;
+  isHuman?: boolean;
+  isOfflineBot?: boolean;
   level: number;
   kills: number;
   deaths: number;
   assists: number;
   cs: number;
   gold: number;
+  damageDealt: number;
+  damageTaken: number;
+  turretDamage: number;
   alive: boolean;
   ownedItemIds: string[];
+  mvpBadge?: 'MVP' | 'SVP';
+  scoreRating?: number;
 }
 
 export interface HudSnapshot {
@@ -158,6 +187,7 @@ export interface HudSnapshot {
   redKills: number;
   blueDragons: number;
   redDragons: number;
+  localTeam: Team;
   playerKills: number;
   playerDeaths: number;
   playerAssists: number;
@@ -209,4 +239,8 @@ export interface HudSnapshot {
   fps: number;
   quality: QualityLevel;
   winner: Team | null;
+  isMultiplayer?: boolean;
+  netPingMs?: number | null;
+  quickChats?: QuickChatMessage[];
+  surrenderVote?: SurrenderVoteState | null;
 }

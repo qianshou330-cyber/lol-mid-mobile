@@ -164,6 +164,15 @@ export class RenderEngine {
   }
 
   private peekTarget: { x: number; z: number } | null = null;
+  private mirroredView = false;
+
+  public setMirroredView(mirrored: boolean): void {
+    this.mirroredView = mirrored;
+  }
+
+  public isMirroredView(): boolean {
+    return this.mirroredView;
+  }
 
   public setCameraPeekTarget(x: number, z: number): void {
     this.peekTarget = { x, z };
@@ -189,10 +198,11 @@ export class RenderEngine {
       this.cameraTarget.z += (desiredZ - this.cameraTarget.z) * alpha;
     }
 
+    const offsetZ = this.mirroredView ? -this.cameraOffset.z : this.cameraOffset.z;
     this.camera.position.set(
       this.cameraTarget.x + this.cameraOffset.x,
       this.cameraOffset.y,
-      this.cameraTarget.z + this.cameraOffset.z,
+      this.cameraTarget.z + offsetZ,
     );
     this.camera.lookAt(this.cameraTarget);
 

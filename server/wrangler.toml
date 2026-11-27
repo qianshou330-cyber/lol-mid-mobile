@@ -1,0 +1,12 @@
+name = "lol-mid-mobile-relay"
+main = "worker.ts"
+compatibility_date = "2025-01-01"
+
+[durable_objects]
+bindings = [
+  { name = "RIFT_ROOM", class_name = "RiftRoomDO" }
+]
+
+[[migrations]]
+tag = "v1"
+new_classes = ["RiftRoomDO"]

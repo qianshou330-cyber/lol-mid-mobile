@@ -1,5 +1,6 @@
 import type { SkillSlot } from '../types/hero';
 import type { AttackTargetMode, SummonerSlot } from '../types/game';
+import type { JoystickMode } from '../config/playerProfile';
 
 export interface SkillAimState {
   slot: SkillSlot;
@@ -8,7 +9,7 @@ export interface SkillAimState {
   dirZ: number;
   /** Normalized magnitude [0..1] for circle landing range */
   distanceRatio: number;
-  /** True when user barely dragged (<12px) -> smart-cast auto lock */
+  /** True when user barely dragged (<14px) -> smart-cast auto lock */
   isQuickTap: boolean;
   /** True when finger is inside Cancel Cast Zone */
   isCancelling: boolean;
@@ -42,8 +43,14 @@ const SKILL_DRAG_MAX_RADIUS = 72;
 const QUICK_TAP_THRESHOLD_PX = 14;
 
 /**
- * True multi-touch input controller isolating left-hand movement (movePointerId)
- * and right-hand skill/summoner aiming/dragging (aimPointerId) via PointerEvents.
+ * True multi-touch input controller isolating left-hand movement (movePointerId),
+ * right-hand skill/summoner aiming/dragging (aimPointerId), and independent per-button
+ * attack presses (attackPointers) via PointerEvents.
+ *
+ * Also supports:
+ * - Dynamic vs Fixed left joystick modes + sensitivity scaling
+ * - 180-degree mirrored Red-side input transform (Wild Rift inverted perspective)
+ * - Automatic blocking when modal HUD overlays (shop/scoreboard/settings/eog) are open
  */
 export class TouchInputManager {
   private readonly callbacks: TouchInputCallbacks;
@@ -63,9 +70,14 @@ export class TouchInputManager {
   private currentAim: SkillAimState | null = null;
   private currentSummonerAim: SummonerAimState | null = null;
 
-  private attackPointerId: number | null = null;
+  /** Independent pointer tracking per attack button so multi-touch switches never stick `.pressed` */
+  private attackPointers = new Map<number, { el: HTMLElement; mode: AttackTargetMode }>();
   private cancelZoneEl: HTMLElement | null = null;
   private enabled = false;
+
+  private joystickMode: JoystickMode = 'dynamic';
+  private sensitivity = 1.0;
+  private mirroredView = false;
 
   constructor(callbacks: TouchInputCallbacks) {
     this.callbacks = callbacks;
@@ -83,11 +95,59 @@ export class TouchInputManager {
     this.enabled = enabled;
     if (!enabled) {
       this.resetAll();
+    } else if (this.joystickMode === 'fixed') {
+      this.showFixedJoystickIdle();
     }
+  }
+
+  public setJoystickConfig(mode: JoystickMode, sensitivity: number): void {
+    this.joystickMode = mode;
+    this.sensitivity = Math.max(0.7, Math.min(1.4, sensitivity));
+    if (this.enabled && this.movePointerId === null) {
+      if (mode === 'fixed') this.showFixedJoystickIdle();
+      else this.joystickLayer.classList.add('hidden');
+    }
+  }
+
+  /** When Red-side 180-degree Wild Rift mirror camera is active, invert screen->world XZ vectors */
+  public setMirroredView(mirrored: boolean): void {
+    this.mirroredView = mirrored;
   }
 
   public setCancelZoneElement(el: HTMLElement | null): void {
     this.cancelZoneEl = el;
+  }
+
+  private getFixedAnchor(): { x: number; y: number } {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    return {
+      x: Math.max(82, Math.min(130, w * 0.14)),
+      y: Math.max(h * 0.56, h - 98),
+    };
+  }
+
+  private showFixedJoystickIdle(): void {
+    const { x, y } = this.getFixedAnchor();
+    this.moveOriginX = x;
+    this.moveOriginY = y;
+    this.joystickLayer.classList.remove('hidden');
+    this.joystickBase.style.left = `${x}px`;
+    this.joystickBase.style.top = `${y}px`;
+    this.joystickKnob.style.transform = 'translate(-50%, -50%)';
+  }
+
+  private isAnyBlockingOverlayOpen(): boolean {
+    const ids = ['shop-drawer', 'hud-scoreboard-modal', 'hud-settings-modal', 'match-end-overlay', 'hud-exit-modal'];
+    for (let i = 0; i < ids.length; i++) {
+      const el = document.getElementById(ids[i]);
+      if (el && !el.classList.contains('hidden')) return true;
+    }
+    return false;
+  }
+
+  private mapDir(dx: number, dz: number): { x: number; z: number } {
+    return this.mirroredView ? { x: -dx, z: -dz } : { x: dx, z: dz };
   }
 
   public bindSkillButton(el: HTMLElement, slot: SkillSlot): void {
@@ -101,6 +161,15 @@ export class TouchInputManager {
         e.preventDefault();
         e.stopPropagation();
         this.callbacks.onFirstGesture();
+
+        // Do not open cancel-cast-zone or lock aimPointerId for unlearned / unavailable skills!
+        if (el.classList.contains('unlearned') || el.classList.contains('disabled')) {
+          return;
+        }
+        const cdMask = el.querySelector<HTMLElement>('.skill-cd-mask');
+        if (cdMask && !cdMask.classList.contains('hidden')) {
+          return;
+        }
 
         if (this.aimPointerId !== null) return;
         this.aimPointerId = e.pointerId;
@@ -136,6 +205,11 @@ export class TouchInputManager {
         e.stopPropagation();
         this.callbacks.onFirstGesture();
 
+        const cdMask = el.querySelector<HTMLElement>('.skill-cd-mask');
+        if (el.classList.contains('disabled') || (cdMask && !cdMask.classList.contains('hidden'))) {
+          return;
+        }
+
         if (this.aimPointerId !== null) return;
         this.aimPointerId = e.pointerId;
         this.aimSlot = null;
@@ -169,21 +243,19 @@ export class TouchInputManager {
         e.preventDefault();
         e.stopPropagation();
         this.callbacks.onFirstGesture();
-        this.attackPointerId = e.pointerId;
+
+        // Clear any stale pointer previously bound to the exact same element
+        for (const [pid, entry] of this.attackPointers.entries()) {
+          if (entry.el === el) {
+            this.attackPointers.delete(pid);
+          }
+        }
+        this.attackPointers.set(e.pointerId, { el, mode });
         el.classList.add('pressed');
         this.callbacks.onAutoAttackStart(mode);
       },
       { passive: false },
     );
-    const release = (e: PointerEvent) => {
-      if (e.pointerId === this.attackPointerId) {
-        this.attackPointerId = null;
-        el.classList.remove('pressed');
-        this.callbacks.onAutoAttackEnd();
-      }
-    };
-    window.addEventListener('pointerup', release);
-    window.addEventListener('pointercancel', release);
   }
 
   public bindRecallButton(el: HTMLElement): void {
@@ -202,50 +274,69 @@ export class TouchInputManager {
 
   private onWindowPointerDown = (e: PointerEvent): void => {
     if (!this.enabled) return;
+    // Ignore non-primary mouse buttons (e.g. desktop right-click to move!)
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     this.callbacks.onFirstGesture();
+
+    // Prevent joystick spawn when Shop, Scoreboard, Settings, or Victory overlay is open
+    if (this.isAnyBlockingOverlayOpen()) return;
 
     // Only dynamically spawn left joystick when touching empty left-lower arena surface
     if (this.movePointerId !== null) return;
     const target = e.target instanceof Element ? e.target : null;
-    if (target?.closest('button, select, input, .hud-interactive')) return;
+    if (target?.closest('button, select, input, textarea, .hud-interactive, .hero-vital-panel')) return;
 
     const w = window.innerWidth;
     const h = window.innerHeight;
     if (e.clientX < w * 0.5 && e.clientY > h * 0.22) {
       e.preventDefault();
       this.movePointerId = e.pointerId;
-      // Clamp joystick spawn safely within visible margins
-      const pad = 68;
-      this.moveOriginX = Math.max(pad, Math.min(w * 0.44, e.clientX));
-      this.moveOriginY = Math.max(h * 0.35, Math.min(h - pad, e.clientY));
+      if (this.joystickMode === 'fixed') {
+        const anchor = this.getFixedAnchor();
+        this.moveOriginX = anchor.x;
+        this.moveOriginY = anchor.y;
+      } else {
+        const pad = 64;
+        this.moveOriginX = Math.max(pad, Math.min(w * 0.44, e.clientX));
+        this.moveOriginY = Math.max(h * 0.34, Math.min(h - pad, e.clientY));
+      }
 
       this.joystickLayer.classList.remove('hidden');
       this.joystickBase.style.left = `${this.moveOriginX}px`;
       this.joystickBase.style.top = `${this.moveOriginY}px`;
       this.joystickKnob.style.transform = 'translate(-50%, -50%)';
-      this.callbacks.onMoveVector(0, 0);
+      if (this.joystickMode === 'fixed') {
+        this.updateMoveFromPoint(e.clientX, e.clientY);
+      } else {
+        this.callbacks.onMoveVector(0, 0);
+      }
     }
   };
+
+  private updateMoveFromPoint(clientX: number, clientY: number): void {
+    const dx = clientX - this.moveOriginX;
+    const dy = clientY - this.moveOriginY;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, JOYSTICK_MAX_RADIUS);
+    const nx = dist > 2 ? dx / dist : 0;
+    const ny = dist > 2 ? dy / dist : 0;
+
+    const knobX = nx * clamped;
+    const knobY = ny * clamped;
+    this.joystickKnob.style.transform = `translate(calc(-50% + ${knobX.toFixed(1)}px), calc(-50% + ${knobY.toFixed(1)}px))`;
+
+    const effectiveRadius = (JOYSTICK_MAX_RADIUS * 0.65) / this.sensitivity;
+    const strength = dist < 6 ? 0 : Math.min(1, clamped / Math.max(16, effectiveRadius));
+    const mapped = this.mapDir(nx * strength, ny * strength);
+    this.callbacks.onMoveVector(mapped.x, mapped.z);
+  }
 
   private onWindowPointerMove = (e: PointerEvent): void => {
     if (!this.enabled) return;
 
     if (e.pointerId === this.movePointerId) {
       e.preventDefault();
-      const dx = e.clientX - this.moveOriginX;
-      const dy = e.clientY - this.moveOriginY;
-      const dist = Math.hypot(dx, dy);
-      const clamped = Math.min(dist, JOYSTICK_MAX_RADIUS);
-      const nx = dist > 2 ? dx / dist : 0;
-      const ny = dist > 2 ? dy / dist : 0;
-
-      const knobX = nx * clamped;
-      const knobY = ny * clamped;
-      this.joystickKnob.style.transform = `translate(calc(-50% + ${knobX.toFixed(1)}px), calc(-50% + ${knobY.toFixed(1)}px))`;
-
-      const strength = dist < 6 ? 0 : Math.min(1, clamped / (JOYSTICK_MAX_RADIUS * 0.65));
-      // Camera looks straight down -Z with +X right -> screen (dx, dy) maps directly to world (dx, dz)!
-      this.callbacks.onMoveVector(nx * strength, ny * strength);
+      this.updateMoveFromPoint(e.clientX, e.clientY);
     }
 
     if (e.pointerId === this.aimPointerId && (this.aimSlot || this.aimSummonerSlot)) {
@@ -255,15 +346,16 @@ export class TouchInputManager {
       const dist = Math.hypot(dx, dy);
       const isCancelling = this.isPointInsideCancelZone(e.clientX, e.clientY);
       const isQuickTap = dist < QUICK_TAP_THRESHOLD_PX;
-      const dirX = dist > 1 ? dx / dist : 0;
-      const dirZ = dist > 1 ? dy / dist : 0;
-      const distanceRatio = Math.min(1, dist / SKILL_DRAG_MAX_RADIUS);
+      const rawDirX = dist > 1 ? dx / dist : 0;
+      const rawDirZ = dist > 1 ? dy / dist : 0;
+      const mapped = this.mapDir(rawDirX, rawDirZ);
+      const distanceRatio = Math.min(1, (dist * this.sensitivity) / SKILL_DRAG_MAX_RADIUS);
 
       if (this.aimSlot) {
         const aim: SkillAimState = {
           slot: this.aimSlot,
-          dirX,
-          dirZ,
+          dirX: mapped.x,
+          dirZ: mapped.z,
           distanceRatio,
           isQuickTap,
           isCancelling,
@@ -274,8 +366,8 @@ export class TouchInputManager {
       } else if (this.aimSummonerSlot) {
         const aim: SummonerAimState = {
           slot: this.aimSummonerSlot,
-          dirX,
-          dirZ,
+          dirX: mapped.x,
+          dirZ: mapped.z,
           distanceRatio,
           isQuickTap,
           isCancelling,
@@ -288,12 +380,34 @@ export class TouchInputManager {
   };
 
   private onWindowPointerUp = (e: PointerEvent): void => {
+    // 1. Release independent attack pointer if matched
+    const atkEntry = this.attackPointers.get(e.pointerId);
+    if (atkEntry) {
+      this.attackPointers.delete(e.pointerId);
+      atkEntry.el.classList.remove('pressed');
+      if (this.attackPointers.size === 0) {
+        this.callbacks.onAutoAttackEnd();
+      } else {
+        // Keep auto-attacking using the remaining held attack button mode
+        const lastRemaining = Array.from(this.attackPointers.values()).pop();
+        if (lastRemaining) {
+          this.callbacks.onAutoAttackStart(lastRemaining.mode);
+        }
+      }
+    }
+
+    // 2. Release movement joystick pointer
     if (e.pointerId === this.movePointerId) {
       this.movePointerId = null;
-      this.joystickLayer.classList.add('hidden');
+      if (this.joystickMode === 'fixed' && this.enabled) {
+        this.showFixedJoystickIdle();
+      } else {
+        this.joystickLayer.classList.add('hidden');
+      }
       this.callbacks.onMoveVector(0, 0);
     }
 
+    // 3. Release skill or summoner aiming pointer
     if (e.pointerId === this.aimPointerId && this.aimSlot) {
       const slot = this.aimSlot;
       const aim = this.currentAim ?? {
@@ -304,7 +418,6 @@ export class TouchInputManager {
         isQuickTap: true,
         isCancelling: this.isPointInsideCancelZone(e.clientX, e.clientY),
       };
-      // Final check on release coordinates in case finger jumped directly into cancel zone
       aim.isCancelling = aim.isCancelling || this.isPointInsideCancelZone(e.clientX, e.clientY);
 
       this.aimPointerId = null;
@@ -335,7 +448,7 @@ export class TouchInputManager {
   private isPointInsideCancelZone(x: number, y: number): boolean {
     if (!this.cancelZoneEl) return false;
     const rect = this.cancelZoneEl.getBoundingClientRect();
-    const pad = 16; // generous mobile hit padding
+    const pad = 18; // generous mobile hit padding
     return (
       x >= rect.left - pad &&
       x <= rect.right + pad &&
@@ -357,7 +470,10 @@ export class TouchInputManager {
     this.aimSummonerSlot = null;
     this.currentAim = null;
     this.currentSummonerAim = null;
-    this.attackPointerId = null;
+    for (const entry of this.attackPointers.values()) {
+      entry.el.classList.remove('pressed');
+    }
+    this.attackPointers.clear();
     this.joystickLayer.classList.add('hidden');
     this.setCancelZoneVisible(false, false);
     this.callbacks.onMoveVector(0, 0);
@@ -365,6 +481,7 @@ export class TouchInputManager {
   }
 
   public dispose(): void {
+    this.resetAll();
     window.removeEventListener('pointerdown', this.onWindowPointerDown);
     window.removeEventListener('pointermove', this.onWindowPointerMove);
     window.removeEventListener('pointerup', this.onWindowPointerUp);
