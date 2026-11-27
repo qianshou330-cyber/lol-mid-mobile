@@ -386,7 +386,7 @@ export class RiftAIController {
       ctx.dealDamage(ai, monster, smiteDmg, 'true', { skillTag: 'summoner_smite' });
       if (ctx.isNearCamera(monster.position, 32)) {
         ctx.vfx.spawnRing(monster.position, 0.4, 3.0, 0xfacc15, 0.38);
-        ctx.playSfx('summoner_smite');
+        ctx.playSfx('summoner_smite', undefined, monster.position);
       }
     }
   }

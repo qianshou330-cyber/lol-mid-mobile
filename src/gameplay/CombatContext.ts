@@ -144,6 +144,7 @@ export interface CombatContext {
   getAlliedHeroes(team: Team): CombatUnit[];
   getEnemyHero(team: Team, near?: THREE.Vector3): CombatUnit | null;
   getAlliedHero(team: Team): CombatUnit | null;
+  getLocalPlayerHero(): CombatUnit | null;
   getAliveTurrets(team: Team): CombatUnit[];
   getAliveStructures(team: Team): CombatUnit[];
   getJungleMonsters(): CombatUnit[];
@@ -176,6 +177,7 @@ export interface CombatContext {
   getPersistentZones(ownerId?: string, tag?: string): PersistentZoneInstance[];
   startChannel(spec: ActiveChannelSpec): void;
   revealVisionArea(team: Team, pos: THREE.Vector3, radius: number, duration: number): void;
-  playSfx(sfx: SfxName, customKey?: string): void;
-  announce(text: string, tone?: 'gold' | 'blue' | 'red'): void;
+  setAudioOrigin(pos: THREE.Vector3 | null): void;
+  playSfx(sfx: SfxName, customKey?: string, worldPos?: THREE.Vector3): void;
+  announce(text: string, tone?: 'gold' | 'blue' | 'red', iconPath?: string): void;
 }

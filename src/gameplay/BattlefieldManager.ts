@@ -267,7 +267,7 @@ export class TurretEntity extends BaseNpcUnit {
           './assets/vfx/common/smoke.webp',
         );
         ctx.vfx.spawnRing(this.position, 0.8, nextStage === 3 ? 6.5 : 3.6, 0xfbbf24, 0.5);
-        ctx.playSfx(nextStage === 3 ? 'kill' : 'skill_impact');
+        ctx.playSfx(nextStage === 3 ? 'kill' : 'skill_impact', undefined, this.position);
       }
     }
   }
@@ -279,8 +279,9 @@ export class TurretEntity extends BaseNpcUnit {
         this.heroAggroOverride = attacker;
         this.currentTarget = attacker;
         this.consecutiveHeroHits = 0;
-        if (attacker.uid === 'hero_blue_0' && ctx.isNearCamera(this.position)) {
-          ctx.playSfx('turret_lock');
+        const localPlayer = ctx.getLocalPlayerHero();
+        if (localPlayer && attacker.uid === localPlayer.uid && ctx.isNearCamera(this.position)) {
+          ctx.playSfx('turret_lock', undefined, this.position);
           ctx.vfx.spawnPopup(attacker.position, '防御塔锁定!', 'status');
         }
       }
@@ -317,17 +318,17 @@ export class TurretEntity extends BaseNpcUnit {
       this.consecutiveHeroHits = 0;
     }
 
+    const localPlayer = ctx.getLocalPlayerHero();
     if (!this.currentTarget) {
       this.currentTarget = this.acquireTarget(ctx);
-      if (this.currentTarget?.uid === 'hero_blue_0' && nearCam) {
-        ctx.playSfx('turret_lock');
+      if (localPlayer && this.currentTarget?.uid === localPlayer.uid && nearCam) {
+        ctx.playSfx('turret_lock', undefined, this.position);
       }
     }
 
-    const playerHero = ctx.getAlliedHero('blue');
-    if (nearCam && this.team === 'red' && playerHero && playerHero.alive) {
-      const distPlayer = playerHero.position.distanceTo(this.position);
-      if (this.currentTarget === playerHero) {
+    if (nearCam && localPlayer && this.team !== localPlayer.team && localPlayer.alive) {
+      const distPlayer = localPlayer.position.distanceTo(this.position);
+      if (this.currentTarget === localPlayer) {
         this.rangeMat.color.setHex(0xef4444);
         this.rangeMat.opacity = 0.72;
       } else if (distPlayer <= TURRET_STATS.attackRange + 1.8) {
@@ -358,7 +359,7 @@ export class TurretEntity extends BaseNpcUnit {
         const dmg = Math.round(TURRET_STATS.attackDamage * heatMult);
 
         if (nearCam) {
-          ctx.playSfx('turret_shot');
+          ctx.playSfx('turret_shot', undefined, this.position);
           ctx.spawnProjectile({
             team: this.team,
             owner: this,

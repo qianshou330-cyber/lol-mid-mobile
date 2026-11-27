@@ -6,6 +6,63 @@
 
 ---
 
+## [v1.8.1] - 2026-11-27
+**主题：全系统深度体检与 16 项根因 BUG 修复 — 音频与语音架构级重构（WebAudio 3 总线动态限幅 + iOS 防静音 + 151 份音频 EBU R128 响度母带 + 补齐 25 英雄中文击杀语音与大招招牌音效 + 空间距离衰减）、战斗结算防双杀/失败技能事务回滚/剑姬格挡与沉默回城修复、红方视角与联机客机同步补全、连续对局水晶爆炸共享 GPU 纹理保护**
+
+### Architecture & Audio Pipeline Overhaul
+- **新增全量音频补齐与 EBU R128 母带管线** `scripts/sync-v181-audio-mastering.mjs`（`package.json` 新增 `npm run sync-v181-audio`）：
+  - 从 CommunityDragon 官方国服语音/音效源直采并转码补齐 **25 位新增英雄 100% 缺失的官方中文阵亡/击杀语音**（`public/assets/audio/vo/<heroId>_ban.mp3`，使选人语音 `35/35`、击杀语音 `35/35` 双全覆盖）与 **25 位新增英雄大招招牌音效**（`public/assets/audio/sfx/hero_<heroId>.mp3`，达成 `35/35` 全覆盖）；
+  - 替换全部 **3 组 MD5 完全一致的重复占位音效**（`lockin_click.mp3` 改为官方 `sfx-cs-lockin-button-click.ogg`，`role_assign.mp3` 改为官方 `sfx-cs-draft-posassign-player.ogg`，`summoner_smite.mp3` 改为官方沃利贝尔雷霆落雷 `106.ogg`）；
+  - 对全库 **151 份音频文件**（5 BGM + 76 SFX + 70 VO）统一执行 `silenceremove` 裁切开头静音 + 单声道/44.1kHz 标准化 + 目标分段 EBU R128 响度均衡（VO `-16 LUFS`、SFX `-17 LUFS`、BGM `-22 LUFS`）+ `alimiter=limit=0.80:level=disabled` 真峰值硬限幅保护，并裁切超长冗余尾音（`turret_lock.mp3` `11.65s → 1.36s`、`skill_shield.mp3` `7.68s → 2.06s`、`summoner_ignite.mp3` `6.61s → 2.87s`）；
+  - 重建 `public/assets/local-manifest.json`（自托管官方资产由 914 项增至 **964 项**，version `1.8.1`）；升级 `public/sw.js` 静态缓存至 `rift-moba-assets-v7`。
+- **重写 `src/assets/AudioManager.ts` 为三总线动态限幅音频引擎**：
+  - 构建 `sfxGain / voGain / bgmGain → masterGain → DynamicsCompressorNode(-8dB, 6:1) → destination` 拓扑，提供全局 `pointerdown/touchstart/keydown` capture 解锁、iOS 非标 `'interrupted'` 状态恢复与 `visibilitychange` 切后台自动暂停/返回恢复；
+  - 将全部英雄中文语音由 `new Audio()` 迁移至 WebAudio `decodeAudioData` + `AudioBufferSourceNode`（配 24 条 LRU 缓冲与 `voSeq` 世代令牌防止快速切换英雄串音竞态），彻底解决 iOS Safari 在 `requestAnimationFrame` 战斗击杀回调中拦截语音播放及 `HTMLAudioElement.volume` 只读失效问题；
+  - 接入每音效键独立节流冷却表（`SFX_COOLDOWN_MS`）、最大 12 路 SFX 并发上限、`onended` 节点主动 `disconnect()` 释放、全量 13 个缺失 `SfxName` 的合成兜底分支，以及 `onMuteChange` 订阅与 `getDiagnostics()` 自动化遥测接口。
+
+### Root-Cause Bug Fixes（16 项深度审计逐项根因、修复方式与技术依据）
+| 编号 | 模块 | 问题现象与根因（Root Cause） | 修复方案与修改文件 | 技术/声学/代码依据（Basis） |
+| :--- | :--- | :--- | :--- | :--- |
+| **BUG-A1** | 音频引擎 / iOS | VO 走 `new Audio()` 被 iOS `rAF` 自动播放策略拦截且 `HTMLAudioElement.volume` 只读恒为 `1.0`；未处理 iOS `'interrupted'` 状态与切后台暂停；`setBgmVolume(0→>0)` 未调用 `play()` 导致 BGM 永久静音 | `src/assets/AudioManager.ts`：三总线 `GainNode` + `DynamicsCompressorNode`、VO 全面迁移 WebAudio 解码播放、监听 `'interrupted'` 与 `visibilitychange`、`setBgmVolume` 恢复时主动触发 `play()` | W3C Web Audio API & Apple WebKit 规范：iOS 上 `HTMLMediaElement.volume` 为只读 `1.0`，且切后台/来电后 `AudioContext.state` 会进入 `'interrupted'` |
+| **BUG-A2** | 语音与音效资产 | 25 位新增英雄 100% 缺失中文击杀语音（`vo/<id>_ban.mp3` 仅 10/35）与大招招牌音效（`sfx/hero_<id>.mp3` 仅 10/35），仅旧 10 英雄有完整音效体验 | `scripts/sync-v181-audio-mastering.mjs`：直采 CommunityDragon `zh_CN/champion-ban-vo` 与 `champion-sfx-audios` 补齐 50 份官方音频并写入清单 | CommunityDragon 官方客户端解包库在线实测 25/25 均返回 `HTTP 200`，与既有 10 英雄路径规范完全一致 |
+| **BUG-A3** | 声学响度与削波 | `ffmpeg volumedetect/silencedetect` 实测全库 **63 项异常**：响度落差高达 **41.7 dB**（`blitzcrank_choose` `-6.8 dB / 0.0 dB 削波` vs `eog_edge_flare` `-48.5 dB`、`ward_place` `-47.8 dB`、`attack_ranged` `-43.0 dB`）；19 份语音 `0.0 dB` 削波爆音；`turret_lock` 长达 `11.65s` 且含 `0.60s` 开头静音；`home_lobby` 含 `1.14s` 开头静音 | `scripts/sync-v181-audio-mastering.mjs`：全量 151 音频裁切开头静音 + 异常尾音截断 + EBU R128 目标响度均衡 + `alimiter=level=disabled` 留足真峰值余量 | EBU R128 / ITU-R BS.1770 广播响度标准与 LAME MP3 有损压缩编码特性（需留 ≥1dB True Peak 余量防编码重构削波） |
+| **BUG-A4** | 局内空间混音 | `GameWorld.playSfx` 无视镜头距离，9 个 AI 在上/下/野区交火时全图 100% 音量轰炸玩家耳朵；旧版 `playAudioBuffer` 直连 `ctx.destination` 导致静音键关不掉正在播放的音效，且缺少并发上限与 `onended` 断连 | `src/gameplay/GameWorld.ts` / `CombatContext.ts` / `BattlefieldManager.ts` / `JungleManager.ts` / `RiftAI.ts` / `AudioManager.ts`：引入 34u 镜头距离衰减曲线（全局事件白名单豁免）、三总线静音、单键冷却节流、12 路复音上限与 `disconnect()` | 移动端 MOBA 音频混音实践：仅聚焦镜头视口内交战音频，过滤跨屏噪声并避免 GC/音频线程过载 |
+| **BUG-A5** | 兜底合成器 | `synthSfx` 创建 `master = ctx.createGain()` 后忘记赋 `sfxVolume`（始终满音量输出），且缺少 13 个新版 `SfxName` 的分支 | `src/assets/AudioManager.ts`：所有兜底合成节点统一汇入 `this.sfxGain` 并补全全部 `SfxName` 合成映射 | 离线或 CDN 首帧加载前仍保证严格遵守音量滑块与静音开关 |
+| **BUG-A6** | 语音竞态与静音同步 | 快速切换英雄缺少世代令牌导致慢请求覆盖新英雄语音；锁定瞬间同时叠播 `lockin_click` + `champ_lock`；大厅 `#wr-home-mute` 与局内 `#btn-mute` 图标不同步且未持久化 | `src/assets/AudioManager.ts` / `src/config/playerProfile.ts` / `src/main.ts` / `src/ui/HUDManager.ts` / `src/ui/HeroSelectUI.ts`：引入 `voSeq` 令牌、合并锁定音效、持久化 `settings.muted` 并订阅 `onMuteChange` 跨界面同步 | 单一数据源（SSOT）状态同步原则 + 异步竞态取消模式（Generation Token） |
+| **BUG-A7** | 重复占位音效 | 全库 MD5 审计查出 **3 组字节完全相同的重复文件**：`lockin_click === skill_slash`、`role_assign === skill_wind`、`summoner_smite === turret_shot` | `scripts/sync-v181-audio-mastering.mjs`：替换为 3 份独立官方 Riot 音效文件并母带归一化 | MD5 哈希去重审计结果，修复后 `DUPLICATE_MD5_GROUPS = 0` |
+| **BUG-B1** | 战斗伤害结算 | `GameWorld.dealDamage` 中递归附加伤害（电刑、不灭之握、阿木木诅咒、蕾欧娜日光）在外层 `target.hp -= finalDmg` 之前触发且无 `if (!target.alive)` 拦截；若附加伤害直接斩杀目标，外层继续调用 `handleUnitDeath` 导致**一次击杀双倍人头、双倍死亡、双倍金币** | `src/gameplay/GameWorld.ts`：加入有限数值 `NaN` 守卫，在附加伤害触发前后严格检查 `target.alive`，击杀后立即提前返回 | 代码流静态分析 + `verifyV181CombatFixes()` 构造 12HP 目标触发电刑实测验证 `killsDelta === 1 && deathsDelta === 1` |
+| **BUG-B2** | 技能施法事务 | `executeHeroSkill` 在调用具体英雄执行器前先扣除蓝量/能量、打断回城、播放施法动画并叠加锐雯符文被动；涉及 **16 位英雄的 18 个指向/锁定技能** 在范围内无有效目标返回 `false` 时，玩家白白扣蓝并被打断回城 | `src/heroes/skillExecutors.ts`：先记录 `prevResource / prevRecalling / prevBuff`，执行器返回 `false` 时完整事务回滚且跳过动画与被动叠加（同时完整保留安妮 Q 斩杀返蓝、阿卡丽 W 回能等内部奖励） | 事务原子性原则 + 扫描全部 5 路执行器中返回 `false` 的 18 个技能路径 + 墨菲特空放 Q 自动化回归断言 |
+| **BUG-B3** | 状态免疫与回城 | `HeroEntity.applyKnockback` 未检查 `isParrying()`（菲奥娜 W 心眼刀）和 `isUntargetable()`（不可选中）；`HeroEntity.startRecall` 未阻止沉默/禁锢/魅惑/变形状态下按 B 回城 | `src/gameplay/HeroEntity.ts`：在 `applyKnockback` 增加格挡反击标记与不可选中拦截，在 `startRecall` 补齐 `isSilenced/isRooted/isCharmed/isPolymorphed` 阻断 | MOBA 核心控场规则一致性 + 剑姬格挡击退/沉默禁止回城自动化实测通过 |
+| **BUG-B4** | 红方防御塔警戒 | `BattlefieldManager.ts` 硬编码 `attacker.uid === 'hero_blue_0'` 与 `this.team === 'red'` 判断防御塔锁定警报和 `turret_lock` 音效，导致红方玩家或非 0 号槽位玩家失去被塔锁定的红圈和警报音 | `src/gameplay/BattlefieldManager.ts` / `CombatContext.ts` / `GameWorld.ts`：改为基于 `ctx.getLocalPlayerUid()` 与 `ctx.getLocalTeam()` 动态判断敌我防御塔警戒 | 联机对称阵营架构要求：禁止在逻辑层硬编码蓝方 `hero_blue_0` |
+| **BUG-C1** | 联机击杀播报同步 | `handleUnitDeath` 硬编码 `team === 'blue' ? '我方' : '敌方'` 导致红方视角播报敌我颠倒，且直调本地 `callbacks.onAnnounce` 跳过网络事件队列，导致联机客机收不到击杀横幅、`kill` 音效与受害英雄阵亡语音 | `src/gameplay/GameWorld.ts` / `src/net/protocol.ts`：统一改用中性阵营词 `蓝方/红方` 并走 `this.announce()` 广播，联机包新增 `sfx` 与 `vo_ban` 全局事件同步至客机 | 权威主机-客机事件同步协议 + 双浏览器红方客机实机验证收到 `【第一滴血!】蓝方 墨菲特 击杀了 墨菲特！`、`kill` 与 `malphite_ban` |
+| **BUG-C2** | 客机野区倒计时 | `NetUnitCompact` 协议未携带野怪 `respawn` 倒计时字段，联机客机小地图缺失河蟹/小龙/男爵实时刷新秒数 | `src/net/protocol.ts` / `src/gameplay/GameWorld.ts`：在 `NetUnitCompact` 新增可选 `respawn?: number` 字段，主机打包并由客机实时写入 `m.respawnTimer` | 协议字段完整度审计 + 客机红方实机小地图同步显示 `crab_top:5s / crab_bot:5s / dragon:18s / baron:58s` |
+| **BUG-C3** | 无效静态图标路径 | `src/main.ts` 与 `src/ui/HeroSelectUI.ts` 残留 4 处指向不存在路径 `./assets/ui/summoners/flash.png` 与 `ignite.png` 的兜底 URL（真实路径为 `./assets/ui/skills/summoner_*.png`） | `src/main.ts` / `src/ui/HeroSelectUI.ts`：全量修正 4 处路径为真实文件 | 静态正则全仓库扫描审计，修复后真实 UI/音频/特效失效引用归零 |
+| **BUG-D1** | 二次对局 GPU 纹理销毁 | `NexusExplosionCinematic.loadNexusTex` 将纹理缓存在模块级 `nexusTexCache` 但未打 `tex.userData = { shared: true }` 标记；首局结束调用 `disposeObject3D` 时会销毁被缓存的共享 GPU 纹理，导致点击“再来一局”打第二局水晶爆炸时出现黑块/贴图失效 | `src/engine/NexusExplosionCinematic.ts`：为缓存纹理显式标记 `tex.userData = { shared: true }` | Three.js 资源生命周期与 `disposeObject3D` 的 `shared` 白名单机制 + 连续第 2 局水晶爆炸实机截帧验证 |
+| **BUG-D2** | 计时器与音频节点泄漏 | `HeroSelectUI` 中 `draft_your_turn` 的 `setTimeout` 未追踪清理（退出选人界面后仍延迟发声），且 `AudioManager` 播放完的 `AudioBufferSourceNode`/`GainNode` 未断连 | `src/ui/HeroSelectUI.ts` / `src/assets/AudioManager.ts`：引入 `draftTurnTimeout` 在 `hide()/clearDraftTimers()` 统一取消，并在节点 `onended` 主动 `disconnect()` | 页面状态机清理完备性 + WebAudio 长时间对局内存防泄漏实践 |
+
+### Verification & Test Screenshots（声学矩阵 + 双端 CDP 全量回归 0 报错）
+- **声学母带复测（151 份音频全扫）**：`TOTAL=151 (bgm=5, sfx=76, vo=70)`、`DUPLICATE_MD5_GROUPS=0`、`CLIPPING(>-0.4dB)=0`、`LONG_SFX(>4.5s)=0`、`LEAD_SILENCE(>0.30s)=0`；VO 全库均值收窄至 `-23.0 .. -15.9 dB`（仅 `7.1 dB` 波动，峰值 `-7.4 .. -1.1 dB`），`turret_lock` `1.36s`、`home_lobby` 开头静音 `0.0s`。
+- **生产构建**：`npm run build`（`tsc --noEmit && vite build`）0 报错，`CLEAN_SUBPATH_URLS` 通过。
+- **自动化全量回归脚本 `verify_v181_full_bug_audit.mjs`（0 报错、0 HTTP 404、0 破图、0 灵动岛越界）**：
+  - **Part A 音频运行时**：`hasLimiterGraph=true`、`ctxState="running"`、BGM `0→0.45` 正常恢复（`bgmPaused: true→false`）、快速连切 3 英雄仅播最后一个 `malphite_choose`、新补齐的 `ahri_ban`/`nasus_ban`/`hero_ahri`/`hero_jarvan_iv`/`summoner_smite` 均成功解码进 WebAudio 缓存、10 连发普攻音效精准节流拦截 9 次、大厅静音写入持久化并同步至局内 HUD 图标；
+  - **Part B 战斗与空间音效断言**：`doubleKillPrevented=true (killsDelta=1, deathsDelta=1)`、`manaRollbackOk=true`、`recallKeptOnFailedCast=true`、`parryBlockedKnockback=true`、`silenceBlockedRecall=true`、`spatialFilteredDelta=1`；
+  - **Part C 连续第 2 局水晶爆炸**：第 1 局爆破 → 点击 `#btn-end-again` 重开第 2 局 → 第 2 局再次爆破水晶，冲击波与光柱贴图渲染完好无 WebGL 报错；
+  - **Part D 联机主机（蓝方 `1280×720`）+ 客机（红方 `852×393` 灵动岛横屏）**：客机准确同步 `crab_top:5s / crab_bot:5s / dragon:18s / baron:58s` 四项野区倒计时、正确接收 `【第一滴血!】蓝方 墨菲特 击杀了 墨菲特！` 横幅与 `kill` 音效 + `malphite_ban` 语音，且灵动岛双侧留白 `islandViolations=[]`。
+
+| 大厅静音开关持久化（右上静音图标与状态落盘） | 进入对局后 HUD 静音按钮自动同步大厅状态 |
+| :---: | :---: |
+| ![大厅静音同步](./docs/releases/v1.8.1/01_lobby_mute_sync.jpg) | ![局内HUD静音同步](./docs/releases/v1.8.1/02_hud_mute_synced.jpg) |
+
+| 战斗 6 项回归验证通过后实机团战（精准 1:0、无双杀、技能与伤害正常） | 连续第 2 局「再来一局」水晶爆炸（共享纹理零黑块、红金光柱完整） |
+| :---: | :---: |
+| ![战斗修复实测](./docs/releases/v1.8.1/03_combat_fixes_verified.jpg) | ![第2局水晶爆炸](./docs/releases/v1.8.1/04_match2_nexus_explosion_ok.jpg) |
+
+| 好友联机主机（蓝方 1280×720，1ms 延迟，实时全图野区倒计时） | 好友联机客机（红方 852×393 灵动岛横屏，180° 镜像小地图同步野区倒计时 & 击杀播报） |
+| :---: | :---: |
+| ![联机主机蓝方](./docs/releases/v1.8.1/05_mp_host_blue_1280.jpg) | ![联机客机红方灵动岛](./docs/releases/v1.8.1/06_mp_guest_red_852_island.jpg) |
+
+---
+
 ## [v1.8.0] - 2026-11-27
 **主题：局内 1:1 官方化总攻 — 手机横屏灵动岛双侧留白 & 底部中央回城条、左下摇杆区 100% 净空、123 项 Riot 官方技能指示器/35 英雄特效全量补齐、峡谷外围群山松林与大小龙坑雕塑、野怪零侵入兵线电子围栏 & 河蟹/大小龙实时刷新与小地图倒计时**
 

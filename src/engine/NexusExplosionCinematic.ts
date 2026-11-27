@@ -41,6 +41,7 @@ function loadNexusTex(rel: string, repeatX = 1): THREE.Texture {
   if (cached) return cached;
   const tex = texLoader.load(rel);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData = { shared: true };
   if (repeatX > 1) {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;

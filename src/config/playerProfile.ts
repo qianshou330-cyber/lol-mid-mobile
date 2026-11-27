@@ -9,6 +9,7 @@ export interface PlayerSettings {
   joystickSensitivity: number; // 0.7 .. 1.4
   bgmVolume: number; // 0 .. 1
   sfxVolume: number; // 0 .. 1
+  muted: boolean;
   targetPriority: TargetPriorityMode;
   redSideMirrorCamera: boolean;
   preferredQuality?: QualityLevel;
@@ -76,6 +77,7 @@ function defaultProfile(): PlayerProfile {
       joystickSensitivity: 1.0,
       bgmVolume: 0.3,
       sfxVolume: 0.65,
+      muted: false,
       targetPriority: 'low_hp',
       redSideMirrorCamera: true,
     },

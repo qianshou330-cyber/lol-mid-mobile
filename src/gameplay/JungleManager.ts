@@ -385,7 +385,7 @@ export class JungleMonsterEntity implements CombatUnit {
             } else {
               ctx.dealDamage(this, target, scaledAd, 'physical', { isAutoAttack: true });
               if (nearCam) {
-                ctx.playSfx('attack_melee');
+                ctx.playSfx('attack_melee', undefined, this.position);
                 ctx.vfx.spawnBurst(target.position, this.campKind === 'red' ? 0xf97316 : 0x38bdf8, 6, 3.6);
               }
             }
@@ -616,7 +616,7 @@ export class JungleManager {
           if (nearCam) {
             ctx.vfx.spawnBurst(hf.position, 0x4ade80, 12, 4.6, './assets/vfx/common/glow.webp');
             ctx.vfx.spawnPopup(h.position, `+${healAmt} 蜜糖果实`, 'heal');
-            ctx.playSfx('summoner_heal');
+            ctx.playSfx('summoner_heal', undefined, hf.position);
           }
           break;
         }

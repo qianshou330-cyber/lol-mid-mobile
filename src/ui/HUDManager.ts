@@ -184,6 +184,9 @@ export class HUDManager {
     this.elCinematicCrest.classList.add('hidden');
     this.elCinematicCrest.innerHTML = '';
     this.elCinematicFlash.classList.remove('active');
+    if (this.elMuteBtn) {
+      this.elMuteBtn.innerHTML = audioManager.isMuted() ? SVG_SOUND_OFF : SVG_SOUND_ON;
+    }
   }
 
   public hide(): void {
@@ -711,9 +714,12 @@ export class HUDManager {
       this.callbacks.onQualityCycle(next);
     });
 
-    this.elMuteBtn.addEventListener('click', () => {
-      const muted = audioManager.toggleMute();
+    this.elMuteBtn.innerHTML = audioManager.isMuted() ? SVG_SOUND_OFF : SVG_SOUND_ON;
+    audioManager.onMuteChange((muted) => {
       this.elMuteBtn.innerHTML = muted ? SVG_SOUND_OFF : SVG_SOUND_ON;
+    });
+    this.elMuteBtn.addEventListener('click', () => {
+      audioManager.toggleMute();
     });
 
     this.elShopBtn.addEventListener('click', () => {

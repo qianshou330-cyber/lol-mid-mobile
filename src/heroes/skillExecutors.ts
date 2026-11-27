@@ -115,7 +115,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
     let dmg = hero.getAttackDamage();
     const hid = hero.config.id;
     const sfxKey = hero.config.stats.isRanged ? 'attack_ranged' : 'attack_melee';
-    ctx.playSfx(sfxKey);
+    ctx.playSfx(sfxKey, undefined, hero.position);
 
     // Garen Q empowered silence strike
     if (hid === 'garen' && hero.garenQBuffTimer > 0) {
@@ -124,7 +124,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       victim.addStatus({ id: 'garen_silence', type: 'silence', duration: 1.5, value: 1 });
       ctx.vfx.spawnPopup(victim.position, '沉默!', 'status');
       ctx.vfx.spawnGroundDecal(victim.position, 2.2, 0xfde047, 0.45, './assets/vfx/garen/q_decal.webp');
-      ctx.playSfx('skill_impact');
+      ctx.playSfx('skill_impact', undefined, victim.position);
     }
 
     // Darius W Crippling Strike
@@ -135,7 +135,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       dmg *= 1.55;
       victim.addStatus({ id: 'darius_w_slow', type: 'slow', duration: 1.25, value: 0.6 });
       ctx.vfx.spawnBurst(victim.position, 0xdc2626, 10, 5, './assets/vfx/darius/blood_splat.webp');
-      ctx.playSfx('skill_impact');
+      ctx.playSfx('skill_impact', undefined, victim.position);
     }
 
     // Riven Runic Blade passive charges
@@ -159,7 +159,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       isNasusQ = true;
       dmg += 35 + hero.skillRanks.Q * 22 + hero.getCounter('nasus_q_stacks');
       ctx.vfx.spawnBurst(victim.position, 0xa855f7, 12, 5.5);
-      ctx.playSfx('skill_impact');
+      ctx.playSfx('skill_impact', undefined, victim.position);
     }
 
     if (hid === 'fiora' && hero.getBuff('fiora_e_charges') > 0 && hero.getCounter('fiora_e_hits') > 0) {
@@ -179,7 +179,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       hero.setBuff('blitz_e', 0);
       isBlitzE = true;
       dmg *= 1.9;
-      ctx.playSfx('skill_impact');
+      ctx.playSfx('skill_impact', undefined, victim.position);
     }
 
     if (hid === 'jinx' && hero.getBuff('jinx_rocket') > 0) {
@@ -557,103 +557,152 @@ export function executeHeroSkill(hero: HeroEntity, payload: CastPayload, ctx: Co
   const cfg = hero.config.skills[slot];
   const isRecast = Boolean(hero.recasts[slot]);
 
-  hero.cancelRecall();
+  const prevResource = hero.resource;
+  const prevYaw = hero.facingYaw;
   const dir = normalizeDir(payload.dirX, payload.dirZ, hero.facingYaw);
   if (cfg.indicatorType !== 'self') {
     hero.facingYaw = Math.atan2(dir.x, dir.z);
   }
 
-  // Resource deduction (only on primary cast)
+  // Tentatively deduct primary cast cost (rolled back cleanly if a targeted skill returns false!)
   if (!isRecast && cfg.cost > 0) {
     hero.resource = Math.max(0, hero.resource - cfg.cost);
   }
 
+  let ok = false;
+  ctx.setAudioOrigin(hero.position);
+  try {
+    switch (hero.config.id) {
+      // Original 10
+      case 'yasuo':
+        ok = execYasuo(hero, payload, dir, ctx);
+        break;
+      case 'lee_sin':
+        ok = execLeeSin(hero, payload, dir, ctx);
+        break;
+      case 'ezreal':
+        ok = execEzreal(hero, payload, dir, ctx);
+        break;
+      case 'garen':
+        ok = execGaren(hero, payload, dir, ctx);
+        break;
+      case 'annie':
+        ok = execAnnie(hero, payload, dir, ctx);
+        break;
+      case 'lux':
+        ok = execLux(hero, payload, dir, ctx);
+        break;
+      case 'zed':
+        ok = execZed(hero, payload, dir, ctx);
+        break;
+      case 'riven':
+        ok = execRiven(hero, payload, dir, ctx);
+        break;
+      case 'darius':
+        ok = execDarius(hero, payload, dir, ctx);
+        break;
+      case 'vayne':
+        ok = execVayne(hero, payload, dir, ctx);
+        break;
+      // Top (+4)
+      case 'malphite':
+        ok = execMalphite(hero, payload, dir, ctx);
+        break;
+      case 'fiora':
+        ok = execFiora(hero, payload, dir, ctx);
+        break;
+      case 'jax':
+        ok = execJax(hero, payload, dir, ctx);
+        break;
+      case 'nasus':
+        ok = execNasus(hero, payload, dir, ctx);
+        break;
+      // Mid (+4)
+      case 'ahri':
+        ok = execAhri(hero, payload, dir, ctx);
+        break;
+      case 'akali':
+        ok = execAkali(hero, payload, dir, ctx);
+        break;
+      case 'katarina':
+        ok = execKatarina(hero, payload, dir, ctx);
+        break;
+      case 'fizz':
+        ok = execFizz(hero, payload, dir, ctx);
+        break;
+      // Jungle (+6)
+      case 'master_yi':
+        ok = execMasterYi(hero, payload, dir, ctx);
+        break;
+      case 'vi':
+        ok = execVi(hero, payload, dir, ctx);
+        break;
+      case 'amumu':
+        ok = execAmumu(hero, payload, dir, ctx);
+        break;
+      case 'khazix':
+        ok = execKhazix(hero, payload, dir, ctx);
+        break;
+      case 'xin_zhao':
+        ok = execXinZhao(hero, payload, dir, ctx);
+        break;
+      case 'jarvan_iv':
+        ok = execJarvanIV(hero, payload, dir, ctx);
+        break;
+      // ADC (+5)
+      case 'jinx':
+        ok = execJinx(hero, payload, dir, ctx);
+        break;
+      case 'ashe':
+        ok = execAshe(hero, payload, dir, ctx);
+        break;
+      case 'caitlyn':
+        ok = execCaitlyn(hero, payload, dir, ctx);
+        break;
+      case 'miss_fortune':
+        ok = execMissFortune(hero, payload, dir, ctx);
+        break;
+      case 'lucian':
+        ok = execLucian(hero, payload, dir, ctx);
+        break;
+      // Support (+6)
+      case 'blitzcrank':
+        ok = execBlitzcrank(hero, payload, dir, ctx);
+        break;
+      case 'thresh':
+        ok = execThresh(hero, payload, dir, ctx);
+        break;
+      case 'leona':
+        ok = execLeona(hero, payload, dir, ctx);
+        break;
+      case 'nami':
+        ok = execNami(hero, payload, dir, ctx);
+        break;
+      case 'lulu':
+        ok = execLulu(hero, payload, dir, ctx);
+        break;
+      case 'soraka':
+        ok = execSoraka(hero, payload, dir, ctx);
+        break;
+    }
+  } finally {
+    ctx.setAudioOrigin(null);
+  }
+
+  if (!ok) {
+    // Full transactional rollback: zero Mana/Energy burned, Recall preserved, no fake animation!
+    hero.resource = prevResource;
+    hero.facingYaw = prevYaw;
+    return false;
+  }
+
+  hero.cancelRecall();
   const animKey = slot === 'Q' ? 'spellQ' : slot === 'W' ? 'spellW' : slot === 'E' ? 'spellE' : 'spellR';
   hero.animator?.playOnce(animKey, 0.42, 1.2);
-
-  // Riven gains Runic Blade charge on any cast
   if (hero.config.id === 'riven') {
     hero.rivenPassiveCharges = Math.min(3, hero.rivenPassiveCharges + 1);
   }
-
-  switch (hero.config.id) {
-    // Original 10
-    case 'yasuo':
-      return execYasuo(hero, payload, dir, ctx);
-    case 'lee_sin':
-      return execLeeSin(hero, payload, dir, ctx);
-    case 'ezreal':
-      return execEzreal(hero, payload, dir, ctx);
-    case 'garen':
-      return execGaren(hero, payload, dir, ctx);
-    case 'annie':
-      return execAnnie(hero, payload, dir, ctx);
-    case 'lux':
-      return execLux(hero, payload, dir, ctx);
-    case 'zed':
-      return execZed(hero, payload, dir, ctx);
-    case 'riven':
-      return execRiven(hero, payload, dir, ctx);
-    case 'darius':
-      return execDarius(hero, payload, dir, ctx);
-    case 'vayne':
-      return execVayne(hero, payload, dir, ctx);
-    // Top (+4)
-    case 'malphite':
-      return execMalphite(hero, payload, dir, ctx);
-    case 'fiora':
-      return execFiora(hero, payload, dir, ctx);
-    case 'jax':
-      return execJax(hero, payload, dir, ctx);
-    case 'nasus':
-      return execNasus(hero, payload, dir, ctx);
-    // Mid (+4)
-    case 'ahri':
-      return execAhri(hero, payload, dir, ctx);
-    case 'akali':
-      return execAkali(hero, payload, dir, ctx);
-    case 'katarina':
-      return execKatarina(hero, payload, dir, ctx);
-    case 'fizz':
-      return execFizz(hero, payload, dir, ctx);
-    // Jungle (+6)
-    case 'master_yi':
-      return execMasterYi(hero, payload, dir, ctx);
-    case 'vi':
-      return execVi(hero, payload, dir, ctx);
-    case 'amumu':
-      return execAmumu(hero, payload, dir, ctx);
-    case 'khazix':
-      return execKhazix(hero, payload, dir, ctx);
-    case 'xin_zhao':
-      return execXinZhao(hero, payload, dir, ctx);
-    case 'jarvan_iv':
-      return execJarvanIV(hero, payload, dir, ctx);
-    // ADC (+5)
-    case 'jinx':
-      return execJinx(hero, payload, dir, ctx);
-    case 'ashe':
-      return execAshe(hero, payload, dir, ctx);
-    case 'caitlyn':
-      return execCaitlyn(hero, payload, dir, ctx);
-    case 'miss_fortune':
-      return execMissFortune(hero, payload, dir, ctx);
-    case 'lucian':
-      return execLucian(hero, payload, dir, ctx);
-    // Support (+6)
-    case 'blitzcrank':
-      return execBlitzcrank(hero, payload, dir, ctx);
-    case 'thresh':
-      return execThresh(hero, payload, dir, ctx);
-    case 'leona':
-      return execLeona(hero, payload, dir, ctx);
-    case 'nami':
-      return execNami(hero, payload, dir, ctx);
-    case 'lulu':
-      return execLulu(hero, payload, dir, ctx);
-    case 'soraka':
-      return execSoraka(hero, payload, dir, ctx);
-  }
+  return true;
 }
 
 /* =========================================================================

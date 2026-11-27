@@ -16,7 +16,8 @@
     "sync-1to1": "node scripts/sync-1to1-official-assets.mjs",
     "sync-25-heroes": "node scripts/sync-25-heroes-assets.mjs",
     "sync-wildrift-ui": "node scripts/sync-wildrift-ui-assets.mjs",
-    "sync-v180-vfx": "node scripts/sync-v180-vfx-indicators.mjs"
+    "sync-v180-vfx": "node scripts/sync-v180-vfx-indicators.mjs",
+    "sync-v181-audio": "node scripts/sync-v181-audio-mastering.mjs"
   },
   "dependencies": {
     "pako": "^2.1.0",

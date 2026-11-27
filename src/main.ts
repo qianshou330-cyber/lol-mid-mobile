@@ -3,7 +3,7 @@ import { getHeroSplashCandidates, getSummonerIconCandidates, loadLocalAssetManif
 import { audioManager } from './assets/AudioManager';
 import { dataDragonService } from './assets/DataDragonService';
 import { KEYSTONE_BY_ID, getRecommendedKeystone } from './config/keystones';
-import { loadPlayerProfile, type PlayerSettings } from './config/playerProfile';
+import { loadPlayerProfile, updatePlayerSettings, type PlayerSettings } from './config/playerProfile';
 import { ROLE_META } from './config/riftMap';
 import { RenderEngine } from './engine/RenderEngine';
 import { GameWorld } from './gameplay/GameWorld';
@@ -90,6 +90,10 @@ async function bootstrap(): Promise<void> {
   const profile = loadPlayerProfile();
   audioManager.setBgmVolume(profile.settings.bgmVolume);
   audioManager.setSfxVolume(profile.settings.sfxVolume);
+  audioManager.setMuted(Boolean(profile.settings.muted));
+  audioManager.onMuteChange((muted) => {
+    updatePlayerSettings({ muted });
+  });
 
   const initialQuality = profile.settings.preferredQuality ?? detectDefaultQuality();
   const renderEngine = new RenderEngine(canvasRoot, initialQuality);
@@ -198,6 +202,19 @@ async function bootstrap(): Promise<void> {
       getJungleAudit: () => world.verifyGetJungleAudit(),
       simulateCampAggro: (campId: string) => world.verifySimulateCampAggro(campId),
       advanceJungleTime: (sec: number) => world.verifyAdvanceJungleTime(sec),
+      getAudioDiagnostics: () => audioManager.getDiagnostics(),
+      audioOps: {
+        unlock: () => audioManager.unlock(),
+        playSfx: (name: import('./assets/AudioManager').SfxName, gainScale?: number) => audioManager.playSfx(name, undefined, gainScale),
+        playChooseVo: (heroId: import('./types/hero').HeroId) => audioManager.playChampionChooseVo(getHeroConfig(heroId)),
+        playBanVo: (heroId: import('./types/hero').HeroId) => audioManager.playChampionBanVo(getHeroConfig(heroId)),
+        playHeroSig: (heroId: import('./types/hero').HeroId) => audioManager.playHeroSignatureSfx(heroId),
+        setMuted: (m: boolean) => audioManager.setMuted(m),
+        setBgmVolume: (v: number) => audioManager.setBgmVolume(v),
+        setSfxVolume: (v: number) => audioManager.setSfxVolume(v),
+        playBgm: (t: import('./assets/AudioManager').BgmTrackName | null) => audioManager.playBgm(t),
+      },
+      verifyCombatFixes: () => world.verifyV181CombatFixes(),
     };
   }
 
@@ -234,14 +251,14 @@ async function bootstrap(): Promise<void> {
     const blues = payload.roster.filter((r) => r.team === 'blue');
     const reds = payload.roster.filter((r) => r.team === 'red');
     const localUid = payload.localPlayerUid ?? payload.roster.find((r) => r.isHuman)?.uid;
-    const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/summoners/flash.png';
+    const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/skills/summoner_flash.png';
     const buildCard = (slot: HeroSelectStartPayload['roster'][number]) => {
       const cfg = getHeroConfig(slot.heroId);
       const role = ROLE_META[slot.role];
       const splash = getHeroSplashCandidates(cfg)[0] ?? cfg.avatarPath;
       const isMe = slot.uid === localUid;
       const ks = KEYSTONE_BY_ID[slot.keystoneId ?? getRecommendedKeystone(slot.heroId)];
-      const secIcon = getSummonerIconCandidates(slot.secondarySummoner ?? 'ignite')[0] ?? './assets/ui/summoners/ignite.png';
+      const secIcon = getSummonerIconCandidates(slot.secondarySummoner ?? 'ignite')[0] ?? './assets/ui/skills/summoner_ignite.png';
       return `
         <div class="wr-vs-card ${slot.team} ${isMe ? 'human' : ''}">
           <img class="wr-vs-card-splash" src="${splash}" alt="${cfg.name}" />

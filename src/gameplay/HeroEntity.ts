@@ -780,6 +780,11 @@ export class HeroEntity implements CombatUnit {
     speed: number,
     opts?: { onCollision?: (other: CombatUnit) => void; onWallHit?: () => void },
   ): void {
+    if (this.isUntargetable()) return;
+    if (this.isParrying()) {
+      this.setBuff('fiora_parried', 2.0);
+      return;
+    }
     this.cancelRecall();
     this.dashState = null;
     this.pullState = null;
@@ -795,7 +800,18 @@ export class HeroEntity implements CombatUnit {
   }
 
   public startRecall(): void {
-    if (!this.alive || this.recalling || this.isStunned() || this.dashState) return;
+    if (
+      !this.alive ||
+      this.recalling ||
+      this.isStunned() ||
+      this.isSilenced() ||
+      this.isRooted() ||
+      this.isCharmed() ||
+      this.isPolymorphed() ||
+      this.dashState
+    ) {
+      return;
+    }
     this.recalling = true;
     this.recallElapsed = 0;
     this.animator?.playLoop('recall');

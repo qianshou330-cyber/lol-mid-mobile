@@ -133,6 +133,7 @@ export class HeroSelectUI {
   private draftPickInterval: number | null = null;
   private draftClockInterval: number | null = null;
   private transitionTimeout: number | null = null;
+  private draftTurnTimeout: number | null = null;
 
   constructor(
     container: HTMLElement,
@@ -277,6 +278,10 @@ export class HeroSelectUI {
     if (this.transitionTimeout !== null) {
       window.clearTimeout(this.transitionTimeout);
       this.transitionTimeout = null;
+    }
+    if (this.draftTurnTimeout !== null) {
+      window.clearTimeout(this.draftTurnTimeout);
+      this.draftTurnTimeout = null;
     }
   }
 
@@ -575,8 +580,9 @@ export class HeroSelectUI {
     this.draftActiveUid = aiPickQueue[0]?.uid ?? 'hero_blue_0';
     this.render();
 
-    // Notify player it's time to select their champion
-    window.setTimeout(() => {
+    // Notify player it's time to select their champion (tracked so leaving draft cancels cleanly)
+    this.draftTurnTimeout = window.setTimeout(() => {
+      this.draftTurnTimeout = null;
       if (this.phase === 'draft' && !this.draftPlayerLocked) {
         audioManager.playSfx('draft_your_turn');
       }
@@ -641,7 +647,6 @@ export class HeroSelectUI {
       this.draftRevealedUids.add(s.uid);
     }
     audioManager.playSfx('lockin_click');
-    audioManager.playSfx('champ_lock');
     audioManager.playBgm('champ_select_final');
     this.rebuildRoster();
     this.render();
@@ -1486,7 +1491,7 @@ export class HeroSelectUI {
     const isFullRift = st.mapTheme === 'mid';
     const myTeamSeats = st.seats.filter((s) => s.team === mySeat.team);
     const enemyTeamSeats = st.seats.filter((s) => s.team !== mySeat.team);
-    const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/summoners/flash.png';
+    const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/skills/summoner_flash.png';
 
     const renderAllySlot = (seat: RoomStateSnapshot['seats'][number]) => {
       const role = ROLE_META[seat.role];
@@ -1495,7 +1500,7 @@ export class HeroSelectUI {
       const cfg = seat.heroId ? getHeroConfig(seat.heroId) : null;
       const av = cfg ? (getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath) : './assets/ui/client/player_empty.png';
       const isPicking = Boolean(seat.peerId && !seat.locked);
-      const secIcon = getSummonerIconCandidates(seat.secondarySummoner ?? 'ignite')[0] ?? './assets/ui/summoners/ignite.png';
+      const secIcon = getSummonerIconCandidates(seat.secondarySummoner ?? 'ignite')[0] ?? './assets/ui/skills/summoner_ignite.png';
       return `
         <div class="wr-cs-ally-row ${seat.team} ${isMe ? 'human active' : ''} ${isEmpty ? 'empty-pick' : ''} ${isPicking ? 'picking-now' : ''}">
           <div class="wr-cs-sum-stack">
@@ -1755,7 +1760,6 @@ export class HeroSelectUI {
     this.container.querySelector('#btn-online-lock')?.addEventListener('click', () => {
       if (!mySeat.heroId) return;
       audioManager.playSfx('lockin_click');
-      audioManager.playSfx('champ_lock');
       roomClient.send({ type: 'update_pick', locked: !mySeat.locked });
     });
 
@@ -2063,7 +2067,7 @@ export class HeroSelectUI {
   private renderRoleSelectScreen(): void {
     const activeMeta = ROLE_META[this.playerRole];
     const blues = this.roster.filter((r) => r.team === 'blue');
-    const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/summoners/flash.png';
+    const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/skills/summoner_flash.png';
 
     this.container.innerHTML = `
       <div class="wr-role-root wr-role-1to1">
@@ -2222,7 +2226,7 @@ export class HeroSelectUI {
     const recommendedSet = new Set(activeRoleMeta.recommendedHeroes);
     const isFinalizing = this.draftStage === 'finalizing';
     const maxSec = isFinalizing ? 5 : 35;
-    const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/summoners/flash.png';
+    const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/skills/summoner_flash.png';
 
     const visibleHeroes =
       !isFullRift || this.draftFilterRole === 'all'

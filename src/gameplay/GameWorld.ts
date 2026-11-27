@@ -217,6 +217,8 @@ export class GameWorld implements CombatContext {
   private holdingAttackMode: AttackTargetMode = 'hero';
   private lockedTargetUid: string | null = null;
   private playerMoveTarget: THREE.Vector3 | null = null;
+  private activeAudioOrigin: THREE.Vector3 | null = null;
+  private spatialFilteredCount = 0;
 
   private running = false;
   private elapsedSec = 0;
@@ -2541,6 +2543,10 @@ export class GameWorld implements CombatContext {
     return this.heroes.find((h) => h.team === team) ?? null;
   }
 
+  public getLocalPlayerHero(): CombatUnit | null {
+    return this.playerHero;
+  }
+
   public getAliveTurrets(team: Team): CombatUnit[] {
     if (!this.battlefield) return [];
     return this.battlefield.turrets.filter((t) => t.alive && t.team === team);
@@ -2558,7 +2564,7 @@ export class GameWorld implements CombatContext {
     type: DamageType,
     opts?: { isAutoAttack?: boolean; skillTag?: string; suppressPopup?: boolean },
   ): { dealt: number; killed: boolean } {
-    if (!target.alive || target.isUntargetable() || rawAmount <= 0) {
+    if (!target.alive || target.isUntargetable() || !Number.isFinite(rawAmount) || rawAmount <= 0) {
       return { dealt: 0, killed: false };
     }
 
@@ -2784,6 +2790,11 @@ export class GameWorld implements CombatContext {
       }
     }
 
+    // Guard against double-death if a recursive passive/keystone proc (Electrocute, Leona Sunlight, Amumu Curse, Grasp) already killed the target!
+    if (!target.alive) {
+      return { dealt: finalDmg, killed: true };
+    }
+
     target.hp = Math.max(0, target.hp - finalDmg);
 
     // Wild Rift Tier-1 Outer Turret Plating Shatter Bounty (+125G split among nearby attacking heroes!)
@@ -2816,7 +2827,7 @@ export class GameWorld implements CombatContext {
     }
 
     let killed = false;
-    if (target.hp <= 0) {
+    if (target.hp <= 0 && target.alive) {
       killed = true;
       this.handleUnitDeath(attacker, target);
     }
@@ -2825,6 +2836,7 @@ export class GameWorld implements CombatContext {
   }
 
   private handleUnitDeath(killer: CombatUnit, victim: CombatUnit): void {
+    if (!victim.alive) return;
     const killerHero = killer instanceof HeroEntity && killer !== victim ? killer : null;
 
     if (victim instanceof HeroEntity) {
@@ -2847,9 +2859,11 @@ export class GameWorld implements CombatContext {
       const respawnSec = getRespawnDuration(victim.level, this.elapsedSec);
       victim.triggerDeath(respawnSec);
       this.vfx.spawnBurst(victim.position, 0xef4444, 22, 8);
-      if (this.isNearCamera(victim.position, 44) || creditedKiller === this.playerHero || victim === this.playerHero) {
-        this.playSfx('kill');
-        audioManager.playChampionBanVo(victim.config);
+      this.playSfx('kill');
+      audioManager.playChampionBanVo(victim.config);
+      if (this.netRole === 'host') {
+        this.pendingNetEvents.push({ kind: 'sfx', sfx: 'kill' });
+        this.pendingNetEvents.push({ kind: 'vo_ban', heroId: victim.config.id });
       }
 
       if (creditedKiller) {
@@ -2912,15 +2926,22 @@ export class GameWorld implements CombatContext {
           this.applyTakedownPassives(ah);
         }
 
-        const sidePrefix = creditedKiller.team === 'blue' ? '我方' : '敌方';
+        const sidePrefix =
+          this.netRole !== 'offline'
+            ? creditedKiller.team === 'blue'
+              ? '蓝方'
+              : '红方'
+            : creditedKiller.team === this.localTeam
+              ? '我方'
+              : '敌方';
         const tagPrefix = tags.length > 0 ? `【${tags.join(' · ')}】` : '';
-        this.callbacks.onAnnounce(
+        this.announce(
           `${tagPrefix}${sidePrefix} ${creditedKiller.name} 击杀了 ${victim.name}！`,
           creditedKiller.team,
           creditedKiller.config.avatarPath,
         );
       } else {
-        this.callbacks.onAnnounce(
+        this.announce(
           killer === victim ? `${victim.name} 被泉水激光秒杀！` : `${victim.name} 被防御塔/小兵击杀！`,
           victim.team === 'blue' ? 'red' : 'blue',
           victim.config.avatarPath,
@@ -2941,7 +2962,14 @@ export class GameWorld implements CombatContext {
           if (leveled) this.playSfx('level_up');
         }
 
-        const sidePrefix = killerHero.team === 'blue' ? '我方' : '敌方';
+        const sidePrefix =
+          this.netRole !== 'offline'
+            ? killerHero.team === 'blue'
+              ? '蓝方'
+              : '红方'
+            : killerHero.team === this.localTeam
+              ? '我方'
+              : '敌方';
         if (victim.campKind === 'red') {
           killerHero.redBuffTimer = JUNGLE_BUFF_DURATION_SEC;
           if (killerHero === this.playerHero) {
@@ -2956,8 +2984,8 @@ export class GameWorld implements CombatContext {
           }
         } else if (victim.campKind === 'crab') {
           this.jungle.spawnScuttleShrine(killerHero.team, victim.position);
-          if (this.isNearCamera(victim.position, 42) || killerHero === this.playerHero) {
-            this.callbacks.onAnnounce(`${sidePrefix} ${killerHero.name} 击杀迅捷蟹，激活河道视野与加速祭坛！`, killerHero.team);
+          if (this.isNearCamera(victim.position, 42) || killerHero === this.playerHero || this.netRole === 'host') {
+            this.announce(`${sidePrefix} ${killerHero.name} 击杀迅捷蟹，激活河道视野与加速祭坛！`, killerHero.team);
           }
         } else if (victim.campKind === 'dragon') {
           if (killerHero.team === 'blue') this.blueDragons += 1;
@@ -2969,7 +2997,8 @@ export class GameWorld implements CombatContext {
             }
           }
           this.playSfx('kill');
-          this.callbacks.onAnnounce(
+          if (this.netRole === 'host') this.pendingNetEvents.push({ kind: 'sfx', sfx: 'kill' });
+          this.announce(
             `【炼狱亚龙】${sidePrefix} ${killerHero.name} 斩获元素亚龙！全队永久 +8% 双攻与移速`,
             killerHero.team,
             './assets/ui/buffs/dragon.png',
@@ -2982,7 +3011,8 @@ export class GameWorld implements CombatContext {
             }
           }
           this.playSfx('kill');
-          this.callbacks.onAnnounce(
+          if (this.netRole === 'host') this.pendingNetEvents.push({ kind: 'sfx', sfx: 'kill' });
+          this.announce(
             `【纳什男爵】${sidePrefix} ${killerHero.name} 击杀大龙！全队获得男爵之手与强化兵线`,
             killerHero.team,
             './assets/ui/buffs/baron.png',
@@ -3020,6 +3050,7 @@ export class GameWorld implements CombatContext {
       this.vfx.spawnBurst(victim.position, 0xfbbf24, 30, 10);
       this.vfx.spawnRing(victim.position, 0.8, 6.5, 0xf97316, 0.65);
       this.playSfx('kill');
+      if (this.netRole === 'host') this.pendingNetEvents.push({ kind: 'sfx', sfx: 'kill' });
 
       // Reward conquering team heroes with global +150G tower/inhibitor bounty!
       const winnerTeam: Team = victim.team === 'red' ? 'blue' : 'red';
@@ -3037,14 +3068,11 @@ export class GameWorld implements CombatContext {
         }
       }
       if (victim.kind === 'inhibitor') {
-        this.callbacks.onAnnounce(
-          `${victim.name} 已被摧毁！进攻方该路将派出超级兵！`,
-          winnerTeam,
-        );
+        this.announce(`${victim.name} 已被摧毁！进攻方该路将派出超级兵！`, winnerTeam);
       } else if (victim.kind === 'nexus') {
-        this.callbacks.onAnnounce(`${victim.name} 已被彻底摧毁！`, winnerTeam);
+        this.announce(`${victim.name} 已被彻底摧毁！`, winnerTeam);
       } else {
-        this.callbacks.onAnnounce(`${victim.name} 已被摧毁！(+150全队金币)`, winnerTeam);
+        this.announce(`${victim.name} 已被摧毁！(+150全队金币)`, winnerTeam);
       }
     } else {
       victim.alive = false;
@@ -3413,15 +3441,43 @@ export class GameWorld implements CombatContext {
     this.battlefield?.spawnTibbers(owner, pos, duration);
   }
 
-  public playSfx(sfx: SfxName, customKey?: string): void {
-    audioManager.playSfx(sfx, customKey);
+  public setAudioOrigin(pos: THREE.Vector3 | null): void {
+    this.activeAudioOrigin = pos;
   }
 
-  public announce(text: string, tone: 'gold' | 'blue' | 'red' = 'gold'): void {
-    if (this.netRole === 'host') {
-      this.pendingNetEvents.push({ kind: 'announce', text, tone });
+  public playSfx(sfx: SfxName, customKey?: string, worldPos?: THREE.Vector3): void {
+    const isGlobal =
+      sfx === 'kill' ||
+      sfx === 'level_up' ||
+      sfx === 'gold' ||
+      sfx === 'ping_alert' ||
+      sfx === 'ui_click' ||
+      sfx === 'ui_cancel' ||
+      sfx.startsWith('eog_') ||
+      sfx.startsWith('draft_') ||
+      sfx.startsWith('match_');
+
+    let gainScale = 1.0;
+    const srcPos = worldPos ?? this.activeAudioOrigin;
+    if (!isGlobal && srcPos) {
+      const cam = this.renderEngine.getCameraFocus();
+      const dist = Math.hypot(srcPos.x - cam.x, srcPos.z - cam.z);
+      if (dist >= 34) {
+        this.spatialFilteredCount++;
+        return;
+      }
+      if (dist > 16) {
+        gainScale = Math.max(0.12, 1 - (dist - 16) / 18);
+      }
     }
-    this.callbacks.onAnnounce(text, tone);
+    audioManager.playSfx(sfx, customKey, gainScale);
+  }
+
+  public announce(text: string, tone: 'gold' | 'blue' | 'red' = 'gold', iconPath?: string): void {
+    if (this.netRole === 'host') {
+      this.pendingNetEvents.push({ kind: 'announce', text, tone, iconPath });
+    }
+    this.callbacks.onAnnounce(text, tone, iconPath);
   }
 
   /** Host executes an authoritative remote player command from a connected friend */
@@ -3661,6 +3717,7 @@ export class GameWorld implements CombatContext {
       maxHp: m.maxHp,
       alive: m.alive,
       subKind: m.campKind,
+      respawn: m.alive ? 0 : Math.ceil(m.respawnTimer),
     }));
 
     const wards: NetUnitCompact[] = this.jungle.wards.map((w) => ({
@@ -3770,7 +3827,7 @@ export class GameWorld implements CombatContext {
       }
     }
 
-    // 3. Sync Jungle Monsters
+    // 3. Sync Jungle Monsters (including live respawn countdowns for Guest minimap timers!)
     for (const nm of packet.monsters) {
       const m = this.jungle.monsters.find((x) => x.uid === nm.uid);
       if (!m) continue;
@@ -3780,6 +3837,9 @@ export class GameWorld implements CombatContext {
       m.hp = nm.hp;
       m.maxHp = nm.maxHp;
       m.alive = nm.alive;
+      if (typeof nm.respawn === 'number') {
+        m.respawnTimer = nm.alive ? 0 : nm.respawn;
+      }
       mRoot.visible = nm.alive;
     }
 
@@ -3814,10 +3874,15 @@ export class GameWorld implements CombatContext {
       }
     }
 
-    // 5. Replay reliable gameplay events (rings, popups, announcements, pings, quick chats)
+    // 5. Replay reliable gameplay events (rings, popups, announcements, SFX, ban VO, pings, quick chats)
     for (const ev of packet.events) {
       if (ev.kind === 'announce') {
         this.callbacks.onAnnounce(ev.text, ev.tone, ev.iconPath);
+      } else if (ev.kind === 'sfx') {
+        const pos = typeof ev.x === 'number' && typeof ev.z === 'number' ? new THREE.Vector3(ev.x, 0, ev.z) : undefined;
+        this.playSfx(ev.sfx as SfxName, undefined, pos);
+      } else if (ev.kind === 'vo_ban') {
+        audioManager.playChampionBanVo(getHeroConfig(ev.heroId));
       } else if (ev.kind === 'ring') {
         this.vfx.spawnRing(new THREE.Vector3(ev.x, 0, ev.z), ev.r0, ev.r1, ev.color, ev.dur);
       } else if (ev.kind === 'popup') {
@@ -4183,6 +4248,97 @@ export class GameWorld implements CombatContext {
     this.pushHudSnapshot();
     this.renderEngine.render();
     return Number(this.elapsedSec.toFixed(2));
+  }
+
+  public async verifyV181CombatFixes(): Promise<{
+    doubleKillPrevented: boolean;
+    killsDelta: number;
+    deathsDelta: number;
+    manaRollbackOk: boolean;
+    recallKeptOnFailedCast: boolean;
+    parryBlockedKnockback: boolean;
+    silenceBlockedRecall: boolean;
+    spatialFilteredDelta: number;
+  }> {
+    if (!this.playerHero) {
+      throw new Error('No playerHero active');
+    }
+
+    // 1. Test BUG-B2: Transactional resource rollback on failed targeted cast (Malphite Q with NO enemy in range!)
+    await this.verifySetupSkillDemo({ heroId: 'malphite', enemyDist: 55 });
+    const p = this.playerHero!;
+    // Move all enemy units far out of Malphite Q range
+    for (const u of this.getEnemyUnits(p.team)) {
+      if (u.kind === 'hero') {
+        u.position.set(-70, 0, -70);
+        u.getRootObject().position.set(-70, 0, -70);
+      }
+    }
+    p.position.set(0, 0, 0);
+    p.root.position.set(0, 0, 0);
+    p.recalling = true;
+    p.recallElapsed = 1.2;
+    const resBefore = p.resource;
+    const castOk = executeHeroSkill(
+      p,
+      { slot: 'Q', dirX: 1, dirZ: 0, targetX: 5, targetZ: 0, targetUnit: null, isSmartCast: false },
+      this,
+    );
+    const manaRollbackOk = !castOk && p.resource === resBefore;
+    const recallKeptOnFailedCast = p.recalling === true;
+    p.cancelRecall();
+
+    // 2. Test BUG-B3: Fiora W Parry blocks applyKnockback & Silence blocks startRecall
+    p.statuses = [];
+    p.addStatus({ id: 'test_parry', type: 'parry', duration: 2.0, value: 1 });
+    p.setBuff('fiora_parried', 0);
+    const posBeforeKb = p.position.clone();
+    p.applyKnockback(1, 0, 8, 20);
+    p.update(0.1, this);
+    const parryBlockedKnockback = p.position.distanceTo(posBeforeKb) < 0.05 && p.getBuff('fiora_parried') > 0;
+
+    p.statuses = [];
+    p.cancelRecall();
+    p.addStatus({ id: 'test_silence', type: 'silence', duration: 2.0, value: 1 });
+    p.startRecall();
+    const silenceBlockedRecall = !Boolean(p.recalling);
+    p.statuses = [];
+
+    // 3. Test BUG-B1: Recursive Electrocute lethal damage MUST NOT double-count kills or deaths!
+    const victim = this.heroes.find((h) => h.team !== p.team)!;
+    victim.alive = true;
+    victim.statuses = [];
+    victim.hp = 12;
+    victim.position.set(2, 0, 0);
+    victim.root.position.set(2, 0, 0);
+    p.keystoneId = 'electrocute';
+    p.electrocuteCd = 0;
+    p.electrocuteTargetUid = victim.uid;
+    p.electrocuteHits = 2; // Next hit triggers Electrocute (>100 dmg, lethal!) inside dealDamage!
+    p.electrocuteWindow = 3.0;
+    const killsBefore = p.kills;
+    const deathsBefore = victim.deaths;
+    this.dealDamage(p, victim, 50, 'magic', { skillTag: 'test_lethal' });
+    const killsDelta = p.kills - killsBefore;
+    const deathsDelta = victim.deaths - deathsBefore;
+    const doubleKillPrevented = killsDelta === 1 && deathsDelta === 1;
+
+    // 4. Test BUG-A4: Spatial SFX distance culling (>34u from camera filtered out!)
+    this.renderEngine.followTarget(p.position, 0.016, true);
+    const filteredBefore = this.spatialFilteredCount;
+    this.playSfx('attack_melee', undefined, new THREE.Vector3(p.position.x + 65, 0, p.position.z + 65));
+    const spatialFilteredDelta = this.spatialFilteredCount - filteredBefore;
+
+    return {
+      doubleKillPrevented,
+      killsDelta,
+      deathsDelta,
+      manaRollbackOk,
+      recallKeptOnFailedCast,
+      parryBlockedKnockback,
+      silenceBlockedRecall,
+      spatialFilteredDelta,
+    };
   }
 
   public pushHudSnapshot(): void {
