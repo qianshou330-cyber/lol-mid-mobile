@@ -6,6 +6,87 @@
 
 ---
 
+## [v1.7.0] - 2026-11-27
+**主题：全客户端 6 大核心页面 1:1 Wild Rift 官方架构重构（去 AI 厚重圆角卡片化、13 项官方客户端美术素材同步、对阵加载页 3px 立绘底部超细加载条、桌面与 iPhone SE 横屏零瑕疵对齐）**
+
+### Architecture & Official Client Asset Pipeline
+- **新增 Wild Rift 官方客户端美术同步管线** `scripts/sync-wildrift-ui-assets.mjs`（`package.json` 新增 `npm run sync-wildrift-ui`）：
+  - 直接从 CommunityDragon 官方客户端解包仓库同步 **13 项第一方客户端 UI 原版素材** 至 `public/assets/ui/client/`：
+    - 全景背景：`sr_parties_bg.jpg`（无缝全幅手绘召唤师峡谷山谷）、`sr_gameflow_bg.jpg`（自定义房带右侧栏底图）、`sr_champ_intro.jpg`（选分路峡谷底图）、`aram_parties_bg.jpg`（嚎哭深渊全景）；
+    - 匹配确认门户：`sr_ready_check_bg.png`（410×410 原版带底部梯形按钮缺口的圆形山谷门户）、`aram_ready_check_bg.png`；
+    - 纹章与选人框架：`banner_ring_main.png`（双折角金色头像外环）、`ring_splash_dashed.png`（598×598 选人罗盘金色刻度圆环）、`ring_splash_outer.png`、`ring_splash_inner.png`、`captain_icon_frame.png`、`summoner_icon_ring.png`、`pos_pin.png`。
+  - 重建 `public/assets/local-manifest.json`，自托管官方资产总数由 774 项增至 **791 项**；升级 `public/sw.js` 缓存至 `rift-moba-assets-v5`。
+
+### 6-Screen 1:1 Wild Rift Architectural Overhaul (`src/ui/HeroSelectUI.ts` / `index.html` / `src/main.ts` / `src/styles/main.css`)
+1. **主大厅 (`renderHomeLobby` / `.wr-home-root.client-home-1to1`)**：彻底移除厚重深色圆角卡片（`border-radius: 8px~28px`），重构为全屏无缝手绘山谷视野、顶部无边框头像（`captain_icon_frame.png`）与极细分割工具条、中央极细金线双翼标题、底部 `1px` 细线贴边导航与锐角青辉 `开始 PLAY` 按钮。
+2. **组队匹配房 (`renderPartyRoom` / `.wr-coop-1to1`)**：1:1 对齐 Wild Rift `CO-OP VS. AI` 页面——顶部悬浮青边弧形模式标签（`.wr-arched-header-tab`）、5 幅自顶垂挂 V 形金尾纹章旗帜（己方实体深蓝金尾挂旗 + `banner_ring_main.png` + 4 席极浅半透线框挂旗）、右下角圆形分路偏好徽章弹窗（`#btn-toggle-party-role`）与贴边锐角 `寻找对局 FIND MATCH`。
+3. **好友联机自定义房 (`renderOnlineRoom` / `.wr-custom-room-1to1`)**：1:1 对齐 Wild Rift `CUSTOM` 页面——`sr_gameflow_bg.jpg` 山谷双光束底图、左右两列完全无边框 `1px` 细线 5v5 席位表（当前玩家行采用 `3px #f0d75e` 左侧金边 + 暖金横向渐变扫光）、右侧全高半透房间频道侧栏与底部贴边 `开始选人 START MATCH`。
+4. **匹配成功弹窗 (`buildMatchFoundOverlayHtml` / `.wr-mf-portal`)**：1:1 对齐 Wild Rift `Match Found`——重度磨砂遮罩、外层极细金环 + 内层电青动态倒计时环（`r=96`）+ 原版带底部缺口的 `sr_ready_check_bg.png` 圆形山谷门户 + 将官方曲面梯形 `btn_find_match.png`（`接受`）精准嵌入门户底部梯形缺口。
+5. **选分路页面 (`renderRoleSelectScreen` / `.wr-role-1to1`)**：摒弃双厚重卡片面板；左侧采用 `radial-gradient` 边缘羽化零边框的官方 `pos_map_south.png` 等距浮空峡谷岛（5 枚定位针与虚线行军轨迹按 `512×288` 等距坐标 `ROLE_ISO_ANCHORS` 精确落位），右侧采用 5 行无卡片 `1px` 细线分路列表 + 推荐召唤师技能图标 + 曲面梯形 `btn_lockin.png` 确认键。
+6. **单人 & 联机选英雄 (`renderDraftScreen` / `renderOnlineDraft` / `.wr-cs-root`)**：1:1 对齐 Wild Rift `SELECT YOUR CHAMPION!`——顶部无边框 45° 金线折角标题与大号倒计时、左栏 5 行无框我方头像（左侧 2 枚垂直堆叠召唤师小图标 + 选中行 `3px` 左金条）、中栏 `ring_splash_dashed.png` 刻度罗盘 + 无胶囊图标筛选条 + 5 列 `1:1` 方格头像（名称居中置于方块下方，选中态自动切换为圆金头像 + 四角白色直角定位框）+ 透明曲面梯形 `btn_lockin.png`、右栏紧凑敌方头像条 + 英雄名金分割线 + 可点击圆形 `P/Q/W/E/R` 技能球与详情文案 + 底部符文/召唤师技能栏。
+7. **对局加载页 (`index.html` / `src/main.ts` / `.wr-vs-loading-shell`)**：彻底移除旧版中部厚重居中进度条盒子（`.wr-vs-center-strip`），中部改用极细金线 `VS` 分隔带；为双方全部 10 张英雄立绘卡片底部配备贴边 **`3px` 超细独立加载条**（`.wr-vs-card-prog` + `.wr-vs-card-prog-fill`）与独立百分比、基石/召唤师微标；同步在 `?verify=1` 下注入 `window.__RIFT_VERIFY__.previewLoading(pct)` 便于自动化像素级回归验收。
+
+### Root-Cause Bug Fixes（多轮目视审计与跨端 CDP 验收定位）
+1. **旧版 `.wr-mf-track` 不透明实心底色遮挡原版山谷门户 + SVG 旋转 `-90deg` 导致 `clip-path` 错切至右侧 3 点钟方向**：
+   - *根因*：旧样式 `.wr-mf-track` 携带 `fill: rgba(7,17,34,0.9)`，且 `.wr-mf-svg` 继承 `transform: rotate(-90deg)` 使坐标系旋转 90°。
+   - *修复*：显式置空 `.wr-mf-portal .wr-mf-track { fill: none !important; }`，移除 `.wr-mf-svg` 上的旋转剪裁并依靠 `z-index: 4` vs `z-index: 6` 让 `接受` 梯形按键自然衔接在圆环缺口之上，倒计时弧半径同步校准为 `r=96` 紧贴圆环外缘。
+2. **`sr_gameflow_bg.jpg` 自带右侧暗边条在全屏页面产生纵缝**：
+   - *根因*：官方 `sr_gameflow_bg.jpg` 原为带右侧好友栏的 `CUSTOM` 界面裁切，右侧约 18% 为暗色底条；直接复用于主大厅与组队房会在右侧出现竖向色差接缝。
+   - *修复*：主大厅、组队匹配房、选英雄及对局加载页统一切换为全幅无缝 `sr_parties_bg.jpg`，仅在拥有全高右侧聊天栏的联机自定义房保留 `sr_gameflow_bg.jpg` 精准对齐。
+3. **`pos_map_south.png` 等距浮空岛定位针坐标偏离 & 矩形边界残留**：
+   - *根因*：旧 `mapAnchor` 为正方形小地图坐标（`[0.16, 0.2]` / `[0.82, 0.84]`），且径向羽化半径 `78%` 大于容器半宽 `50%`，导致定位针飘出岛外且边缘保留微弱矩形切边。
+   - *修复*：按 `pos_map_south.png`（`512×288`）实测岛屿像素边界校准 `ROLE_ISO_ANCHORS` 与 `ROLE_MAP_PATHS`，并将 `mask-image` 收束至 `ellipse 49% 47% at 50% 50%` 实现零矩形边缘的有机浮空融合。
+4. **官方曲面梯形 `btn_lockin.png` 被旧版 `.official-lockin-btn` 矩形边框与 `object-fit: cover` 裁成方框**：
+   - *修复*：清除 `.official-lockin-btn` 背景/圆角/边框并切换 `.lockin-bg-img` 为 `object-fit: contain`，还原 Riot 原版透明曲面梯形轮廓。
+5. **iPhone SE 横屏（`667×375`）选人页右栏第 4 个召唤师技能右缘裁切 & 选分路页上路/打野定位针碰触**：
+   - *根因*：旧媒体查询存在 `.draft-body { grid-template-columns: 110px minmax(0,1fr) 110px !important; }` 强覆写，且 8 枚 20px 图标在 168px 栏内总宽略超右缘；`32px` 定位针在 375px 高屏下间距不足。
+   - *修复*：在 `<=820px` 响应式块内精确覆写 `.wr-cs-body.draft-body` 为 `140px minmax(0,1fr) 176px !important` 并收紧符文/召唤师图标为 `18px`，选分路定位针缩至 `25px` 并微调上/野锚点间距，经自动化断言 `.wr-cs-loadout-bar .sum-chip:last-child` 零裁切。
+
+### Verification & Test Screenshots（全量 16 幕桌面 `1280×720` + 手机 `667×375` + 联机双端 CDP 实机验收）
+- `npm run build`（`tsc --noEmit && vite build`）0 报错；`CLEAN_SUBPATH_URLS` 通过。
+- 自动化脚本 `verify_v170_wildrift_1to1_ui.mjs` 全量 16 幕 DOM/视觉/指标验收 **0 HTTP 404、0 Console 报错、0 破图、0 横向溢出、0 元素裁切、0 非预期重叠**；加载页专项指标严格断言：`{"cardCount":10,"progCount":10,"heights":[3],"maxBottomDelta":1,"hasLegacyCenterStrip":false}`。
+
+#### 1) 重构前后关键页面对比（去 AI 厚重卡片 & 3px 立绘底部细加载条）
+| 重构前：旧主大厅（厚重深色圆角卡片风） | 重构后：v1.7.0 主大厅（1:1 无框手绘峡谷 + 贴边锐角 PLAY） |
+| :---: | :---: |
+| ![Before Home](./docs/releases/v1.7.0/before_01_home_cards.jpg) | ![After Home](./docs/releases/v1.7.0/01_home_lobby_1280.jpg) |
+
+| 重构前：旧加载页（中部粗大盒装进度条） | 重构后：v1.7.0 加载页（极细金线 VS + 10 英雄立绘底部 3px 独立细条） |
+| :---: | :---: |
+| ![Before Loading](./docs/releases/v1.7.0/before_02_vs_thick_bar.jpg) | ![After Loading](./docs/releases/v1.7.0/07_vs_loading_thin_bars_1280.jpg) |
+
+#### 2) 桌面端 `1280×720` 完整 1:1 Wild Rift 客户端核心流程
+| 组队匹配房（顶部弧形标签 + 5 幅垂挂金尾纹章旗帜） | 组队房分路偏好圆盘弹出交互 |
+| :---: | :---: |
+| ![Co-op Party](./docs/releases/v1.7.0/02_coop_party_banners_1280.jpg) | ![Co-op Popover](./docs/releases/v1.7.0/03_coop_role_popover_1280.jpg) |
+
+| 匹配成功弹窗（原版缺口山谷门户 + 嵌入式曲面梯形接受键） | 选分路页（零边框浮空峡谷岛 + 5 行细线列表） |
+| :---: | :---: |
+| ![Match Found](./docs/releases/v1.7.0/04_match_found_portal_1280.jpg) | ![Role Select](./docs/releases/v1.7.0/05_role_select_iso_map_1280.jpg) |
+
+| 选英雄界面（罗盘方格 + 圆金四角选中框 + 圆形 P/QWER 技能球） | 联机好友自定义房（双列细线席位 + 右侧聊天栏 + 贴边开始） |
+| :---: | :---: |
+| ![Champ Select](./docs/releases/v1.7.0/06_champ_select_compass_1280.jpg) | ![Custom Room](./docs/releases/v1.7.0/08_custom_online_room_1280.jpg) |
+
+| 双端联机同步 BP 选人界面（Host 实时同步） | 手机横屏 `844×390` 好友客机自定义房实时聊天与准备 |
+| :---: | :---: |
+| ![Online Draft](./docs/releases/v1.7.0/09_online_draft_sync_1280.jpg) | ![Guest Custom 844](./docs/releases/v1.7.0/16_mobile_844_guest_custom.jpg) |
+
+#### 3) iPhone SE 手机横屏（`667×375`）全流程零裁切零重叠验收
+| 手机横屏 · 主大厅 | 手机横屏 · 组队匹配房 |
+| :---: | :---: |
+| ![Mobile Home](./docs/releases/v1.7.0/10_mobile_667_home.jpg) | ![Mobile Co-op](./docs/releases/v1.7.0/11_mobile_667_coop_party.jpg) |
+
+| 手机横屏 · 匹配成功门户 | 手机横屏 · 选分路（5 定位针独立无碰触） |
+| :---: | :---: |
+| ![Mobile Match Found](./docs/releases/v1.7.0/12_mobile_667_match_found.jpg) | ![Mobile Role Select](./docs/releases/v1.7.0/13_mobile_667_role_select.jpg) |
+
+| 手机横屏 · 选英雄（4 符文 + 4 召唤师技能零裁切） | 手机横屏 · 对局加载页（10 立绘底部 3px 细加载条） |
+| :---: | :---: |
+| ![Mobile Champ Select](./docs/releases/v1.7.0/14_mobile_667_champ_select.jpg) | ![Mobile VS Loading](./docs/releases/v1.7.0/15_mobile_667_vs_loading.jpg) |
+
+---
+
 ## [v1.6.0] - 2026-11-27
 **主题：新增 25 位 Wild Rift 人气英雄（全池 35 人五路严格均分 7/7/7/7/7）、4 大复用战斗原语、智能辅助 AI、35 英雄滚动筛选选人与弹道/WebGL 底层修复**
 

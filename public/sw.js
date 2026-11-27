@@ -1,5 +1,5 @@
 // Versioned Service Worker for fast repeat loads & offline-resilient asset caching
-const CACHE_NAME = 'rift-moba-assets-v4';
+const CACHE_NAME = 'rift-moba-assets-v5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

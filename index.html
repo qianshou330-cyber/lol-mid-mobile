@@ -54,24 +54,25 @@
     <!-- 匹配大厅 & 5V5 分路选人界面 -->
     <div id="hero-select-layer"></div>
 
-    <!-- 手游风 5v5 对阵加载过渡屏（背景采用 Riot 官方峡谷/深渊原版加载壁纸） -->
+    <!-- 1:1 Wild Rift 对阵加载屏（每位英雄立绘底部配备超细 3px 独立加载进度条） -->
     <div id="loading-overlay" class="loading-overlay hidden">
-      <img id="loading-bg-img" class="wr-loading-bg-img" src="./assets/ui/loading/sr_bg.webp" alt="" />
+      <img id="loading-bg-img" class="wr-loading-bg-img" src="./assets/ui/client/sr_parties_bg.jpg" alt="" />
       <div class="wr-loading-bg-scrim"></div>
       <div class="wr-vs-loading-shell">
         <div id="loading-blue-row" class="wr-vs-team-row blue"></div>
-        <div class="wr-vs-center-strip">
-          <div class="wr-vs-emblem">
+        <div class="wr-vs-center-divider">
+          <span class="wr-vs-hairline left"></span>
+          <div class="wr-vs-emblem-mini">
             <img src="./assets/ui/lobby/map_sr.png" id="loading-map-icon" alt="" />
             <span class="wr-vs-badge">VS</span>
           </div>
-          <div class="wr-vs-progress-box">
-            <h2 id="loading-title">正在前往召唤师峡谷...</h2>
-            <div class="loading-bar-track">
-              <div id="loading-bar-fill" class="loading-bar-fill"></div>
-            </div>
-            <p id="loading-detail" class="loading-detail">并行加载官方三路地图、防御塔与 10 名英雄模型</p>
+          <div class="wr-vs-caption-inline">
+            <span id="loading-title">召唤师峡谷 · 5V5</span>
+            <span class="wr-vs-sep">·</span>
+            <span id="loading-detail" class="loading-detail">正在召唤英雄进入峡谷...</span>
           </div>
+          <span class="wr-vs-hairline right"></span>
+          <div id="loading-bar-fill" class="hidden" aria-hidden="true"></div>
         </div>
         <div id="loading-red-row" class="wr-vs-team-row red"></div>
       </div>

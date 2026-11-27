@@ -1,7 +1,8 @@
 import './styles/main.css';
-import { getHeroSplashCandidates, loadLocalAssetManifest } from './assets/AssetManager';
+import { getHeroSplashCandidates, getSummonerIconCandidates, loadLocalAssetManifest } from './assets/AssetManager';
 import { audioManager } from './assets/AudioManager';
 import { dataDragonService } from './assets/DataDragonService';
+import { KEYSTONE_BY_ID, getRecommendedKeystone } from './config/keystones';
 import { loadPlayerProfile, type PlayerSettings } from './config/playerProfile';
 import { ROLE_META } from './config/riftMap';
 import { RenderEngine } from './engine/RenderEngine';
@@ -206,23 +207,52 @@ async function bootstrap(): Promise<void> {
     onPingMs: (ms) => world.setNetPingMs(ms),
   });
 
+  const updateCardLoadingBars = (pct: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    loadingBarFill.style.width = `${clamped}%`;
+    const fills = loadingOverlay.querySelectorAll<HTMLElement>('.wr-vs-card-prog-fill');
+    const pcts = loadingOverlay.querySelectorAll<HTMLElement>('.wr-vs-card-pct');
+    fills.forEach((el, idx) => {
+      const isMe = el.dataset.me === '1';
+      // Realistic per-player stagger while keeping local player & 100% completion exact
+      const offset = isMe || clamped >= 100 ? 0 : ((idx * 17) % 19) - 9;
+      const p = clamped >= 100 ? 100 : Math.max(8, Math.min(99, clamped + offset));
+      el.style.width = `${p}%`;
+      if (pcts[idx]) pcts[idx].textContent = `${p}%`;
+    });
+  };
+
   const renderVsLoadingCards = (payload: HeroSelectStartPayload) => {
     const blues = payload.roster.filter((r) => r.team === 'blue');
     const reds = payload.roster.filter((r) => r.team === 'red');
     const localUid = payload.localPlayerUid ?? payload.roster.find((r) => r.isHuman)?.uid;
+    const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/summoners/flash.png';
     const buildCard = (slot: HeroSelectStartPayload['roster'][number]) => {
       const cfg = getHeroConfig(slot.heroId);
       const role = ROLE_META[slot.role];
       const splash = getHeroSplashCandidates(cfg)[0] ?? cfg.avatarPath;
       const isMe = slot.uid === localUid;
+      const ks = KEYSTONE_BY_ID[slot.keystoneId ?? getRecommendedKeystone(slot.heroId)];
+      const secIcon = getSummonerIconCandidates(slot.secondarySummoner ?? 'ignite')[0] ?? './assets/ui/summoners/ignite.png';
       return `
         <div class="wr-vs-card ${slot.team} ${isMe ? 'human' : ''}">
           <img class="wr-vs-card-splash" src="${splash}" alt="${cfg.name}" />
           <div class="wr-vs-card-scrim"></div>
           <span class="wr-vs-role-chip"><img src="${role.iconPath}" alt="${role.label}" /></span>
+          <div class="wr-vs-card-loadout">
+            <img class="wr-vs-mini-rune" src="${ks.iconPath}" alt="${ks.name}" />
+            <img class="wr-vs-mini-sum" src="${flashIcon}" alt="闪现" />
+            <img class="wr-vs-mini-sum" src="${secIcon}" alt="召唤师技能" />
+          </div>
           <div class="wr-vs-card-foot">
-            <strong>${cfg.name}</strong>
-            <small>${isMe ? `你 · ${role.label}` : slot.displayName}</small>
+            <div class="wr-vs-card-names">
+              <strong>${cfg.name}</strong>
+              <small>${isMe ? `你 · ${role.label}` : slot.displayName}</small>
+            </div>
+            <span class="wr-vs-card-pct">12%</span>
+          </div>
+          <div class="wr-vs-card-prog" aria-label="英雄加载进度">
+            <div class="wr-vs-card-prog-fill" data-me="${isMe ? '1' : '0'}" style="width:12%"></div>
           </div>
         </div>`;
     };
@@ -232,15 +262,57 @@ async function bootstrap(): Promise<void> {
       loadingMapIcon.src = payload.mapTheme === 'mid' ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png';
     }
     if (loadingBgImg) {
-      loadingBgImg.src = payload.mapTheme === 'mid' ? './assets/ui/loading/sr_bg.webp' : './assets/ui/loading/ha_bg.webp';
+      loadingBgImg.src =
+        payload.mapTheme === 'mid' ? './assets/ui/client/sr_parties_bg.jpg' : './assets/ui/client/aram_parties_bg.jpg';
     }
     loadingTitle.textContent =
       payload.mapTheme === 'mid'
         ? payload.roomCode
-          ? `好友联机 · 房间 ${payload.roomCode} 加载中`
-          : '召唤师峡谷 · 5V5 对局加载中'
-        : '嚎哭深渊 · 极地大乱斗加载中';
+          ? `好友联机 · 房间 ${payload.roomCode}`
+          : '召唤师峡谷 · 5V5'
+        : '嚎哭深渊 · 极地大乱斗';
   };
+
+  if (new URLSearchParams(window.location.search).get('verify') === '1') {
+    const v = (window as unknown as Record<string, Record<string, unknown>>).__RIFT_VERIFY__;
+    if (v) {
+      v.previewLoading = (pct = 68) => {
+        if (lastStartPayload) {
+          renderVsLoadingCards(lastStartPayload);
+        } else {
+          renderVsLoadingCards({
+            playerHeroId: 'ahri',
+            enemyHeroId: 'yasuo',
+            playerSkinId: 'classic',
+            playerLane: 'mid',
+            playerRole: 'mid',
+            secondarySummoner: 'ignite',
+            mapTheme: 'mid',
+            quality: 'high',
+            localPlayerUid: 'hero_blue_0',
+            roster: [
+              { uid: 'hero_blue_1', team: 'blue', lane: 'top', role: 'top', heroId: 'malphite', isHuman: false, displayName: '上路石像', secondarySummoner: 'ignite', keystoneId: 'grasp' },
+              { uid: 'hero_blue_2', team: 'blue', lane: 'mid', role: 'roam', heroId: 'lee_sin', isHuman: false, displayName: '盲僧控龙', secondarySummoner: 'smite', keystoneId: 'conqueror' },
+              { uid: 'hero_blue_0', team: 'blue', lane: 'mid', role: 'mid', heroId: 'ahri', isHuman: true, displayName: '峡谷召唤师', secondarySummoner: 'ignite', keystoneId: 'electrocute' },
+              { uid: 'hero_blue_3', team: 'blue', lane: 'bot', role: 'bot_adc', heroId: 'jinx', isHuman: false, displayName: '金克丝连射', secondarySummoner: 'heal', keystoneId: 'lethal_tempo' },
+              { uid: 'hero_blue_4', team: 'blue', lane: 'bot', role: 'bot_sup', heroId: 'thresh', isHuman: false, displayName: '魂锁护航', secondarySummoner: 'heal', keystoneId: 'grasp' },
+              { uid: 'hero_red_1', team: 'red', lane: 'top', role: 'top', heroId: 'darius', isHuman: false, displayName: '诺克萨斯', secondarySummoner: 'ignite', keystoneId: 'conqueror' },
+              { uid: 'hero_red_2', team: 'red', lane: 'mid', role: 'roam', heroId: 'khazix', isHuman: false, displayName: '虚空潜行', secondarySummoner: 'smite', keystoneId: 'electrocute' },
+              { uid: 'hero_red_0', team: 'red', lane: 'mid', role: 'mid', heroId: 'yasuo', isHuman: false, displayName: '疾风剑豪', secondarySummoner: 'ignite', keystoneId: 'lethal_tempo' },
+              { uid: 'hero_red_3', team: 'red', lane: 'bot', role: 'bot_adc', heroId: 'caitlyn', isHuman: false, displayName: '皮城狙击', secondarySummoner: 'heal', keystoneId: 'lethal_tempo' },
+              { uid: 'hero_red_4', team: 'red', lane: 'bot', role: 'bot_sup', heroId: 'lux', isHuman: false, displayName: '光辉制裁', secondarySummoner: 'heal', keystoneId: 'electrocute' },
+            ],
+          });
+        }
+        loadingOverlay.classList.remove('hidden');
+        updateCardLoadingBars(pct);
+        loadingDetail.textContent = `正在同步双方 10 名英雄 3D 模型 (${pct}%)`;
+      };
+      v.hideLoading = () => {
+        loadingOverlay.classList.add('hidden');
+      };
+    }
+  }
 
   const startMatchFlow = async (payload: HeroSelectStartPayload) => {
     lastStartPayload = payload;
@@ -254,7 +326,7 @@ async function bootstrap(): Promise<void> {
 
     renderVsLoadingCards(payload);
     loadingOverlay.classList.remove('hidden');
-    loadingBarFill.style.width = '10%';
+    updateCardLoadingBars(12);
     loadingDetail.textContent =
       payload.mapTheme === 'mid' ? '正在加载 5V5 召唤师峡谷与双方 10 名英雄...' : '正在加载嚎哭深渊与英雄模型...';
 
@@ -269,7 +341,7 @@ async function bootstrap(): Promise<void> {
       localPlayerUid: payload.localPlayerUid,
       netRole: payload.netRole ?? 'offline',
       onProgress: (pct, text) => {
-        loadingBarFill.style.width = `${pct}%`;
+        updateCardLoadingBars(pct);
         loadingDetail.textContent = text;
       },
     });
