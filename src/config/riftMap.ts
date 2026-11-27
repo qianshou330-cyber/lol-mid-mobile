@@ -381,7 +381,7 @@ export function hitsRiftCliff(pos: THREE.Vector3, radius = 0.6): boolean {
 
 export interface RiftJungleCampSpec {
   id: string;
-  kind: 'red' | 'blue' | 'crab' | 'dragon' | 'baron';
+  kind: 'red' | 'blue' | 'crab' | 'dragon' | 'baron' | 'gromp' | 'wolf' | 'raptor' | 'krug';
   name: string;
   side: 'blue' | 'red' | 'river';
   pos: THREE.Vector3;
@@ -421,11 +421,9 @@ function makeCamp(
 }
 
 /**
- * All 8 authentic Wild Rift Jungle Camps & River Objectives pixel-calibrated to open jungle pits
- * (verified >= +6.1 world units clear of all 12 jungle cliffs!):
- * - Blue/Red side Buffs spawn at 8s so junglers & players can immediately farm or leash!
- * - Scuttle Crabs spawn at 25s in Top & Bot river!
- * - Infernal Elemental Dragon spawns at 45s in Bot River pit; Baron Nashor spawns at 150s in Top River pit!
+ * All 16 authentic Wild Rift / Summoner's Rift Jungle Camps & River Objectives pixel-calibrated
+ * to open jungle clearings (verified >= +5.64 world units clear of all 12 jungle cliffs!):
+ * - Buffs spawn at 3s; Gromp/Wolves/Raptors/Krugs spawn at 6s; Crabs at 20s; Dragon at 45s; Baron at 150s!
  */
 export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
   makeCamp('blue_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'blue', [0.255, 0.468], [0.34, 0.44], {
@@ -444,6 +442,39 @@ export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
     maxHp: 1350, ad: 48, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
     goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 90,
   }),
+  // Classic 4 Minor Camps (Blue & Red sides — 100% official Riot 3D models!)
+  makeCamp('blue_gromp', 'gromp', '魔沼蛙', 'blue', [0.140, 0.515], [0.255, 0.468], {
+    maxHp: 980, ad: 38, attackRange: 3.6, attackInterval: 1.45, radius: 0.95, barHeight: 2.35,
+    goldReward: 85, xpReward: 110, initialSpawnSec: 6, respawnSec: 75,
+  }),
+  makeCamp('blue_wolf', 'wolf', '暗影狼', 'blue', [0.265, 0.640], [0.34, 0.58], {
+    maxHp: 920, ad: 36, attackRange: 2.0, attackInterval: 1.25, radius: 0.9, barHeight: 2.1,
+    goldReward: 80, xpReward: 105, initialSpawnSec: 6, respawnSec: 75,
+  }),
+  makeCamp('blue_raptor', 'raptor', '锋喙鸟', 'blue', [0.465, 0.575], [0.42, 0.52], {
+    maxHp: 880, ad: 34, attackRange: 2.4, attackInterval: 1.25, radius: 0.85, barHeight: 2.15,
+    goldReward: 80, xpReward: 100, initialSpawnSec: 6, respawnSec: 75,
+  }),
+  makeCamp('blue_krug', 'krug', '石甲虫', 'blue', [0.570, 0.875], [0.525, 0.715], {
+    maxHp: 1040, ad: 40, attackRange: 2.1, attackInterval: 1.4, radius: 0.95, barHeight: 2.25,
+    goldReward: 90, xpReward: 115, initialSpawnSec: 6, respawnSec: 75,
+  }),
+  makeCamp('red_gromp', 'gromp', '魔沼蛙', 'red', [0.860, 0.485], [0.745, 0.532], {
+    maxHp: 980, ad: 38, attackRange: 3.6, attackInterval: 1.45, radius: 0.95, barHeight: 2.35,
+    goldReward: 85, xpReward: 110, initialSpawnSec: 6, respawnSec: 75,
+  }),
+  makeCamp('red_wolf', 'wolf', '暗影狼', 'red', [0.735, 0.360], [0.66, 0.42], {
+    maxHp: 920, ad: 36, attackRange: 2.0, attackInterval: 1.25, radius: 0.9, barHeight: 2.1,
+    goldReward: 80, xpReward: 105, initialSpawnSec: 6, respawnSec: 75,
+  }),
+  makeCamp('red_raptor', 'raptor', '锋喙鸟', 'red', [0.535, 0.425], [0.58, 0.48], {
+    maxHp: 880, ad: 34, attackRange: 2.4, attackInterval: 1.25, radius: 0.85, barHeight: 2.15,
+    goldReward: 80, xpReward: 100, initialSpawnSec: 6, respawnSec: 75,
+  }),
+  makeCamp('red_krug', 'krug', '石甲虫', 'red', [0.430, 0.125], [0.475, 0.285], {
+    maxHp: 1040, ad: 40, attackRange: 2.1, attackInterval: 1.4, radius: 0.95, barHeight: 2.25,
+    goldReward: 90, xpReward: 115, initialSpawnSec: 6, respawnSec: 75,
+  }),
   makeCamp('crab_top', 'crab', '河道迅捷蟹 (上)', 'river', [0.355, 0.365], [0.44, 0.44], {
     maxHp: 850, ad: 18, attackRange: 1.8, attackInterval: 1.6, radius: 0.82, barHeight: 1.85,
     goldReward: 90, xpReward: 105, initialSpawnSec: 20, respawnSec: 80,
@@ -460,6 +491,12 @@ export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
     maxHp: 5600, ad: 118, attackRange: 5.4, attackInterval: 1.35, radius: 2.05, barHeight: 5.0,
     goldReward: 260, xpReward: 320, initialSpawnSec: 150, respawnSec: 150,
   }),
+];
+
+/** 2 classic River Honeyfruit (蜜糖果实) spots — walk close to harvest instant HP & Mana recovery! */
+export const RIFT_HONEYFRUIT_SPOTS: { id: string; pos: THREE.Vector3 }[] = [
+  { id: 'fruit_top', pos: uvToRiftWorld(0.315, 0.395) },
+  { id: 'fruit_bot', pos: uvToRiftWorld(0.685, 0.605) },
 ];
 
 /** Returns the index [0..7] of the stealth brush containing `pos`, or -1 if outside all brushes */

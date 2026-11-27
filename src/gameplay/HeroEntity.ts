@@ -1074,8 +1074,10 @@ export class HeroEntity implements CombatUnit {
         }
       }
 
-      this.position.x += this.moveInputX * speed * dt;
-      this.position.z += this.moveInputZ * speed * dt;
+      const stepDist = speed * dt;
+      this.position.x += this.moveInputX * stepDist;
+      this.position.z += this.moveInputZ * stepDist;
+      ctx.resolveHeroObstacles(this.position, this.radius, this.moveInputX, this.moveInputZ, stepDist);
       ctx.clampToArena(this.position, this.radius);
 
       if (this.config.id === 'yasuo') {

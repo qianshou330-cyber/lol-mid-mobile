@@ -82,6 +82,7 @@ export interface CombatContext {
   isNearCamera(pos: THREE.Vector3, radius?: number): boolean;
   isStructureInvulnerable(unit: CombatUnit): boolean;
   clampToArena(pos: THREE.Vector3, radius?: number): ArenaClampResult;
+  resolveHeroObstacles(pos: THREE.Vector3, radius: number, moveX: number, moveZ: number, stepDist: number): void;
   hitsSolidObstacle(pos: THREE.Vector3, radius?: number): boolean;
   getAllUnits(): CombatUnit[];
   getEnemyUnits(team: Team): CombatUnit[];

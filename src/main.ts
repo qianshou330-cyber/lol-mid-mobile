@@ -29,9 +29,17 @@ function initOfficialUiSpriteVars(): void {
     '--ri-hud-energy': './assets/ui/healthbars/hud_energy_fill.png',
     '--ri-hud-flow': './assets/ui/healthbars/hud_flow_fill.png',
     '--ri-hud-lvlup': './assets/ui/healthbars/hud_lvlup_btn.png',
+    '--ri-cursor-hand': './assets/ui/cursors/hand.png',
+    '--ri-cursor-enemy': './assets/ui/cursors/enemy.png',
+    '--ri-cursor-shop': './assets/ui/cursors/shop.png',
   };
   for (const [prop, rel] of Object.entries(sprites)) {
-    root.setProperty(prop, `url("${new URL(rel, base).href}")`);
+    const resolved = new URL(rel, base).href;
+    if (prop.startsWith('--ri-cursor-')) {
+      root.setProperty(prop, `url("${resolved}") 4 4, pointer`);
+    } else {
+      root.setProperty(prop, `url("${resolved}")`);
+    }
   }
 }
 
@@ -59,6 +67,7 @@ async function bootstrap(): Promise<void> {
   const loadingDetail = document.getElementById('loading-detail')!;
   const loadingTitle = document.getElementById('loading-title')!;
   const loadingMapIcon = document.getElementById('loading-map-icon') as HTMLImageElement | null;
+  const loadingBgImg = document.getElementById('loading-bg-img') as HTMLImageElement | null;
   const loadingBlueRow = document.getElementById('loading-blue-row');
   const loadingRedRow = document.getElementById('loading-red-row');
 
@@ -88,6 +97,7 @@ async function bootstrap(): Promise<void> {
   const desktopInput = new DesktopInputManager(renderEngine.camera, {
     onFirstGesture: () => audioManager.unlock(),
     onMoveVector: (dx, dz) => world.setPlayerMove(dx, dz),
+    onMoveTarget: (pt, showRipple) => world.setPlayerMoveTarget(pt, showRipple),
     onSkillCast: (slot, pt) => world.handleDesktopSkillCast(slot, pt),
     onSummonerCast: (slot, pt) => world.handleDesktopSummonerCast(slot, pt),
     onAutoAttack: (mode) => world.triggerPlayerAutoAttack(mode),
@@ -98,7 +108,7 @@ async function bootstrap(): Promise<void> {
 
   world = new GameWorld(renderEngine, {
     onHudUpdate: (snap) => hudManager.update(snap),
-    onAnnounce: (text, tone) => hudManager.showAnnouncement(text, tone),
+    onAnnounce: (text, tone, iconPath) => hudManager.showAnnouncement(text, tone, iconPath),
     onHeroSwapped: (heroId) => {
       overheadOverlay.clear();
       hudManager.syncHeroIcons(heroId);
@@ -133,11 +143,15 @@ async function bootstrap(): Promise<void> {
     if (loadingMapIcon) {
       loadingMapIcon.src = payload.mapTheme === 'mid' ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png';
     }
+    if (loadingBgImg) {
+      loadingBgImg.src = payload.mapTheme === 'mid' ? './assets/ui/loading/sr_bg.webp' : './assets/ui/loading/ha_bg.webp';
+    }
     loadingTitle.textContent = payload.mapTheme === 'mid' ? '召唤师峡谷 · 5V5 对局加载中' : '嚎哭深渊 · 极地大乱斗加载中';
   };
 
   const startMatchFlow = async (payload: HeroSelectStartPayload) => {
     lastStartPayload = payload;
+    audioManager.stopBgm();
     heroSelect.hide();
     hudManager.hide();
     touchInput.setEnabled(false);

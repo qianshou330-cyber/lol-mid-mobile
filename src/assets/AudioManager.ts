@@ -70,6 +70,8 @@ class AudioManagerImpl {
   private bufferCache = new Map<string, AudioBuffer | null>();
   private loadingKeys = new Set<string>();
   private activeVo: HTMLAudioElement | null = null;
+  private bgmAudio: HTMLAudioElement | null = null;
+  private bgmTrack: 'role_assign' | 'champ_select' | null = null;
 
   private preloadQueue: SfxName[] = [];
   private activePreloads = 0;
@@ -88,6 +90,9 @@ class AudioManagerImpl {
       this.preloaded = true;
       this.preloadQueue = [...PRELOAD_SFX_KEYS];
       this.pumpPreloadQueue();
+    }
+    if (this.bgmAudio && this.bgmTrack && !this.muted && this.bgmAudio.paused) {
+      void this.bgmAudio.play().catch(() => {});
     }
   }
 
@@ -115,11 +120,45 @@ class AudioManagerImpl {
     if (m && this.activeVo) {
       this.activeVo.pause();
     }
+    if (this.bgmAudio) {
+      if (m) this.bgmAudio.pause();
+      else if (this.bgmTrack) void this.bgmAudio.play().catch(() => {});
+    }
   }
 
   public toggleMute(): boolean {
     this.setMuted(!this.muted);
     return this.muted;
+  }
+
+  /** Plays official Riot Role Assignment or Champion Select BGM at gentle 28% volume */
+  public playBgm(track: 'role_assign' | 'champ_select' | null): void {
+    if (track === this.bgmTrack) {
+      if (track && this.bgmAudio && !this.muted && this.bgmAudio.paused) {
+        void this.bgmAudio.play().catch(() => {});
+      }
+      return;
+    }
+    if (this.bgmAudio) {
+      this.bgmAudio.pause();
+      this.bgmAudio.currentTime = 0;
+      this.bgmAudio = null;
+    }
+    this.bgmTrack = track;
+    if (!track) return;
+    const rel = `./assets/audio/bgm/${track}.ogg`;
+    if (isLocalManifestLoaded() && !hasLocalAsset(rel)) return;
+    const audio = new Audio(rel);
+    audio.loop = true;
+    audio.volume = 0.28;
+    this.bgmAudio = audio;
+    if (!this.muted) {
+      void audio.play().catch(() => {});
+    }
+  }
+
+  public stopBgm(): void {
+    this.playBgm(null);
   }
 
   /**

@@ -68,7 +68,16 @@ export interface SkillHudState {
   dynamicIconPath?: string;
 }
 
-export type JungleCampKind = 'red' | 'blue' | 'crab' | 'dragon' | 'baron';
+export type JungleCampKind =
+  | 'red'
+  | 'blue'
+  | 'crab'
+  | 'dragon'
+  | 'baron'
+  | 'gromp'
+  | 'wolf'
+  | 'raptor'
+  | 'krug';
 
 export type PingKind = 'attack' | 'retreat' | 'omw' | 'assist';
 
@@ -95,6 +104,7 @@ export interface MinimapUnitDot {
   isPlayer?: boolean;
   heroId?: HeroId;
   campKind?: JungleCampKind;
+  dead?: boolean;
 }
 
 export type SecondarySummonerId = 'ignite' | 'heal' | 'smite';

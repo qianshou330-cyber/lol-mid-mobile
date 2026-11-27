@@ -6,7 +6,7 @@ import {
   WARD_MAX_ACTIVE,
   WARD_VISION_RADIUS,
 } from '../config/constants';
-import { RIFT_JUNGLE_CAMPS, type RiftJungleCampSpec } from '../config/riftMap';
+import { RIFT_HONEYFRUIT_SPOTS, RIFT_JUNGLE_CAMPS, type RiftJungleCampSpec } from '../config/riftMap';
 import { worldModelBank } from '../assets/WorldModelBank';
 import { disposeObject3D } from '../assets/ModelLoader';
 import type { CombatUnit, StatusEffect, Team } from '../types/combat';
@@ -29,6 +29,15 @@ export interface PlacedWardEntity {
   remaining: number;
   visionRadius: number;
   mesh: THREE.Group;
+}
+
+export interface HoneyfruitPlant {
+  id: string;
+  position: THREE.Vector3;
+  active: boolean;
+  respawnTimer: number;
+  mesh: THREE.Group;
+  phase: number;
 }
 
 /**
@@ -338,6 +347,7 @@ export class JungleManager {
   public readonly monsters: JungleMonsterEntity[] = [];
   public readonly shrines: ScuttleShrine[] = [];
   public readonly wards: PlacedWardEntity[] = [];
+  public readonly honeyfruits: HoneyfruitPlant[] = [];
   private active = false;
   private wardSeq = 1;
 
@@ -353,6 +363,21 @@ export class JungleManager {
       const m = new JungleMonsterEntity(spec);
       this.monsters.push(m);
       this.scene.add(m.getRootObject());
+    }
+    for (let i = 0; i < RIFT_HONEYFRUIT_SPOTS.length; i++) {
+      const spot = RIFT_HONEYFRUIT_SPOTS[i];
+      const mesh = worldModelBank.createHoneyfruitVisual();
+      if (!mesh) continue;
+      mesh.position.copy(spot.pos);
+      this.scene.add(mesh);
+      this.honeyfruits.push({
+        id: spot.id,
+        position: spot.pos.clone(),
+        active: true,
+        respawnTimer: 0,
+        mesh,
+        phase: i * 1.7,
+      });
     }
   }
 
@@ -430,6 +455,46 @@ export class JungleManager {
       } else if (res.spawnedBoss === 'baron') {
         ctx.announce('纳什男爵已在上路河道巢穴苏醒！击杀获大龙推进增益', 'gold');
         ctx.playSfx('ping_alert');
+      }
+    }
+
+    // Update interactive River Honeyfruit (蜜糖果实) plants
+    const allHeroes = [...ctx.getTeamHeroes('blue'), ...ctx.getTeamHeroes('red')];
+    for (let i = 0; i < this.honeyfruits.length; i++) {
+      const hf = this.honeyfruits[i];
+      if (!hf.active) {
+        hf.respawnTimer -= dt;
+        hf.mesh.visible = false;
+        if (hf.respawnTimer <= 0) {
+          hf.active = true;
+          hf.respawnTimer = 0;
+        }
+        continue;
+      }
+      hf.phase += dt * 2.4;
+      const nearCam = ctx.isNearCamera(hf.position, 28);
+      hf.mesh.visible = nearCam;
+      if (nearCam) {
+        hf.mesh.position.y = Math.sin(hf.phase) * 0.06;
+        hf.mesh.rotation.y += dt * 0.45;
+      }
+      // Hero walks close to harvest instant HP & Mana recovery!
+      for (let k = 0; k < allHeroes.length; k++) {
+        const h = allHeroes[k];
+        if (!h.alive || h.hp >= h.maxHp * 0.96) continue;
+        if (h.position.distanceTo(hf.position) <= 2.1) {
+          const healAmt = Math.round(h.maxHp * 0.24);
+          h.heal(healAmt);
+          hf.active = false;
+          hf.respawnTimer = 55;
+          hf.mesh.visible = false;
+          if (nearCam) {
+            ctx.vfx.spawnBurst(hf.position, 0x4ade80, 12, 4.6, './assets/vfx/common/glow.webp');
+            ctx.vfx.spawnPopup(h.position, `+${healAmt} 蜜糖果实`, 'heal');
+            ctx.playSfx('summoner_heal');
+          }
+          break;
+        }
       }
     }
 
@@ -516,6 +581,11 @@ export class JungleManager {
       m.dispose();
     }
     this.monsters.length = 0;
+    for (const hf of this.honeyfruits) {
+      this.scene.remove(hf.mesh);
+      disposeObject3D(hf.mesh);
+    }
+    this.honeyfruits.length = 0;
     for (const s of this.shrines) {
       this.scene.remove(s.mesh);
       disposeObject3D(s.mesh);

@@ -41,6 +41,7 @@ import {
   RIFT_BRUSH_SPOTS,
   RIFT_FOUNTAINS,
   RIFT_JUNGLE_CAMPS,
+  RIFT_JUNGLE_CLIFFS,
   RIFT_LANE_CLASH_CENTER,
   clampToRiftArena,
   getBlueRoleGuidancePath,
@@ -99,7 +100,7 @@ import { RiftAIController } from './RiftAI';
 
 export interface WorldCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
-  onAnnounce: (text: string, tone: 'gold' | 'blue' | 'red') => void;
+  onAnnounce: (text: string, tone: 'gold' | 'blue' | 'red', iconPath?: string) => void;
   onMatchEnd: (winner: Team, snapshot: HudSnapshot) => void;
   onHeroSwapped: (heroId: HeroId) => void;
 }
@@ -195,6 +196,7 @@ export class GameWorld implements CombatContext {
   private holdingAutoAttack = false;
   private holdingAttackMode: AttackTargetMode = 'hero';
   private lockedTargetUid: string | null = null;
+  private playerMoveTarget: THREE.Vector3 | null = null;
 
   private running = false;
   private elapsedSec = 0;
@@ -248,6 +250,7 @@ export class GameWorld implements CombatContext {
     this.activeBluePing = null;
     this.cachedVisionCircles.length = 0;
     this.lockedTargetUid = null;
+    this.playerMoveTarget = null;
     this.holdingAttackMode = 'hero';
     this.currentTheme = theme;
     const humanRosterRole = opts?.roster?.find((r) => r.isHuman)?.role;
@@ -325,7 +328,7 @@ export class GameWorld implements CombatContext {
         role: slot.role,
       });
       entity.summonerSpells = { D: slot.secondarySummoner, F: 'flash' };
-      entity.homeguardTimer = theme === 'mid' ? 12.0 : 0;
+      entity.homeguardTimer = theme === 'mid' ? 12.0 : 8.0;
       this.scene.add(entity.root);
       this.heroes.push(entity);
 
@@ -550,8 +553,23 @@ export class GameWorld implements CombatContext {
 
   public setPlayerMove(dx: number, dz: number): void {
     if (!this.playerHero) return;
+    if (Math.hypot(dx, dz) > 0.05) {
+      this.playerMoveTarget = null;
+    }
     this.playerHero.moveInputX = dx;
     this.playerHero.moveInputZ = dz;
+  }
+
+  public setPlayerMoveTarget(worldPoint: THREE.Vector3, showRipple = true): void {
+    if (!this.playerHero || !this.playerHero.alive || this.winner) return;
+    const target = worldPoint.clone();
+    target.y = 0;
+    this.clampToArena(target, this.playerHero.radius);
+    this.playerMoveTarget = target;
+    this.playerHero.cancelRecall();
+    if (showRipple) {
+      this.vfx.spawnRing(target, 0.14, 0.9, 0x22d3ee, 0.28, './assets/vfx/common/ring.webp');
+    }
   }
 
   public setHoldingAutoAttack(holding: boolean, mode: AttackTargetMode = 'hero'): void {
@@ -597,6 +615,9 @@ export class GameWorld implements CombatContext {
 
   public triggerPlayerRecall(): void {
     if (!this.playerHero || !this.playerHero.alive) return;
+    this.playerMoveTarget = null;
+    this.playerHero.moveInputX = 0;
+    this.playerHero.moveInputZ = 0;
     this.playerHero.startRecall();
     this.playSfx('recall');
   }
@@ -937,6 +958,9 @@ export class GameWorld implements CombatContext {
       }
       const fromPos = hero.position.clone();
       const blinkDist = FLASH_INDICATOR_CFG.range * Math.max(0.35, Math.min(1, distRatio));
+      if (hero === this.playerHero) {
+        this.playerMoveTarget = null;
+      }
       hero.cancelRecall();
       hero.cancelDash();
       hero.facingYaw = Math.atan2(dirX, dirZ);
@@ -1514,6 +1538,27 @@ export class GameWorld implements CombatContext {
       // Update Fog of War & Vision before heroes/minions refresh visibility!
       this.updateFogAndVision();
 
+      // Desktop MOBA Right-Click-to-Move steering (auto-stops on arrival, death, or manual directional override)
+      if (this.playerMoveTarget) {
+        if (!this.playerHero.alive || this.playerHero.recalling) {
+          this.playerMoveTarget = null;
+          this.playerHero.moveInputX = 0;
+          this.playerHero.moveInputZ = 0;
+        } else {
+          const mdx = this.playerMoveTarget.x - this.playerHero.position.x;
+          const mdz = this.playerMoveTarget.z - this.playerHero.position.z;
+          const mDist = Math.hypot(mdx, mdz);
+          if (mDist <= 0.45) {
+            this.playerMoveTarget = null;
+            this.playerHero.moveInputX = 0;
+            this.playerHero.moveInputZ = 0;
+          } else {
+            this.playerHero.moveInputX = mdx / mDist;
+            this.playerHero.moveInputZ = mdz / mDist;
+          }
+        }
+      }
+
       // Update all 10 heroes + AI controllers
       const heroPosList: THREE.Vector3[] = [];
       for (let i = 0; i < this.heroes.length; i++) {
@@ -1699,6 +1744,73 @@ export class GameWorld implements CombatContext {
       pos.z = clamped.z;
     }
     return { hitWall };
+  }
+
+  /**
+   * Solid hero-vs-structure & jungle-cliff collision with smooth tangent gliding!
+   * Prevents heroes from clipping inside Nexus/Inhibitor/Turret 3D meshes while guaranteeing
+   * holding a straight diagonal out of Blue Fountain glides effortlessly around Blue Nexus.
+   */
+  public resolveHeroObstacles(
+    pos: THREE.Vector3,
+    radius: number,
+    moveX: number,
+    moveZ: number,
+    stepDist: number,
+  ): void {
+    const pushCircle = (cx: number, cz: number, minDist: number): void => {
+      const dx = pos.x - cx;
+      const dz = pos.z - cz;
+      const distSq = dx * dx + dz * dz;
+      if (distSq >= minDist * minDist) return;
+      const dist = Math.sqrt(distSq);
+      const nx = dist > 0.001 ? dx / dist : 1;
+      const nz = dist > 0.001 ? dz / dist : 0;
+      pos.x = cx + nx * minDist;
+      pos.z = cz + nz * minDist;
+
+      // Smooth tangential slip when pushing nearly dead-center against a circular structure/cliff
+      const moveLen = Math.hypot(moveX, moveZ);
+      if (moveLen > 0.1 && stepDist > 0) {
+        const mx = moveX / moveLen;
+        const mz = moveZ / moveLen;
+        const dot = mx * nx + mz * nz;
+        if (dot < -0.78) {
+          // Tangent +T = (nz, -nx); sign follows the component of moveDir along +T (default +1 if dead-center)
+          const tDot = mx * nz - mz * nx;
+          const sign = tDot >= 0 ? 1 : -1;
+          const tx = nz * sign;
+          const tz = -nx * sign;
+          const glide = stepDist * 0.82;
+          pos.x += tx * glide;
+          pos.z += tz * glide;
+          // Re-project cleanly onto the obstacle boundary
+          const rdx = pos.x - cx;
+          const rdz = pos.z - cz;
+          const rDist = Math.hypot(rdx, rdz);
+          if (rDist > 0.001 && rDist < minDist) {
+            pos.x = cx + (rdx / rDist) * minDist;
+            pos.z = cz + (rdz / rDist) * minDist;
+          }
+        }
+      }
+    };
+
+    if (this.battlefield) {
+      const structs = this.battlefield.getAllStructures();
+      for (let i = 0; i < structs.length; i++) {
+        const s = structs[i];
+        if (!s.alive) continue;
+        pushCircle(s.position.x, s.position.z, s.radius + radius + 0.12);
+      }
+    }
+
+    if (this.currentTheme === 'mid') {
+      for (let i = 0; i < RIFT_JUNGLE_CLIFFS.length; i++) {
+        const c = RIFT_JUNGLE_CLIFFS[i];
+        pushCircle(c.x, c.z, c.radius + radius);
+      }
+    }
   }
 
   public hitsSolidObstacle(pos: THREE.Vector3, radius = 0.6): boolean {
@@ -1894,7 +2006,9 @@ export class GameWorld implements CombatContext {
     }
 
     if (!opts?.suppressPopup && finalDmg > 0) {
-      this.vfx.spawnPopup(target.position, `${finalDmg}`, type);
+      const isHeavyCrit =
+        finalDmg >= 150 || (type === 'true' && finalDmg >= 85) || opts?.skillTag === 'R' || opts?.skillTag === 'Q';
+      this.vfx.spawnPopup(target.position, `${finalDmg}`, type, isHeavyCrit && finalDmg >= 90);
     }
 
     let killed = false;
@@ -1993,11 +2107,13 @@ export class GameWorld implements CombatContext {
         this.callbacks.onAnnounce(
           `${tagPrefix}${sidePrefix} ${creditedKiller.name} 击杀了 ${victim.name}！`,
           creditedKiller.team,
+          creditedKiller.config.avatarPath,
         );
       } else {
         this.callbacks.onAnnounce(
           killer === victim ? `${victim.name} 被泉水激光秒杀！` : `${victim.name} 被防御塔/小兵击杀！`,
           victim.team === 'blue' ? 'red' : 'blue',
+          victim.config.avatarPath,
         );
       }
     } else if (victim instanceof JungleMonsterEntity) {
@@ -2020,11 +2136,13 @@ export class GameWorld implements CombatContext {
           killerHero.redBuffTimer = JUNGLE_BUFF_DURATION_SEC;
           if (killerHero === this.playerHero) {
             this.vfx.spawnPopup(killerHero.position, '获得红 Buff (灼烧+减速)', 'gold');
+            this.callbacks.onAnnounce('获得【绯红印记 · 红 Buff】：普攻灼烧并减速敌方！', 'gold', './assets/ui/buffs/red.png');
           }
         } else if (victim.campKind === 'blue') {
           killerHero.blueBuffTimer = JUNGLE_BUFF_DURATION_SEC;
           if (killerHero === this.playerHero) {
             this.vfx.spawnPopup(killerHero.position, '获得蓝 Buff (急速+回蓝)', 'gold');
+            this.callbacks.onAnnounce('获得【苍蓝雕纹 · 蓝 Buff】：技能急速 +20% 且持续回蓝！', 'blue', './assets/ui/buffs/blue.png');
           }
         } else if (victim.campKind === 'crab') {
           this.jungle.spawnScuttleShrine(killerHero.team, victim.position);
@@ -2044,6 +2162,7 @@ export class GameWorld implements CombatContext {
           this.callbacks.onAnnounce(
             `【炼狱亚龙】${sidePrefix} ${killerHero.name} 斩获元素亚龙！全队永久 +8% 双攻与移速`,
             killerHero.team,
+            './assets/ui/buffs/dragon.png',
           );
         } else if (victim.campKind === 'baron') {
           for (const ally of this.heroes) {
@@ -2056,6 +2175,7 @@ export class GameWorld implements CombatContext {
           this.callbacks.onAnnounce(
             `【纳什男爵】${sidePrefix} ${killerHero.name} 击杀大龙！全队获得男爵之手与强化兵线`,
             killerHero.team,
+            './assets/ui/buffs/baron.png',
           );
         }
       }
@@ -2241,6 +2361,16 @@ export class GameWorld implements CombatContext {
             locked: this.lockedTargetUid === h.uid,
           });
         }
+      } else {
+        minimapUnits.push({
+          x: h.position.x,
+          z: h.position.z,
+          team: h.team,
+          kind: 'hero',
+          isPlayer: h.isHuman,
+          heroId: h.config.id,
+          dead: true,
+        });
       }
     }
 

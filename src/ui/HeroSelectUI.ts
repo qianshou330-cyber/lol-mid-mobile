@@ -46,8 +46,6 @@ const ALL_ROLES: RoleSlotId[] = ['top', 'roam', 'mid', 'bot_adc', 'bot_sup'];
 
 const SVG_SOUND_ON = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 6.8a4.5 4.5 0 0 1 0 6.4M15.8 4.6a7.6 7.6 0 0 1 0 10.8" stroke-linecap="round"/></svg>`;
 const SVG_SOUND_OFF = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 7.5l4 5m0-5l-4 5" stroke-linecap="round"/></svg>`;
-const SVG_HEROES = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.5L16.5 6v8L10 17.5 3.5 14V6L10 2.5z"/><circle cx="10" cy="10" r="2.6" fill="currentColor"/></svg>`;
-const SVG_ARMORY = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.5l6 2.5v4.8c0 3.7-2.5 6.5-6 7.7-3.5-1.2-6-4-6-7.7V5l6-2.5z"/><path d="M7.5 10l2 2 3.5-3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /** SVG polyline tactical paths in 0..100 normalized Rift minimap coordinates */
 const ROLE_MAP_PATHS: Record<RoleSlotId, string> = {
@@ -106,6 +104,7 @@ export class HeroSelectUI {
 
   public show(): void {
     this.clearTimers();
+    audioManager.stopBgm();
     this.phase = 'home';
     this.homeDrawer = 'none';
     this.matchAcceptedFlash = false;
@@ -116,6 +115,7 @@ export class HeroSelectUI {
 
   public hide(): void {
     this.clearTimers();
+    audioManager.stopBgm();
     this.container.classList.add('hidden');
   }
 
@@ -144,6 +144,9 @@ export class HeroSelectUI {
    */
   private rebuildRoster(): void {
     if (this.mapTheme === 'aram') {
+      if (this.secondarySummoner === 'smite') {
+        this.secondarySummoner = 'ignite';
+      }
       const oppId: HeroId =
         this.enemyHeroId === this.playerHeroId ? (this.playerHeroId === 'zed' ? 'yasuo' : 'zed') : this.enemyHeroId;
       this.enemyHeroId = oppId;
@@ -376,6 +379,7 @@ export class HeroSelectUI {
     this.phase = 'role_select';
     this.roleCountdownSec = 15;
     audioManager.playSfx('role_assign');
+    audioManager.playBgm('role_assign');
     this.rebuildRoster();
     this.render();
 
@@ -396,6 +400,7 @@ export class HeroSelectUI {
     this.clearTimers();
     this.phase = 'draft';
     this.draftFilterRole = 'all';
+    audioManager.playBgm('champ_select');
     this.rebuildRoster();
     this.render();
   }
@@ -421,7 +426,6 @@ export class HeroSelectUI {
     const profile = getWildRiftProfile(this.showcaseHeroId);
     const isFullRift = this.mapTheme === 'mid';
     const splashSrc = `./assets/ui/home_splash/${hero.id}.jpg`;
-    const avatarSrc = getHeroAvatarCandidates(hero)[0] ?? hero.avatarPath;
 
     this.container.innerHTML = `
       <div class="wr-home-root">
@@ -432,17 +436,18 @@ export class HeroSelectUI {
           <div class="wr-home-glow-arc"></div>
         </div>
 
-        <!-- 顶部手游状态栏：左（召唤师头像金环 + 等级 + 翡翠段位） / 右（蓝色精粹 + 画质 + 声音） -->
+        <!-- 顶部手游状态栏：左（官方召唤师头像金环 + 7级熟练度 + 翡翠段位） / 右（官方蓝色精粹 + 画质 + 声音） -->
         <header class="wr-home-topbar">
           <div class="wr-profile-pill">
             <div class="wr-avatar-crest">
-              <img class="wr-avatar-photo" src="${avatarSrc}" alt="召唤师" />
+              <img class="wr-avatar-photo" src="./assets/ui/lobby/summoner_icon.jpg" alt="召唤师" />
               <img class="wr-avatar-ring" src="./assets/ui/lobby/ring_player.png" alt="" />
               <span class="wr-avatar-lvl">40</span>
             </div>
             <div class="wr-profile-meta">
               <div class="wr-profile-name-row">
                 <strong>峡谷召唤师</strong>
+                <img class="wr-mastery-tag" src="./assets/ui/lobby/mastery7.png" alt="7级熟练度" title="英雄成就 7 级" />
                 <span class="wr-online-dot">在线</span>
               </div>
               <div class="wr-rank-row">
@@ -453,16 +458,17 @@ export class HeroSelectUI {
           </div>
 
           <div class="wr-topbar-right">
-            <div class="wr-currency-pill" title="蓝色精粹 · 英雄商城通用货币">
-              <img src="./assets/ui/hud/gold.png" alt="G" />
+            <div class="wr-currency-pill" title="蓝色精粹 · 英雄商城官方货币">
+              <img class="wr-be-ico" src="./assets/ui/lobby/be_currency.png" alt="精粹" />
               <span>5,500</span>
             </div>
             <div class="select-pill-group" id="init-quality-group" title="画质档位">
+              <img class="wr-settings-ico" src="./assets/ui/lobby/settings.png" alt="" />
               <button type="button" class="select-pill ${this.quality === 'low' ? 'active' : ''}" data-q="low">低画质</button>
               <button type="button" class="select-pill ${this.quality === 'medium' ? 'active' : ''}" data-q="medium">中画质</button>
               <button type="button" class="select-pill ${this.quality === 'high' ? 'active' : ''}" data-q="high">高画质</button>
             </div>
-            <button id="wr-home-mute" type="button" class="wr-icon-circle-btn" title="开关声音">
+            <button id="wr-home-mute" type="button" class="wr-icon-circle-btn" title="开关声音与官方 BGM">
               ${audioManager.isMuted() ? SVG_SOUND_OFF : SVG_SOUND_ON}
             </button>
           </div>
@@ -490,11 +496,11 @@ export class HeroSelectUI {
         <footer class="wr-home-bottombar">
           <nav class="wr-home-nav">
             <button id="btn-open-champions" type="button" class="wr-nav-tile ${this.homeDrawer === 'champions' ? 'active' : ''}">
-              <span class="wr-nav-icon">${SVG_HEROES}</span>
+              <span class="wr-nav-icon"><img class="wr-nav-img-ico" src="./assets/ui/eog/helmet_emblem.png" alt="" /></span>
               <span class="wr-nav-text"><b>英雄图鉴</b><small>10 位官方 3D 英雄</small></span>
             </button>
             <button id="btn-open-armory" type="button" class="wr-nav-tile ${this.homeDrawer === 'armory' ? 'active' : ''}">
-              <span class="wr-nav-icon">${SVG_ARMORY}</span>
+              <span class="wr-nav-icon"><img class="wr-nav-img-ico" src="./assets/ui/hud/shop_icon.png" alt="" /></span>
               <span class="wr-nav-text"><b>备战 · 装备库</b><small>手游装备性价比</small></span>
             </button>
           </nav>
@@ -589,7 +595,7 @@ export class HeroSelectUI {
         <div class="wr-mode-modal" role="dialog" aria-label="选择对战模式">
           <div class="wr-modal-header">
             <h2>选择对战模式</h2>
-            <button type="button" class="wr-close-btn" id="btn-close-drawer">✕</button>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
           </div>
           <div class="wr-mode-cards">
             <button type="button" class="wr-mode-card ${this.mapTheme === 'mid' ? 'active' : ''}" data-pick-mode="mid">
@@ -619,7 +625,7 @@ export class HeroSelectUI {
         <div class="wr-sheet-modal" role="dialog" aria-label="英雄图鉴">
           <div class="wr-modal-header">
             <h2>英雄图鉴 · Wild Rift 官方档案 (10)</h2>
-            <button type="button" class="wr-close-btn" id="btn-close-drawer">✕</button>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
           </div>
           <div class="wr-champ-drawer-body">
             <div class="wr-champ-mini-grid">
@@ -680,8 +686,20 @@ export class HeroSelectUI {
       <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
         <div class="wr-sheet-modal" role="dialog" aria-label="备战装备性价比库">
           <div class="wr-modal-header">
-            <h2>备战 · 手游装备性价比图鉴 (Gold Efficiency)</h2>
-            <button type="button" class="wr-close-btn" id="btn-close-drawer">✕</button>
+            <div>
+              <h2>备战 · 手游装备性价比图鉴 (Gold Efficiency)</h2>
+              <small style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:10px;color:#93a6bd;margin-top:3px;">
+                <span>局内基础散件 = 100.0% 基准 ·</span>
+                <span style="display:inline-flex;align-items:center;gap:2px;"><img src="./assets/ui/stats/ad.png" width="12" height="12" alt="" />AD</span>
+                <span style="display:inline-flex;align-items:center;gap:2px;"><img src="./assets/ui/stats/ap.png" width="12" height="12" alt="" />AP</span>
+                <span style="display:inline-flex;align-items:center;gap:2px;"><img src="./assets/ui/stats/hp.png" width="12" height="12" alt="" />生命</span>
+                <span style="display:inline-flex;align-items:center;gap:2px;"><img src="./assets/ui/stats/armor.png" width="12" height="12" alt="" />护甲</span>
+                <span style="display:inline-flex;align-items:center;gap:2px;"><img src="./assets/ui/stats/mr.png" width="12" height="12" alt="" />魔抗</span>
+                <span style="display:inline-flex;align-items:center;gap:2px;"><img src="./assets/ui/stats/as.png" width="12" height="12" alt="" />攻速</span>
+                <span style="display:inline-flex;align-items:center;gap:2px;"><img src="./assets/ui/stats/ms.png" width="12" height="12" alt="" />移速</span>
+              </small>
+            </div>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
           </div>
           <div class="wr-armory-tabs">
             ${tabs
@@ -700,6 +718,7 @@ export class HeroSelectUI {
                   .map((cid) => ITEM_BY_ID.get(cid)?.name)
                   .filter(Boolean)
                   .join(' + ');
+                const gradeLabel = eff.grade === 'B' && item.tier === 1 ? '基础基准' : `性价比 ${eff.grade}`;
                 return `
                   <div class="wr-armory-row">
                     <img class="wr-armory-icon" src="${item.localIconPath}" alt="${item.name}" />
@@ -713,7 +732,7 @@ export class HeroSelectUI {
                     </div>
                     <div class="wr-eff-badge grade-${eff.grade}" title="属性折合金币 ${eff.statValueGold}G / 售价 ${item.cost}G">
                       <strong>${eff.efficiencyPct.toFixed(1)}%</strong>
-                      <small>性价比 ${eff.grade}</small>
+                      <small>${gradeLabel}</small>
                     </div>
                   </div>`;
               })
@@ -813,7 +832,7 @@ export class HeroSelectUI {
 
         <header class="wr-room-header">
           <div class="wr-room-head-left">
-            <button id="btn-back-home" type="button" class="wr-back-btn">‹ 主大厅</button>
+            <button id="btn-back-home" type="button" class="wr-back-btn"><img class="wr-back-ico" src="./assets/ui/lobby/back.png" alt="" />主大厅</button>
             <div class="wr-room-mode-chip">
               <img src="${isFullRift ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png'}" alt="" />
               <div>
@@ -843,6 +862,7 @@ export class HeroSelectUI {
                 const isReady = s.isMe || (isMatching && s.order < this.queueReadySlots) || isMatchFound;
                 return `
                   <div class="wr-pedestal ${s.isMe ? 'me' : 'ai'} ${isReady ? 'ready' : ''}" data-seat-order="${s.order}">
+                    <img class="wr-pedestal-banner-bg" src="${isReady ? './assets/ui/lobby/banner_filled.png' : './assets/ui/lobby/banner_empty.png'}" alt="" />
                     ${s.isMe ? `<img class="wr-crown" src="./assets/ui/lobby/crown.png" alt="房主" />` : ''}
                     <div class="wr-pedestal-card">
                       ${
@@ -1122,6 +1142,7 @@ export class HeroSelectUI {
 
     this.container.querySelector('#btn-role-back')?.addEventListener('click', () => {
       this.clearTimers();
+      audioManager.stopBgm();
       this.phase = 'room';
       audioManager.playSfx('ui_cancel');
       this.render();
@@ -1192,7 +1213,7 @@ export class HeroSelectUI {
       <header class="select-header draft-header">
         <div class="select-brand">
           <h1>${isFullRift ? `选人阶段 · ${activeRoleMeta.label}` : '选人阶段 · 嚎哭深渊'}</h1>
-          <span>双方 10 英雄自动补齐不重复 · 点击右侧切换分路</span>
+          <span>${isFullRift ? '双方 10 英雄自动补齐不重复 · 点击右侧切换分路' : '嚎哭深渊 1V1 极速单路对决 · 自由选择出战英雄与召唤师技能'}</span>
         </div>
         <div class="select-controls-top">
           ${
@@ -1243,7 +1264,7 @@ export class HeroSelectUI {
               : ''
           }
 
-          <div class="hero-grid draft-grid" id="hero-grid"></div>
+          <div class="hero-grid draft-grid ${visibleHeroes.length <= 5 ? 'single-row' : ''}" id="hero-grid" style="--grid-cols:${Math.min(5, Math.max(3, visibleHeroes.length))}"></div>
 
           <div class="draft-bottom-bar">
             <div class="draft-hero-brief">
@@ -1258,7 +1279,7 @@ export class HeroSelectUI {
             </div>
 
             <div class="draft-controls-right">
-              <div class="summoner-picker" title="召唤师技能（闪现 + 引燃/治疗/惩戒）">
+              <div class="summoner-picker" title="${isFullRift ? '召唤师技能（闪现 + 引燃/治疗/惩戒）' : '召唤师技能（闪现 + 引燃/治疗）'}">
                 <span class="sum-chip fixed" title="闪现 (F)">
                   <img id="pick-flash-img" alt="闪现" />
                   <b>闪现</b>
@@ -1271,10 +1292,14 @@ export class HeroSelectUI {
                   <img id="pick-heal-img" alt="治疗" />
                   <b>治疗</b>
                 </button>
-                <button type="button" class="sum-chip ${this.secondarySummoner === 'smite' ? 'active' : ''}" data-sum="smite" title="惩戒：打野/控龙核心技能">
-                  <img id="pick-smite-img" alt="惩戒" />
-                  <b>惩戒</b>
-                </button>
+                ${
+                  isFullRift
+                    ? `<button type="button" class="sum-chip ${this.secondarySummoner === 'smite' ? 'active' : ''}" data-sum="smite" title="惩戒：打野/控龙核心技能">
+                        <img id="pick-smite-img" alt="惩戒" />
+                        <b>惩戒</b>
+                      </button>`
+                    : ''
+                }
               </div>
               ${
                 hero.skins && hero.skins.length > 1
@@ -1306,7 +1331,8 @@ export class HeroSelectUI {
     bindImageWithFallback(this.container.querySelector('#pick-flash-img') as HTMLImageElement, getSummonerIconCandidates('flash'));
     bindImageWithFallback(this.container.querySelector('#pick-ignite-img') as HTMLImageElement, getSummonerIconCandidates('ignite'));
     bindImageWithFallback(this.container.querySelector('#pick-heal-img') as HTMLImageElement, getSummonerIconCandidates('heal'));
-    bindImageWithFallback(this.container.querySelector('#pick-smite-img') as HTMLImageElement, getSummonerIconCandidates('smite'));
+    const smiteImg = this.container.querySelector<HTMLImageElement>('#pick-smite-img');
+    if (smiteImg) bindImageWithFallback(smiteImg, getSummonerIconCandidates('smite'));
 
     this.container.querySelectorAll<HTMLButtonElement>('.sum-chip[data-sum]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1418,6 +1444,7 @@ export class HeroSelectUI {
       audioManager.playSfx('ui_cancel');
       if (isFullRift) this.enterRoleSelectPhase();
       else {
+        audioManager.stopBgm();
         this.phase = 'room';
         this.render();
       }

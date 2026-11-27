@@ -278,6 +278,21 @@ function createFountainPad(pos: THREE.Vector3, team: 'blue' | 'red', isAram: boo
     pad.add(officialObelisk);
   }
 
+  // Official Riot 3D Fountain Shopkeeper NPC standing right beside the Fountain platform!
+  if (!isAram) {
+    const shopkeeper = worldModelBank.createShopkeeperVisual(team);
+    if (shopkeeper) {
+      if (team === 'blue') {
+        shopkeeper.position.set(-2.35, 0.02, -2.95);
+        shopkeeper.rotation.y = Math.PI * 0.35;
+      } else {
+        shopkeeper.position.set(2.35, 0.02, 2.95);
+        shopkeeper.rotation.y = -Math.PI * 0.65;
+      }
+      pad.add(shopkeeper);
+    }
+  }
+
   return { group: pad, ring };
 }
 

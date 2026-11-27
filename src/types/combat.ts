@@ -103,6 +103,7 @@ export interface DamagePopup {
   text: string;
   worldPos: THREE.Vector3;
   type: DamageType | 'heal' | 'gold' | 'status';
+  isCrit?: boolean;
   age: number;
   maxAge: number;
 }

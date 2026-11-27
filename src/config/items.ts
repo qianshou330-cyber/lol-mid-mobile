@@ -358,53 +358,55 @@ export interface ItemGoldEfficiencyInfo {
 }
 
 /**
- * Wild Rift Gold Efficiency calculator derived from `changchiyou/wildrift-gold-efficiency`
- * (official Wild Rift component unit benchmarks: AD 41.67G, AP 25G, HP 2.86G, Armor 25G, MR 25G, AS 33.33G/%, MS 880G/unit).
+ * Calibrated Wild Rift Gold Efficiency calculator (methodology from `changchiyou/wildrift-gold-efficiency`),
+ * anchored directly to our in-game Tier-1 base components so every pure base component scores exactly 100.0%:
+ * AD: 350/12 (29.17G), AP: 400/22 (18.18G), HP: 400/160 (2.50G),
+ * Armor: 300/16 (18.75G), MR: 400/22 (18.18G), AS: 300/12 (25.00G/%), MS: 400/0.45 (888.89G/unit).
  */
 export function computeItemGoldEfficiency(item: ItemConfig): ItemGoldEfficiencyInfo {
   const breakdown: string[] = [];
   let goldVal = 0;
 
   if (item.bonusAd) {
-    const v = item.bonusAd * 41.67;
+    const v = item.bonusAd * (350 / 12);
     goldVal += v;
     breakdown.push(`攻击力 +${item.bonusAd} (${Math.round(v)}G)`);
   }
   if (item.bonusAp) {
-    const v = item.bonusAp * 25.0;
+    const v = item.bonusAp * (400 / 22);
     goldVal += v;
     breakdown.push(`法强 +${item.bonusAp} (${Math.round(v)}G)`);
   }
   if (item.bonusHp) {
-    const v = item.bonusHp * 2.86;
+    const v = item.bonusHp * (400 / 160);
     goldVal += v;
     breakdown.push(`生命 +${item.bonusHp} (${Math.round(v)}G)`);
   }
   if (item.bonusArmor) {
-    const v = item.bonusArmor * 25.0;
+    const v = item.bonusArmor * (300 / 16);
     goldVal += v;
     breakdown.push(`护甲 +${item.bonusArmor} (${Math.round(v)}G)`);
   }
   if (item.bonusMr) {
-    const v = item.bonusMr * 25.0;
+    const v = item.bonusMr * (400 / 22);
     goldVal += v;
     breakdown.push(`魔抗 +${item.bonusMr} (${Math.round(v)}G)`);
   }
   if (item.bonusAttackSpeed) {
     const pct = Math.round(item.bonusAttackSpeed * 100);
-    const v = pct * 33.33;
+    const v = pct * (300 / 12);
     goldVal += v;
     breakdown.push(`攻速 +${pct}% (${Math.round(v)}G)`);
   }
   if (item.bonusMoveSpeed) {
-    const v = item.bonusMoveSpeed * 880;
+    const v = item.bonusMoveSpeed * (400 / 0.45);
     goldVal += v;
     breakdown.push(`移速 +${item.bonusMoveSpeed.toFixed(2)} (${Math.round(v)}G)`);
   }
 
   const statValueGold = Math.round(goldVal);
   const efficiencyPct = item.cost > 0 ? Math.round((statValueGold / item.cost) * 1000) / 10 : 100;
-  const grade: 'S' | 'A' | 'B' = efficiencyPct >= 115 ? 'S' : efficiencyPct >= 98 ? 'A' : 'B';
+  const grade: 'S' | 'A' | 'B' = efficiencyPct >= 150 ? 'S' : efficiencyPct >= 115 ? 'A' : 'B';
   return { statValueGold, efficiencyPct, grade, breakdown };
 }
 

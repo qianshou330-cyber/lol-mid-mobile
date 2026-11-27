@@ -38,16 +38,22 @@ export class MinimapOverlay {
   private readonly inhibImg = new Image();
   private readonly nexusImg = new Image();
   private readonly campImg = new Image();
+  private readonly blueBuffImg = new Image();
+  private readonly redBuffImg = new Image();
   private readonly dragonImg = new Image();
   private readonly baronImg = new Image();
   private readonly wardBlueImg = new Image();
+  private readonly champDeadImg = new Image();
 
   private srLoaded = false;
   private aramLoaded = false;
   private campLoaded = false;
+  private blueBuffLoaded = false;
+  private redBuffLoaded = false;
   private dragonLoaded = false;
   private baronLoaded = false;
   private wardLoaded = false;
+  private champDeadLoaded = false;
   private cachedTheme: MapTheme | null = null;
   private backdropDirty = true;
   private draggingPeek = false;
@@ -111,14 +117,23 @@ export class MinimapOverlay {
     this.campImg.onload = () => { this.campLoaded = true; };
     this.campImg.src = './assets/ui/minimap/camp.png';
 
+    this.blueBuffImg.onload = () => { this.blueBuffLoaded = true; };
+    this.blueBuffImg.src = './assets/ui/minimap/blue_buff.png';
+
+    this.redBuffImg.onload = () => { this.redBuffLoaded = true; };
+    this.redBuffImg.src = './assets/ui/minimap/red_buff.png';
+
     this.dragonImg.onload = () => { this.dragonLoaded = true; };
-    this.dragonImg.src = './assets/ui/minimap/dragon.png';
+    this.dragonImg.src = './assets/ui/minimap/dragon_infernal.png';
 
     this.baronImg.onload = () => { this.baronLoaded = true; };
     this.baronImg.src = './assets/ui/minimap/baron.png';
 
     this.wardBlueImg.onload = () => { this.wardLoaded = true; };
     this.wardBlueImg.src = './assets/ui/minimap/ward_blue.png';
+
+    this.champDeadImg.onload = () => { this.champDeadLoaded = true; };
+    this.champDeadImg.src = './assets/ui/minimap/champ_dead.png';
 
     // Preload all 10 official Riot hero avatars for crisp circular minimap portraits
     for (const h of HERO_LIST) {
@@ -326,7 +341,7 @@ export class MinimapOverlay {
       ctx.restore();
     }
 
-    // 2. Official Riot Jungle Camp, Dragon, Baron & Stealth Ward Icons
+    // 2. Official Riot Jungle Camp, Blue/Red Buff, Infernal Dragon, Baron & Stealth Ward Icons
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       if (u.kind === 'monster') {
@@ -336,8 +351,12 @@ export class MinimapOverlay {
           ctx.drawImage(this.dragonImg, px - 6.5, py - 6.5, 13, 13);
         } else if (u.campKind === 'baron' && this.baronLoaded) {
           ctx.drawImage(this.baronImg, px - 7, py - 7, 14, 14);
+        } else if (u.campKind === 'blue' && this.blueBuffLoaded) {
+          ctx.drawImage(this.blueBuffImg, px - 5.5, py - 5.5, 11, 11);
+        } else if (u.campKind === 'red' && this.redBuffLoaded) {
+          ctx.drawImage(this.redBuffImg, px - 5.5, py - 5.5, 11, 11);
         } else if (this.campLoaded) {
-          const sz = u.campKind === 'crab' ? 7.5 : 9;
+          const sz = u.campKind === 'crab' ? 7 : 7.8;
           ctx.drawImage(this.campImg, px - sz * 0.5, py - sz * 0.5, sz, sz);
         } else {
           ctx.fillStyle = u.campKind === 'baron' ? '#c084fc' : '#facc15';
@@ -413,10 +432,22 @@ export class MinimapOverlay {
       }
     }
 
-    // 6. Official Circular Champion Portraits (AI Heroes first, Player Hero on top!)
+    // 6. Official Circular Champion Portraits (Dead X markers first, then AI Heroes, Player Hero on top!)
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
-      if (u.kind !== 'hero' || u.isPlayer) continue;
+      if (u.kind !== 'hero' || !u.dead) continue;
+      const px = mapX(u.x);
+      const py = mapY(u.z);
+      if (this.champDeadLoaded) {
+        ctx.save();
+        ctx.globalAlpha = 0.82;
+        ctx.drawImage(this.champDeadImg, px - 5.5, py - 5.5, 11, 11);
+        ctx.restore();
+      }
+    }
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (u.kind !== 'hero' || u.isPlayer || u.dead) continue;
       const px = mapX(u.x);
       const py = mapY(u.z);
       const portrait = u.heroId ? this.portraitCache.get(`${u.heroId}_${u.team}`) : undefined;
@@ -434,7 +465,7 @@ export class MinimapOverlay {
     }
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
-      if (u.kind !== 'hero' || !u.isPlayer) continue;
+      if (u.kind !== 'hero' || !u.isPlayer || u.dead) continue;
       const px = mapX(u.x);
       const py = mapY(u.z);
       const portrait = u.heroId ? this.portraitCache.get(`${u.heroId}_self`) : undefined;

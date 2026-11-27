@@ -2186,6 +2186,17 @@ body {
   min-height: 0;
 }
 
+.hero-grid.single-row {
+  grid-template-columns: repeat(var(--grid-cols, 5), minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  align-content: center;
+  padding: 6px 4px;
+}
+
+.hero-grid.single-row .hero-card {
+  max-height: 295px;
+}
+
 .hero-card {
   position: relative;
   border-radius: 7px;
@@ -3026,6 +3037,10 @@ body {
   gap: 4px;
 }
 
+.draft-body.one-v-one .draft-slot-list {
+  justify-content: center;
+}
+
 .draft-slot {
   flex: 1;
   min-height: 0;
@@ -3036,6 +3051,12 @@ body {
   border-radius: 6px;
   background: rgba(9, 20, 40, 0.84);
   border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.draft-body.one-v-one .draft-slot {
+  flex: 0 0 auto;
+  min-height: 76px;
+  padding: 10px 8px;
 }
 
 .draft-slot.blue { border-left: 3px solid var(--hex-blue); }
@@ -5556,6 +5577,267 @@ body {
   .wr-vs-center-strip { padding: 5px 10px; }
   .wr-vs-card-foot strong { font-size: 10px; }
 }
+
+/* ============================================================================
+ * OFFICIAL RIOT ASSETS FULL-COVERAGE LAYER (Phase A + B + C)
+ * ============================================================================ */
+
+/* Official Riot Desktop Cursors (resolved via document.baseURI in main.ts!) */
+@media (pointer: fine) {
+  #canvas-root {
+    cursor: var(--ri-cursor-hand, auto);
+  }
+  .portrait-lock-btn,
+  .btn-attack-main,
+  .btn-attack-sub {
+    cursor: var(--ri-cursor-enemy, crosshair);
+  }
+  .shop-trigger-btn,
+  .shop-item-row,
+  .quick-buy-pill {
+    cursor: var(--ri-cursor-shop, pointer);
+  }
+}
+
+/* Official Summoner's Rift / Howling Abyss Loading Screen Wallpaper */
+.loading-overlay {
+  overflow: hidden;
+}
+.wr-loading-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+  filter: saturate(1.08) contrast(1.04);
+  pointer-events: none;
+  z-index: 0;
+}
+.wr-loading-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, rgba(6, 14, 28, 0.36) 0%, rgba(5, 11, 24, 0.86) 82%);
+  pointer-events: none;
+  z-index: 1;
+}
+.wr-vs-loading-shell {
+  position: relative;
+  z-index: 2;
+}
+
+/* Official Victory / Defeat Sculpted Riot Plaque */
+.eog-banner-wrap {
+  position: relative;
+  width: min(320px, 82vw);
+  height: 132px;
+  margin: -18px auto 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.eog-helmet-crest {
+  position: absolute;
+  top: -12px;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  z-index: 3;
+  filter: drop-shadow(0 2px 8px rgba(250, 204, 21, 0.65));
+}
+.eog-banner-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  z-index: 1;
+  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.65));
+}
+.eog-banner-title {
+  position: relative;
+  z-index: 2;
+  margin: 0 !important;
+  font-size: 22px !important;
+  font-weight: 900;
+  letter-spacing: 2px;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95);
+}
+
+/* Official HUD Shop Icon, Back Tool Icon, AD/AP/Armor Stat Chips, Circular Buffs & Announce Icons */
+.shop-hud-ico {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.hud-tool-ico {
+  width: 11px;
+  height: 14px;
+  object-fit: contain;
+  display: block;
+  filter: brightness(1.15);
+}
+.vital-stats-mini {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.vital-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #e2e8f0;
+  line-height: 1;
+}
+.vital-stat-chip img {
+  width: 12px;
+  height: 12px;
+  object-fit: contain;
+  display: block;
+}
+
+.buff-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.buff-pill img {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+.hud-announcer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.hud-announcer-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid var(--hex-gold-bright);
+  box-shadow: 0 0 8px rgba(200, 170, 110, 0.55);
+  flex-shrink: 0;
+}
+
+/* Official Crit Popup Badge, Overhead CC Stun Icon & Monster Circular Emblem */
+.oh-popup.crit {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 3px;
+  font-size: 16px;
+  font-weight: 900;
+  color: #fde047;
+  text-shadow: 0 0 8px rgba(234, 88, 12, 0.9), 0 1px 3px #000;
+}
+.oh-crit-ico {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.oh-status-chip.cc {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(153, 27, 27, 0.9);
+  border-color: #fca5a5;
+}
+.oh-cc-ico {
+  width: 11px;
+  height: 11px;
+  object-fit: contain;
+}
+.oh-monster-emblem {
+  position: absolute;
+  left: -18px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #facc15;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
+  z-index: 4;
+}
+
+/* Official Lobby Sprites (Blue Essence, Mastery 7, Settings, Close, Back, Nav Icons, Party Banners) */
+.wr-mastery-tag {
+  height: 18px;
+  width: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7));
+}
+.wr-be-ico {
+  width: 18px !important;
+  height: 15px !important;
+  object-fit: contain;
+}
+.wr-settings-ico {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  opacity: 0.85;
+  margin: 0 2px 0 4px;
+  align-self: center;
+}
+.wr-nav-img-ico {
+  width: 19px;
+  height: 19px;
+  object-fit: contain;
+  display: block;
+}
+.wr-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.wr-close-ico {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  display: block;
+}
+.wr-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.wr-back-ico {
+  width: 10px;
+  height: 14px;
+  object-fit: contain;
+}
+.wr-pedestal {
+  position: relative;
+}
+.wr-pedestal-banner-bg {
+  position: absolute;
+  inset: -6px -4px -2px -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  object-fit: fill;
+  opacity: 0.42;
+  pointer-events: none;
+  z-index: 0;
+}
+.wr-pedestal > *:not(.wr-pedestal-banner-bg) {
+  position: relative;
+  z-index: 1;
+}
+
 
 
 

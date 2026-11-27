@@ -57,7 +57,6 @@ const QUALITY_LABEL: Record<QualityLevel, string> = {
 
 const SVG_SOUND_ON = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 6.8a4.5 4.5 0 0 1 0 6.4M15.8 4.6a7.6 7.6 0 0 1 0 10.8" stroke-linecap="round"/></svg>`;
 const SVG_SOUND_OFF = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 7.5l4 5m0-5l-4 5" stroke-linecap="round"/></svg>`;
-const SVG_BACK = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 5L3 10l5 5M4 10h9.5a3.5 3.5 0 0 1 0 7H11" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const SVG_LIST = `<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke-linecap="round"/></svg>`;
 
 export class HUDManager {
@@ -107,6 +106,7 @@ export class HUDManager {
   private elWardBtn!: HTMLButtonElement;
   private elWardCharges!: HTMLElement;
   private elWardCdMask!: HTMLElement;
+  private elPingBar!: HTMLElement;
   private elRespawn!: HTMLElement;
   private elRespawnSec!: HTMLElement;
   private elMatchEnd!: HTMLElement;
@@ -162,6 +162,7 @@ export class HUDManager {
           <button id="btn-minimap-collapse" class="minimap-collapse-btn" type="button" title="收起/展开小地图">−</button>
         </div>
         <button id="btn-shop-toggle" class="shop-trigger-btn hud-interactive" type="button" title="打开出装商店（仅泉水内/阵亡时可购买）">
+          <img class="shop-hud-ico" src="./assets/ui/hud/shop_icon.png" alt="" />
           <img class="shop-coin-img" src="./assets/ui/hud/gold.png" alt="G" />
           <span id="shop-gold-tag">500G</span>
         </button>
@@ -188,7 +189,7 @@ export class HUDManager {
           <span class="hud-mini-chip fps-pill"><span id="hud-fps" class="fps-badge">60</span>FPS</span>
           <button id="btn-quality" class="hud-mini-chip" type="button" title="切换画质档位">画质:高</button>
           <button id="btn-mute" class="hud-mini-chip icon-only" type="button" title="开关声音">${SVG_SOUND_ON}</button>
-          <button id="btn-back-select" class="hud-mini-chip icon-only" type="button" title="返回匹配大厅">${SVG_BACK}</button>
+          <button id="btn-back-select" class="hud-mini-chip icon-only" type="button" title="返回匹配大厅"><img class="hud-tool-ico" src="./assets/ui/lobby/back.png" alt="返回" /></button>
         </div>
       </div>
 
@@ -364,6 +365,7 @@ export class HUDManager {
     this.elWardBtn = this.container.querySelector('#btn-ward')!;
     this.elWardCharges = this.container.querySelector('#ward-charge-badge')!;
     this.elWardCdMask = this.container.querySelector('#ward-cd-mask')!;
+    this.elPingBar = this.container.querySelector('#hud-ping-bar')!;
     this.elRespawn = this.container.querySelector('#respawn-banner')!;
     this.elRespawnSec = this.container.querySelector('#respawn-sec')!;
     this.elMatchEnd = this.container.querySelector('#match-end-overlay')!;
@@ -675,9 +677,10 @@ export class HUDManager {
       }
     }
 
-    // Warding Totem (饰品眼) button state
+    // Warding Totem (饰品眼) & 5v5 Team Tactical Ping Bar (both Summoner's Rift only; hidden in 1v1 ARAM)
     const showWard = snap.theme === 'mid';
     this.elWardBtn.classList.toggle('hidden', !showWard);
+    this.elPingBar.classList.toggle('hidden', !showWard);
     if (showWard) {
       this.elWardBtn.classList.toggle('disabled', snap.wardCharges <= 0);
       const chStr = String(snap.wardCharges);
@@ -691,16 +694,26 @@ export class HUDManager {
       }
     }
 
-    // Compact Active Jungle Buff / Stealth Brush / Dragon Stack Strip
+    // Compact Active Jungle Buff / Stealth Brush / Dragon Stack Strip (with Riot official circular icons!)
     const buffKey = `${snap.inStealthBrush ? 1 : 0}|${snap.hasRedBuff ? 1 : 0}|${snap.hasBlueBuff ? 1 : 0}|${snap.hasBaronBuff ? 1 : 0}|${snap.blueDragons}`;
     if (buffKey !== (c as unknown as { buffKey?: string }).buffKey) {
       (c as unknown as { buffKey?: string }).buffKey = buffKey;
       const pills: string[] = [];
-      if (snap.inStealthBrush) pills.push('<span class="buff-pill brush">草丛隐匿</span>');
-      if (snap.hasRedBuff) pills.push('<span class="buff-pill red">红Buff</span>');
-      if (snap.hasBlueBuff) pills.push('<span class="buff-pill blue">蓝Buff</span>');
-      if (snap.hasBaronBuff) pills.push('<span class="buff-pill baron">男爵之手</span>');
-      if (snap.blueDragons > 0) pills.push(`<span class="buff-pill dragon">亚龙×${snap.blueDragons}</span>`);
+      if (snap.inStealthBrush) {
+        pills.push('<span class="buff-pill brush"><img src="./assets/world/map/sr_brush_tuft.webp" alt="" />草丛隐匿</span>');
+      }
+      if (snap.hasRedBuff) {
+        pills.push('<span class="buff-pill red"><img src="./assets/ui/buffs/red.png" alt="" />红Buff</span>');
+      }
+      if (snap.hasBlueBuff) {
+        pills.push('<span class="buff-pill blue"><img src="./assets/ui/buffs/blue.png" alt="" />蓝Buff</span>');
+      }
+      if (snap.hasBaronBuff) {
+        pills.push('<span class="buff-pill baron"><img src="./assets/ui/buffs/baron.png" alt="" />男爵之手</span>');
+      }
+      if (snap.blueDragons > 0) {
+        pills.push(`<span class="buff-pill dragon"><img src="./assets/ui/buffs/dragon.png" alt="" />亚龙×${snap.blueDragons}</span>`);
+      }
       this.elBuffStrip.innerHTML = pills.join('');
     }
 
@@ -876,7 +889,11 @@ export class HUDManager {
     const statsKey = `${snap.ad}|${snap.ap}|${snap.armor}`;
     if (statsKey !== c.statsKey) {
       c.statsKey = statsKey;
-      this.elVitalStats.textContent = `AD ${snap.ad} · AP ${snap.ap} · 甲 ${snap.armor}`;
+      this.elVitalStats.innerHTML = `
+        <span class="vital-stat-chip" title="攻击力"><img src="./assets/ui/stats/ad.png" alt="AD" />${snap.ad}</span>
+        <span class="vital-stat-chip" title="法术强度"><img src="./assets/ui/stats/ap.png" alt="AP" />${snap.ap}</span>
+        <span class="vital-stat-chip" title="护甲"><img src="./assets/ui/stats/armor.png" alt="甲" />${snap.armor}</span>
+      `;
     }
 
     const itemsKey = snap.ownedItemIds.join(',');
@@ -1040,8 +1057,12 @@ export class HUDManager {
     });
   }
 
-  public showAnnouncement(text: string, tone: 'gold' | 'blue' | 'red' = 'gold'): void {
-    this.elAnnouncer.textContent = text;
+  public showAnnouncement(text: string, tone: 'gold' | 'blue' | 'red' = 'gold', iconPath?: string): void {
+    if (iconPath) {
+      this.elAnnouncer.innerHTML = `<img class="hud-announcer-icon" src="${iconPath}" alt="" /><span>${text}</span>`;
+    } else {
+      this.elAnnouncer.textContent = text;
+    }
     this.elAnnouncer.className = `hud-announcer show ${tone}`;
     if (this.announceTimer !== null) window.clearTimeout(this.announceTimer);
     this.announceTimer = window.setTimeout(() => {
@@ -1052,10 +1073,15 @@ export class HUDManager {
   public showMatchEnd(winner: Team, snap: HudSnapshot): void {
     const isWin = winner === 'blue';
     const isFullRift = snap.theme === 'mid';
+    const bannerSrc = isWin ? './assets/ui/eog/victory_banner.png' : './assets/ui/eog/defeat_banner.png';
     this.elMatchEnd.classList.remove('hidden');
     this.elMatchEnd.innerHTML = `
       <div class="match-end-card ${isWin ? 'victory' : 'defeat'} hud-interactive">
-        <h2>${isWin ? 'VICTORY · 胜利' : 'DEFEAT · 失败'}</h2>
+        <div class="eog-banner-wrap">
+          <img class="eog-helmet-crest" src="./assets/ui/eog/helmet_emblem.png" alt="" />
+          <img class="eog-banner-img" src="${bannerSrc}" alt="${isWin ? 'VICTORY' : 'DEFEAT'}" />
+          <h2 class="eog-banner-title">${isWin ? 'VICTORY · 胜利' : 'DEFEAT · 失败'}</h2>
+        </div>
         <p style="margin:0;font-size:12px;color:#93a4bc;">
           ${
             isFullRift

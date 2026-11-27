@@ -36,8 +36,8 @@ export function worldToLane(x: number, z: number): { s: number; t: number } {
 export const BLUE_FOUNTAIN_POS = laneToWorld(-32.5, 0);
 export const RED_FOUNTAIN_POS = laneToWorld(32.5, 0);
 
-export const BLUE_HERO_SPAWN = laneToWorld(-12.5, 0);
-export const RED_HERO_SPAWN = laneToWorld(12.5, 0);
+export const BLUE_HERO_SPAWN = laneToWorld(-29.5, 0);
+export const RED_HERO_SPAWN = laneToWorld(29.5, 0);
 
 export const BLUE_TURRET_POS = laneToWorld(-18.5, 0);
 export const RED_TURRET_POS = laneToWorld(18.5, 0);

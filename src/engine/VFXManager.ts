@@ -93,6 +93,7 @@ export class VFXManager {
     worldPos: THREE.Vector3,
     text: string,
     type: DamageType | 'heal' | 'gold' | 'status',
+    isCrit = false,
   ): void {
     if (this.isCulled(worldPos)) return;
     this.popups.push({
@@ -106,8 +107,9 @@ export class VFXManager {
         ),
       ),
       type,
+      isCrit,
       age: 0,
-      maxAge: type === 'status' ? 1.15 : 0.9,
+      maxAge: type === 'status' ? 1.15 : isCrit ? 1.05 : 0.9,
     });
     if (this.popups.length > 32) {
       this.popups.shift();

@@ -185,8 +185,12 @@ export class OverheadBarsOverlay {
       let cache = this.popupEls.get(pop.id);
       if (!cache) {
         const el = document.createElement('div');
-        el.className = `oh-popup ${pop.type}`;
-        el.textContent = pop.text;
+        el.className = `oh-popup ${pop.type}${pop.isCrit ? ' crit' : ''}`;
+        if (pop.isCrit) {
+          el.innerHTML = `<img class="oh-crit-ico" src="./assets/ui/hud/crit.png" alt="" /><span>${pop.text}!</span>`;
+        } else {
+          el.textContent = pop.text;
+        }
         this.layer.appendChild(el);
         cache = { el, lastVisible: true, lastAlpha: '', lastTransform: '' };
         this.popupEls.set(pop.id, cache);
@@ -227,10 +231,11 @@ export class OverheadBarsOverlay {
 
   private renderStatusChips(hero: HeroEntity): string {
     const chips: string[] = [];
-    if (hero.isAirborne()) chips.push('<span class="oh-status-chip">击飞</span>');
-    else if (hero.isStunned()) chips.push('<span class="oh-status-chip">晕眩</span>');
-    else if (hero.isRooted()) chips.push('<span class="oh-status-chip">禁锢</span>');
-    else if (hero.isSilenced()) chips.push('<span class="oh-status-chip">沉默</span>');
+    const stunIco = '<img class="oh-cc-ico" src="./assets/ui/hud/stun.png" alt="" />';
+    if (hero.isAirborne()) chips.push(`<span class="oh-status-chip cc">${stunIco}击飞</span>`);
+    else if (hero.isStunned()) chips.push(`<span class="oh-status-chip cc">${stunIco}晕眩</span>`);
+    else if (hero.isRooted()) chips.push(`<span class="oh-status-chip cc">${stunIco}禁锢</span>`);
+    else if (hero.isSilenced()) chips.push(`<span class="oh-status-chip cc">${stunIco}沉默</span>`);
 
     if ((hero.bleedStacks ?? 0) > 0) {
       chips.push(`<span class="oh-status-chip">流血×${hero.bleedStacks}</span>`);
@@ -361,7 +366,26 @@ export class OverheadBarsOverlay {
       nameTag.textContent = unit.name;
 
       const wrap = document.createElement('div');
-      wrap.className = isEpicBoss ? 'oh-turret-wrap nexus' : 'oh-turret-wrap monster';
+      wrap.className = isEpicBoss ? 'oh-turret-wrap nexus monster-epic' : 'oh-turret-wrap monster';
+
+      const emblemPath = unit.uid.includes('baron')
+        ? './assets/ui/buffs/baron.png'
+        : unit.uid.includes('dragon')
+          ? './assets/ui/buffs/dragon.png'
+          : unit.uid.endsWith('_blue')
+            ? './assets/ui/buffs/blue.png'
+            : unit.uid.endsWith('_red')
+              ? './assets/ui/buffs/red.png'
+              : null;
+
+      if (emblemPath) {
+        const emblem = document.createElement('img');
+        emblem.className = 'oh-monster-emblem';
+        emblem.src = emblemPath;
+        emblem.alt = '';
+        emblem.draggable = false;
+        wrap.append(emblem);
+      }
 
       const frameBg = document.createElement('img');
       frameBg.className = 'oh-frame-img';

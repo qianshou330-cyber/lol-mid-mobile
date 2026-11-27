@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CombatUnit, Team } from '../types/combat';
-import type { MapTheme } from '../types/game';
+import type { JungleCampKind, MapTheme } from '../types/game';
 import type { LolSkeletalDriver } from './LolModelLoader';
 import {
   createMinionModel,
@@ -230,6 +230,13 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/sru_crab.glb'),
         loadWorldGlb('./assets/world/sru_dragon.glb'),
         loadWorldGlb('./assets/world/sru_baron.glb'),
+        loadWorldGlb('./assets/world/sru_gromp.glb'),
+        loadWorldGlb('./assets/world/sru_wolf.glb'),
+        loadWorldGlb('./assets/world/sru_raptor.glb'),
+        loadWorldGlb('./assets/world/sru_krug.glb'),
+        loadWorldGlb('./assets/world/shopkeeper_blue.glb'),
+        loadWorldGlb('./assets/world/shopkeeper_red.glb'),
+        loadWorldGlb('./assets/world/plant_honeyfruit.glb'),
         loadWorldGlb('./assets/world/sightward.glb'),
       );
     }
@@ -609,20 +616,56 @@ class WorldModelBankImpl {
     return root;
   }
 
-  /** Official Riot 3D Jungle Monster (Red/Blue Buff, Scuttle Crab, Dragon, Baron Nashor) */
+  /** Official Riot 3D Fountain Shopkeeper NPC (shopkeeper_blue.glb / shopkeeper_red.glb) */
+  public createShopkeeperVisual(team: Team): THREE.Group | null {
+    const path = team === 'blue' ? './assets/world/shopkeeper_blue.glb' : './assets/world/shopkeeper_red.glb';
+    const tpl = glbTemplateCache.get(path);
+    if (!tpl) return null;
+    const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
+    return group;
+  }
+
+  /** Official Riot 3D River Honeyfruit Plant (plant_honeyfruit.glb) with subtle healing aura ring */
+  public createHoneyfruitVisual(): THREE.Group | null {
+    const tpl = glbTemplateCache.get('./assets/world/plant_honeyfruit.glb');
+    if (!tpl) return null;
+    const root = new THREE.Group();
+    const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
+    root.add(group);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.65, 0.95, 20),
+      new THREE.MeshBasicMaterial({
+        color: 0x4ade80,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.05;
+    root.add(ring);
+    return root;
+  }
+
+  /** Official Riot 3D Jungle Monster (Buffs, Gromp, Wolf, Raptor, Krug, Crab, Dragon, Baron Nashor) */
   public createJungleMonsterVisual(
-    kind: 'red' | 'blue' | 'crab' | 'dragon' | 'baron',
+    kind: JungleCampKind,
   ): { root: THREE.Group; bodyPivot: THREE.Group; setHitFlash: (amount: number) => void } {
     const root = new THREE.Group();
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
 
-    const pathByKind: Record<typeof kind, string> = {
+    const pathByKind: Record<JungleCampKind, string> = {
       red: './assets/world/sru_red.glb',
       blue: './assets/world/sru_blue.glb',
       crab: './assets/world/sru_crab.glb',
       dragon: './assets/world/sru_dragon.glb',
       baron: './assets/world/sru_baron.glb',
+      gromp: './assets/world/sru_gromp.glb',
+      wolf: './assets/world/sru_wolf.glb',
+      raptor: './assets/world/sru_raptor.glb',
+      krug: './assets/world/sru_krug.glb',
     };
     const tpl = glbTemplateCache.get(pathByKind[kind]);
     if (tpl) {
@@ -647,12 +690,16 @@ class WorldModelBankImpl {
     }
 
     // Offline fallback body if GLB missing
-    const colorMap: Record<typeof kind, number> = {
+    const colorMap: Record<JungleCampKind, number> = {
       red: 0xef4444,
       blue: 0x38bdf8,
       crab: 0x4ade80,
       dragon: 0xf97316,
       baron: 0xa855f7,
+      gromp: 0x22c55e,
+      wolf: 0x64748b,
+      raptor: 0xf59e0b,
+      krug: 0xa8a29e,
     };
     const fallback = new THREE.Mesh(
       new THREE.CylinderGeometry(0.7, 0.9, kind === 'baron' ? 3.5 : kind === 'dragon' ? 2.6 : 1.7, 8),

@@ -4,6 +4,7 @@ import type { AttackTargetMode, PingKind, SummonerSlot } from '../types/game';
 
 export interface DesktopInputCallbacks {
   onMoveVector: (dx: number, dz: number) => void;
+  onMoveTarget?: (worldPoint: THREE.Vector3, showRipple: boolean) => void;
   onSkillCast: (slot: SkillSlot, worldPoint: THREE.Vector3 | null) => void;
   onSummonerCast: (slot: SummonerSlot, worldPoint: THREE.Vector3 | null) => void;
   onAutoAttack: (mode: AttackTargetMode) => void;
@@ -14,7 +15,7 @@ export interface DesktopInputCallbacks {
 }
 
 /**
- * Optional PC keyboard + mouse raycast controller (Arrow keys + QWER + DF + A/X/C + B)
+ * Optional PC keyboard + mouse raycast controller (Right-Click Move + Arrow keys + QWER + DF + A/X/C + B)
  * so the user can play effortlessly on desktop alongside mobile touch.
  */
 export class DesktopInputManager {
@@ -25,6 +26,8 @@ export class DesktopInputManager {
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly mouseNdc = new THREE.Vector2(0, 0);
   private hasMousePos = false;
+  private rightDragging = false;
+  private lastDragEmitMs = 0;
   private enabled = false;
 
   constructor(camera: THREE.Camera, callbacks: DesktopInputCallbacks) {
@@ -34,6 +37,8 @@ export class DesktopInputManager {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('mousemove', this.onMouseMove);
+    window.addEventListener('mousedown', this.onMouseDown);
+    window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('blur', this.onBlur);
   }
 
@@ -41,14 +46,47 @@ export class DesktopInputManager {
     this.enabled = enabled;
     if (!enabled) {
       this.keys.clear();
+      this.rightDragging = false;
       this.emitMove();
     }
   }
 
-  private onMouseMove = (e: MouseEvent): void => {
+  private updateNdc(e: MouseEvent): void {
     this.mouseNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
     this.mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
     this.hasMousePos = true;
+  }
+
+  private onMouseMove = (e: MouseEvent): void => {
+    this.updateNdc(e);
+    if (this.rightDragging && this.enabled && this.callbacks.onMoveTarget) {
+      const now = performance.now();
+      if (now - this.lastDragEmitMs >= 80) {
+        this.lastDragEmitMs = now;
+        const pt = this.getMouseWorldPoint();
+        if (pt) this.callbacks.onMoveTarget(pt, false);
+      }
+    }
+  };
+
+  private onMouseDown = (e: MouseEvent): void => {
+    if (!this.enabled || e.button !== 2 || !this.callbacks.onMoveTarget) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('.hud-interactive, button, select, input, .scoreboard-modal, .shop-drawer')) return;
+    this.callbacks.onFirstGesture();
+    this.updateNdc(e);
+    const pt = this.getMouseWorldPoint();
+    if (pt) {
+      this.rightDragging = true;
+      this.lastDragEmitMs = performance.now();
+      this.callbacks.onMoveTarget(pt, true);
+    }
+  };
+
+  private onMouseUp = (e: MouseEvent): void => {
+    if (e.button === 2) {
+      this.rightDragging = false;
+    }
   };
 
   private getMouseWorldPoint(): THREE.Vector3 | null {
@@ -108,6 +146,7 @@ export class DesktopInputManager {
   };
 
   private onBlur = (): void => {
+    this.rightDragging = false;
     if (this.keys.size > 0) {
       this.keys.clear();
       this.emitMove();
@@ -133,6 +172,8 @@ export class DesktopInputManager {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('mousemove', this.onMouseMove);
+    window.removeEventListener('mousedown', this.onMouseDown);
+    window.removeEventListener('mouseup', this.onMouseUp);
     window.removeEventListener('blur', this.onBlur);
   }
 }
