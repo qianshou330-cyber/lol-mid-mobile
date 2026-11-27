@@ -71,6 +71,8 @@ function makeMat(
     transparent?: boolean;
     opacity?: number;
     flatShading?: boolean;
+    alphaTest?: number;
+    side?: THREE.Side;
   },
 ): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
@@ -83,133 +85,87 @@ function makeMat(
     transparent: opts?.transparent ?? false,
     opacity: opts?.opacity ?? 1,
     flatShading: opts?.flatShading ?? false,
-  });
-}
-
-function loadHtmlImage(src: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
+    alphaTest: opts?.alphaTest ?? 0,
+    side: opts?.side ?? THREE.FrontSide,
   });
 }
 
 /**
- * Composites Summoner's Rift outer jungle + official SRX mid-lane + Blue/Red base stonework
- * into ONE SINGLE opaque 1536x1536 CanvasTexture (1 draw call, 0% transparent ground overdraw!).
+ * Builds an organic, sculpted smooth mossy cliff plateau geometry (replaces jagged low-poly dodecahedrons!)
+ * with clean top/side UVs mapped to Riot's official hand-painted mossy stone cliff texture.
  */
-function createBakedSrGroundTexture(worldSpan: number): THREE.CanvasTexture {
-  const size = 1536;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+function createOrganicCliffGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(2.4, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ang = Math.atan2(z, x);
+    // Gentle hand-sculpted rocky ridges & flat terraced mesa crown (classic Summoner's Rift silhouette)
+    const ridge = 1 + Math.sin(ang * 3 + 0.5) * 0.14 + Math.cos(ang * 5 - 0.8) * 0.08;
+    const flatTop = y > 1.3 ? 1.3 + (y - 1.3) * 0.22 : y;
+    const nx = x * ridge;
+    const ny = Math.max(0, flatTop * 0.88);
+    const nz = z * ridge;
+    pos.setXYZ(i, nx, ny, nz);
+    // Seamless planar-draped UVs (completely eliminates SphereGeometry top-pole pinwheel!)
+    uv.setXY(i, nx * 0.22 + 0.5, nz * 0.22 + 0.5 + ny * 0.06);
+  }
+  uv.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
 
-  // Immediate fallback fill while async images complete (<30ms)
-  ctx.fillStyle = '#2b3f2e';
-  ctx.fillRect(0, 0, size, size);
+/**
+ * Builds a crossed 2-plane alpha-cutout card geometry for official Riot hand-painted
+ * foliage canopies & swaying mid-lane river brush tufts (1 InstancedMesh draw call!).
+ */
+function createCrossedFoliageCardGeo(width: number, height: number, tilt = 0.28): THREE.BufferGeometry {
+  const p1 = new THREE.PlaneGeometry(width, height);
+  p1.translate(0, height * 0.45, 0);
+  p1.rotateX(-tilt);
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  const p2 = new THREE.PlaneGeometry(width, height);
+  p2.translate(0, height * 0.45, 0);
+  p2.rotateY(Math.PI * 0.52);
+  p2.rotateZ(tilt * 0.8);
 
-  const isInline = Boolean((window as unknown as { __INLINE_ASSETS__?: unknown }).__INLINE_ASSETS__);
-  if (isInline) return tex;
+  const pos1 = p1.attributes.position.array as Float32Array;
+  const pos2 = p2.attributes.position.array as Float32Array;
+  const norm1 = p1.attributes.normal.array as Float32Array;
+  const norm2 = p2.attributes.normal.array as Float32Array;
+  const uv1 = p1.attributes.uv.array as Float32Array;
+  const uv2 = p2.attributes.uv.array as Float32Array;
+  const idx1 = p1.index!.array;
+  const idx2 = p2.index!.array;
 
-  const drawFeatheredTile = (
-    img: HTMLImageElement,
-    worldCenterX: number,
-    worldCenterZ: number,
-    tileWorldSize: number,
-    featherRatio = 0.16,
-  ) => {
-    const pxSize = Math.round((tileWorldSize / worldSpan) * size);
-    const tmp = document.createElement('canvas');
-    tmp.width = pxSize;
-    tmp.height = pxSize;
-    const tctx = tmp.getContext('2d')!;
-    tctx.drawImage(img, 0, 0, pxSize, pxSize);
+  const vOff = pos1.length / 3;
+  const pos = new Float32Array(pos1.length + pos2.length);
+  pos.set(pos1, 0);
+  pos.set(pos2, pos1.length);
 
-    // Soft edge-feather mask using destination-out (erases ONLY the 4 outer border strips, leaving center 100% opaque!)
-    const edge = Math.max(12, Math.round(pxSize * featherRatio));
-    tctx.globalCompositeOperation = 'destination-out';
-    const eraseEdge = (x0: number, y0: number, x1: number, y1: number, rx: number, ry: number, rw: number, rh: number) => {
-      const g = tctx.createLinearGradient(x0, y0, x1, y1);
-      g.addColorStop(0, 'rgba(0,0,0,1)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      tctx.fillStyle = g;
-      tctx.fillRect(rx, ry, rw, rh);
-    };
-    eraseEdge(0, 0, edge, 0, 0, 0, edge, pxSize);
-    eraseEdge(pxSize, 0, pxSize - edge, 0, pxSize - edge, 0, edge, pxSize);
-    eraseEdge(0, 0, 0, edge, 0, 0, pxSize, edge);
-    eraseEdge(0, pxSize, 0, pxSize - edge, 0, pxSize - edge, pxSize, edge);
-    tctx.globalCompositeOperation = 'source-over';
+  const norm = new Float32Array(norm1.length + norm2.length);
+  norm.set(norm1, 0);
+  norm.set(norm2, norm1.length);
 
-    const cx = (worldCenterX / worldSpan + 0.5) * size;
-    const cz = (worldCenterZ / worldSpan + 0.5) * size;
-    ctx.drawImage(tmp, cx - pxSize * 0.5, cz - pxSize * 0.5);
-  };
+  const uv = new Float32Array(uv1.length + uv2.length);
+  uv.set(uv1, 0);
+  uv.set(uv2, uv1.length);
 
-  void Promise.all([
-    loadHtmlImage('./assets/world/map/sr_jungle_ground.webp'),
-    loadHtmlImage('./assets/world/map/sr_midlane_ground.webp'),
-    loadHtmlImage('./assets/world/map/sr_base_blue.webp'),
-    loadHtmlImage('./assets/world/map/sr_base_red.webp'),
-    loadHtmlImage('./assets/world/map/sr_mid_order_river.webp'),
-    loadHtmlImage('./assets/world/map/sr_mid_chaos_river.webp'),
-  ]).then(([jungle, mid, baseBlue, baseRed, orderIsland, chaosIsland]) => {
-    // 1. Mirror-tile official Rift jungle ground (4x4 alternating flip) so outer tiles have ZERO visible seams!
-    if (jungle) {
-      const cell = size / 4;
-      for (let gx = 0; gx < 4; gx++) {
-        for (let gy = 0; gy < 4; gy++) {
-          ctx.save();
-          const fx = gx % 2 === 1 ? -1 : 1;
-          const fy = gy % 2 === 1 ? -1 : 1;
-          ctx.translate(gx * cell + (fx < 0 ? cell : 0), gy * cell + (fy < 0 ? cell : 0));
-          ctx.scale(fx, fy);
-          ctx.drawImage(jungle, 0, 0, cell, cell);
-          ctx.restore();
-        }
-      }
-    }
+  const idx = new Uint16Array(idx1.length + idx2.length);
+  idx.set(idx1, 0);
+  for (let i = 0; i < idx2.length; i++) idx[idx1.length + i] = idx2[i] + vOff;
 
-    // 2. Subtle official SRX mid-lane river/jungle moss island accents flanking the corridor
-    if (orderIsland) {
-      const p1 = laneToWorld(-14, -12.5);
-      drawFeatheredTile(orderIsland, p1.x, p1.z, 22, 0.18);
-      const p2 = laneToWorld(-14, 12.5);
-      drawFeatheredTile(orderIsland, p2.x, p2.z, 22, 0.18);
-    }
-    if (chaosIsland) {
-      const p3 = laneToWorld(14, -12.5);
-      drawFeatheredTile(chaosIsland, p3.x, p3.z, 22, 0.18);
-      const p4 = laneToWorld(14, 12.5);
-      drawFeatheredTile(chaosIsland, p4.x, p4.z, 22, 0.18);
-    }
-
-    // 3. Official Blue & Red base stonework plates
-    if (baseBlue) {
-      const bp = laneToWorld(-27, 0);
-      drawFeatheredTile(baseBlue, bp.x, bp.z, 32, 0.18);
-    }
-    if (baseRed) {
-      const rp = laneToWorld(27, 0);
-      drawFeatheredTile(baseRed, rp.x, rp.z, 32, 0.18);
-    }
-
-    // 4. Core official SRX hand-painted mid-lane carved stone corridor on top!
-    if (mid) {
-      drawFeatheredTile(mid, 0, 0, 62, 0.12);
-    }
-
-    tex.needsUpdate = true;
-  });
-
-  return tex;
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  merged.setIndex(new THREE.BufferAttribute(idx, 1));
+  p1.dispose();
+  p2.dispose();
+  return merged;
 }
 
 /** Creates a lightweight GLSL flowing river shader for Summoner's Rift Mid-Lane River */
@@ -219,8 +175,8 @@ function createRiverShaderMaterial(): THREE.ShaderMaterial {
     depthWrite: false,
     uniforms: {
       uTime: { value: 0 },
-      uDeepColor: { value: new THREE.Color(0x0e4d64) },
-      uShallowColor: { value: new THREE.Color(0x22a6b3) },
+      uDeepColor: { value: new THREE.Color(0x0c445c) },
+      uShallowColor: { value: new THREE.Color(0x1e90a8) },
       uFoamColor: { value: new THREE.Color(0xc7f9f5) },
     },
     vertexShader: `
@@ -244,21 +200,22 @@ function createRiverShaderMaterial(): THREE.ShaderMaterial {
       }
 
       void main() {
-        vec2 flowUv = vec2(vUv.x * 16.0 - uTime * 0.55, vUv.y * 2.6);
+        vec2 flowUv = vec2(vUv.x * 16.0 - uTime * 0.55, vUv.y * 2.4);
         float w1 = wave(flowUv, uTime);
         float w2 = wave(flowUv * 1.65 + vec2(3.1, 1.7), -uTime * 0.8);
         float caustic = smoothstep(0.35, 1.15, (w1 + w2) * 0.5 + 0.5);
 
         float edgeY = min(vUv.y, 1.0 - vUv.y);
-        float bankAlpha = smoothstep(0.0, 0.22, edgeY);
-        float shoreFoam = smoothstep(0.24, 0.06, edgeY) * (0.45 + 0.55 * caustic);
+        float bankAlpha = smoothstep(0.0, 0.26, edgeY);
+        float shoreFoam = smoothstep(0.28, 0.07, edgeY) * (0.4 + 0.55 * caustic);
 
+        // Keep Riot's hand-painted carved center midlane stone bridge crisp & dry!
         float midDist = abs(vUv.x - 0.5);
-        float midFade = smoothstep(0.03, 0.16, midDist);
-        float alpha = bankAlpha * mix(0.2, 0.74, midFade);
+        float midFade = smoothstep(0.075, 0.17, midDist);
+        float alpha = bankAlpha * midFade * 0.68;
 
         vec3 col = mix(uDeepColor, uShallowColor, 0.35 + 0.45 * caustic);
-        col = mix(col, uFoamColor, clamp(shoreFoam * 0.65 + smoothstep(0.82, 1.0, caustic) * 0.35, 0.0, 1.0));
+        col = mix(col, uFoamColor, clamp(shoreFoam * 0.55 + smoothstep(0.82, 1.0, caustic) * 0.3, 0.0, 1.0));
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -275,56 +232,49 @@ function createFountainPad(pos: THREE.Vector3, team: 'blue' | 'red', isAram: boo
   pad.position.copy(pos);
 
   const disc = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.3, 4.9, 0.28, 20),
+    new THREE.CylinderGeometry(4.2, 4.7, 0.24, 20),
     makeMat(isAram ? 0x2a425b : 0x2c3645, { roughness: 0.62, metalness: 0.36 }),
   );
-  disc.position.y = 0.14;
+  disc.position.y = 0.12;
   disc.receiveShadow = true;
 
   const trim = new THREE.Mesh(
-    new THREE.TorusGeometry(4.45, 0.12, 6, 24),
+    new THREE.TorusGeometry(4.35, 0.11, 6, 24),
     makeMat(0xc8aa6e, { roughness: 0.35, metalness: 0.72 }),
   );
   trim.rotation.x = Math.PI / 2;
-  trim.position.y = 0.28;
+  trim.position.y = 0.24;
 
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(3.4, 4.15, 24),
+    new THREE.RingGeometry(3.35, 4.05, 24),
     new THREE.MeshBasicMaterial({
       color,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.62,
       depthWrite: false,
     }),
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.3;
+  ring.position.y = 0.26;
 
   pad.add(disc, trim, ring);
 
-  // Official Riot Fountain Obelisk Tower (fountain_blue.glb / fountain_red.glb)
   const backDir = pos.x < 0 ? -1 : 1;
   const officialObelisk = worldModelBank.createFountainObeliskVisual(team);
   if (officialObelisk) {
     officialObelisk.position.set(backDir * 2.5, 0.2, -backDir * 2.5);
     officialObelisk.rotation.y = team === 'blue' ? Math.PI * 0.25 : -Math.PI * 0.75;
     pad.add(officialObelisk);
-  } else {
-    const obelisk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.85, 3.6, 6),
-      makeMat(isAram ? 0x3b5978 : 0x45505e, { roughness: 0.65, metalness: 0.3 }),
-    );
-    obelisk.position.set(backDir * 2.5, 1.8, -backDir * 2.5);
-    pad.add(obelisk);
   }
 
   return { group: pad, ring };
 }
 
 /**
- * Builds the official-textured, InstancedMesh-batched Summoner's Rift SRX Mid Lane
- * or Howling Abyss ARAM Bridge (< 14 static draw calls total for rock-solid 60 FPS!).
+ * Builds the 100% official Riot-textured Summoner's Rift (pixel-stitched 5x5 grnd_terrain
+ * map + hand-painted Riot mossy cliffs, foliage canopies, brush cards & 3D Inhibitors)
+ * or Howling Abyss ARAM Bridge (with official 3D Guardian Statues & Poros) in < 12 draw calls!
  */
 export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMap {
   const group = new THREE.Group();
@@ -344,7 +294,7 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
   const dummy = new THREE.Object3D();
 
   if (isAram) {
-    // ===== HOWLING ABYSS (Official ARAM Bridge + Batched InstancedMesh Pillars + Poro!) =====
+    // ===== HOWLING ABYSS (Official ARAM Bridge + Guardian Statues + Snow Turrets + Poros!) =====
     const abyssFloor = new THREE.Mesh(
       new THREE.PlaneGeometry(160, 160),
       makeMat(0x0b1829, { roughness: 0.96, metalness: 0.05 }),
@@ -363,7 +313,6 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
       ? loadMapTex('./assets/world/map/aram_lane_walls.webp', { repeatX: 7, repeatY: 1 })
       : undefined;
 
-    // Main ARAM bridge deck (1 opaque draw call)
     const deck = new THREE.Mesh(
       new THREE.BoxGeometry(LANE_HALF_WIDTH * 2.15, 2.2, LANE_HALF_LENGTH * 2.25),
       makeMat(0xe2e8f0, { map: laneTex, roughness: 0.82, metalness: 0.14 }),
@@ -372,7 +321,6 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     deck.receiveShadow = true;
     laneGroup.add(deck);
 
-    // Blue & Red ARAM base stonework plates (1 InstancedMesh = 1 draw call!)
     if (baseTex) {
       const baseGeo = new THREE.PlaneGeometry(18, 18);
       baseGeo.rotateX(-Math.PI / 2);
@@ -393,7 +341,6 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
       laneGroup.add(baseInst);
     }
 
-    // Batched Freljord parapets, stone caps & ice rune strips (3 InstancedMeshes total!)
     const wallMat = makeMat(0xdce8f5, { map: wallTex, roughness: 0.8, metalness: 0.14 });
     const trimStoneMat = makeMat(0xb4c7dc, { map: wallTex, roughness: 0.76, metalness: 0.18 });
     const iceRuneMat = makeMat(0x38bdf8, { emissive: 0x0284c7, emissiveIntensity: 0.7, roughness: 0.35 });
@@ -436,7 +383,6 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     runeInst.instanceMatrix.needsUpdate = true;
     laneGroup.add(parapetInst, ledgeInst, runeInst);
 
-    // Batched Freljord pillars + caps + glowing ice braziers (10 each -> 3 InstancedMeshes!)
     const pillarZList = [-24, -12, 0, 12, 24];
     const pCount = pillarZList.length * 2;
     const pillarInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.45, 2.8, 1.45), wallMat, pCount);
@@ -476,6 +422,22 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     if (flameInst.instanceColor) flameInst.instanceColor.needsUpdate = true;
     laneGroup.add(pillarInst, capInst, flameInst);
 
+    // Official 3D Howling Abyss Bridge Guardian Statues towering on the flanks of the abyss!
+    for (const [s, t, yaw] of [
+      [-14.5, -(LANE_HALF_WIDTH + 2.5), Math.PI * 0.5],
+      [-4.0, LANE_HALF_WIDTH + 2.5, -Math.PI * 0.5],
+      [4.0, -(LANE_HALF_WIDTH + 2.5), Math.PI * 0.5],
+      [14.5, LANE_HALF_WIDTH + 2.5, -Math.PI * 0.5],
+    ] as [number, number, number][]) {
+      const statue = worldModelBank.createAramStatueVisual();
+      if (statue) {
+        statue.position.set(t, -0.5, s);
+        statue.rotation.y = yaw;
+        statue.scale.setScalar(1.05);
+        laneGroup.add(statue);
+      }
+    }
+
     // Official Howling Abyss 3D Poro easter eggs perched peacefully near the bridge walls!
     for (const [s, t, yaw, ph] of [
       [-14.5, LANE_HALF_WIDTH - 1.1, -Math.PI * 0.45, 0],
@@ -490,223 +452,182 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
       }
     }
   } else {
-    // ===== SUMMONER'S RIFT SRX MID LANE (Single-Pass Baked Ground + InstancedMesh Cliffs/Trees!) =====
-    const GROUND_SPAN = 148;
-    const bakedGroundTex = createBakedSrGroundTexture(GROUND_SPAN);
+    // ===== 100% AUTHENTIC OFFICIAL SUMMONER'S RIFT MID LANE =====
+    // 1. Wide dark forest backdrop skirt (never visible in play area, guards ultra-wide zoom)
+    const outerSkirt = new THREE.Mesh(
+      new THREE.PlaneGeometry(196, 196),
+      makeMat(0x162418, { roughness: 0.98, metalness: 0.0 }),
+    );
+    outerSkirt.rotation.x = -Math.PI / 2;
+    outerSkirt.position.y = -0.05;
+    group.add(outerSkirt);
+
+    // 2. Single-pass 2048x2048 Pixel-Stitched Official Riot 5x5 Summoner's Rift Map (1 draw call!)
+    // Exact trigonometry lock: 111.4x111.4 world span + 0.182 rad yaw puts BOTH Blue & Red T1 Turrets
+    // (s = +/-18.5) DEAD-CENTER on Riot's painted circular turret stone sockets & Mid Diamond at (0,0,0)!
+    const officialSrTex = !isInline ? loadMapTex('./assets/world/map/sr_official_mid.webp') : undefined;
+    const groundPivot = new THREE.Group();
+    groundPivot.rotation.y = 0.182;
     const groundMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(GROUND_SPAN, GROUND_SPAN),
-      new THREE.MeshStandardMaterial({
-        color: 0xf6f8f2,
-        map: bakedGroundTex,
-        roughness: 0.92,
-        metalness: 0.03,
-      }),
+      new THREE.PlaneGeometry(111.4, 111.4),
+      makeMat(0xf4f6f0, { map: officialSrTex, roughness: 0.92, metalness: 0.02 }),
     );
     groundMesh.rotation.x = -Math.PI / 2;
     groundMesh.position.y = 0.0;
     groundMesh.receiveShadow = true;
-    group.add(groundMesh);
+    groundPivot.add(groundMesh);
+    group.add(groundPivot);
 
-    // Animated Official-Style Summoner's Rift River crossing Mid Lane (1 draw call)
+    // 3. Flowing Mid-Lane River Shader (stays strictly in the painted river flanks, keeping mid stone bridge crisp & dry!)
     const riverMat = createRiverShaderMaterial();
     animatedShaders.push(riverMat);
-    const riverPlane = new THREE.Mesh(new THREE.PlaneGeometry(92, 7.6), riverMat);
+    const riverPlane = new THREE.Mesh(new THREE.PlaneGeometry(94, 6.2), riverMat);
     riverPlane.rotation.x = -Math.PI / 2;
-    riverPlane.position.set(0, 0.035, 0);
+    riverPlane.position.set(0, 0.025, 0);
     laneGroup.add(riverPlane);
 
-    // Batched InstancedMesh Rift Cliffs, Moss Caps, Pine Trees & Rune Pillars (~8 draw calls total!)
-    const segZs = [-30, -24.5, -19, -13.5, -8.5, 8.5, 13.5, 19, 24.5, 30];
-    const cliffCount = segZs.length * 2;
+    // 4. Sculpted Organic Hand-Painted Riot Mossy Cliff Plateaus (ZERO jagged dodecahedrons, ZERO UV pinch!)
+    // Placed strictly along the real Summoner's Rift dark cliff islands flanking Mid Lane!
+    const cliffStoneTex = !isInline
+      ? loadMapTex('./assets/world/map/sr_cliff_stone.webp', { repeatX: 1, repeatY: 1 })
+      : undefined;
+    if (cliffStoneTex) {
+      cliffStoneTex.wrapS = THREE.MirroredRepeatWrapping;
+      cliffStoneTex.wrapT = THREE.MirroredRepeatWrapping;
+    }
+    const cliffSpecs: [number, number, number, number, number, number][] = [
+      // [t (side), s (along lane), sx, sy, sz, rotY]
+      // Blue-side NW & SE Raptor/Wolf cliffs
+      [-(LANE_HALF_WIDTH + 3.4), -11.5, 1.35, 0.78, 1.85, 0.3],
+      [-(LANE_HALF_WIDTH + 4.8), -18.8, 1.55, 0.92, 2.3, -0.4],
+      [-(LANE_HALF_WIDTH + 3.8), -26.2, 1.4, 0.86, 1.95, 0.7],
+      [LANE_HALF_WIDTH + 3.5, -12.0, 1.38, 0.8, 1.9, -0.35],
+      [LANE_HALF_WIDTH + 5.0, -19.5, 1.6, 0.95, 2.35, 0.5],
+      [LANE_HALF_WIDTH + 3.8, -26.5, 1.35, 0.84, 1.95, -0.6],
+      // Red-side NW & SE Raptor/Wolf cliffs
+      [-(LANE_HALF_WIDTH + 3.5), 12.0, 1.38, 0.8, 1.9, 0.45],
+      [-(LANE_HALF_WIDTH + 5.0), 19.5, 1.6, 0.95, 2.35, -0.5],
+      [-(LANE_HALF_WIDTH + 3.8), 26.5, 1.35, 0.84, 1.95, 0.6],
+      [LANE_HALF_WIDTH + 3.4, 11.5, 1.35, 0.78, 1.85, -0.3],
+      [LANE_HALF_WIDTH + 4.8, 18.8, 1.55, 0.92, 2.3, 0.4],
+      [LANE_HALF_WIDTH + 3.8, 26.2, 1.4, 0.86, 1.95, -0.7],
+    ];
 
     const cliffInst = new THREE.InstancedMesh(
-      new THREE.DodecahedronGeometry(2.15, 0),
-      makeMat(0xffffff, { roughness: 0.92, flatShading: true }),
-      cliffCount,
-    );
-    const subRockInst = new THREE.InstancedMesh(
-      new THREE.DodecahedronGeometry(1.15, 0),
-      makeMat(0xffffff, { roughness: 0.94, flatShading: true }),
-      cliffCount,
-    );
-    const mossCapInst = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(1.35, 1.75, 0.34, 7),
-      makeMat(0x467f48, { roughness: 0.88, flatShading: true }),
-      cliffCount,
+      createOrganicCliffGeometry(),
+      makeMat(0xffffff, { map: cliffStoneTex, roughness: 0.94, metalness: 0.02 }),
+      cliffSpecs.length,
     );
     cliffInst.receiveShadow = true;
-    subRockInst.receiveShadow = true;
-    mossCapInst.receiveShadow = true;
+    const cOrderCliff = new THREE.Color(0xcbd8c4);
+    const cChaosCliff = new THREE.Color(0xb8c4c8);
 
-    const cOrderStone = new THREE.Color(0x6e7b70);
-    const cChaosStone = new THREE.Color(0x5c6862);
-    let cIdx = 0;
-    for (const side of [-1, 1]) {
-      for (const segZ of segZs) {
-        const h = 1.65 + ((Math.abs(segZ) * 11) % 9) * 0.12;
-        const baseX = side * (LANE_HALF_WIDTH + 2.35);
-
-        dummy.position.set(baseX, h * 0.44, segZ);
-        dummy.rotation.set(0, (segZ * 0.43) % Math.PI, 0);
-        dummy.scale.set(0.95, h / 2.1, 1.38);
-        dummy.updateMatrix();
-        cliffInst.setMatrixAt(cIdx, dummy.matrix);
-        cliffInst.setColorAt(cIdx, segZ < 0 ? cOrderStone : cChaosStone);
-
-        dummy.position.set(baseX - side * 1.05, 0.52, segZ + 1.45);
-        dummy.rotation.set(0, (segZ * 0.9) % Math.PI, 0);
-        dummy.scale.set(1.0, 0.72, 1.15);
-        dummy.updateMatrix();
-        subRockInst.setMatrixAt(cIdx, dummy.matrix);
-        subRockInst.setColorAt(cIdx, segZ < 0 ? cChaosStone : cOrderStone);
-
-        dummy.position.set(baseX, h * 0.88, segZ);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(0.92, 1, 1.32);
-        dummy.updateMatrix();
-        mossCapInst.setMatrixAt(cIdx, dummy.matrix);
-        cIdx++;
-      }
-    }
+    cliffSpecs.forEach(([t, s, sx, sy, sz, ry], idx) => {
+      dummy.position.set(t, -0.1, s);
+      dummy.rotation.set(0, ry, 0);
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      cliffInst.setMatrixAt(idx, dummy.matrix);
+      cliffInst.setColorAt(idx, s < 0 ? cOrderCliff : cChaosCliff);
+    });
     cliffInst.instanceMatrix.needsUpdate = true;
-    subRockInst.instanceMatrix.needsUpdate = true;
-    mossCapInst.instanceMatrix.needsUpdate = true;
     if (cliffInst.instanceColor) cliffInst.instanceColor.needsUpdate = true;
-    if (subRockInst.instanceColor) subRockInst.instanceColor.needsUpdate = true;
-    laneGroup.add(cliffInst, subRockInst, mossCapInst);
+    laneGroup.add(cliffInst);
 
-    // Batched Pine Trees (16 trunks + 48 foliage cones -> 2 InstancedMeshes!)
-    const treeZs = [-27.5, -21, -15, -10.5, 10.5, 15, 21, 27.5];
-    const treeCount = treeZs.length * 2;
-    const trunkInst = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.2, 0.32, 1.5, 6),
-      makeMat(0x4a3525, { roughness: 0.92 }),
-      treeCount,
-    );
-    const foliageInst = new THREE.InstancedMesh(
-      new THREE.ConeGeometry(1.5, 2.4, 7),
-      makeMat(0xffffff, { roughness: 0.88, flatShading: true }),
-      treeCount * 3,
-    );
-    const fCol1 = new THREE.Color(0x235432);
-    const fCol2 = new THREE.Color(0x357541);
-    const fCol3 = new THREE.Color(0x2a6239);
+    // 5. Official Riot Hand-Painted Foliage Tree Canopies (ZERO geometric green cones!)
+    // Layered crossed alpha-cutout Riot canopies crowning the cliff plateaus in 1 single InstancedMesh!
+    const canopyTex = !isInline ? loadMapTex('./assets/world/map/sr_foliage_canopy.webp') : undefined;
+    const canopyGeo = createCrossedFoliageCardGeo(4.4, 3.4, 0.36);
+    const canopyMat = makeMat(0xffffff, {
+      map: canopyTex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
 
-    let tIdx = 0;
-    let fIdx = 0;
+    const canopyNodes: [number, number, number, number, number][] = [];
     for (const side of [-1, 1]) {
-      for (const tz of treeZs) {
-        const tx = side * (LANE_HALF_WIDTH + 4.35);
-        dummy.position.set(tx, 0.75, tz);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        trunkInst.setMatrixAt(tIdx++, dummy.matrix);
-
-        // 3 stacked foliage cones per tree in one InstancedMesh
-        const tiers: [number, number, number, THREE.Color][] = [
-          [2.35, 1.1, 1.08, fCol1],
-          [3.6, 0.84, 0.92, fCol2],
-          [4.65, 0.52, 0.65, fCol3],
-        ];
-        for (const [py, sx, sy, col] of tiers) {
-          dummy.position.set(tx, py, tz);
-          dummy.rotation.set(0, fIdx * 0.7, 0);
-          dummy.scale.set(sx, sy, sx);
-          dummy.updateMatrix();
-          foliageInst.setMatrixAt(fIdx, dummy.matrix);
-          foliageInst.setColorAt(fIdx, col);
-          fIdx++;
-        }
+      for (const sz of [-28.0, -23.0, -18.0, -13.2, -9.8, 9.8, 13.2, 18.0, 23.0, 28.0]) {
+        const baseT = side * (LANE_HALF_WIDTH + 3.6 + ((Math.abs(sz) * 7) % 3) * 0.72);
+        // Primary lush canopy + offset layered bush-canopy crown draping over cliff shoulders
+        canopyNodes.push([baseT, 1.05, sz, 1.0 + ((Math.abs(sz) * 3) % 4) * 0.12, (sz * 0.7) % Math.PI]);
+        canopyNodes.push([
+          baseT + side * 1.85,
+          0.72,
+          sz + (sz > 0 ? 1.4 : -1.4),
+          1.18 + ((Math.abs(sz) * 5) % 3) * 0.14,
+          (sz * 1.3 + 1.1) % Math.PI,
+        ]);
       }
     }
-    trunkInst.instanceMatrix.needsUpdate = true;
-    foliageInst.instanceMatrix.needsUpdate = true;
-    if (foliageInst.instanceColor) foliageInst.instanceColor.needsUpdate = true;
-    laneGroup.add(trunkInst, foliageInst);
 
-    // Batched Lane Rune Pillars (8 each -> 3 InstancedMeshes!)
-    const runeZs = [-24, -10.4, 10.4, 24];
-    const rCount = runeZs.length * 2;
-    const colInst = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.32, 0.46, 2.6, 8),
-      makeMat(0x5c665d, { roughness: 0.88 }),
-      rCount,
-    );
-    const ringInst = new THREE.InstancedMesh(
-      new THREE.TorusGeometry(0.4, 0.055, 6, 12),
-      makeMat(0xc8aa6e, { roughness: 0.38, metalness: 0.65 }),
-      rCount,
-    );
-    const gemInst = new THREE.InstancedMesh(
-      new THREE.OctahedronGeometry(0.26, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffffff }),
-      rCount,
-    );
-    const cBlueGem = new THREE.Color(0x38bdf8);
-    const cRedGem = new THREE.Color(0xef4444);
+    const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, canopyNodes.length);
+    canopyInst.receiveShadow = true;
+    const fColA = new THREE.Color(0xdbf0cf);
+    const fColB = new THREE.Color(0xbce0b4);
+    const fColC = new THREE.Color(0xcde8bc);
+    const fCols = [fColA, fColB, fColC];
 
-    let rIdx = 0;
-    for (const side of [-1, 1]) {
-      for (const pz of runeZs) {
-        const px = side * (LANE_HALF_WIDTH + 0.75);
-        dummy.scale.set(1, 1, 1);
+    canopyNodes.forEach(([t, y, s, sc, ry], idx) => {
+      dummy.position.set(t, y, s);
+      dummy.rotation.set(0, ry, 0);
+      dummy.scale.set(sc, sc * 0.9, sc);
+      dummy.updateMatrix();
+      canopyInst.setMatrixAt(idx, dummy.matrix);
+      canopyInst.setColorAt(idx, fCols[idx % fCols.length]);
+    });
+    canopyInst.instanceMatrix.needsUpdate = true;
+    if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+    laneGroup.add(canopyInst);
 
-        dummy.position.set(px, 1.3, pz);
-        dummy.rotation.set(0, 0, 0);
-        dummy.updateMatrix();
-        colInst.setMatrixAt(rIdx, dummy.matrix);
-
-        dummy.position.set(px, 2.58, pz);
-        dummy.rotation.set(Math.PI / 2, 0, 0);
-        dummy.updateMatrix();
-        ringInst.setMatrixAt(rIdx, dummy.matrix);
-
-        dummy.position.set(px, 3.08, pz);
-        dummy.rotation.set(0, 0, 0);
-        dummy.updateMatrix();
-        gemInst.setMatrixAt(rIdx, dummy.matrix);
-        gemInst.setColorAt(rIdx, pz < 0 ? cBlueGem : cRedGem);
-        rIdx++;
-      }
+    // 6. Official 3D Riot Blue & Red Inhibitors standing on the base entrance pads behind each turret!
+    const blueInhib = worldModelBank.createInhibitorVisual('blue');
+    if (blueInhib) {
+      blueInhib.position.set(0, 0.02, -28.8);
+      blueInhib.rotation.y = Math.PI * 0.25;
+      laneGroup.add(blueInhib);
     }
-    colInst.instanceMatrix.needsUpdate = true;
-    ringInst.instanceMatrix.needsUpdate = true;
-    gemInst.instanceMatrix.needsUpdate = true;
-    if (gemInst.instanceColor) gemInst.instanceColor.needsUpdate = true;
-    laneGroup.add(colInst, ringInst, gemInst);
+    const redInhib = worldModelBank.createInhibitorVisual('red');
+    if (redInhib) {
+      redInhib.position.set(0, 0.02, 28.8);
+      redInhib.rotation.y = -Math.PI * 0.75;
+      laneGroup.add(redInhib);
+    }
   }
 
-  // ===== INTERACTIVE WIND-SWAYING MID-LANE BRUSHES (1 SINGLE InstancedMesh for ALL blades!) =====
-  const bladeGeo = new THREE.ConeGeometry(0.28, 1.28, 4);
-  bladeGeo.scale(1.0, 1.0, 0.5);
-  bladeGeo.translate(0, 0.62, 0);
+  // ===== INTERACTIVE WIND-SWAYING OFFICIAL RIOT HAND-PAINTED RIVER & BRIDGE BRUSHES (1 InstancedMesh!) =====
+  const brushTex = !isInline ? loadMapTex('./assets/world/map/sr_brush_tuft.webp') : undefined;
+  const brushCardGeo = createCrossedFoliageCardGeo(1.65, 1.35, 0.14);
 
   const brushSides = isAram ? [-1] : [-1, 1];
-  const BLADES_PER_BRUSH = 24;
-  const totalBlades = brushSides.length * BLADES_PER_BRUSH;
+  const TUFTS_PER_BRUSH = 14;
+  const totalTufts = brushSides.length * TUFTS_PER_BRUSH;
 
   const brushInst = new THREE.InstancedMesh(
-    bladeGeo,
-    makeMat(0xffffff, {
-      roughness: 0.84,
-      metalness: 0.04,
-      emissive: isAram ? 0x1e3a8a : 0x0d2b15,
-      emissiveIntensity: 0.22,
+    brushCardGeo,
+    makeMat(isAram ? 0x93c5fd : 0xffffff, {
+      map: brushTex,
+      alphaTest: brushTex ? 0.36 : 0,
+      side: THREE.DoubleSide,
+      roughness: 0.86,
+      metalness: 0.02,
+      emissive: isAram ? 0x1e3a8a : 0x0b2412,
+      emissiveIntensity: isAram ? 0.28 : 0.18,
     }),
-    totalBlades,
+    totalTufts,
   );
   brushInst.castShadow = false;
   brushInst.receiveShadow = true;
 
-  const padGeo = new THREE.CircleGeometry(2.55, 16);
+  const padGeo = new THREE.CircleGeometry(2.6, 16);
   padGeo.rotateX(-Math.PI / 2);
   const padInst = new THREE.InstancedMesh(
     padGeo,
     new THREE.MeshBasicMaterial({
-      color: isAram ? 0x0f2d52 : 0x13381c,
+      color: isAram ? 0x0f2d52 : 0x0d2614,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.45,
       depthWrite: false,
       side: THREE.DoubleSide,
     }),
@@ -714,33 +635,33 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
   );
 
   const bColors = isAram
-    ? [new THREE.Color(0x1d4ed8), new THREE.Color(0x3b82f6), new THREE.Color(0x93c5fd)]
-    : [new THREE.Color(0x1c592d), new THREE.Color(0x2c7a3e), new THREE.Color(0x4ca350)];
+    ? [new THREE.Color(0x3b82f6), new THREE.Color(0x60a5fa), new THREE.Color(0x93c5fd)]
+    : [new THREE.Color(0xe6f7da), new THREE.Color(0xcce8bc), new THREE.Color(0xdaf2c8)];
 
   let bGlobalIdx = 0;
   brushSides.forEach((side, sIdx) => {
     const tCenter = side * (LANE_HALF_WIDTH - 1.15);
     const clusterWorld = laneToWorld(0, tCenter);
 
-    dummy.position.set(tCenter, 0.05, 0);
+    dummy.position.set(tCenter, 0.04, 0);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(0.46, 1, 1.05);
     dummy.updateMatrix();
     padInst.setMatrixAt(sIdx, dummy.matrix);
 
     const blades: BrushBladeInstance[] = [];
-    for (let i = 0; i < BLADES_PER_BRUSH; i++) {
-      const a = (i / BLADES_PER_BRUSH) * Math.PI * 2;
-      const ringFactor = i < 9 ? 0.35 + (i % 3) * 0.12 : 0.72 + (i % 4) * 0.08;
-      const sOff = Math.sin(a * 1.37 + i * 0.6) * 2.15 * ringFactor;
-      const tOff = tCenter + Math.cos(a * 1.13 + i * 0.9) * 0.86 * ringFactor;
-      const hScale = 0.72 + ((i * 7) % 6) * 0.1;
-      const wScale = 0.9 + ((i * 5) % 4) * 0.16;
-      const rotY = (i * 1.18) % (Math.PI * 2);
-      const baseRotZ = (tOff - tCenter) * 0.24;
-      const baseRotX = sOff * 0.09;
+    for (let i = 0; i < TUFTS_PER_BRUSH; i++) {
+      const a = (i / TUFTS_PER_BRUSH) * Math.PI * 2;
+      const ringFactor = i < 5 ? 0.32 + (i % 3) * 0.12 : 0.72 + (i % 4) * 0.08;
+      const sOff = Math.sin(a * 1.37 + i * 0.6) * 2.05 * ringFactor;
+      const tOff = tCenter + Math.cos(a * 1.13 + i * 0.9) * 0.78 * ringFactor;
+      const hScale = 0.8 + ((i * 7) % 5) * 0.1;
+      const wScale = 0.86 + ((i * 5) % 4) * 0.14;
+      const rotY = (i * 1.25) % (Math.PI * 2);
+      const baseRotZ = (tOff - tCenter) * 0.12;
+      const baseRotX = sOff * 0.05;
 
-      const pos = new THREE.Vector3(tOff, 0.03, sOff);
+      const pos = new THREE.Vector3(tOff, 0.02, sOff);
       const scale = new THREE.Vector3(wScale, hScale, wScale);
       dummy.position.copy(pos);
       dummy.rotation.set(baseRotX, rotY, baseRotZ);
@@ -790,7 +711,7 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
         p.obj.position.y = p.baseY + Math.abs(Math.sin(elapsed * 2.8 + p.phase)) * 0.14;
       }
 
-      // Throttle instanced brush matrix updates to 30Hz (indistinguishable visually, 2x cheaper!)
+      // Throttle instanced brush matrix updates to 30Hz
       brushTick += dt;
       if (brushTick >= 0.033) {
         const stepDt = brushTick;
@@ -807,8 +728,8 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
           }
           const targetRustle = occupied ? 1 : 0;
           cluster.rustle += (targetRustle - cluster.rustle) * Math.min(1, stepDt * 8);
-          const amp = 0.08 + cluster.rustle * 0.22;
-          const freq = 2.1 + cluster.rustle * 5.2;
+          const amp = 0.05 + cluster.rustle * 0.18;
+          const freq = 2.0 + cluster.rustle * 5.0;
           for (let i = 0; i < cluster.blades.length; i++) {
             const b = cluster.blades[i];
             dummy.position.copy(b.pos);

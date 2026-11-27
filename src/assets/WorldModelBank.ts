@@ -205,6 +205,7 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/turret_aram_stage2.glb'),
         loadWorldGlb('./assets/world/turret_aram_rubble.glb'),
         loadWorldGlb('./assets/world/poro.glb'),
+        loadWorldGlb('./assets/world/aram_statue.glb'),
         loadSharedTexture('./assets/world/map/turret_aram_blue.webp'),
         loadSharedTexture('./assets/world/map/turret_aram_red.webp'),
       );
@@ -218,6 +219,8 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/turret_red_stage1.glb'),
         loadWorldGlb('./assets/world/turret_red_stage2.glb'),
         loadWorldGlb('./assets/world/turret_red_rubble.glb'),
+        loadWorldGlb('./assets/world/inhibitor_blue.glb'),
+        loadWorldGlb('./assets/world/inhibitor_red.glb'),
       );
     }
 
@@ -361,6 +364,22 @@ class WorldModelBankImpl {
   /** Official Howling Abyss Poro 3D easter egg */
   public createPoroVisual(): THREE.Group | null {
     const tpl = glbTemplateCache.get('./assets/world/poro.glb');
+    if (!tpl) return null;
+    const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
+    return group;
+  }
+
+  /** Official Riot 3D Blue/Red Inhibitor landmark */
+  public createInhibitorVisual(team: Team): THREE.Group | null {
+    const tpl = glbTemplateCache.get(`./assets/world/inhibitor_${team}.glb`);
+    if (!tpl) return null;
+    const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
+    return group;
+  }
+
+  /** Official 3D Howling Abyss Bridge Lane Guardian Statue */
+  public createAramStatueVisual(): THREE.Group | null {
+    const tpl = glbTemplateCache.get('./assets/world/aram_statue.glb');
     if (!tpl) return null;
     const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
     return group;

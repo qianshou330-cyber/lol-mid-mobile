@@ -279,25 +279,37 @@ export class OverheadBarsOverlay {
       nameTag.className = 'oh-name-tag';
       nameTag.textContent = unit.name;
 
+      const isSelf = !isEnemy;
       const wrap = document.createElement('div');
-      wrap.className = 'oh-hero-wrap';
+      wrap.className = `oh-hero-wrap ${isSelf ? 'self' : 'enemy'}`;
+
+      const frameBg = document.createElement('img');
+      frameBg.className = 'oh-frame-img';
+      frameBg.src = isSelf
+        ? './assets/ui/healthbars/champ_self_frame.png'
+        : './assets/ui/healthbars/champ_enemy_frame.png';
+      frameBg.alt = '';
+      frameBg.draggable = false;
+
+      const levelBg = document.createElement('div');
+      levelBg.className = `oh-level-bg ${isSelf ? 'self' : 'enemy'}`;
 
       const levelEl = document.createElement('div');
-      levelEl.className = 'oh-level-badge';
+      levelEl.className = `oh-level-badge ${isSelf ? 'self' : 'enemy'}`;
       levelEl.textContent = `${unit.level}`;
-
-      const col = document.createElement('div');
-      col.className = 'oh-bars-col';
 
       const hpTrack = document.createElement('div');
       hpTrack.className = 'oh-hp-track';
       const hpFill = document.createElement('div');
-      hpFill.className = `oh-hp-fill ${isEnemy ? 'enemy' : ''}`;
+      hpFill.className = `oh-hp-fill ${isSelf ? 'self' : 'enemy'}`;
       const shieldFill = document.createElement('div');
       shieldFill.className = 'oh-hp-shield';
       shieldFill.style.display = 'none';
       const ticks = document.createElement('div');
       ticks.className = 'oh-hp-ticks';
+      // Authentic LoL 100-HP tick spacing relative to champion maxHp
+      const tickPct = Math.max(8, Math.min(25, (100 / Math.max(400, unit.maxHp)) * 100));
+      ticks.style.backgroundSize = `${tickPct.toFixed(2)}% 100%`;
       hpTrack.append(hpFill, shieldFill, ticks);
 
       const resTrack = document.createElement('div');
@@ -306,8 +318,7 @@ export class OverheadBarsOverlay {
       resFill.className = `oh-res-fill ${unit.config.stats.resourceType}`;
       resTrack.appendChild(resFill);
 
-      col.append(hpTrack, resTrack);
-      wrap.append(levelEl, col);
+      wrap.append(levelBg, frameBg, levelEl, hpTrack, resTrack);
       root.append(statusRow, nameTag, wrap);
 
       return { ...baseCache, root, hpFill, shieldFill, resFill, levelEl, statusRow };
@@ -315,34 +326,51 @@ export class OverheadBarsOverlay {
 
     if (unit.kind === 'turret') {
       const nameTag = document.createElement('div');
-      nameTag.className = 'oh-name-tag';
+      nameTag.className = `oh-name-tag turret ${isEnemy ? 'enemy' : 'ally'}`;
       nameTag.textContent = unit.name;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'oh-turret-wrap';
+
+      const frameBg = document.createElement('img');
+      frameBg.className = 'oh-frame-img';
+      frameBg.src = './assets/ui/healthbars/turret_frame.png';
+      frameBg.alt = '';
+      frameBg.draggable = false;
+
       const track = document.createElement('div');
       track.className = 'oh-turret-track';
       const hpFill = document.createElement('div');
-      hpFill.className = `oh-hp-fill ${isEnemy ? 'enemy' : ''}`;
-      hpFill.style.position = 'static';
-      hpFill.style.height = '100%';
-      track.appendChild(hpFill);
-      root.append(nameTag, track);
+      hpFill.className = `oh-hp-fill ${isEnemy ? 'enemy' : 'ally'}`;
+      const plates = document.createElement('div');
+      plates.className = 'oh-turret-plates';
+      track.append(hpFill, plates);
+
+      wrap.append(frameBg, track);
+      root.append(nameTag, wrap);
       return { ...baseCache, root, hpFill, trackEl: track };
     }
 
-    // Minion (including Siege Cannon) or Summon (Tibbers)
+    // Minion (including Siege Cannon) or Summon (Tibbers) with official Riot minion bar frame
     const isBig = unit.kind === 'summon' || unit.maxHp >= 750;
+    const wrap = document.createElement('div');
+    wrap.className = isBig ? 'oh-minion-wrap big' : 'oh-minion-wrap';
+
+    const frameBg = document.createElement('img');
+    frameBg.className = 'oh-frame-img';
+    frameBg.src = './assets/ui/healthbars/minion_frame.png';
+    frameBg.alt = '';
+    frameBg.draggable = false;
+
     const track = document.createElement('div');
-    track.className = isBig ? 'oh-turret-track' : 'oh-minion-track';
-    if (isBig) {
-      track.style.width = unit.kind === 'summon' ? '68px' : '58px';
-      track.style.height = '7px';
-    }
+    track.className = 'oh-minion-track';
     const hpFill = document.createElement('div');
-    hpFill.className = `oh-hp-fill ${isEnemy ? 'enemy' : ''}`;
-    hpFill.style.position = 'static';
-    hpFill.style.height = '100%';
+    hpFill.className = `oh-hp-fill ${isEnemy ? 'enemy' : 'ally'}`;
     track.appendChild(hpFill);
-    root.appendChild(track);
-    return { ...baseCache, root, hpFill, trackEl: track };
+
+    wrap.append(frameBg, track);
+    root.appendChild(wrap);
+    return { ...baseCache, root, hpFill, trackEl: wrap };
   }
 
   public clear(): void {

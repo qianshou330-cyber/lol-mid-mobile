@@ -426,6 +426,27 @@ async function syncModels(syncedFiles) {
       targetHeight: 0.78,
       texSize: 256,
     },
+    {
+      out: 'world/inhibitor_blue.glb',
+      obj: 'assets/characters/inhibitor/skins/base/inhibitor/pally_inhib_texture.obj',
+      tex: 'assets/characters/inhibitor/skins/base/inhibitor_tx_cm.png',
+      targetHeight: 3.1,
+      texSize: 512,
+    },
+    {
+      out: 'world/inhibitor_red.glb',
+      obj: 'assets/characters/inhibitor/skins/base/inhibitor/pally_inhib_texture.obj',
+      tex: 'assets/characters/inhibitor/skins/base/inhibitor_tx_cm_red.png',
+      targetHeight: 3.1,
+      texSize: 512,
+    },
+    {
+      out: 'world/aram_statue.glb',
+      obj: 'assets/characters/ha_ap_bridgelanestatue/skins/base/ha_ap_bridgelanestatue/MAT_BLS.obj',
+      tex: 'assets/characters/ha_ap_bridgelanestatue/skins/base/ha_ap_bridgelanestatue.png',
+      targetHeight: 5.6,
+      texSize: 512,
+    },
   ];
 
   for (const m of singleModels) {

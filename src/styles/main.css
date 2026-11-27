@@ -86,115 +86,180 @@ body {
   transform-origin: center bottom;
 }
 
+.oh-frame-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Official Riot Champion Floating Health Bar (spotlighthealthbaratlas.png) */
 .oh-hero-wrap {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  background: rgba(6, 12, 24, 0.84);
-  border: 1px solid rgba(200, 170, 110, 0.65);
-  border-radius: 4px;
-  padding: 2px 3px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  position: relative;
+  width: 132px;
+  height: 32px;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.78));
+}
+
+.oh-hero-wrap.enemy {
+  width: 132px;
+  height: 28px;
+}
+
+/* Dark shield/crest backing seated behind the transparent level cutout */
+.oh-level-bg {
+  position: absolute;
+  left: 2.2%;
+  top: 12%;
+  width: 16.5%;
+  height: 76%;
+  z-index: 0;
+  border-radius: 2px 2px 9px 9px;
+  background: radial-gradient(circle at 50% 35%, #1c3148, #08121e 85%);
+}
+
+.oh-level-bg.enemy {
+  left: 3%;
+  top: 12%;
+  width: 15.5%;
+  height: 72%;
+  border-radius: 3px;
+  background: radial-gradient(circle at 50% 35%, #47141c, #18070a 85%);
 }
 
 .oh-level-badge {
-  min-width: 18px;
-  height: 18px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #1d3557, #091428);
-  border: 1px solid var(--hex-gold);
-  color: var(--hex-gold-bright);
-  font-size: 10px;
-  font-weight: 800;
+  position: absolute;
+  left: 1.5%;
+  top: 9%;
+  width: 17.5%;
+  height: 76%;
+  z-index: 3;
+  color: #f6e7c1;
+  font-size: 10.5px;
+  font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
+  text-shadow: 0 1px 2px #000;
   font-variant-numeric: tabular-nums;
 }
 
-.oh-bars-col {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 82px;
+.oh-hero-wrap.enemy .oh-level-badge {
+  top: 8%;
+  height: 76%;
+  color: #ffe4e6;
 }
 
 .oh-hp-track {
-  position: relative;
-  height: 8px;
-  background: #101824;
-  border-radius: 2px;
+  position: absolute;
+  left: 19.8%;
+  right: 2.9%;
+  top: 18.2%;
+  height: 33.4%;
+  z-index: 2;
+  background: #101318;
   overflow: hidden;
+}
+
+.oh-hero-wrap.enemy .oh-hp-track {
+  top: 20.7%;
+  height: 41.4%;
 }
 
 .oh-hp-fill {
   position: absolute;
   inset: 0;
   width: 100%;
-  background: linear-gradient(180deg, #3ee07f, #1d9a4f);
+  height: 100%;
+  background-image: var(--ri-fill-self);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
   transform-origin: left center;
   will-change: transform;
 }
 
+.oh-hp-fill.ally {
+  background-image: var(--ri-fill-ally);
+}
+
 .oh-hp-fill.enemy {
-  background: linear-gradient(180deg, #ff566a, #c81e34);
+  background-image: var(--ri-fill-enemy);
 }
 
 .oh-hp-shield {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: rgba(240, 246, 255, 0.85);
+  background-image: var(--ri-fill-shield);
+  background-size: 100% 100%;
 }
 
+/* Official League of Legends 100-HP thin ticks */
 .oh-hp-ticks {
   position: absolute;
   inset: 0;
-  background-image: repeating-linear-gradient(
+  background-image: linear-gradient(
     to right,
-    transparent 0,
-    transparent 15px,
-    rgba(0, 0, 0, 0.45) 15px,
-    rgba(0, 0, 0, 0.45) 16px
+    rgba(0, 0, 0, 0.72) 0px,
+    rgba(0, 0, 0, 0.72) 1px,
+    transparent 1px
   );
+  background-repeat: repeat-x;
   pointer-events: none;
 }
 
 .oh-res-track {
-  height: 4px;
-  background: #0d1420;
-  border-radius: 1px;
+  position: absolute;
+  left: 19.8%;
+  right: 2.9%;
+  top: 57.6%;
+  height: 15.2%;
+  z-index: 2;
+  background: #0d121a;
   overflow: hidden;
+}
+
+.oh-hero-wrap.enemy .oh-res-track {
+  top: 65.5%;
+  height: 17.2%;
 }
 
 .oh-res-fill {
   width: 100%;
   height: 100%;
-  background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+  background-image: var(--ri-fill-ally);
+  background-size: 100% 100%;
   transform-origin: left center;
   will-change: transform;
 }
 
 .oh-res-fill.energy {
-  background: linear-gradient(90deg, #eab308, #fef08a);
+  background-image: var(--ri-fill-energy);
 }
 
 .oh-res-fill.flow {
-  background: linear-gradient(90deg, #cbd5e1, #f8fafc);
+  background-image: var(--ri-fill-flow);
 }
 
 .oh-res-fill.none {
+  background-image: none;
   background: transparent;
 }
 
 .oh-name-tag {
   font-size: 10px;
-  font-weight: 700;
-  color: var(--hex-gold-bright);
-  text-shadow: 0 1px 3px #000;
+  font-weight: 800;
+  color: #f4ead2;
+  text-shadow: 0 1px 3px #000, 0 0 2px #000;
   margin-bottom: 1px;
   white-space: nowrap;
 }
+
+.oh-name-tag.turret.ally { color: #bae6fd; }
+.oh-name-tag.turret.enemy { color: #fecaca; }
 
 .oh-status-row {
   display: flex;
@@ -218,27 +283,66 @@ body {
   color: #06131f;
 }
 
+/* Official Ornate Riot Turret Health Bar Frame + 5 Armor Plating Segments */
+.oh-turret-wrap {
+  position: relative;
+  width: 144px;
+  height: 25.5px;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.78));
+}
+
 .oh-turret-track {
-  width: 96px;
-  height: 10px;
-  background: rgba(8, 13, 22, 0.9);
-  border: 1px solid var(--hex-gold);
-  border-radius: 3px;
+  position: absolute;
+  left: 6.2%;
+  right: 6.2%;
+  top: 20.6%;
+  height: 38.2%;
+  z-index: 2;
+  background: #101318;
   overflow: hidden;
+}
+
+.oh-turret-plates {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    to right,
+    rgba(240, 210, 130, 0.88) 0px,
+    rgba(240, 210, 130, 0.88) 1.5px,
+    transparent 1.5px
+  );
+  background-size: 20% 100%;
+  background-repeat: repeat-x;
+  background-position: -1px 0;
+  pointer-events: none;
+}
+
+/* Official Riot Minion & Summon Health Bar Frame */
+.oh-minion-wrap {
+  position: relative;
+  width: 58px;
+  height: 9px;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.75));
+}
+
+.oh-minion-wrap.big {
+  width: 78px;
+  height: 12px;
+}
+
+.oh-minion-wrap.executable {
+  filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.95));
 }
 
 .oh-minion-track {
-  width: 42px;
-  height: 5px;
-  background: rgba(8, 13, 22, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 2px;
+  position: absolute;
+  left: 2.6%;
+  right: 2.6%;
+  top: 17.4%;
+  height: 43.5%;
+  z-index: 2;
+  background: #101318;
   overflow: hidden;
-}
-
-.oh-minion-track.executable {
-  border-color: #fde047;
-  box-shadow: 0 0 6px rgba(253, 224, 71, 0.85);
 }
 
 .oh-popup {
@@ -661,33 +765,53 @@ body {
 
 .vital-avatar-wrap {
   position: relative;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 2px solid var(--hex-gold);
+  width: 48px;
+  height: 49.5px;
+  margin: -6px 0 -6px -2px;
   overflow: visible;
   flex-shrink: 0;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.72));
 }
 
-.vital-avatar-wrap img {
-  width: 100%;
-  height: 100%;
+.vital-avatar-img {
+  position: absolute;
+  left: 10%;
+  top: 15.5%;
+  width: 68.5%;
+  height: 66.5%;
   border-radius: 50%;
   object-fit: cover;
   display: block;
+  z-index: 1;
+}
+
+.vital-portrait-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 2;
 }
 
 .vital-lvl {
   position: absolute;
-  right: -3px;
-  bottom: -3px;
-  background: #091428;
-  border: 1px solid var(--hex-gold);
-  border-radius: 5px;
-  padding: 0 4px;
+  left: 67.1%;
+  top: 80.8%;
+  transform: translate(-50%, -50%);
+  width: 15px;
+  height: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
   font-size: 9px;
   font-weight: 900;
-  color: var(--hex-gold-bright);
+  color: #f6e7c1;
+  text-shadow: 0 1px 2px #000;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
 .vital-passive-btn {
@@ -734,7 +858,7 @@ body {
 }
 
 .vital-bars {
-  width: 132px;
+  width: 142px;
   display: flex;
   flex-direction: column;
   gap: 2.5px;
@@ -742,27 +866,33 @@ body {
 
 .vital-track {
   position: relative;
-  height: 12px;
-  background: #0e1726;
-  border-radius: 3px;
+  height: 13px;
+  background: #09111b;
+  border: 1px solid rgba(120, 90, 40, 0.75);
+  border-radius: 2px;
   overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85);
 }
 
-.vital-track.res { height: 8px; }
-.vital-track.xp { height: 3px; background: rgba(15, 23, 42, 0.95); }
+.vital-track.res { height: 9px; }
+.vital-track.xp { height: 3px; border: none; background: rgba(15, 23, 42, 0.95); }
 
 .vital-fill-hp {
   height: 100%;
-  background: linear-gradient(90deg, #1b8c47, #2ec46c);
+  background-image: var(--ri-hud-hp);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
 }
 
 .vital-fill-res {
   height: 100%;
-  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  background-image: var(--ri-hud-mana);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
 }
 
-.vital-fill-res.energy { background: linear-gradient(90deg, #ca8a04, #facc15); }
-.vital-fill-res.flow { background: linear-gradient(90deg, #94a3b8, #f8fafc); }
+.vital-fill-res.energy { background-image: var(--ri-hud-energy); }
+.vital-fill-res.flow { background-image: var(--ri-hud-flow); }
 
 .vital-fill-xp {
   height: 100%;
@@ -1077,21 +1207,21 @@ body {
 
 .skill-lvl-btn {
   position: absolute;
-  top: -15px;
+  top: -19px;
   left: 50%;
   transform: translateX(-50%);
   width: 22px;
-  height: 17px;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #facc15, #b45309);
-  border: 1px solid #fff7d6;
-  color: #1c1104;
-  font-size: 12px;
-  font-weight: 900;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background-color: transparent;
+  background-image: var(--ri-hud-lvlup);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  color: transparent;
+  font-size: 0;
+  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.72));
   cursor: pointer;
 }
 

@@ -12,12 +12,34 @@ import { OrientationGuard } from './ui/OrientationGuard';
 import { OverheadBarsOverlay } from './ui/OverheadBarsOverlay';
 import type { QualityLevel } from './types/game';
 
+function initOfficialUiSpriteVars(): void {
+  const root = document.documentElement.style;
+  const base = document.baseURI;
+  const sprites: Record<string, string> = {
+    '--ri-fill-self': './assets/ui/healthbars/fill_self.png',
+    '--ri-fill-ally': './assets/ui/healthbars/fill_ally.png',
+    '--ri-fill-enemy': './assets/ui/healthbars/fill_enemy.png',
+    '--ri-fill-energy': './assets/ui/healthbars/fill_energy.png',
+    '--ri-fill-flow': './assets/ui/healthbars/fill_flow.png',
+    '--ri-fill-shield': './assets/ui/healthbars/fill_shield.png',
+    '--ri-hud-hp': './assets/ui/healthbars/hud_hp_fill.png',
+    '--ri-hud-mana': './assets/ui/healthbars/hud_mana_fill.png',
+    '--ri-hud-energy': './assets/ui/healthbars/hud_energy_fill.png',
+    '--ri-hud-flow': './assets/ui/healthbars/hud_flow_fill.png',
+    '--ri-hud-lvlup': './assets/ui/healthbars/hud_lvlup_btn.png',
+  };
+  for (const [prop, rel] of Object.entries(sprites)) {
+    root.setProperty(prop, `url("${new URL(rel, base).href}")`);
+  }
+}
+
 function detectDefaultQuality(): QualityLevel {
   const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   return isTouch ? 'medium' : 'high';
 }
 
 async function bootstrap(): Promise<void> {
+  initOfficialUiSpriteVars();
   // Prevent iOS Safari pinch zoom & context menu long-press
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());

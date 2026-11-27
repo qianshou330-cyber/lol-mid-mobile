@@ -170,7 +170,8 @@ export class HUDManager {
         </div>
         <div class="hero-vital-panel">
           <div class="vital-avatar-wrap">
-            <img id="vital-avatar" alt="hero" />
+            <img id="vital-avatar" class="vital-avatar-img" alt="hero" />
+            <img class="vital-portrait-ring" src="./assets/ui/healthbars/hud_portrait_ring.png" alt="" draggable="false" />
             <span id="vital-lvl" class="vital-lvl">1</span>
           </div>
           <button id="vital-passive-btn" class="vital-passive-btn hud-interactive" type="button" title="查看被动技能">
