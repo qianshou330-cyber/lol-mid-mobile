@@ -7,6 +7,7 @@ import {
   RED_FOUNTAIN_POS,
   xpForNextLevel,
 } from '../config/constants';
+import { getItemSellRefund, ITEM_BY_ID, resolveItemPurchase } from '../config/items';
 import { AnimationController } from '../engine/AnimationController';
 import { disposeObject3D, type LoadedHeroModel } from '../assets/ModelLoader';
 import type { HeroConfig, HeroId, SkillSlot } from '../types/hero';
@@ -63,14 +64,20 @@ export class HeroEntity implements CombatUnit {
   public position = new THREE.Vector3();
   public facingYaw = 0;
 
-  // Core combat stats
+  // Core combat stats (Wild Rift: Lv.1 starts with 1 skill point; Lv.15 cap; R unlocks at Lv.5!)
   public level = 1;
   public xp = 0;
-  public skillPoints = 0;
+  public skillPoints = 1;
   public gold = 500;
   public cs = 0;
   public kills = 0;
   public deaths = 0;
+  public assists = 0;
+  public killStreak = 0;
+  public multiKillCount = 0;
+  public multiKillTimer = 0;
+  /** Tracks enemy hero UIDs that recently damaged this hero -> elapsedSec timestamp (10s assist window) */
+  public readonly damageContributors = new Map<string, number>();
 
   public maxHp = 600;
   public hp = 600;
@@ -84,6 +91,7 @@ export class HeroEntity implements CombatUnit {
   public bonusAp = 0;
   public bonusHp = 0;
   public bonusArmor = 0;
+  public bonusMr = 0;
   public bonusMoveSpeed = 0;
   public bonusAttackSpeed = 0;
   public ownedItemIds: string[] = [];
@@ -91,8 +99,8 @@ export class HeroEntity implements CombatUnit {
   public alive = true;
   public respawnTimer = 0;
 
-  // Skills & cooldowns (all 4 slots start at Rank 1 so players can immediately test Q/W/E/R!)
-  public skillRanks: Record<SkillSlot, number> = { Q: 1, W: 1, E: 1, R: 1 };
+  // Authentic Wild Rift progression: Q/W/E/R start Rank 0 with 1 point at Lv.1; R unlocks at Lv.5
+  public skillRanks: Record<SkillSlot, number> = { Q: 0, W: 0, E: 0, R: 0 };
   public cooldowns: Record<SkillSlot, number> = { Q: 0, W: 0, E: 0, R: 0 };
   public recasts: Partial<Record<SkillSlot, RecastWindow>> = {};
 
@@ -306,7 +314,28 @@ export class HeroEntity implements CombatUnit {
     }
 
     this.armor = Math.round(s.armor + (this.level - 1) * 3.1 + this.bonusArmor);
-    this.magicResist = Math.round(s.magicResist + (this.level - 1) * 1.4);
+    this.magicResist = Math.round(s.magicResist + (this.level - 1) * 1.4 + this.bonusMr);
+  }
+
+  private recomputeItemBonuses(): void {
+    this.bonusAd = 0;
+    this.bonusAp = 0;
+    this.bonusHp = 0;
+    this.bonusArmor = 0;
+    this.bonusMr = 0;
+    this.bonusMoveSpeed = 0;
+    this.bonusAttackSpeed = 0;
+    for (const id of this.ownedItemIds) {
+      const it = ITEM_BY_ID.get(id);
+      if (!it) continue;
+      this.bonusAd += it.bonusAd ?? 0;
+      this.bonusAp += it.bonusAp ?? 0;
+      this.bonusHp += it.bonusHp ?? 0;
+      this.bonusArmor += it.bonusArmor ?? 0;
+      this.bonusMr += it.bonusMr ?? 0;
+      this.bonusMoveSpeed += it.bonusMoveSpeed ?? 0;
+      this.bonusAttackSpeed += it.bonusAttackSpeed ?? 0;
+    }
   }
 
   public getAttackDamage(): number {
@@ -340,22 +369,43 @@ export class HeroEntity implements CombatUnit {
 
   public getSkillCooldown(slot: SkillSlot): number {
     const base = this.config.skills[slot].cooldown;
-    const rank = this.skillRanks[slot];
-    return Math.max(0.5, base * (1 - (rank - 1) * 0.08));
+    const rank = Math.max(1, this.skillRanks[slot]);
+    return Math.max(0.5, base * (1 - (rank - 1) * 0.09));
   }
 
-  public buyItem(item: ItemConfig): boolean {
-    if (this.ownedItemIds.length >= 6 || this.gold < item.cost) return false;
-    this.gold -= item.cost;
+  /** Buys an item with automatic Wild Rift component consumption & cost discounting! */
+  public buyItem(item: ItemConfig): { ok: boolean; spent: number; synthesized: boolean } {
+    const plan = resolveItemPurchase(item, this.ownedItemIds);
+    if (plan.finalSlotCount > 6 || this.gold < plan.effectiveCost) {
+      return { ok: false, spent: 0, synthesized: false };
+    }
+    this.gold -= plan.effectiveCost;
+    if (plan.consumedIndices.length > 0) {
+      const dropSet = new Set(plan.consumedIndices);
+      this.ownedItemIds = this.ownedItemIds.filter((_, idx) => !dropSet.has(idx));
+    }
     this.ownedItemIds.push(item.id);
-    this.bonusAd += item.bonusAd ?? 0;
-    this.bonusAp += item.bonusAp ?? 0;
-    this.bonusHp += item.bonusHp ?? 0;
-    this.bonusArmor += item.bonusArmor ?? 0;
-    this.bonusMoveSpeed += item.bonusMoveSpeed ?? 0;
-    this.bonusAttackSpeed += item.bonusAttackSpeed ?? 0;
+    this.recomputeItemBonuses();
     this.recomputeStats(false);
-    return true;
+    return { ok: true, spent: plan.effectiveCost, synthesized: plan.consumedIndices.length > 0 };
+  }
+
+  /** Sells owned item at slotIndex for 70% gold refund */
+  public sellItem(slotIndex: number): { ok: boolean; item?: ItemConfig; refund: number } {
+    if (slotIndex < 0 || slotIndex >= this.ownedItemIds.length) return { ok: false, refund: 0 };
+    const id = this.ownedItemIds[slotIndex];
+    const item = ITEM_BY_ID.get(id);
+    if (!item) return { ok: false, refund: 0 };
+    this.ownedItemIds.splice(slotIndex, 1);
+    const refund = getItemSellRefund(item);
+    this.gold += refund;
+    this.recomputeItemBonuses();
+    this.recomputeStats(false);
+    return { ok: true, item, refund };
+  }
+
+  public recordDamagedBy(attackerUid: string, nowSec: number): void {
+    this.damageContributors.set(attackerUid, nowSec);
   }
 
   public gainXp(amount: number): boolean {
@@ -373,10 +423,19 @@ export class HeroEntity implements CombatUnit {
     return leveled;
   }
 
-  public upgradeSkill(slot: SkillSlot): boolean {
+  /** Authentic Wild Rift skill gating: Q/W/E max 4 (step-gated by level), R unlocks at Lv.5 / Lv.9 / Lv.13 (max 3) */
+  public canUpgradeSkill(slot: SkillSlot): boolean {
     if (this.skillPoints <= 0) return false;
-    const maxRank = slot === 'R' ? 3 : 5;
-    if (this.skillRanks[slot] >= maxRank) return false;
+    if (slot === 'R') {
+      const maxUlt = this.level >= 13 ? 3 : this.level >= 9 ? 2 : this.level >= 5 ? 1 : 0;
+      return this.skillRanks.R < maxUlt;
+    }
+    const maxBasic = Math.min(4, Math.ceil(this.level / 2));
+    return this.skillRanks[slot] < maxBasic;
+  }
+
+  public upgradeSkill(slot: SkillSlot): boolean {
+    if (!this.canUpgradeSkill(slot)) return false;
     this.skillRanks[slot] += 1;
     this.skillPoints -= 1;
     return true;
@@ -517,11 +576,15 @@ export class HeroEntity implements CombatUnit {
     this.recallElapsed = 0;
   }
 
-  public triggerDeath(): void {
+  public triggerDeath(respawnSec = 8.0): void {
     this.alive = false;
     this.hp = 0;
     this.deaths += 1;
-    this.respawnTimer = 8.0;
+    this.killStreak = 0;
+    this.multiKillCount = 0;
+    this.multiKillTimer = 0;
+    this.damageContributors.clear();
+    this.respawnTimer = respawnSec;
     this.cancelRecall();
     this.clearChampionStates();
     this.statuses = [];
@@ -551,6 +614,7 @@ export class HeroEntity implements CombatUnit {
 
   public canCastSkill(slot: SkillSlot, ctx: CombatContext): boolean {
     if (!this.alive) return false;
+    if (this.skillRanks[slot] <= 0) return false;
     const cfg = this.config.skills[slot];
     if (cfg.isPassive) return false;
     if (this.isStunned() || this.isSilenced()) return false;
@@ -622,7 +686,7 @@ export class HeroEntity implements CombatUnit {
       cooldownTotal: this.getSkillCooldown(slot),
       cost: recast ? 0 : cfg.cost,
       canCast,
-      canLevelUp: this.skillPoints > 0 && this.skillRanks[slot] < (slot === 'R' ? 3 : 5),
+      canLevelUp: this.canUpgradeSkill(slot),
       recastActive: Boolean(recast),
       recastLabel: recast?.label,
       badgeText,
@@ -650,9 +714,13 @@ export class HeroEntity implements CombatUnit {
     const nearCam = this.isHuman || ctx.isNearCamera(this.position, 30);
     this.root.visible = nearCam;
 
-    // Summoner Spell cooldowns always tick even during respawn
+    // Summoner Spell cooldowns & multi-kill window always tick even during respawn
     if (this.summonerCooldowns.D > 0) this.summonerCooldowns.D = Math.max(0, this.summonerCooldowns.D - dt);
     if (this.summonerCooldowns.F > 0) this.summonerCooldowns.F = Math.max(0, this.summonerCooldowns.F - dt);
+    if (this.multiKillTimer > 0) {
+      this.multiKillTimer = Math.max(0, this.multiKillTimer - dt);
+      if (this.multiKillTimer <= 0) this.multiKillCount = 0;
+    }
 
     const ownFountain = ctx.getFountainPosition(this.team);
 

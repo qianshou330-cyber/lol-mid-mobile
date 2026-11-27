@@ -4,6 +4,7 @@ import {
   BLUE_TURRET_POS,
   CASTER_MINION_STATS,
   FIRST_WAVE_DELAY,
+  INHIBITOR_RESPAWN_SEC,
   LANE_DIR,
   LANE_PERP,
   MELEE_MINION_STATS,
@@ -11,6 +12,7 @@ import {
   RED_MINION_SPAWN,
   RED_TURRET_POS,
   SIEGE_MINION_STATS,
+  TURRET_PLATING_END_SEC,
   TURRET_STATS,
   WAVE_INTERVAL,
 } from '../config/constants';
@@ -195,6 +197,8 @@ export class TurretEntity extends BaseNpcUnit {
   public heroAggroOverride: CombatUnit | null = null;
   public attackCooldown = 0;
   public consecutiveHeroHits = 0;
+  public platesRemaining = 5;
+  public backdoorPopupCooldown = 0;
 
   constructor(spec: RiftStructureSpec, scene: THREE.Scene, theme: MapTheme = 'mid') {
     const visual = worldModelBank.createTurretVisual(spec.team, theme, spec.facingYaw);
@@ -213,6 +217,7 @@ export class TurretEntity extends BaseNpcUnit {
     });
     this.lane = spec.lane;
     this.tier = spec.tier;
+    this.platesRemaining = spec.tier === 1 ? 5 : 0;
     this.prereqAll = spec.prereqAll;
     this.prereqAnyDestroyed = spec.prereqAnyDestroyed;
     this.visual = visual;
@@ -284,6 +289,9 @@ export class TurretEntity extends BaseNpcUnit {
 
   public update(dt: number, ctx: CombatContext): void {
     this.syncDamageVisual(ctx);
+    if (this.backdoorPopupCooldown > 0) {
+      this.backdoorPopupCooldown = Math.max(0, this.backdoorPopupCooldown - dt);
+    }
     const nearCam = ctx.isNearCamera(this.position, 31);
     this.root.visible = nearCam;
 
@@ -420,6 +428,9 @@ export class CoreStructureEntity extends BaseNpcUnit {
   public readonly prereqAnyDestroyed?: string[];
   public readonly crystal: THREE.Object3D;
   private readonly shieldRing: THREE.Mesh;
+  public respawnTimer = 0;
+  public justRespawned = false;
+  public backdoorPopupCooldown = 0;
 
   constructor(spec: RiftStructureSpec, scene: THREE.Scene) {
     const vis =
@@ -462,14 +473,40 @@ export class CoreStructureEntity extends BaseNpcUnit {
     scene.add(this.shieldRing);
   }
 
+  public markDestroyed(): void {
+    this.alive = false;
+    this.hp = 0;
+    if (this.kind === 'inhibitor') {
+      this.respawnTimer = INHIBITOR_RESPAWN_SEC;
+    }
+  }
+
   public update(dt: number, ctx: CombatContext): void {
+    this.justRespawned = false;
+    if (this.backdoorPopupCooldown > 0) {
+      this.backdoorPopupCooldown = Math.max(0, this.backdoorPopupCooldown - dt);
+    }
+
+    if (!this.alive && this.kind === 'inhibitor' && this.respawnTimer > 0) {
+      this.respawnTimer -= dt;
+      if (this.respawnTimer <= 0) {
+        this.respawnTimer = 0;
+        this.alive = true;
+        this.hp = this.maxHp;
+        this.justRespawned = true;
+        if (ctx.isNearCamera(this.position, 40)) {
+          ctx.vfx.spawnRing(this.position, 0.6, 5.2, this.team === 'blue' ? 0x38bdf8 : 0xf43f5e, 0.6);
+        }
+      }
+    }
+
     const nearCam = ctx.isNearCamera(this.position, 32);
     this.root.visible = nearCam && this.alive;
     this.shieldRing.visible = nearCam && this.alive;
     if (!this.alive) return;
     if (nearCam) {
       this.crystal.rotation.y += dt * (this.kind === 'nexus' ? 1.8 : 1.3);
-      this.crystal.position.y = (this.kind === 'nexus' ? 4.65 : 2.65) + Math.sin(performance.now() * 0.003) * 0.14;
+      this.crystal.position.y = (this.kind === 'nexus' ? 4.55 : 2.65) + Math.sin(performance.now() * 0.003) * 0.14;
       const invuln = ctx.isStructureInvulnerable(this);
       (this.shieldRing.material as THREE.MeshBasicMaterial).opacity = invuln ? 0.52 : 0.16;
     }
@@ -499,6 +536,8 @@ export class MinionEntity extends BaseNpcUnit {
   private walkPhase = Math.random() * Math.PI * 2;
   private attackAnim = 0;
   private hitFlash = 0;
+  private aggroOverrideTarget: CombatUnit | null = null;
+  private aggroOverrideTimer = 0;
 
   constructor(
     uid: string,
@@ -556,6 +595,11 @@ export class MinionEntity extends BaseNpcUnit {
     this.visual.setHitFlash(1.0);
   }
 
+  public setChampionAggro(attacker: CombatUnit): void {
+    this.aggroOverrideTarget = attacker;
+    this.aggroOverrideTimer = 2.5;
+  }
+
   public update(dt: number, ctx: CombatContext): void {
     if (!this.alive) return;
     const nearCam = ctx.isNearCamera(this.position, 28);
@@ -563,6 +607,13 @@ export class MinionEntity extends BaseNpcUnit {
 
     this.tickStatuses(dt, ctx);
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    if (this.aggroOverrideTimer > 0) {
+      this.aggroOverrideTimer -= dt;
+      if (this.aggroOverrideTimer <= 0 || !this.aggroOverrideTarget?.alive || this.aggroOverrideTarget.isStealthed()) {
+        this.aggroOverrideTarget = null;
+        this.aggroOverrideTimer = 0;
+      }
+    }
     if (this.hitFlash > 0) {
       this.hitFlash = Math.max(0, this.hitFlash - dt * 5.5);
       if (nearCam) this.visual.setHitFlash(this.hitFlash);
@@ -585,26 +636,36 @@ export class MinionEntity extends BaseNpcUnit {
       }
     }
 
-    // Zero-allocation scan over cached enemy unit list (prioritizing minions -> summons -> structures -> heroes)
-    const enemies = ctx.getEnemyUnits(this.team);
+    // Zero-allocation scan over cached enemy unit list (prioritizing hero-aggro override -> minions -> summons -> structures -> heroes)
     let target: CombatUnit | null = null;
-    let bestScore = Infinity;
-    for (let i = 0; i < enemies.length; i++) {
-      const u = enemies[i];
-      if (!u.alive || u.isUntargetable() || u.isStealthed()) continue;
-      if (isStructureKind(u.kind) && ctx.isStructureInvulnerable(u)) continue;
-      const dx = u.position.x - this.position.x;
-      const dz = u.position.z - this.position.z;
-      const distSq = dx * dx + dz * dz;
-      const aggroR = isStructureKind(u.kind) ? 13.5 : 9.2;
-      if (distSq > aggroR * aggroR) continue;
-      const dist = Math.sqrt(distSq);
-      const prio =
-        u.kind === 'minion' ? 0 : u.kind === 'summon' ? 1 : isStructureKind(u.kind) ? 2.2 : 3.4;
-      const score = dist + prio * 1.4;
-      if (score < bestScore) {
-        bestScore = score;
-        target = u;
+    if (
+      this.aggroOverrideTarget &&
+      this.aggroOverrideTarget.alive &&
+      !this.aggroOverrideTarget.isStealthed() &&
+      !this.aggroOverrideTarget.isUntargetable() &&
+      this.aggroOverrideTarget.position.distanceTo(this.position) <= 9.5
+    ) {
+      target = this.aggroOverrideTarget;
+    } else {
+      const enemies = ctx.getEnemyUnits(this.team);
+      let bestScore = Infinity;
+      for (let i = 0; i < enemies.length; i++) {
+        const u = enemies[i];
+        if (!u.alive || u.isUntargetable() || u.isStealthed()) continue;
+        if (isStructureKind(u.kind) && ctx.isStructureInvulnerable(u)) continue;
+        const dx = u.position.x - this.position.x;
+        const dz = u.position.z - this.position.z;
+        const distSq = dx * dx + dz * dz;
+        const aggroR = isStructureKind(u.kind) ? 13.5 : 9.2;
+        if (distSq > aggroR * aggroR) continue;
+        const dist = Math.sqrt(distSq);
+        const prio =
+          u.kind === 'minion' ? 0 : u.kind === 'summon' ? 1 : isStructureKind(u.kind) ? 2.2 : 3.4;
+        const score = dist + prio * 1.4;
+        if (score < bestScore) {
+          bestScore = score;
+          target = u;
+        }
       }
     }
 
@@ -953,6 +1014,77 @@ export class BattlefieldManager {
         t.forceHeroAggro(attacker, ctx);
       }
     }
+  }
+
+  /** Authentic lane minion hero-protection aggro when an enemy hero attacks an allied hero */
+  public forceMinionHeroAggro(attacker: CombatUnit, victimPos: THREE.Vector3, victimTeam: Team): void {
+    const rSq = 7.8 * 7.8;
+    for (let i = 0; i < this.minions.length; i++) {
+      const m = this.minions[i];
+      if (!m.alive || m.team !== victimTeam) continue;
+      const dx = m.position.x - victimPos.x;
+      const dz = m.position.z - victimPos.z;
+      if (dx * dx + dz * dz <= rSq) {
+        m.setChampionAggro(attacker);
+      }
+    }
+  }
+
+  /** Wild Rift Backdoor Protection: true when no opposing minions or summons are within turret attack range */
+  public hasBackdoorProtection(structure: CombatUnit): boolean {
+    if (!isStructureKind(structure.kind)) return false;
+    const rangeSq = (TURRET_STATS.attackRange + 2.2) ** 2;
+    for (let i = 0; i < this.minions.length; i++) {
+      const m = this.minions[i];
+      if (!m.alive || m.team === structure.team) continue;
+      const dx = m.position.x - structure.position.x;
+      const dz = m.position.z - structure.position.z;
+      if (dx * dx + dz * dz <= rangeSq) return false;
+    }
+    for (let i = 0; i < this.summons.length; i++) {
+      const s = this.summons[i];
+      if (!s.alive || s.team === structure.team) continue;
+      const dx = s.position.x - structure.position.x;
+      const dz = s.position.z - structure.position.z;
+      if (dx * dx + dz * dz <= rangeSq) return false;
+    }
+    return true;
+  }
+
+  /** Checks how many Tier-1 outer turret plates shattered on HP drop during first 7 minutes (5 plates @ 80/60/40/20/0%) */
+  public consumeTurretPlates(turret: TurretEntity, elapsedSec: number): number {
+    if (turret.tier !== 1 || turret.platesRemaining <= 0 || elapsedSec > TURRET_PLATING_END_SEC) {
+      return 0;
+    }
+    const hpRatio = Math.max(0, turret.hp / Math.max(1, turret.maxHp));
+    const expectedRemaining = Math.ceil(hpRatio * 5);
+    if (expectedRemaining < turret.platesRemaining) {
+      const broken = turret.platesRemaining - expectedRemaining;
+      turret.platesRemaining = expectedRemaining;
+      return broken;
+    }
+    return 0;
+  }
+
+  public markStructureDestroyed(unit: CombatUnit): void {
+    const st = this.structureById.get(unit.uid);
+    if (st instanceof CoreStructureEntity) {
+      st.markDestroyed();
+    } else {
+      unit.alive = false;
+    }
+  }
+
+  public consumeRespawnedInhibitors(): CoreStructureEntity[] {
+    const out: CoreStructureEntity[] = [];
+    for (let i = 0; i < this.coreStructures.length; i++) {
+      const c = this.coreStructures[i];
+      if (c.justRespawned) {
+        c.justRespawned = false;
+        out.push(c);
+      }
+    }
+    return out;
   }
 
   public syncAllTurretVisuals(ctx: CombatContext): void {

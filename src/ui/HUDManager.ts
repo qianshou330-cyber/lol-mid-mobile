@@ -10,12 +10,25 @@ import {
   prefetchChampionMeta,
 } from '../assets/AssetManager';
 import { audioManager } from '../assets/AudioManager';
-import { SHOP_ITEMS } from '../config/items';
+import {
+  ITEM_BY_ID,
+  ITEM_CATEGORY_LABELS,
+  SHOP_ITEMS,
+  getItemSellRefund,
+  resolveItemPurchase,
+} from '../config/items';
 import { LANE_LABELS, ROLE_META } from '../config/riftMap';
 import { getHeroConfig } from '../heroes/heroRegistry';
 import type { TouchInputManager } from '../input/TouchInputManager';
 import type { Team } from '../types/combat';
-import type { HudSnapshot, ItemConfig, QualityLevel, ScoreboardEntry, SummonerSlot } from '../types/game';
+import type {
+  HudSnapshot,
+  ItemCategory,
+  ItemConfig,
+  QualityLevel,
+  ScoreboardEntry,
+  SummonerSlot,
+} from '../types/game';
 import type { HeroId, SkillSlot } from '../types/hero';
 import { MinimapOverlay } from './MinimapOverlay';
 
@@ -23,6 +36,8 @@ export interface HudCallbacks {
   onQualityCycle: (next: QualityLevel) => void;
   onUpgradeSkill: (slot: SkillSlot) => void;
   onBuyItem: (item: ItemConfig) => void;
+  onSellItem: (slotIndex: number) => void;
+  onToggleTargetLock: (uid: string | null) => void;
   onReturnSelect: () => void;
   onPlayAgain: () => void;
 }
@@ -34,8 +49,10 @@ const QUALITY_LABEL: Record<QualityLevel, string> = {
   high: '高',
 };
 
-const ITEM_BY_ID = new Map(SHOP_ITEMS.map((it) => [it.id, it]));
-const MIN_SHOP_COST = Math.min(...SHOP_ITEMS.map((it) => it.cost));
+const SVG_SOUND_ON = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 6.8a4.5 4.5 0 0 1 0 6.4M15.8 4.6a7.6 7.6 0 0 1 0 10.8" stroke-linecap="round"/></svg>`;
+const SVG_SOUND_OFF = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 7.5l4 5m0-5l-4 5" stroke-linecap="round"/></svg>`;
+const SVG_BACK = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 5L3 10l5 5M4 10h9.5a3.5 3.5 0 0 1 0 7H11" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const SVG_LIST = `<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke-linecap="round"/></svg>`;
 
 export class HUDManager {
   private readonly container: HTMLElement;
@@ -46,6 +63,7 @@ export class HUDManager {
   private lastPassiveReady = false;
   private announceTimer: number | null = null;
   private shopOpen = false;
+  private shopCategory: 'all' | ItemCategory = 'all';
   private scoreboardOpen = false;
   private minimapCollapsed = false;
   private lastSnap: HudSnapshot | null = null;
@@ -75,8 +93,10 @@ export class HUDManager {
   private elPassiveBtn!: HTMLButtonElement;
   private elPassiveImg!: HTMLImageElement;
   private elShopBtn!: HTMLButtonElement;
+  private elQuickBuyWrap!: HTMLElement;
   private elShopDrawer!: HTMLElement;
   private elShopGoldTag!: HTMLElement;
+  private elPortraitLocks!: HTMLElement;
   private elRespawn!: HTMLElement;
   private elRespawnSec!: HTMLElement;
   private elMatchEnd!: HTMLElement;
@@ -90,7 +110,9 @@ export class HUDManager {
     stackBadge: HTMLElement;
     costBadge: HTMLElement;
     lvlBtn: HTMLButtonElement;
+    rankRow: HTMLElement;
     lastIconKey: string;
+    lastRank: number;
   }> = {} as never;
 
   private summonerButtons: Record<SummonerSlot, {
@@ -122,47 +144,48 @@ export class HUDManager {
 
   private buildDom(): void {
     this.container.innerHTML = `
-      <!-- 左上角：英雄联盟手游布局官方三路小地图 + 快捷出装商店 -->
+      <!-- 左上角：英雄联盟手游布局官方三路小地图 + 泉水金币商店 + 一键快捷推荐出装 -->
       <div class="hud-topleft-cluster">
         <div id="hud-minimap-wrap" class="hud-minimap-wrap hud-interactive" title="点击收起/展开小地图">
           <canvas id="hud-minimap-canvas" width="144" height="144"></canvas>
           <span class="minimap-tag">小地图</span>
         </div>
-        <button id="btn-shop-toggle" class="shop-trigger-btn hud-interactive" type="button" title="打开出装商店">
-          <span class="shop-coin">⚔</span>
+        <button id="btn-shop-toggle" class="shop-trigger-btn hud-interactive" type="button" title="打开出装商店（仅泉水内/阵亡时可购买）">
+          <img class="shop-coin-img" src="./assets/ui/hud/gold.png" alt="G" />
           <span id="shop-gold-tag">500G</span>
         </button>
+        <div id="hud-quick-buy" class="hud-quick-buy hud-interactive"></div>
       </div>
       <div id="shop-drawer" class="shop-drawer hud-interactive hidden"></div>
 
-      <!-- 右上角：手游风格 5v5 战绩计时条（点击可展开 5v5 全员战绩） -->
+      <!-- 右上角：手游风格 5v5 战绩计时条（点击可展开 5v5 K/D/A 全员战绩） -->
       <div class="hud-topright-cluster">
-        <button id="btn-scoreboard" class="hud-score-cluster hud-interactive" type="button" title="点击查看 5v5 全员战绩面板">
+        <button id="btn-scoreboard" class="hud-score-cluster hud-interactive" type="button" title="点击查看 5v5 全员 K/D/A 战绩面板">
           <div class="score-kda">
             <span class="score-blue" id="hud-blue-kills">0</span>
             <span class="score-sep">:</span>
             <span class="score-red" id="hud-red-kills">0</span>
           </div>
           <span class="score-divider"></span>
-          <span class="score-cs" id="hud-cs">⚔ 0</span>
+          <span class="score-cs" id="hud-cs">0兵</span>
           <span class="score-divider"></span>
           <span class="score-time" id="hud-timer">00:00</span>
-          <span class="score-tab-hint">≡</span>
+          <span class="score-tab-hint">${SVG_LIST}</span>
         </button>
 
         <div class="hud-tools-cluster hud-interactive">
           <span class="hud-mini-chip fps-pill"><span id="hud-fps" class="fps-badge">60</span>FPS</span>
-          <button id="btn-quality" class="hud-mini-chip" type="button" title="切换画质档位">高</button>
-          <button id="btn-mute" class="hud-mini-chip icon-only" type="button" title="开关声音">🔊</button>
-          <button id="btn-back-select" class="hud-mini-chip icon-only" type="button" title="返回匹配大厅">↩</button>
+          <button id="btn-quality" class="hud-mini-chip" type="button" title="切换画质档位">画质:高</button>
+          <button id="btn-mute" class="hud-mini-chip icon-only" type="button" title="开关声音">${SVG_SOUND_ON}</button>
+          <button id="btn-back-select" class="hud-mini-chip icon-only" type="button" title="返回匹配大厅">${SVG_BACK}</button>
         </div>
       </div>
 
-      <!-- 5v5 实时战绩面板浮层 -->
+      <!-- 5v5 实时 K/D/A 战绩面板浮层 -->
       <div id="hud-scoreboard-modal" class="scoreboard-modal hud-interactive hidden"></div>
 
       <!-- 右上方取消施法区 -->
-      <div id="cancel-cast-zone" class="cancel-cast-zone">✕ 取消施法</div>
+      <div id="cancel-cast-zone" class="cancel-cast-zone">取消施法</div>
 
       <!-- 顶部中央无遮挡事件播报横幅 & 分路前往指引条 -->
       <div id="hud-announcer" class="hud-announcer"></div>
@@ -204,7 +227,10 @@ export class HUDManager {
         </div>
       </div>
 
-      <!-- 右下角：英雄联盟手游双弧技能轮盘 -->
+      <!-- 英雄联盟手游：敌方英雄头像锁敌栏（视野内14.5米显示） -->
+      <div id="hud-portrait-locks" class="hud-portrait-locks hud-interactive"></div>
+
+      <!-- 右下角：英雄联盟手游双弧技能轮盘 + 补兵/推塔三键 -->
       <div class="skill-wheel">
         <button id="btn-recall" class="btn-recall hud-interactive" type="button" title="回城 (B)">
           <img id="recall-icon-img" alt="回城" />
@@ -233,14 +259,24 @@ export class HUDManager {
               <div class="skill-cd-mask hidden" data-skill-cd="${slot}"></div>
               <span class="skill-cost-badge" data-skill-cost="${slot}"></span>
             </div>
+            <div class="skill-rank-dots" data-skill-ranks="${slot}"></div>
             <span class="skill-key-badge">${slot}</span>
             <span class="skill-stack-badge hidden" data-skill-stack="${slot}"></span>
-            <button class="skill-lvl-btn hidden" data-skill-lvl="${slot}" type="button">+</button>
+            <button class="skill-lvl-btn hidden" data-skill-lvl="${slot}" type="button" title="升级 ${slot}">+</button>
           </div>`,
           )
           .join('')}
 
-        <button id="btn-attack-main" class="btn-attack-main hud-interactive" type="button" title="普攻 (A / 空格)">
+        <!-- 手游三键普攻弧：主普攻 (A) + 补兵键 (X) + 推塔键 (C) -->
+        <button id="btn-attack-minion" class="btn-attack-sub btn-attack-minion hud-interactive" type="button" title="精准补兵 (X)">
+          <img src="./assets/ui/skills/attack_minion.png" alt="补兵" />
+          <span>补兵</span>
+        </button>
+        <button id="btn-attack-turret" class="btn-attack-sub btn-attack-turret hud-interactive" type="button" title="优先推塔 (C)">
+          <img src="./assets/ui/skills/attack_turret.png" alt="推塔" />
+          <span>推塔</span>
+        </button>
+        <button id="btn-attack-main" class="btn-attack-main hud-interactive" type="button" title="普攻英雄 (A / 空格)">
           <img id="attack-icon-img" class="attack-icon-img" alt="普攻" />
           <small>普攻</small>
           <span class="attack-key-badge">A</span>
@@ -250,29 +286,29 @@ export class HUDManager {
       <!-- 阵亡复活倒计时 -->
       <div id="respawn-banner" class="respawn-banner hidden">
         <div class="respawn-card">
-          <span>英雄已阵亡，复活倒计时</span>
+          <span>正在泉水复活（此时可打开商店买装）</span>
           <strong id="respawn-sec">8s</strong>
         </div>
       </div>
 
-      <!-- 胜负结算弹窗 -->
+      <!-- 胜利 / 失败结算浮层 -->
       <div id="match-end-overlay" class="match-end-overlay hidden"></div>
     `;
 
-    // Bind DOM refs
+    // Cache DOM handles
     this.elBlueKills = this.container.querySelector('#hud-blue-kills')!;
     this.elRedKills = this.container.querySelector('#hud-red-kills')!;
     this.elTimer = this.container.querySelector('#hud-timer')!;
     this.elCs = this.container.querySelector('#hud-cs')!;
     this.elFps = this.container.querySelector('#hud-fps')!;
-    this.elQualityBtn = this.container.querySelector('#btn-quality') as HTMLButtonElement;
-    this.elMuteBtn = this.container.querySelector('#btn-mute') as HTMLButtonElement;
+    this.elQualityBtn = this.container.querySelector('#btn-quality')!;
+    this.elMuteBtn = this.container.querySelector('#btn-mute')!;
     this.elAnnouncer = this.container.querySelector('#hud-announcer')!;
     this.elLaneGuide = this.container.querySelector('#hud-lane-guide')!;
     this.elScoreboardModal = this.container.querySelector('#hud-scoreboard-modal')!;
     this.elRecallWrap = this.container.querySelector('#recall-progress-wrap')!;
     this.elRecallFill = this.container.querySelector('#recall-progress-fill')!;
-    this.elVitalAvatar = this.container.querySelector('#vital-avatar') as HTMLImageElement;
+    this.elVitalAvatar = this.container.querySelector('#vital-avatar')!;
     this.elVitalLvl = this.container.querySelector('#vital-lvl')!;
     this.elVitalHpFill = this.container.querySelector('#vital-hp-fill')!;
     this.elVitalHpText = this.container.querySelector('#vital-hp-text')!;
@@ -281,17 +317,20 @@ export class HUDManager {
     this.elVitalXpFill = this.container.querySelector('#vital-xp-fill')!;
     this.elVitalStats = this.container.querySelector('#vital-stats')!;
     this.elVitalItems = this.container.querySelector('#vital-items')!;
-    this.elPassiveBtn = this.container.querySelector('#vital-passive-btn') as HTMLButtonElement;
-    this.elPassiveImg = this.container.querySelector('#vital-passive-img') as HTMLImageElement;
-    this.elShopBtn = this.container.querySelector('#btn-shop-toggle') as HTMLButtonElement;
+    this.elPassiveBtn = this.container.querySelector('#vital-passive-btn')!;
+    this.elPassiveImg = this.container.querySelector('#vital-passive-img')!;
+    this.elShopBtn = this.container.querySelector('#btn-shop-toggle')!;
+    this.elQuickBuyWrap = this.container.querySelector('#hud-quick-buy')!;
     this.elShopDrawer = this.container.querySelector('#shop-drawer')!;
     this.elShopGoldTag = this.container.querySelector('#shop-gold-tag')!;
+    this.elPortraitLocks = this.container.querySelector('#hud-portrait-locks')!;
     this.elRespawn = this.container.querySelector('#respawn-banner')!;
     this.elRespawnSec = this.container.querySelector('#respawn-sec')!;
     this.elMatchEnd = this.container.querySelector('#match-end-overlay')!;
     this.elMinimapWrap = this.container.querySelector('#hud-minimap-wrap')!;
     this.minimap = new MinimapOverlay(this.container.querySelector('#hud-minimap-canvas') as HTMLCanvasElement);
 
+    // Toggle 5v5 K/D/A Scoreboard modal with 0ms latency
     this.container.querySelector('#btn-scoreboard')!.addEventListener('click', () => {
       this.scoreboardOpen = !this.scoreboardOpen;
       this.elScoreboardModal.classList.toggle('hidden', !this.scoreboardOpen);
@@ -325,10 +364,12 @@ export class HUDManager {
       this.showAnnouncement(`被动 · ${hero.passive.name}：${hero.passive.desc}`, 'gold');
     });
 
-    // Wire TouchInputManager controls
+    // Wire TouchInputManager controls (including 3-button Wild Rift attack arc!)
     const cancelZone = this.container.querySelector('#cancel-cast-zone') as HTMLElement;
     this.touchInput.setCancelZoneElement(cancelZone);
-    this.touchInput.bindAttackButton(this.container.querySelector('#btn-attack-main')!);
+    this.touchInput.bindAttackButton(this.container.querySelector('#btn-attack-main')!, 'hero');
+    this.touchInput.bindAttackButton(this.container.querySelector('#btn-attack-minion')!, 'minion');
+    this.touchInput.bindAttackButton(this.container.querySelector('#btn-attack-turret')!, 'turret');
     this.touchInput.bindRecallButton(this.container.querySelector('#btn-recall')!);
 
     for (const slot of ['D', 'F'] as SummonerSlot[]) {
@@ -346,8 +387,19 @@ export class HUDManager {
       const stackBadge = btn.querySelector(`[data-skill-stack='${slot}']`) as HTMLElement;
       const costBadge = btn.querySelector(`[data-skill-cost='${slot}']`) as HTMLElement;
       const lvlBtn = btn.querySelector(`[data-skill-lvl='${slot}']`) as HTMLButtonElement;
+      const rankRow = btn.querySelector(`[data-skill-ranks='${slot}']`) as HTMLElement;
 
-      this.skillButtons[slot] = { btn, icon, cdMask, stackBadge, costBadge, lvlBtn, lastIconKey: '' };
+      this.skillButtons[slot] = {
+        btn,
+        icon,
+        cdMask,
+        stackBadge,
+        costBadge,
+        lvlBtn,
+        rankRow,
+        lastIconKey: '',
+        lastRank: -1,
+      };
       this.touchInput.bindSkillButton(btn, slot);
 
       lvlBtn.addEventListener('click', (e) => {
@@ -356,7 +408,7 @@ export class HUDManager {
       });
     }
 
-    // Wire clean top-right utility buttons
+    // Wire top-right utility buttons
     this.container.querySelector('#btn-back-select')!.addEventListener('click', () => {
       audioManager.playSfx('ui_click');
       this.callbacks.onReturnSelect();
@@ -371,47 +423,120 @@ export class HUDManager {
 
     this.elMuteBtn.addEventListener('click', () => {
       const muted = audioManager.toggleMute();
-      this.elMuteBtn.textContent = muted ? '🔇' : '🔊';
+      this.elMuteBtn.innerHTML = muted ? SVG_SOUND_OFF : SVG_SOUND_ON;
     });
 
     this.elShopBtn.addEventListener('click', () => {
       this.shopOpen = !this.shopOpen;
       this.elShopDrawer.classList.toggle('hidden', !this.shopOpen);
+      if (this.shopOpen && this.lastSnap) {
+        this.renderShopDrawer(this.lastSnap);
+      }
+      audioManager.playSfx('ui_click');
+    });
+  }
+
+  private renderShopDrawer(snap: HudSnapshot): void {
+    const cats: ('all' | ItemCategory)[] = ['all', 'physical', 'magic', 'defense', 'boots'];
+    const filtered =
+      this.shopCategory === 'all'
+        ? SHOP_ITEMS
+        : SHOP_ITEMS.filter((it) => it.category === this.shopCategory);
+
+    // Order recommended items first on 'all' tab
+    const recSet = new Set(snap.recommendedItemIds);
+    const itemsSorted = [...filtered].sort((a, b) => {
+      const ra = recSet.has(a.id) ? 0 : 1;
+      const rb = recSet.has(b.id) ? 0 : 1;
+      if (this.shopCategory === 'all' && ra !== rb) return ra - rb;
+      return a.tier === b.tier ? a.cost - b.cost : a.tier - b.tier;
+    });
+
+    const ownedHtml =
+      snap.ownedItemIds.length > 0
+        ? `<div class="shop-owned-bar">
+            <span class="shop-owned-label">已购(点卖70%)</span>
+            <div class="shop-owned-list">
+              ${snap.ownedItemIds
+                .map((id, idx) => {
+                  const it = ITEM_BY_ID.get(id);
+                  if (!it) return '';
+                  const refund = getItemSellRefund(it);
+                  return `<button type="button" class="shop-owned-slot" data-sell-idx="${idx}" title="点击出售 ${it.name} (+${refund}G)">
+                    <img src="${it.localIconPath}" alt="${it.name}" />
+                    <span>+${refund}</span>
+                  </button>`;
+                })
+                .join('')}
+            </div>
+          </div>`
+        : '';
+
+    this.elShopDrawer.innerHTML = `
+      <div class="shop-drawer-top">
+        <div class="shop-fountain-notice ${snap.canUseShop ? 'ok' : 'locked'}">
+          ${snap.canUseShop ? '泉水商店已开启 · 支持小件抵扣合成与 70% 卖装' : '需回城至己方泉水（或阵亡期间）购买/出售装备'}
+        </div>
+        <button type="button" class="shop-close-btn" id="btn-close-shop">✕</button>
+      </div>
+      <div class="shop-tabs">
+        ${cats
+          .map(
+            (cat) =>
+              `<button type="button" class="shop-tab ${this.shopCategory === cat ? 'active' : ''}" data-cat="${cat}">${ITEM_CATEGORY_LABELS[cat]}</button>`,
+          )
+          .join('')}
+      </div>
+      ${ownedHtml}
+      <div class="shop-items-scroll">
+        ${itemsSorted
+          .map((item) => {
+            const plan = resolveItemPurchase(item, snap.ownedItemIds);
+            const canAfford = snap.canUseShop && snap.gold >= plan.effectiveCost && plan.finalSlotCount <= 6;
+            const isSynth = plan.consumedIndices.length > 0;
+            const isRec = recSet.has(item.id);
+            return `
+              <button type="button" class="shop-item-row ${canAfford ? '' : 'unaffordable'} ${isRec ? 'recommended' : ''}" data-buy-id="${item.id}">
+                <img src="${item.localIconPath}" alt="${item.name}" />
+                <div class="shop-item-info">
+                  <div class="shop-item-name">
+                    <span>${item.name}${isSynth ? '<em class="shop-synth-tag">合成</em>' : isRec ? '<em class="shop-rec-tag">推荐</em>' : ''}</span>
+                    <span class="shop-item-cost">${plan.effectiveCost}G</span>
+                  </div>
+                  <div class="shop-item-stats">${item.shortStats}</div>
+                </div>
+              </button>`;
+          })
+          .join('')}
+      </div>
+    `;
+
+    this.elShopDrawer.querySelector('#btn-close-shop')?.addEventListener('click', () => {
+      this.shopOpen = false;
+      this.elShopDrawer.classList.add('hidden');
       audioManager.playSfx('ui_click');
     });
 
-    this.buildShopItems();
-  }
-
-  private buildShopItems(): void {
-    this.elShopDrawer.innerHTML = '';
-    for (const item of SHOP_ITEMS) {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'shop-item-row';
-      row.dataset.itemId = item.id;
-      row.dataset.cost = String(item.cost);
-
-      const img = document.createElement('img');
-      img.alt = item.name;
-      bindImageWithFallback(img, getItemIconCandidates(item));
-
-      const info = document.createElement('div');
-      info.className = 'shop-item-info';
-      info.innerHTML = `
-        <div class="shop-item-name">
-          <span>${item.name}</span>
-          <span class="shop-item-cost">${item.cost}G</span>
-        </div>
-        <div class="shop-item-stats">${item.shortStats}</div>
-      `;
-
-      row.append(img, info);
-      row.addEventListener('click', () => {
-        this.callbacks.onBuyItem(item);
+    this.elShopDrawer.querySelectorAll<HTMLButtonElement>('.shop-tab[data-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.shopCategory = btn.dataset.cat as 'all' | ItemCategory;
+        audioManager.playSfx('ui_click');
+        if (this.lastSnap) this.renderShopDrawer(this.lastSnap);
       });
-      this.elShopDrawer.appendChild(row);
-    }
+    });
+
+    this.elShopDrawer.querySelectorAll<HTMLButtonElement>('.shop-owned-slot[data-sell-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.callbacks.onSellItem(Number(btn.dataset.sellIdx));
+      });
+    });
+
+    this.elShopDrawer.querySelectorAll<HTMLButtonElement>('.shop-item-row[data-buy-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const it = ITEM_BY_ID.get(btn.dataset.buyId!);
+        if (it) this.callbacks.onBuyItem(it);
+      });
+    });
   }
 
   public syncHeroIcons(heroId: HeroId): void {
@@ -436,7 +561,10 @@ export class HUDManager {
     timer: '',
     cs: -1,
     gold: -1,
-    canBuy: false,
+    canShop: false,
+    quickBuyKey: '',
+    shopKey: '',
+    portraitKey: '',
     fps: -1,
     quality: '',
     level: -1,
@@ -460,14 +588,14 @@ export class HUDManager {
     const hero = getHeroConfig(snap.playerHeroId);
     const c = this.hudCache;
 
-    // Passive empowered state icon (e.g. Annie 4-stack Pyromania, Darius Noxian Might)
+    // Passive empowered state icon
     if (snap.passiveReady !== this.lastPassiveReady) {
       this.lastPassiveReady = snap.passiveReady;
       this.elPassiveBtn.classList.toggle('ready', snap.passiveReady);
       bindImageWithFallback(this.elPassiveImg, getPassiveIconCandidates(hero, snap.passiveReady));
     }
 
-    // Minimap update throttled to ~6-10Hz with cached offscreen backdrop blit
+    // Minimap update throttled cleanly with cached offscreen backdrop & hero portraits
     if (!this.minimapCollapsed) {
       c.minimapTick = (c.minimapTick + 1) % 2;
       if (c.minimapTick === 1) {
@@ -484,7 +612,7 @@ export class HUDManager {
       this.elLaneGuide.classList.toggle('hidden', !snap.laneGuideActive);
     }
 
-    // Live 5v5 Scoreboard Modal (only updated when opened)
+    // Live 5v5 K/D/A Scoreboard Modal (only updated when opened)
     if (this.scoreboardOpen) {
       this.renderScoreboardModal(snap);
     }
@@ -506,17 +634,90 @@ export class HUDManager {
     }
     if (snap.cs !== c.cs) {
       c.cs = snap.cs;
-      this.elCs.textContent = `⚔ ${snap.cs}`;
+      this.elCs.textContent = `${snap.cs}兵`;
     }
     if (snap.gold !== c.gold) {
       c.gold = snap.gold;
       this.elShopGoldTag.textContent = `${snap.gold}G`;
     }
-    const canBuy = snap.gold >= MIN_SHOP_COST && snap.ownedItemIds.length < 6;
-    if (canBuy !== c.canBuy) {
-      c.canBuy = canBuy;
-      this.elShopBtn.classList.toggle('can-buy', canBuy);
+
+    // Shop button fountain glow + Wild Rift top-left 1-tap Quick-Buy Recommended Items!
+    const affordableQuickIds = snap.canUseShop
+      ? snap.recommendedItemIds.filter((id) => {
+          const it = ITEM_BY_ID.get(id);
+          if (!it) return false;
+          const plan = resolveItemPurchase(it, snap.ownedItemIds);
+          return snap.gold >= plan.effectiveCost && plan.finalSlotCount <= 6;
+        })
+      : [];
+
+    const canBuyGlow = snap.canUseShop && affordableQuickIds.length > 0;
+    if (canBuyGlow !== c.canShop) {
+      c.canShop = canBuyGlow;
+      this.elShopBtn.classList.toggle('can-buy', canBuyGlow);
     }
+    this.elShopBtn.classList.toggle('outside-fountain', !snap.canUseShop);
+
+    const qbKey = `${snap.canUseShop}|${affordableQuickIds.join(',')}|${snap.ownedItemIds.join(',')}`;
+    if (qbKey !== c.quickBuyKey) {
+      c.quickBuyKey = qbKey;
+      this.elQuickBuyWrap.innerHTML = '';
+      for (const id of affordableQuickIds) {
+        const it = ITEM_BY_ID.get(id);
+        if (!it) continue;
+        const plan = resolveItemPurchase(it, snap.ownedItemIds);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'quick-buy-pill';
+        btn.title = `一键${plan.consumedIndices.length > 0 ? '合成' : '购买'} ${it.name} (${plan.effectiveCost}G)`;
+        btn.innerHTML = `
+          <img src="${it.localIconPath}" alt="${it.name}" />
+          <div class="qb-meta">
+            <b>${it.name}</b>
+            <small>${plan.effectiveCost}G</small>
+          </div>
+        `;
+        btn.addEventListener('click', () => this.callbacks.onBuyItem(it));
+        this.elQuickBuyWrap.appendChild(btn);
+      }
+    }
+
+    // Refresh open Shop Drawer whenever gold, fountain state, or owned items change
+    if (this.shopOpen) {
+      const sKey = `${snap.canUseShop}|${Math.floor(snap.gold / 25)}|${snap.ownedItemIds.join(',')}|${this.shopCategory}`;
+      if (sKey !== c.shopKey) {
+        c.shopKey = sKey;
+        this.renderShopDrawer(snap);
+      }
+    }
+
+    // Wild Rift Enemy Champion Portrait Lock Column
+    const pKey = snap.nearbyEnemyPortraits
+      .map((p) => `${p.uid}:${Math.round(p.hpRatio * 20)}:${p.locked ? 1 : 0}`)
+      .join('|');
+    if (pKey !== c.portraitKey) {
+      c.portraitKey = pKey;
+      this.elPortraitLocks.innerHTML = '';
+      for (const ep of snap.nearbyEnemyPortraits) {
+        const cfg = getHeroConfig(ep.heroId);
+        const avatarSrc = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `portrait-lock-btn ${ep.locked ? 'locked' : ''}`;
+        btn.title = `${ep.locked ? '取消锁定' : '锁定攻击'} ${ep.name}`;
+        btn.innerHTML = `
+          <img src="${avatarSrc}" alt="${ep.name}" />
+          <span class="portrait-hp-track"><i style="width:${(ep.hpRatio * 100).toFixed(0)}%"></i></span>
+          ${ep.locked ? '<em class="portrait-lock-tag">锁定</em>' : ''}
+        `;
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          this.callbacks.onToggleTargetLock(ep.uid);
+        });
+        this.elPortraitLocks.appendChild(btn);
+      }
+    }
+
     if (snap.fps !== c.fps) {
       c.fps = snap.fps;
       this.elFps.textContent = String(snap.fps);
@@ -631,12 +832,23 @@ export class HUDManager {
       }
     }
 
-    // Skills (including dynamic official recast / state icons!)
+    // Skills (authentic Wild Rift Rank-0 locked state, rank pips, & pulsing official Riot upgrade button!)
     for (const slot of ['Q', 'W', 'E', 'R'] as SkillSlot[]) {
       const st = snap.skills[slot];
       const ui = this.skillButtons[slot];
+      const unlearned = st.rank <= 0;
+      ui.btn.classList.toggle('unlearned', unlearned);
       ui.btn.classList.toggle('recast', st.recastActive);
-      ui.btn.classList.toggle('disabled', !st.canCast && !st.isPassive);
+      ui.btn.classList.toggle('disabled', unlearned || (!st.canCast && !st.isPassive));
+
+      if (ui.lastRank !== st.rank) {
+        ui.lastRank = st.rank;
+        const maxDots = slot === 'R' ? 3 : 4;
+        ui.rankRow.innerHTML = Array.from(
+          { length: maxDots },
+          (_, i) => `<i class="skill-rank-dot ${i < st.rank ? 'filled' : ''}"></i>`,
+        ).join('');
+      }
 
       const desiredIconKey = st.dynamicIconPath ?? 'base';
       if (ui.lastIconKey !== desiredIconKey) {
@@ -648,7 +860,11 @@ export class HUDManager {
         }
       }
 
-      if (st.cooldownRemaining > 0.05) {
+      if (unlearned) {
+        ui.cdMask.classList.remove('hidden');
+        const lockLabel = slot === 'R' ? 'Lv.5' : '未学';
+        if (ui.cdMask.textContent !== lockLabel) ui.cdMask.textContent = lockLabel;
+      } else if (st.cooldownRemaining > 0.05) {
         ui.cdMask.classList.remove('hidden');
         const cdStr =
           st.cooldownRemaining >= 10
@@ -660,24 +876,16 @@ export class HUDManager {
       }
 
       const tag = st.recastActive ? st.recastLabel : st.badgeText;
-      if (tag) {
+      if (tag && !unlearned) {
         ui.stackBadge.classList.remove('hidden');
         if (ui.stackBadge.textContent !== tag) ui.stackBadge.textContent = tag;
       } else if (!ui.stackBadge.classList.contains('hidden')) {
         ui.stackBadge.classList.add('hidden');
       }
 
-      const costStr = st.cost > 0 ? String(st.cost) : st.isPassive ? '被动' : '';
+      const costStr = !unlearned && st.cost > 0 ? String(st.cost) : st.isPassive ? '被动' : '';
       if (ui.costBadge.textContent !== costStr) ui.costBadge.textContent = costStr;
       ui.lvlBtn.classList.toggle('hidden', !st.canLevelUp);
-    }
-
-    // Shop affordability
-    if (this.shopOpen) {
-      this.elShopDrawer.querySelectorAll<HTMLElement>('.shop-item-row').forEach((row) => {
-        const cost = Number(row.dataset.cost || 0);
-        row.classList.toggle('unaffordable', snap.gold < cost || snap.ownedItemIds.length >= 6);
-      });
     }
 
     // Respawn countdown
@@ -705,7 +913,7 @@ export class HUDManager {
             <b>${cfg.name}${entry.isPlayer ? ' (你)' : ''}</b>
             <small>Lv.${entry.level} · ${entry.displayName}</small>
           </div>
-          <span class="sb-kda">${entry.kills}/${entry.deaths}</span>
+          <span class="sb-kda" title="击杀/阵亡/助攻">${entry.kills}/${entry.deaths}/${entry.assists}</span>
           <span class="sb-cs">${entry.cs}兵</span>
           <span class="sb-gold">${entry.gold}G</span>
         </div>`;
@@ -714,7 +922,7 @@ export class HUDManager {
     this.elScoreboardModal.innerHTML = `
       <div class="sb-header">
         <span class="sb-team-title blue">蓝方我队 (${snap.blueKills})</span>
-        <span class="sb-vs">5V5 实时战绩</span>
+        <span class="sb-vs">5V5 实时战绩 (K/D/A)</span>
         <span class="sb-team-title red">红方敌队 (${snap.redKills})</span>
         <button id="btn-close-sb" class="sb-close" type="button">✕</button>
       </div>
@@ -758,7 +966,7 @@ export class HUDManager {
         </p>
         <div class="match-end-stats">
           <div>团队击杀<strong>${snap.blueKills} : ${snap.redKills}</strong></div>
-          <div>个人战绩<strong>${snap.playerKills} / ${snap.playerDeaths}</strong></div>
+          <div>个人 KDA<strong>${snap.playerKills}/${snap.playerDeaths}/${snap.playerAssists}</strong></div>
           <div>补刀数<strong>${snap.cs}</strong></div>
           <div>总经济<strong>${snap.gold}G</strong></div>
         </div>

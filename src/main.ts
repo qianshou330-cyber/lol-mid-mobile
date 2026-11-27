@@ -68,7 +68,7 @@ async function bootstrap(): Promise<void> {
   const touchInput = new TouchInputManager({
     onFirstGesture: () => audioManager.unlock(),
     onMoveVector: (dx, dz) => world.setPlayerMove(dx, dz),
-    onAutoAttackStart: () => world.setHoldingAutoAttack(true),
+    onAutoAttackStart: (mode) => world.setHoldingAutoAttack(true, mode),
     onAutoAttackEnd: () => world.setHoldingAutoAttack(false),
     onRecallTap: () => world.triggerPlayerRecall(),
     onSkillAimStart: (slot, aim) => world.handleSkillAimUpdate(slot, aim),
@@ -84,7 +84,7 @@ async function bootstrap(): Promise<void> {
     onMoveVector: (dx, dz) => world.setPlayerMove(dx, dz),
     onSkillCast: (slot, pt) => world.handleDesktopSkillCast(slot, pt),
     onSummonerCast: (slot, pt) => world.handleDesktopSummonerCast(slot, pt),
-    onAutoAttack: () => world.triggerPlayerAutoAttack(),
+    onAutoAttack: (mode) => world.triggerPlayerAutoAttack(mode),
     onRecall: () => world.triggerPlayerRecall(),
   });
 
@@ -140,6 +140,12 @@ async function bootstrap(): Promise<void> {
     onUpgradeSkill: (slot) => world.upgradePlayerSkill(slot),
     onBuyItem: (item) => {
       world.buyPlayerItem(item);
+    },
+    onSellItem: (slotIndex) => {
+      world.sellPlayerItem(slotIndex);
+    },
+    onToggleTargetLock: (uid) => {
+      world.togglePlayerTargetLock(uid);
     },
     onReturnSelect: () => {
       touchInput.setEnabled(false);

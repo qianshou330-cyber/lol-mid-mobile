@@ -20,10 +20,17 @@ export interface QualityPreset {
   antialias: boolean;
 }
 
+export type ItemCategory = 'physical' | 'magic' | 'defense' | 'boots';
+
+export type AttackTargetMode = 'hero' | 'minion' | 'turret';
+
 export interface ItemConfig {
   id: string;
   name: string;
   cost: number;
+  category: ItemCategory;
+  tier: 1 | 2;
+  buildsFrom?: string[];
   ddragonItemId: string;
   localIconPath: string;
   shortStats: string;
@@ -31,8 +38,17 @@ export interface ItemConfig {
   bonusAp?: number;
   bonusHp?: number;
   bonusArmor?: number;
+  bonusMr?: number;
   bonusMoveSpeed?: number;
   bonusAttackSpeed?: number;
+}
+
+export interface LockedTargetPortrait {
+  uid: string;
+  heroId: HeroId;
+  name: string;
+  hpRatio: number;
+  locked: boolean;
 }
 
 export interface SkillHudState {
@@ -58,6 +74,7 @@ export interface MinimapUnitDot {
   team: Team;
   kind: 'hero' | 'turret' | 'inhibitor' | 'nexus' | 'minion';
   isPlayer?: boolean;
+  heroId?: HeroId;
 }
 
 export type SummonerSpellId = 'flash' | 'ignite' | 'heal';
@@ -96,6 +113,7 @@ export interface ScoreboardEntry {
   level: number;
   kills: number;
   deaths: number;
+  assists: number;
   cs: number;
   gold: number;
   alive: boolean;
@@ -108,6 +126,7 @@ export interface HudSnapshot {
   redKills: number;
   playerKills: number;
   playerDeaths: number;
+  playerAssists: number;
   cs: number;
   gold: number;
   level: number;
@@ -123,6 +142,7 @@ export interface HudSnapshot {
   ap: number;
   moveSpeed: number;
   armor: number;
+  canUseShop: boolean;
   recalling: boolean;
   recallProgress: number;
   respawnRemaining: number;
@@ -136,6 +156,9 @@ export interface HudSnapshot {
   skills: Record<SkillSlot, SkillHudState>;
   summoners: Record<SummonerSlot, SummonerHudState>;
   ownedItemIds: string[];
+  recommendedItemIds: string[];
+  lockedTargetUid: string | null;
+  nearbyEnemyPortraits: LockedTargetPortrait[];
   minimapUnits: MinimapUnitDot[];
   scoreboard: ScoreboardEntry[];
   fps: number;

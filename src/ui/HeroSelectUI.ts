@@ -235,7 +235,7 @@ export class HeroSelectUI {
       if (this.matchFoundCount >= targetPlayers) {
         this.clearTimers();
         this.phase = 'match_found';
-        audioManager.playSfx('level_up');
+        audioManager.playSfx('match_found');
         this.rebuildRoster();
         this.render();
       }
@@ -244,7 +244,7 @@ export class HeroSelectUI {
 
   private enterDraftPhase(): void {
     this.clearTimers();
-    audioManager.playSfx('skill_shield');
+    audioManager.playSfx('match_accept');
     this.phase = 'draft';
     this.rebuildRoster();
     this.render();
@@ -347,7 +347,8 @@ export class HeroSelectUI {
 
           <div class="lobby-cta-wrap">
             <button id="btn-find-match" type="button" class="hex-btn primary lobby-find-btn">
-              ⚔ 开始匹配对局
+              <img class="lobby-cta-icon" src="./assets/ui/skills/attack.png" alt="" />
+              <span>开始匹配对局</span>
             </button>
             <button id="btn-direct-draft" type="button" class="hex-btn ghost lobby-skip-btn">
               快速选人
@@ -362,7 +363,7 @@ export class HeroSelectUI {
         <div class="match-queue-overlay">
           <div class="match-queue-card ${this.phase === 'match_found' ? 'found' : ''}">
             <div class="match-queue-emblem">
-              <span>${this.phase === 'match_found' ? '⚔' : '◎'}</span>
+              <img class="match-emblem-icon" src="${this.phase === 'match_found' ? './assets/ui/skills/attack.png' : './assets/ui/minimap/nexus.png'}" alt="" />
             </div>
             <h2>${this.phase === 'match_found' ? '匹配成功！全员已就位' : '正在匹配队友与对手...'}</h2>
             <p class="queue-sub">

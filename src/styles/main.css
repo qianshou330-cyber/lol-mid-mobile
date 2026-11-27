@@ -519,22 +519,95 @@ body {
   box-shadow: 0 0 12px rgba(10, 200, 185, 0.55);
 }
 
+.shop-trigger-btn.outside-fountain {
+  border-color: rgba(148, 163, 184, 0.45);
+  opacity: 0.82;
+}
+
 .shop-trigger-btn:active {
   transform: scale(0.95);
 }
 
-.shop-coin {
-  font-size: 11px;
+.shop-coin-img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
+/* Wild Rift Top-Left 1-Tap Quick-Buy Recommended Strip (visible inside Fountain / while respawning) */
+.hud-quick-buy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 112px;
+}
+
+.hud-quick-buy:empty {
+  display: none;
+}
+
+.quick-buy-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px 3px 3px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(16, 44, 68, 0.94), rgba(9, 22, 42, 0.92));
+  border: 1.5px solid var(--hex-cyan);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.58), 0 0 8px rgba(10, 200, 185, 0.34);
   color: var(--hex-gold-bright);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.1s ease, border-color 0.15s ease;
+}
+
+.quick-buy-pill:active {
+  transform: scale(0.94);
+  border-color: #fff;
+}
+
+.quick-buy-pill img {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid var(--hex-gold);
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+}
+
+.qb-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.qb-meta b {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--hex-gold-bright);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qb-meta small {
+  font-size: 8.5px;
+  font-weight: 900;
+  color: #facc15;
+  font-variant-numeric: tabular-nums;
 }
 
 .shop-drawer {
   position: absolute;
   left: calc(114px + var(--safe-left));
   top: calc(8px + var(--safe-top));
-  width: 248px;
-  max-height: calc(100dvh - 86px);
-  overflow-y: auto;
+  width: 292px;
+  max-height: calc(100dvh - 80px);
+  overflow: hidden;
   background: rgba(9, 20, 40, 0.96);
   border: 1.5px solid var(--hex-gold);
   border-radius: 8px;
@@ -542,9 +615,155 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72);
-  touch-action: pan-y;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.78);
   z-index: 35;
+}
+
+.shop-drawer-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.shop-fountain-notice {
+  flex: 1;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 4px 7px;
+  border-radius: 5px;
+  line-height: 1.25;
+}
+
+.shop-fountain-notice.ok {
+  background: rgba(10, 200, 185, 0.16);
+  border: 1px solid rgba(10, 200, 185, 0.55);
+  color: #7ef9ec;
+}
+
+.shop-fountain-notice.locked {
+  background: rgba(232, 64, 87, 0.18);
+  border: 1px solid rgba(232, 64, 87, 0.55);
+  color: #fecdd3;
+}
+
+.shop-close-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(200, 170, 110, 0.55);
+  background: rgba(15, 29, 52, 0.92);
+  color: var(--hex-gold-bright);
+  font-size: 10px;
+  font-weight: 900;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.shop-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.shop-tab {
+  padding: 4px 2px;
+  border-radius: 4px;
+  border: 1px solid rgba(200, 170, 110, 0.32);
+  background: rgba(14, 28, 52, 0.84);
+  color: var(--hex-muted);
+  font-size: 9.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.shop-tab.active {
+  background: var(--hex-gold);
+  border-color: var(--hex-gold-bright);
+  color: #091428;
+}
+
+.shop-owned-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  background: rgba(13, 27, 48, 0.92);
+  border: 1px solid rgba(200, 170, 110, 0.38);
+  flex-shrink: 0;
+}
+
+.shop-owned-label {
+  font-size: 8.5px;
+  font-weight: 800;
+  color: var(--hex-muted);
+  white-space: nowrap;
+}
+
+.shop-owned-list {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.shop-owned-slot {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid var(--hex-gold);
+  background: #091428;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.shop-owned-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.shop-owned-slot span {
+  position: absolute;
+  inset: auto 0 0 0;
+  background: rgba(9, 20, 40, 0.88);
+  color: #facc15;
+  font-size: 7px;
+  font-weight: 900;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.shop-items-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 3px;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(200, 170, 110, 0.55) rgba(9, 20, 40, 0.45);
+}
+
+.shop-items-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.shop-items-scroll::-webkit-scrollbar-track {
+  background: rgba(9, 20, 40, 0.5);
+  border-radius: 3px;
+}
+
+.shop-items-scroll::-webkit-scrollbar-thumb {
+  background: rgba(200, 170, 110, 0.55);
+  border-radius: 3px;
 }
 
 .shop-item-row {
@@ -552,12 +771,16 @@ body {
   align-items: center;
   gap: 8px;
   padding: 5px;
-  background: rgba(20, 36, 62, 0.75);
+  background: rgba(20, 36, 62, 0.78);
   border: 1px solid rgba(200, 170, 110, 0.35);
   border-radius: 6px;
   cursor: pointer;
   color: var(--hex-gold-bright);
   text-align: left;
+}
+
+.shop-item-row.recommended {
+  border-color: rgba(10, 200, 185, 0.58);
 }
 
 .shop-item-row.unaffordable {
@@ -582,9 +805,35 @@ body {
   font-weight: 800;
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 4px;
 }
 
-.shop-item-cost { color: #facc15; }
+.shop-synth-tag,
+.shop-rec-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-style: normal;
+  font-size: 8px;
+  font-weight: 900;
+  vertical-align: middle;
+}
+
+.shop-synth-tag {
+  background: rgba(10, 200, 185, 0.24);
+  color: #5eead4;
+  border: 1px solid rgba(10, 200, 185, 0.55);
+}
+
+.shop-rec-tag {
+  background: rgba(250, 204, 21, 0.22);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.48);
+}
+
+.shop-item-cost { color: #facc15; font-variant-numeric: tabular-nums; }
 .shop-item-stats { font-size: 9px; color: var(--hex-muted); margin-top: 2px; }
 
 /* ===== Wild Rift Mobile Top-Right: Scoreboard + Compact System Strip (NO Hero Switcher) ===== */
@@ -822,7 +1071,7 @@ body {
   text-overflow: ellipsis;
 }
 
-.sb-kda { font-weight: 900; color: #fff; min-width: 26px; text-align: center; }
+.sb-kda { font-weight: 900; color: #fff; min-width: 44px; text-align: center; white-space: nowrap; }
 .sb-cs { color: #cbd5e1; font-size: 9.5px; min-width: 28px; text-align: right; }
 .sb-gold { color: #facc15; font-weight: 800; font-size: 9.5px; min-width: 38px; text-align: right; }
 
@@ -1148,13 +1397,93 @@ body {
   display: block;
 }
 
-/* ===== Bottom-Right Authentic Wild Rift Dual-Arc Control Wheel ===== */
+/* ===== Wild Rift Enemy Portrait Target-Lock Row ===== */
+.hud-portrait-locks {
+  position: absolute;
+  right: calc(14px + var(--safe-right));
+  bottom: calc(236px + var(--safe-bottom));
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 7px;
+  pointer-events: none;
+  z-index: 18;
+}
+
+.hud-portrait-locks:empty {
+  display: none;
+}
+
+.portrait-lock-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  padding: 0;
+  border: 2px solid rgba(232, 64, 87, 0.88);
+  background: #091428;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.68);
+  overflow: visible;
+  transition: transform 0.12s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.portrait-lock-btn.locked {
+  border-color: #facc15;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.92);
+  transform: scale(1.08);
+}
+
+.portrait-lock-btn img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.portrait-hp-track {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: -5px;
+  height: 4px;
+  border-radius: 2px;
+  background: #0f172a;
+  border: 1px solid rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+}
+
+.portrait-hp-track i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ef4444, #fb7185);
+}
+
+.portrait-lock-tag {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #facc15;
+  color: #091428;
+  font-style: normal;
+  font-size: 7.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+/* ===== Bottom-Right Authentic Wild Rift Dual-Arc Control Wheel + 3-Button Attack Arc ===== */
 .skill-wheel {
   position: absolute;
   right: calc(12px + var(--safe-right));
-  bottom: calc(10px + var(--safe-bottom));
-  width: 272px;
-  height: 214px;
+  bottom: calc(8px + var(--safe-bottom));
+  width: 286px;
+  height: 222px;
   pointer-events: none;
 }
 
@@ -1162,8 +1491,8 @@ body {
   position: absolute;
   right: 4px;
   bottom: 4px;
-  width: 74px;
-  height: 74px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #3b1c24, #140c14 75%);
   border: 3px solid var(--hex-gold);
@@ -1180,8 +1509,8 @@ body {
 }
 
 .btn-attack-main .attack-icon-img {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   object-fit: contain;
   filter: drop-shadow(0 2px 6px rgba(245, 158, 11, 0.65));
   pointer-events: none;
@@ -1219,13 +1548,75 @@ body {
   box-shadow: 0 0 22px rgba(232, 64, 87, 0.85);
 }
 
+/* Wild Rift Satellite Attack Buttons: Minion Last-Hit (X) & Turret Push (C) */
+.btn-attack-sub {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  padding: 0;
+  background: radial-gradient(circle at 35% 30%, #1c2e4a, #091428 80%);
+  border: 2px solid rgba(200, 170, 110, 0.85);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: visible;
+  touch-action: none;
+}
+
+.btn-attack-minion {
+  right: 78px;
+  bottom: 4px;
+  border-color: #38bdf8;
+}
+
+.btn-attack-turret {
+  right: 4px;
+  bottom: 80px;
+  border-color: #f59e0b;
+}
+
+.btn-attack-sub img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.btn-attack-sub span {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(9, 20, 40, 0.94);
+  border: 1px solid rgba(200, 170, 110, 0.65);
+  color: var(--hex-gold-bright);
+  font-size: 7.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.btn-attack-sub.pressed {
+  transform: scale(0.9);
+  border-color: #fff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.85);
+}
+
 /* Wild Rift Utility & Summoner Spell Arc: [B] [F 闪现] + [D 引燃/治疗] */
 .btn-recall {
   position: absolute;
-  right: 220px;
-  bottom: 14px;
-  width: 40px;
-  height: 40px;
+  right: 236px;
+  bottom: 12px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   background: radial-gradient(circle, #133256, #091428);
   border: 2px solid var(--hex-cyan);
@@ -1266,8 +1657,8 @@ body {
 
 .summoner-btn {
   position: absolute;
-  width: 46px;
-  height: 46px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 2px solid #facc15;
   background: #091428;
@@ -1279,11 +1670,11 @@ body {
 }
 
 /* F = Flash right beside Q; D = Ignite/Heal right above F & beside W (authentic Wild Rift arc!) */
-.summoner-btn[data-summoner='F'] { right: 164px; bottom: 12px; border-color: #facc15; }
-.summoner-btn[data-summoner='D'] { right: 162px; bottom: 68px; border-color: #fb923c; }
+.summoner-btn[data-summoner='F'] { right: 184px; bottom: 10px; border-color: #facc15; }
+.summoner-btn[data-summoner='D'] { right: 182px; bottom: 64px; border-color: #fb923c; }
 .summoner-btn[data-spell='heal'] { border-color: #4ade80; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), 0 0 10px rgba(74, 222, 128, 0.3); }
 .summoner-btn[data-spell='ignite'] { border-color: #fb923c; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), 0 0 10px rgba(249, 115, 22, 0.35); }
-.summoner-btn.disabled { filter: grayscale(0.75) brightness(0.65); }
+.summoner-btn.disabled .skill-icon-wrap { filter: grayscale(0.75) brightness(0.65); }
 
 .summoner-key-badge {
   position: absolute;
@@ -1305,11 +1696,11 @@ body {
 .summoner-btn[data-spell='heal'] .summoner-key-badge { border-color: #4ade80; color: #bbf7d0; }
 .summoner-btn[data-spell='ignite'] .summoner-key-badge { border-color: #fb923c; color: #fed7aa; }
 
-/* Wild Rift 4-Skill Arc Q / W / E / R wrapping clockwise around Attack (A) */
+/* Wild Rift 4-Skill Arc Q / W / E / R wrapping clockwise around 3-button Attack Arc */
 .skill-btn {
   position: absolute;
-  width: 54px;
-  height: 54px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   border: 2.5px solid var(--hex-gold);
   background: #0b182e;
@@ -1320,18 +1711,23 @@ body {
   touch-action: none;
 }
 
-.skill-btn[data-slot='Q'] { right: 98px; bottom: 8px; }
-.skill-btn[data-slot='W'] { right: 96px; bottom: 72px; }
-.skill-btn[data-slot='E'] { right: 66px; bottom: 126px; }
-.skill-btn[data-slot='R'] { right: 4px; bottom: 148px; width: 58px; height: 58px; border-color: #f59e0b; box-shadow: 0 5px 18px rgba(0, 0, 0, 0.7), 0 0 12px rgba(245, 158, 11, 0.35); }
+.skill-btn[data-slot='Q'] { right: 122px; bottom: 8px; }
+.skill-btn[data-slot='W'] { right: 116px; bottom: 84px; }
+.skill-btn[data-slot='E'] { right: 68px; bottom: 136px; }
+.skill-btn[data-slot='R'] { right: 4px; bottom: 148px; width: 56px; height: 56px; border-color: #f59e0b; box-shadow: 0 5px 18px rgba(0, 0, 0, 0.7), 0 0 12px rgba(245, 158, 11, 0.35); }
 
 .skill-btn.recast {
   border-color: var(--hex-cyan);
   box-shadow: 0 0 18px rgba(10, 200, 185, 0.85);
 }
 
-.skill-btn.disabled {
-  filter: grayscale(0.75) brightness(0.65);
+.skill-btn.unlearned {
+  border-color: rgba(148, 163, 184, 0.45);
+}
+
+/* Keep grayscale strictly on icon-wrap so official Riot golden '+' upgrade button stays vivid! */
+.skill-btn.disabled .skill-icon-wrap {
+  filter: grayscale(0.75) brightness(0.62);
 }
 
 .skill-icon-wrap {
@@ -1356,23 +1752,55 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 900;
   color: #fff;
   font-variant-numeric: tabular-nums;
+}
+
+.skill-btn.unlearned .skill-cd-mask {
+  font-size: 10.5px;
+  color: #e2e8f0;
+  background: rgba(5, 11, 22, 0.82);
+}
+
+.skill-rank-dots {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.skill-rank-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(10, 18, 34, 0.94);
+  border: 1px solid rgba(200, 170, 110, 0.55);
+}
+
+.skill-rank-dot.filled {
+  background: #facc15;
+  border-color: #fef08a;
+  box-shadow: 0 0 4px rgba(250, 204, 21, 0.9);
 }
 
 .skill-key-badge {
   position: absolute;
   right: -2px;
   bottom: -2px;
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: #091428;
   border: 1.5px solid var(--hex-gold);
   color: var(--hex-gold-bright);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 900;
   display: flex;
   align-items: center;
@@ -1405,11 +1833,11 @@ body {
 
 .skill-lvl-btn {
   position: absolute;
-  top: -19px;
+  top: -18px;
   left: 50%;
   transform: translateX(-50%);
-  width: 22px;
-  height: 22px;
+  width: 21px;
+  height: 21px;
   padding: 0;
   border: none;
   border-radius: 3px;
@@ -1419,8 +1847,15 @@ body {
   background-repeat: no-repeat;
   color: transparent;
   font-size: 0;
-  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.72));
+  filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.92));
   cursor: pointer;
+  z-index: 5;
+  animation: lvlPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes lvlPulse {
+  0%, 100% { transform: translateX(-50%) scale(1); filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.8)); }
+  50% { transform: translateX(-50%) scale(1.14); filter: drop-shadow(0 0 12px rgba(254, 240, 138, 1)); }
 }
 
 /* Respawn Overlay */
@@ -2192,6 +2627,24 @@ body {
   height: 40px;
   font-size: 14px;
   letter-spacing: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.lobby-cta-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  display: block;
+}
+
+.match-emblem-icon {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  display: block;
 }
 
 .lobby-skip-btn {
@@ -2629,8 +3082,11 @@ body {
   .detail-skill-card { padding: 4px 5px; }
   .detail-skill-card img { width: 26px; height: 26px; }
   .hex-btn { height: 32px; padding: 0 14px; font-size: 12px; }
-  .skill-wheel { transform: scale(0.92); transform-origin: right bottom; }
-  .hero-vital-panel { transform: scale(0.9); transform-origin: center bottom; }
+  .skill-wheel { transform: scale(0.88); transform-origin: right bottom; }
+  .hud-portrait-locks { bottom: calc(208px + var(--safe-bottom)); gap: 5px; }
+  .portrait-lock-btn { width: 34px; height: 34px; }
+  .shop-drawer { max-height: calc(100dvh - 58px); width: 276px; }
+  .hero-vital-panel { transform: scale(0.88); transform-origin: center bottom; }
 }
 
 @media (max-aspect-ratio: 11/10) {

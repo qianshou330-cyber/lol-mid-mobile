@@ -96,14 +96,34 @@ export const SIEGE_MINION_STATS = {
 };
 
 export const RECALL_DURATION = 4.0;
-export const FOUNTAIN_HEAL_RADIUS = 5.0;
-export const HERO_KILL_GOLD = 300;
-export const HERO_KILL_XP = 240;
-export const PASSIVE_GOLD_PER_SEC = 2.5;
-export const MAX_LEVEL = 18;
+export const FOUNTAIN_HEAL_RADIUS = 5.4;
+export const FOUNTAIN_LASER_RADIUS = 6.8;
+export const FOUNTAIN_LASER_DPS = 1000;
 
+export const TURRET_PLATING_END_SEC = 420; // First 7 minutes: outer turret plating active
+export const TURRET_PLATE_GOLD = 125; // +125G per turret plate destroyed
+export const TURRET_BACKDOOR_DR = 0.66; // 66% damage reduction when no enemy minions near turret
+export const INHIBITOR_RESPAWN_SEC = 180; // Destroyed lane Inhibitor respawns after 3 minutes
+
+export const HERO_KILL_GOLD = 300;
+export const HERO_KILL_XP = 220;
+export const FIRST_BLOOD_BONUS = 100;
+export const ASSIST_WINDOW_SEC = 10.0;
+export const ASSIST_GOLD_POOL = 150;
+export const MULTIKILL_WINDOW_SEC = 10.0;
+export const PASSIVE_GOLD_PER_SEC = 3.2; // Wild Rift faster mobile gold tempo
+
+export const MAX_LEVEL = 15; // Authentic Wild Rift 15-level cap (Ult unlocks Lv.5, 9, 13)
+
+/** Fast Wild Rift XP curve: ~40s to Lv.2, ~2m to Lv.5 Ultimate unlock */
 export function xpForNextLevel(level: number): number {
-  return 180 + (level - 1) * 110;
+  return 135 + (level - 1) * 85;
+}
+
+/** Authentic Wild Rift dynamic respawn duration scaling from 7s early to 38s late game */
+export function getRespawnDuration(level: number, elapsedSec: number): number {
+  const mins = elapsedSec / 60;
+  return Math.round(Math.max(7, Math.min(38, 6.5 + level * 1.45 + mins * 1.15)));
 }
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {

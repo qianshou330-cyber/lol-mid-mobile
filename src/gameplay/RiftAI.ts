@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { LANE_DIR, TURRET_STATS } from '../config/constants';
-import { SHOP_ITEMS } from '../config/items';
+import { FOUNTAIN_HEAL_RADIUS, LANE_DIR, TURRET_STATS } from '../config/constants';
+import { getRecommendedNextItems, ITEM_BY_ID } from '../config/items';
 import { RIFT_LANE_CLASH_CENTER, RIFT_NEXUS_POS, getRiftLaneWaypoints } from '../config/riftMap';
 import { executeAutoAttack, executeHeroSkill } from '../heroes/skillExecutors';
 import type { CombatUnit, Team } from '../types/combat';
@@ -14,7 +14,7 @@ const LANES: LaneId[] = ['top', 'mid', 'bot'];
 /**
  * Full 5v5 3-Lane AI Controller supporting BOTH Blue AI Teammates and Red AI Opponents
  * (plus 1-lane ARAM mode):
- * - Auto-levels skills & buys items in Fountain
+ * - Auto-levels skills respecting Wild Rift Lv.5 Ult unlock & buys hero-tailored build trees in Fountain
  * - Follows exact Top / Mid / Bot waypoint polylines from Fountain to Enemy Nexus
  * - Roam role dynamically ganks lanes under pressure; allies rally to defend Base
  * - Dodges incoming skillshots, respects ALL enemy turret ranges, last-hits minions,
@@ -30,21 +30,16 @@ export class RiftAIController {
   private activeLane: LaneId;
   private roamTimer = 8 + Math.random() * 6;
   private waypointIdx = 1;
-  private shopCheckTimer = 1.5;
+  private shopCheckTimer = 0.8;
 
   constructor(initialLane: LaneId) {
     this.activeLane = initialLane;
   }
 
   public update(dt: number, ai: HeroEntity, ctx: CombatContext): void {
-    if (!ai.alive) {
-      ai.moveInputX = 0;
-      ai.moveInputZ = 0;
-      this.waypointIdx = 1;
-      return;
-    }
+    const ownFountain = ctx.getFountainPosition(ai.team);
 
-    // 1. Auto-spend skill points
+    // 1. Auto-spend skill points (even while dead) respecting Wild Rift Lv.5 Ult gating
     if (ai.skillPoints > 0) {
       const order: SkillSlot[] = ['R', 'Q', 'E', 'W'];
       for (const s of order) {
@@ -52,23 +47,29 @@ export class RiftAIController {
       }
     }
 
-    const ownFountain = ctx.getFountainPosition(ai.team);
-    const enemyTeam: Team = ai.team === 'blue' ? 'red' : 'blue';
-    const isAram = ctx.getTheme() === 'aram';
-
-    // 2. Auto-buy affordable items when near Fountain
+    // 2. Auto-buy hero-tailored recommended items ONLY in Fountain or while respawning!
     this.shopCheckTimer -= dt;
     if (this.shopCheckTimer <= 0) {
-      this.shopCheckTimer = 2.2;
-      if (ai.position.distanceTo(ownFountain) <= 13 && ai.ownedItemIds.length < 6) {
-        const affordable = SHOP_ITEMS.filter(
-          (it) => it.cost <= ai.gold && !ai.ownedItemIds.includes(it.id),
-        ).sort((a, b) => b.cost - a.cost);
-        if (affordable.length > 0) {
-          ai.buyItem(affordable[0]);
+      this.shopCheckTimer = 1.8;
+      const canShop = !ai.alive || ai.position.distanceTo(ownFountain) <= FOUNTAIN_HEAL_RADIUS + 4.5;
+      if (canShop) {
+        const recs = getRecommendedNextItems(ai.config.id, ai.ownedItemIds, ai.gold);
+        for (const id of recs) {
+          const it = ITEM_BY_ID.get(id);
+          if (it && ai.buyItem(it).ok) break;
         }
       }
     }
+
+    if (!ai.alive) {
+      ai.moveInputX = 0;
+      ai.moveInputZ = 0;
+      this.waypointIdx = 1;
+      return;
+    }
+
+    const enemyTeam: Team = ai.team === 'blue' ? 'red' : 'blue';
+    const isAram = ctx.getTheme() === 'aram';
 
     this.decisionCooldown = Math.max(0, this.decisionCooldown - dt);
     this.strafeFlipTimer -= dt;

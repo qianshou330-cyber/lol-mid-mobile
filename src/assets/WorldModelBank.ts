@@ -240,7 +240,11 @@ class WorldModelBankImpl {
     root.add(bodyPivot);
 
     if (tpl) {
-      const { group, clonedMaterials } = instantiateTemplate(tpl, { cloneMaterial: true });
+      const { group, clonedMaterials } = instantiateTemplate(tpl, {
+        cloneMaterial: true,
+        castShadow: false,
+        receiveShadow: true,
+      });
       bodyPivot.add(group);
 
       const hitColor = new THREE.Color(0xffffff);
@@ -370,13 +374,13 @@ class WorldModelBankImpl {
     return group;
   }
 
-  /** Official Riot 3D Blue/Red Inhibitor structure with glowing floating core crystal */
+  /** Official Riot 3D Blue/Red Inhibitor structure with official glowing floating Riot crystal mesh */
   public createInhibitorVisual(team: Team): { root: THREE.Group; crystal: THREE.Object3D } {
     const root = new THREE.Group();
     const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
     const tpl = glbTemplateCache.get(`./assets/world/inhibitor_${team}.glb`);
     if (tpl) {
-      const { group } = instantiateTemplate(tpl, { castShadow: true, receiveShadow: true });
+      const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
       group.scale.setScalar(1.38);
       root.add(group);
     } else {
@@ -387,27 +391,38 @@ class WorldModelBankImpl {
       base.position.y = 0.55;
       root.add(base);
     }
-    const crystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.68, 0),
-      new THREE.MeshStandardMaterial({
-        color: accent,
-        emissive: accent,
-        emissiveIntensity: 1.35,
-        roughness: 0.16,
-      }),
-    );
-    crystal.position.y = 2.65;
+
+    const crystalTpl = glbTemplateCache.get(`./assets/world/turret_crystal_${team}.glb`);
+    let crystal: THREE.Object3D;
+    if (crystalTpl) {
+      const { group: cGroup } = instantiateTemplate(crystalTpl, {
+        castShadow: false,
+        receiveShadow: false,
+        emissiveHex: accent,
+        emissiveIntensity: 0.95,
+      });
+      cGroup.position.y = 2.75;
+      cGroup.scale.set(1.05, 0.95, 1.05);
+      crystal = cGroup;
+    } else {
+      const fallback = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.68, 0),
+        new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.35, roughness: 0.16 }),
+      );
+      fallback.position.y = 2.65;
+      crystal = fallback;
+    }
     root.add(crystal);
     return { root, crystal };
   }
 
-  /** Official Riot 3D Blue/Red Nexus Core (主水晶枢纽) with rotating energy crystal crown */
+  /** Official Riot 3D Blue/Red Nexus Core (主水晶枢纽) with official Riot crystal crown */
   public createNexusVisual(team: Team): { root: THREE.Group; crystal: THREE.Object3D } {
     const root = new THREE.Group();
     const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
     const tpl = glbTemplateCache.get(`./assets/world/nexus_${team}.glb`);
     if (tpl) {
-      const { group } = instantiateTemplate(tpl, { castShadow: true, receiveShadow: true });
+      const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
       group.scale.setScalar(1.25);
       root.add(group);
     } else {
@@ -418,17 +433,28 @@ class WorldModelBankImpl {
       base.position.y = 0.75;
       root.add(base);
     }
-    const crystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(1.05, 0),
-      new THREE.MeshStandardMaterial({
-        color: accent,
-        emissive: accent,
-        emissiveIntensity: 1.55,
-        roughness: 0.12,
-      }),
-    );
-    crystal.position.y = 4.65;
-    crystal.scale.set(0.85, 1.45, 0.85);
+
+    const crystalTpl = glbTemplateCache.get(`./assets/world/turret_crystal_${team}.glb`);
+    let crystal: THREE.Object3D;
+    if (crystalTpl) {
+      const { group: cGroup } = instantiateTemplate(crystalTpl, {
+        castShadow: false,
+        receiveShadow: false,
+        emissiveHex: accent,
+        emissiveIntensity: 1.15,
+      });
+      cGroup.position.y = 5.15;
+      cGroup.scale.set(0.72, 0.78, 0.72);
+      crystal = cGroup;
+    } else {
+      const fallback = new THREE.Mesh(
+        new THREE.OctahedronGeometry(1.05, 0),
+        new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.55, roughness: 0.12 }),
+      );
+      fallback.position.y = 4.65;
+      fallback.scale.set(0.85, 1.45, 0.85);
+      crystal = fallback;
+    }
     root.add(crystal);
     return { root, crystal };
   }

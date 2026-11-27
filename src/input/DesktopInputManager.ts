@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import type { SkillSlot } from '../types/hero';
-import type { SummonerSlot } from '../types/game';
+import type { AttackTargetMode, SummonerSlot } from '../types/game';
 
 export interface DesktopInputCallbacks {
   onMoveVector: (dx: number, dz: number) => void;
   onSkillCast: (slot: SkillSlot, worldPoint: THREE.Vector3 | null) => void;
   onSummonerCast: (slot: SummonerSlot, worldPoint: THREE.Vector3 | null) => void;
-  onAutoAttack: () => void;
+  onAutoAttack: (mode: AttackTargetMode) => void;
   onRecall: () => void;
   onFirstGesture: () => void;
 }
 
 /**
- * Optional PC keyboard + mouse raycast controller (Arrow keys + QWER + DF + A + B)
+ * Optional PC keyboard + mouse raycast controller (Arrow keys + QWER + DF + A/X/C + B)
  * so the user can play effortlessly on desktop alongside mobile touch.
  */
 export class DesktopInputManager {
@@ -80,7 +80,11 @@ export class DesktopInputManager {
     else if (k === 'f') this.callbacks.onSummonerCast('F', this.getMouseWorldPoint());
     else if (k === 'a' || k === ' ') {
       e.preventDefault();
-      this.callbacks.onAutoAttack();
+      this.callbacks.onAutoAttack('hero');
+    } else if (k === 'x') {
+      this.callbacks.onAutoAttack('minion');
+    } else if (k === 'c') {
+      this.callbacks.onAutoAttack('turret');
     } else if (k === 'b') {
       this.callbacks.onRecall();
     }

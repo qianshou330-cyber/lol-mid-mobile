@@ -142,8 +142,8 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       ctx.dealDamage(hero, victim, victim.maxHp * 0.06, 'magic', { skillTag: 'zed_passive' });
     }
 
-    // Vayne W Silver Bolts 3-ring max-HP true damage!
-    if (hero.config.id === 'vayne' && victim.alive && !isStructureKind(victim.kind)) {
+    // Vayne W Silver Bolts 3-ring max-HP true damage (requires W learned!)
+    if (hero.config.id === 'vayne' && hero.skillRanks.W > 0 && victim.alive && !isStructureKind(victim.kind)) {
       applyVayneSilverBolt(hero, victim, ctx);
     }
 

@@ -483,24 +483,26 @@ export class VFXManager {
       seal.position.y = 0.1;
       group.add(seal);
 
+      // Official Riot crossed Demacian radiant light-blade planes (zero primitive Cone/Box!)
       const swordGroup = new THREE.Group();
-      const blade = new THREE.Mesh(
-        new THREE.ConeGeometry(0.58, 5.0, 4),
-        new THREE.MeshBasicMaterial({
-          color: 0xfef08a,
-          transparent: true,
-          opacity: 0.95,
-          blending: THREE.AdditiveBlending,
-        }),
-      );
-      blade.rotation.x = Math.PI;
-      blade.position.y = 2.6;
-      const cross = new THREE.Mesh(
-        new THREE.BoxGeometry(2.1, 0.3, 0.3),
-        new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.95 }),
-      );
-      cross.position.y = 4.9;
-      swordGroup.add(blade, cross);
+      const bladeMat = new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        map: lightbarTex ?? undefined,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.96,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const bladePlaneA = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 6.2), bladeMat);
+      bladePlaneA.position.y = 3.1;
+      const bladePlaneB = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 6.2), bladeMat);
+      bladePlaneB.position.y = 3.1;
+      bladePlaneB.rotation.y = Math.PI * 0.5;
+      const crossGuard = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.15), bladeMat);
+      crossGuard.position.y = 5.1;
+      crossGuard.rotation.z = Math.PI * 0.5;
+      swordGroup.add(bladePlaneA, bladePlaneB, crossGuard);
       swordGroup.position.y = 7.2;
       group.add(swordGroup);
 

@@ -22,15 +22,47 @@ export type SfxName =
   | 'summoner_ignite'
   | 'summoner_heal'
   | 'kill'
+  | 'match_found'
+  | 'match_accept'
   | 'ui_click'
   | 'ui_cancel';
+
+const PRELOAD_SFX_KEYS: SfxName[] = [
+  'ui_click',
+  'ui_cancel',
+  'match_found',
+  'match_accept',
+  'attack_melee',
+  'attack_ranged',
+  'skill_slash',
+  'skill_wind',
+  'skill_fire',
+  'skill_laser',
+  'skill_dash',
+  'skill_shield',
+  'skill_impact',
+  'skill_ult',
+  'turret_lock',
+  'turret_shot',
+  'gold',
+  'level_up',
+  'recall',
+  'summoner_flash',
+  'summoner_ignite',
+  'summoner_heal',
+  'kill',
+];
 
 class AudioManagerImpl {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private preloaded = false;
   private bufferCache = new Map<string, AudioBuffer | null>();
   private loadingKeys = new Set<string>();
   private activeVo: HTMLAudioElement | null = null;
+
+  private preloadQueue: SfxName[] = [];
+  private activePreloads = 0;
 
   public unlock(): void {
     if (!this.ctx) {
@@ -41,6 +73,26 @@ class AudioManagerImpl {
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
+    }
+    if (this.ctx && !this.preloaded) {
+      this.preloaded = true;
+      this.preloadQueue = [...PRELOAD_SFX_KEYS];
+      this.pumpPreloadQueue();
+    }
+  }
+
+  private pumpPreloadQueue(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    while (this.activePreloads < 3 && this.preloadQueue.length > 0) {
+      const key = this.preloadQueue.shift()!;
+      if (this.bufferCache.has(key) || this.loadingKeys.has(key)) continue;
+      this.loadingKeys.add(key);
+      this.activePreloads++;
+      void this.tryLoadLocalBuffer(ctx, key).finally(() => {
+        this.activePreloads--;
+        this.pumpPreloadQueue();
+      });
     }
   }
 
@@ -61,8 +113,8 @@ class AudioManagerImpl {
   }
 
   /**
-   * Plays a sound effect: checks local ./assets/audio/sfx/<key>.mp3/.ogg first (cached lazily),
-   * and immediately synthesizes a crisp Web Audio procedural SFX as zero-error fallback.
+   * Plays an official Riot .ogg sound effect from ./assets/audio/sfx/<key>.ogg (preloaded on unlock),
+   * falling back to lightweight WebAudio synth only if offline or buffer is still decoding.
    */
   public playSfx(name: SfxName, customKey?: string): void {
     if (this.muted) return;
@@ -77,7 +129,6 @@ class AudioManagerImpl {
       return;
     }
 
-    // Lazily probe local audio drop-in once without blocking immediate synthesized playback
     if (!this.bufferCache.has(lookupKey) && !this.loadingKeys.has(lookupKey)) {
       this.loadingKeys.add(lookupKey);
       void this.tryLoadLocalBuffer(ctx, lookupKey);
@@ -317,6 +368,16 @@ class AudioManagerImpl {
         this.tone(ctx, master, 'sawtooth', now, 0.18, 440, 440, 0.18);
         this.tone(ctx, master, 'sawtooth', now + 0.15, 0.38, 660, 880, 0.2);
         this.tone(ctx, master, 'sine', now + 0.15, 0.42, 110, 55, 0.22);
+        break;
+      }
+      case 'match_found': {
+        this.tone(ctx, master, 'triangle', now, 0.16, 440, 440, 0.16);
+        this.tone(ctx, master, 'triangle', now + 0.14, 0.28, 660, 880, 0.18);
+        break;
+      }
+      case 'match_accept': {
+        this.tone(ctx, master, 'sine', now, 0.12, 587, 880, 0.16);
+        this.tone(ctx, master, 'triangle', now + 0.09, 0.22, 880, 1174, 0.16);
         break;
       }
       case 'ui_click': {

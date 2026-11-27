@@ -1,5 +1,5 @@
 import type { SkillSlot } from '../types/hero';
-import type { SummonerSlot } from '../types/game';
+import type { AttackTargetMode, SummonerSlot } from '../types/game';
 
 export interface SkillAimState {
   slot: SkillSlot;
@@ -25,7 +25,7 @@ export interface SummonerAimState {
 
 export interface TouchInputCallbacks {
   onMoveVector: (dx: number, dz: number) => void;
-  onAutoAttackStart: () => void;
+  onAutoAttackStart: (mode: AttackTargetMode) => void;
   onAutoAttackEnd: () => void;
   onRecallTap: () => void;
   onSkillAimStart: (slot: SkillSlot, aim: SkillAimState) => void;
@@ -161,7 +161,7 @@ export class TouchInputManager {
     );
   }
 
-  public bindAttackButton(el: HTMLElement): void {
+  public bindAttackButton(el: HTMLElement, mode: AttackTargetMode = 'hero'): void {
     el.addEventListener(
       'pointerdown',
       (e: PointerEvent) => {
@@ -171,7 +171,7 @@ export class TouchInputManager {
         this.callbacks.onFirstGesture();
         this.attackPointerId = e.pointerId;
         el.classList.add('pressed');
-        this.callbacks.onAutoAttackStart();
+        this.callbacks.onAutoAttackStart(mode);
       },
       { passive: false },
     );

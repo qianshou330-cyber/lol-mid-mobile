@@ -1,18 +1,29 @@
 import * as THREE from 'three';
 import {
+  ASSIST_GOLD_POOL,
+  ASSIST_WINDOW_SEC,
   BLUE_FOUNTAIN_POS,
   BLUE_HERO_SPAWN,
+  FIRST_BLOOD_BONUS,
+  FOUNTAIN_HEAL_RADIUS,
+  FOUNTAIN_LASER_DPS,
+  FOUNTAIN_LASER_RADIUS,
   HERO_KILL_GOLD,
   HERO_KILL_XP,
   LANE_HALF_LENGTH,
   LANE_HALF_WIDTH,
+  MULTIKILL_WINDOW_SEC,
   PASSIVE_GOLD_PER_SEC,
   RED_FOUNTAIN_POS,
   RED_HERO_SPAWN,
+  TURRET_BACKDOOR_DR,
+  TURRET_PLATE_GOLD,
+  getRespawnDuration,
   laneToWorld,
   worldToLane,
   xpForNextLevel,
 } from '../config/constants';
+import { getRecommendedNextItems } from '../config/items';
 import {
   LANE_LABELS,
   RIFT_FOUNTAINS,
@@ -40,9 +51,11 @@ import type { SkillAimState, SummonerAimState } from '../input/TouchInputManager
 import type { CombatUnit, DamageType, Team, WindWallSegment } from '../types/combat';
 import type { HeroId, SkillConfig, SkillSlot } from '../types/hero';
 import type {
+  AttackTargetMode,
   HudSnapshot,
   ItemConfig,
   LaneId,
+  LockedTargetPortrait,
   MapTheme,
   MinimapUnitDot,
   QualityLevel,
@@ -50,7 +63,7 @@ import type {
   SummonerSlot,
   TeamRosterSlot,
 } from '../types/game';
-import { BattlefieldManager, MinionEntity } from './BattlefieldManager';
+import { BattlefieldManager, CoreStructureEntity, MinionEntity, TurretEntity } from './BattlefieldManager';
 import {
   isStructureKind,
   type ActiveProjectileInfo,
@@ -141,11 +154,15 @@ export class GameWorld implements CombatContext {
   private activeSummonerSlot: SummonerSlot | null = null;
   private activeSummonerAim: SummonerAimState | null = null;
   private holdingAutoAttack = false;
+  private holdingAttackMode: AttackTargetMode = 'hero';
+  private lockedTargetUid: string | null = null;
 
   private running = false;
   private elapsedSec = 0;
   private winner: Team | null = null;
   private passiveGoldCarry = 0;
+  private firstBloodClaimed = false;
+  private fountainLaserTick = 0;
 
   private fpsSmoothed = 60;
   private hudSyncTimer = 0;
@@ -176,6 +193,10 @@ export class GameWorld implements CombatContext {
     this.cleanupMatch();
     this.winner = null;
     this.elapsedSec = 0;
+    this.firstBloodClaimed = false;
+    this.fountainLaserTick = 0;
+    this.lockedTargetUid = null;
+    this.holdingAttackMode = 'hero';
     this.currentTheme = theme;
     this.playerLane = opts?.playerLane ?? 'mid';
     this.renderEngine.setThemeAtmosphere(theme);
@@ -469,15 +490,29 @@ export class GameWorld implements CombatContext {
     this.playerHero.moveInputZ = dz;
   }
 
-  public setHoldingAutoAttack(holding: boolean): void {
+  public setHoldingAutoAttack(holding: boolean, mode: AttackTargetMode = 'hero'): void {
     this.holdingAutoAttack = holding;
-    if (holding) this.triggerPlayerAutoAttack();
+    if (holding) {
+      this.holdingAttackMode = mode;
+      this.triggerPlayerAutoAttack(mode);
+    }
   }
 
-  public triggerPlayerAutoAttack(): void {
+  public togglePlayerTargetLock(uid: string | null): void {
+    if (!uid || this.lockedTargetUid === uid) {
+      this.lockedTargetUid = null;
+    } else {
+      const unit = this.heroes.find((h) => h.uid === uid && h.alive && h.team === 'red' && !h.isStealthed());
+      this.lockedTargetUid = unit ? unit.uid : null;
+    }
+    this.playSfx('ui_click');
+    this.pushHudSnapshot();
+  }
+
+  public triggerPlayerAutoAttack(mode: AttackTargetMode = 'hero'): void {
     const hero = this.playerHero;
     if (!hero || !hero.alive || hero.isStunned()) return;
-    const target = this.findSmartTarget(hero, hero.getEffectiveAttackRange() + 3.2);
+    const target = this.findSmartTarget(hero, hero.getEffectiveAttackRange() + 3.4, mode);
     if (!target) return;
 
     const dist = target.position.distanceTo(hero.position) - target.radius;
@@ -505,21 +540,57 @@ export class GameWorld implements CombatContext {
   public upgradePlayerSkill(slot: SkillSlot): void {
     if (!this.playerHero) return;
     if (this.playerHero.upgradeSkill(slot)) {
-      this.playSfx('ui_click');
+      this.playSfx('level_up');
       this.pushHudSnapshot();
     }
   }
 
+  /** Authentic Wild Rift rule: shop purchase/sale ONLY allowed inside own Fountain or while respawning! */
+  public canPlayerUseShop(): boolean {
+    if (!this.playerHero) return false;
+    if (!this.playerHero.alive) return true;
+    const ownFountain = this.getFountainPosition(this.playerHero.team);
+    return this.playerHero.position.distanceTo(ownFountain) <= FOUNTAIN_HEAL_RADIUS + 2.8;
+  }
+
   public buyPlayerItem(item: ItemConfig): boolean {
     if (!this.playerHero) return false;
-    const ok = this.playerHero.buyItem(item);
-    if (ok) {
+    if (!this.canPlayerUseShop()) {
+      this.playSfx('ui_cancel');
+      this.callbacks.onAnnounce('请回城至泉水（或阵亡复活期间）再购买装备！', 'gold');
+      return false;
+    }
+    const res = this.playerHero.buyItem(item);
+    if (res.ok) {
       this.playSfx('gold');
       this.vfx.spawnRing(this.playerHero.position, 0.3, 2.2, 0xc8aa6e, 0.35);
-      this.vfx.spawnPopup(this.playerHero.position, `购买 ${item.name}`, 'gold');
+      this.vfx.spawnPopup(
+        this.playerHero.position,
+        `${res.synthesized ? '合成' : '购买'} ${item.name} (-${res.spent}G)`,
+        'gold',
+      );
       this.pushHudSnapshot();
+      return true;
     }
-    return ok;
+    this.playSfx('ui_cancel');
+    return false;
+  }
+
+  public sellPlayerItem(slotIndex: number): boolean {
+    if (!this.playerHero) return false;
+    if (!this.canPlayerUseShop()) {
+      this.playSfx('ui_cancel');
+      this.callbacks.onAnnounce('仅在泉水内或复活期间可出售装备！', 'gold');
+      return false;
+    }
+    const res = this.playerHero.sellItem(slotIndex);
+    if (res.ok && res.item) {
+      this.playSfx('gold');
+      this.vfx.spawnPopup(this.playerHero.position, `出售 ${res.item.name} (+${res.refund}G)`, 'gold');
+      this.pushHudSnapshot();
+      return true;
+    }
+    return false;
   }
 
   public handleSkillAimUpdate(slot: SkillSlot, aim: SkillAimState): void {
@@ -898,8 +969,26 @@ export class GameWorld implements CombatContext {
     }
   }
 
-  public findSmartTarget(hero: HeroEntity, maxRange: number): CombatUnit | null {
+  public findSmartTarget(
+    hero: HeroEntity,
+    maxRange: number,
+    mode: AttackTargetMode = 'hero',
+  ): CombatUnit | null {
     const enemies = this.getEnemyUnits(hero.team);
+
+    // 1. Honor explicit Wild Rift Portrait Lock on 'hero' mode when player has locked an enemy champion!
+    if (hero === this.playerHero && mode === 'hero' && this.lockedTargetUid) {
+      const locked = enemies.find(
+        (u) =>
+          u.uid === this.lockedTargetUid &&
+          u.alive &&
+          !u.isStealthed() &&
+          !u.isUntargetable() &&
+          u.position.distanceTo(hero.position) <= maxRange + u.radius,
+      );
+      if (locked) return locked;
+    }
+
     let best: CombatUnit | null = null;
     let bestScore = Infinity;
 
@@ -910,11 +999,27 @@ export class GameWorld implements CombatContext {
       const d = u.position.distanceTo(hero.position);
       if (d > maxRange + u.radius) continue;
 
+      const hpRatio = u.hp / Math.max(1, u.maxHp);
       let score: number;
-      if (u.kind === 'hero') score = d - 8;
-      else if (u.kind === 'minion') score = d + (u.hp / Math.max(1, u.maxHp)) * 3;
-      else if (u.kind === 'summon') score = d + 1;
-      else score = d + 4.5;
+
+      if (mode === 'minion') {
+        // Last-hit button: strictly prioritize minions & summons (executable minions first!)
+        if (u.kind === 'minion') score = d - 16 + hpRatio * 4.5 - (u.hp <= hero.getAttackDamage() * 1.15 ? 8 : 0);
+        else if (u.kind === 'summon') score = d - 10 + hpRatio * 3;
+        else if (u.kind === 'hero') score = d + 12;
+        else score = d + 16;
+      } else if (mode === 'turret') {
+        // Push-turret button: strictly prioritize attackable Turrets / Inhibitors / Nexus!
+        if (isStructureKind(u.kind)) score = d - 24;
+        else if (u.kind === 'minion') score = d + 6;
+        else score = d + 14;
+      } else {
+        // Default main attack: Wild Rift low-HP champion priority
+        if (u.kind === 'hero') score = d - 10 + hpRatio * 3.5;
+        else if (u.kind === 'minion') score = d + hpRatio * 3;
+        else if (u.kind === 'summon') score = d + 1;
+        else score = d + 4.5;
+      }
 
       if (score < bestScore) {
         bestScore = score;
@@ -922,6 +1027,50 @@ export class GameWorld implements CombatContext {
       }
     }
     return best;
+  }
+
+  /** Authentic Wild Rift Fountain Lethal Laser: zaps any diving enemy inside Fountain for 1000 true DPS! */
+  private updateFountainLasers(dt: number): void {
+    this.fountainLaserTick += dt;
+    if (this.fountainLaserTick < 0.25) return;
+    const step = this.fountainLaserTick;
+    this.fountainLaserTick = 0;
+
+    for (const team of ['blue', 'red'] as Team[]) {
+      const fountain = this.getFountainPosition(team);
+      const enemies = this.getEnemyUnits(team);
+      for (let i = 0; i < enemies.length; i++) {
+        const u = enemies[i];
+        if (!u.alive || isStructureKind(u.kind) || u.isUntargetable()) continue;
+        if (u.position.distanceTo(fountain) <= FOUNTAIN_LASER_RADIUS) {
+          const dmg = Math.round(FOUNTAIN_LASER_DPS * step);
+          const dx = u.position.x - fountain.x;
+          const dz = u.position.z - fountain.z;
+          const dist = Math.max(0.5, Math.hypot(dx, dz));
+          if (this.isNearCamera(u.position, 35)) {
+            this.vfx.spawnBeam(
+              fountain,
+              dx / dist,
+              dz / dist,
+              dist,
+              0.75,
+              team === 'blue' ? 0x38bdf8 : 0xf43f5e,
+              0.24,
+            );
+            this.playSfx('turret_shot');
+          }
+          // Direct fountain execution bypassing invulnerability shields
+          u.hp = Math.max(0, u.hp - dmg);
+          if (this.isNearCamera(u.position, 35)) {
+            this.vfx.spawnPopup(u.position, `${dmg}`, 'true');
+          }
+          if (u.hp <= 0) {
+            this.handleUnitDeath(u, u);
+          }
+          break; // Fountain laser focuses one invader per tick
+        }
+      }
+    }
   }
 
   public update(rawDt: number): void {
@@ -933,11 +1082,24 @@ export class GameWorld implements CombatContext {
       return;
     }
 
-    this.vfx.setCullCenter(this.playerHero.position, 38);
+    this.vfx.setCullCenter(this.playerHero.position, 34);
 
     if (!this.winner) {
       this.elapsedSec += dt;
       this.rebuildUnitCache();
+
+      // Auto-clear Portrait Lock if target died, stealthed, or left 16-unit lock range
+      if (this.lockedTargetUid) {
+        const lt = this.heroes.find((h) => h.uid === this.lockedTargetUid);
+        if (
+          !lt ||
+          !lt.alive ||
+          lt.isStealthed() ||
+          lt.position.distanceTo(this.playerHero.position) > 16.5
+        ) {
+          this.lockedTargetUid = null;
+        }
+      }
 
       // Passive gold drip to all 10 heroes
       this.passiveGoldCarry += PASSIVE_GOLD_PER_SEC * dt;
@@ -950,7 +1112,7 @@ export class GameWorld implements CombatContext {
       }
 
       if (this.holdingAutoAttack && this.playerHero.alive && this.playerHero.attackCooldown <= 0) {
-        this.triggerPlayerAutoAttack();
+        this.triggerPlayerAutoAttack(this.holdingAttackMode);
       }
 
       // Update all 10 heroes + AI controllers
@@ -965,10 +1127,22 @@ export class GameWorld implements CombatContext {
       }
 
       this.battlefield.update(dt, this);
+      this.updateFountainLasers(dt);
+
+      // Broadcast any respawned lane Inhibitors (180s respawn!)
+      const respawnedInhibs = this.battlefield.consumeRespawnedInhibitors();
+      for (const inh of respawnedInhibs) {
+        this.callbacks.onAnnounce(`${inh.name} 已重生！敌方该路超级兵已停止刷新`, inh.team);
+      }
+
       this.projectiles.update(dt, this);
       this.updateLaneGuidance(dt);
 
-      const locked = this.findSmartTarget(this.playerHero, Math.max(this.playerHero.getEffectiveAttackRange() + 3.5, 9));
+      const locked = this.findSmartTarget(
+        this.playerHero,
+        Math.max(this.playerHero.getEffectiveAttackRange() + 3.5, 9),
+        this.holdingAutoAttack ? this.holdingAttackMode : 'hero',
+      );
       this.vfx.setTargetLockRing(locked ? locked.position : null, locked?.radius ?? 0.8);
 
       if (this.activeAimSlot || this.activeSummonerSlot) {
@@ -1205,11 +1379,27 @@ export class GameWorld implements CombatContext {
       mult *= 1 - target.getDamageReduction();
     }
 
+    // Wild Rift Backdoor Protection: 66% damage reduction when attacking structure without nearby minions!
+    if (isStructureKind(target.kind) && this.battlefield?.hasBackdoorProtection(target)) {
+      mult *= 1 - TURRET_BACKDOOR_DR;
+      if (
+        (target instanceof TurretEntity || target instanceof CoreStructureEntity) &&
+        target.backdoorPopupCooldown <= 0 &&
+        attacker === this.playerHero
+      ) {
+        target.backdoorPopupCooldown = 1.6;
+        this.vfx.spawnPopup(target.position, '防偷塔护甲(-66%)', 'status');
+      }
+    }
+
     let finalDmg = Math.max(1, Math.round(rawAmount * mult));
 
-    // Turret aggro switch when an enemy hero damages an allied hero inside any allied turret's range!
+    // Turret & Lane Minion hero-protection aggro when an enemy hero damages an allied hero!
     if (attacker.kind === 'hero' && target.kind === 'hero' && this.battlefield) {
       this.battlefield.forceTurretHeroAggro(attacker, target.team, this);
+      if (opts?.isAutoAttack) {
+        this.battlefield.forceMinionHeroAggro(attacker, target.position, target.team);
+      }
     }
 
     if (
@@ -1223,6 +1413,9 @@ export class GameWorld implements CombatContext {
 
     if (target instanceof HeroEntity) {
       target.cancelRecall();
+      if (attacker instanceof HeroEntity && attacker.team !== target.team) {
+        target.recordDamagedBy(attacker.uid, this.elapsedSec);
+      }
       if (attacker.kind === 'hero' || attacker.kind === 'turret') {
         target.timeSinceHeroDamage = 0;
       }
@@ -1238,6 +1431,29 @@ export class GameWorld implements CombatContext {
 
     target.hp = Math.max(0, target.hp - finalDmg);
 
+    // Wild Rift Tier-1 Outer Turret Plating Shatter Bounty (+125G split among nearby attacking heroes!)
+    if (target instanceof TurretEntity && target.hp > 0 && this.battlefield) {
+      const brokenPlates = this.battlefield.consumeTurretPlates(target, this.elapsedSec);
+      if (brokenPlates > 0) {
+        const oppTeam: Team = target.team === 'blue' ? 'red' : 'blue';
+        const earners = this.heroes.filter(
+          (h) => h.alive && h.team === oppTeam && h.position.distanceTo(target.position) <= 16.5,
+        );
+        const totalGold = brokenPlates * TURRET_PLATE_GOLD;
+        const share = earners.length > 0 ? Math.round(totalGold / earners.length) : totalGold;
+        for (const h of earners) {
+          h.gold += share;
+          if (h === this.playerHero) {
+            this.playSfx('gold');
+            this.vfx.spawnPopup(target.position, `+${share}G 镀层`, 'gold');
+          }
+        }
+        if (this.isNearCamera(target.position, 36)) {
+          this.vfx.spawnBurst(target.position.clone().add(new THREE.Vector3(0, 2.5, 0)), 0xfacc15, 14, 6);
+        }
+      }
+    }
+
     if (!opts?.suppressPopup && finalDmg > 0) {
       this.vfx.spawnPopup(target.position, `${finalDmg}`, type);
     }
@@ -1252,31 +1468,98 @@ export class GameWorld implements CombatContext {
   }
 
   private handleUnitDeath(killer: CombatUnit, victim: CombatUnit): void {
-    const killerHero = killer instanceof HeroEntity ? killer : null;
+    const killerHero = killer instanceof HeroEntity && killer !== victim ? killer : null;
 
     if (victim instanceof HeroEntity) {
-      victim.triggerDeath();
+      // Snapshot assist contributors & shutdown streak BEFORE triggerDeath clears them
+      const prevStreak = victim.killStreak;
+      const assistHeroes: HeroEntity[] = [];
+      for (const [uid, hitSec] of victim.damageContributors.entries()) {
+        if (this.elapsedSec - hitSec > ASSIST_WINDOW_SEC) continue;
+        if (killerHero && uid === killerHero.uid) continue;
+        const helper = this.heroes.find((h) => h.uid === uid && h.team !== victim.team);
+        if (helper) assistHeroes.push(helper);
+      }
+
+      // If executed by turret/minion/fountain, credit the most recent enemy hero attacker within 10s!
+      let creditedKiller = killerHero;
+      if (!creditedKiller && assistHeroes.length > 0) {
+        creditedKiller = assistHeroes.shift()!;
+      }
+
+      const respawnSec = getRespawnDuration(victim.level, this.elapsedSec);
+      victim.triggerDeath(respawnSec);
       this.vfx.spawnBurst(victim.position, 0xef4444, 22, 8);
-      if (this.isNearCamera(victim.position, 44) || killerHero === this.playerHero || victim === this.playerHero) {
+      if (this.isNearCamera(victim.position, 44) || creditedKiller === this.playerHero || victim === this.playerHero) {
         this.playSfx('kill');
         audioManager.playChampionBanVo(victim.config);
       }
 
-      if (killerHero) {
-        killerHero.kills += 1;
-        killerHero.gold += HERO_KILL_GOLD;
-        const leveled = killerHero.gainXp(HERO_KILL_XP);
-        if (killerHero === this.playerHero) {
-          this.vfx.spawnPopup(victim.position, `+${HERO_KILL_GOLD}G`, 'gold');
+      if (creditedKiller) {
+        creditedKiller.kills += 1;
+        creditedKiller.killStreak += 1;
+        creditedKiller.multiKillCount = creditedKiller.multiKillTimer > 0 ? creditedKiller.multiKillCount + 1 : 1;
+        creditedKiller.multiKillTimer = MULTIKILL_WINDOW_SEC;
+
+        let bounty = HERO_KILL_GOLD;
+        const tags: string[] = [];
+
+        if (!this.firstBloodClaimed) {
+          this.firstBloodClaimed = true;
+          bounty += FIRST_BLOOD_BONUS;
+          tags.push('第一滴血!');
+        }
+        if (prevStreak >= 3) {
+          const shutdown = Math.min(600, (prevStreak - 2) * 150);
+          bounty += shutdown;
+          tags.push(`终结(+${shutdown}G)`);
+        }
+
+        const multiLabels: Record<number, string> = {
+          2: '双杀!',
+          3: '三杀!',
+          4: '四杀!',
+          5: '五杀!!',
+        };
+        if (multiLabels[creditedKiller.multiKillCount]) {
+          tags.push(multiLabels[creditedKiller.multiKillCount]);
+        } else if (creditedKiller.killStreak >= 3) {
+          const streakLabels = ['', '', '', '大杀特杀', '暴走', '无人能挡', '主宰比赛', '接近神了', '超神!'];
+          tags.push(streakLabels[Math.min(8, creditedKiller.killStreak)]);
+        }
+
+        creditedKiller.gold += bounty;
+        const leveled = creditedKiller.gainXp(HERO_KILL_XP);
+        if (creditedKiller === this.playerHero) {
+          this.vfx.spawnPopup(victim.position, `+${bounty}G`, 'gold');
           if (leveled) this.playSfx('level_up');
         }
-        const sidePrefix = killerHero.team === 'blue' ? '我方' : '敌方';
+
+        // Distribute K/D/A Assists & Assist Gold Pool (+150G split)
+        if (assistHeroes.length > 0) {
+          const assistGold = Math.round(ASSIST_GOLD_POOL / assistHeroes.length);
+          for (const ah of assistHeroes) {
+            ah.assists += 1;
+            ah.gold += assistGold;
+            const ahLvl = ah.gainXp(Math.round(HERO_KILL_XP * 0.45));
+            if (ah === this.playerHero) {
+              this.vfx.spawnPopup(victim.position, `助攻 +${assistGold}G`, 'gold');
+              if (ahLvl) this.playSfx('level_up');
+            }
+          }
+        }
+
+        const sidePrefix = creditedKiller.team === 'blue' ? '我方' : '敌方';
+        const tagPrefix = tags.length > 0 ? `【${tags.join(' · ')}】` : '';
         this.callbacks.onAnnounce(
-          `${sidePrefix} ${killerHero.name} 击杀了 ${victim.name}！`,
-          killerHero.team,
+          `${tagPrefix}${sidePrefix} ${creditedKiller.name} 击杀了 ${victim.name}！`,
+          creditedKiller.team,
         );
       } else {
-        this.callbacks.onAnnounce(`${victim.name} 被防御塔/小兵击杀！`, victim.team === 'blue' ? 'red' : 'blue');
+        this.callbacks.onAnnounce(
+          killer === victim ? `${victim.name} 被泉水激光秒杀！` : `${victim.name} 被防御塔/小兵击杀！`,
+          victim.team === 'blue' ? 'red' : 'blue',
+        );
       }
     } else if (victim instanceof MinionEntity) {
       victim.alive = false;
@@ -1304,7 +1587,7 @@ export class GameWorld implements CombatContext {
         }
       }
     } else if (isStructureKind(victim.kind)) {
-      victim.alive = false;
+      this.battlefield?.markStructureDestroyed(victim);
       this.battlefield?.syncAllTurretVisuals(this);
       this.vfx.spawnBurst(victim.position, 0xfbbf24, 30, 10);
       this.vfx.spawnRing(victim.position, 0.8, 6.5, 0xf97316, 0.65);
@@ -1407,6 +1690,7 @@ export class GameWorld implements CombatContext {
     let redKills = 0;
     const scoreboard: ScoreboardEntry[] = [];
     const minimapUnits: MinimapUnitDot[] = [];
+    const nearbyEnemyPortraits: LockedTargetPortrait[] = [];
 
     for (let i = 0; i < this.heroes.length; i++) {
       const h = this.heroes[i];
@@ -1424,6 +1708,7 @@ export class GameWorld implements CombatContext {
         level: h.level,
         kills: h.kills,
         deaths: h.deaths,
+        assists: h.assists,
         cs: h.cs,
         gold: Math.floor(h.gold),
         alive: h.alive,
@@ -1437,9 +1722,24 @@ export class GameWorld implements CombatContext {
           team: h.team,
           kind: 'hero',
           isPlayer: h.isHuman,
+          heroId: h.config.id,
         });
+
+        // Wild Rift Portrait Lock wheel: show up to 4 enemy champions within 14.5 units
+        if (h.team === 'red' && !h.isStealthed() && h.position.distanceTo(p.position) <= 14.5) {
+          nearbyEnemyPortraits.push({
+            uid: h.uid,
+            heroId: h.config.id,
+            name: h.name,
+            hpRatio: Math.max(0, Math.min(1, h.hp / Math.max(1, h.maxHp))),
+            locked: this.lockedTargetUid === h.uid,
+          });
+        }
       }
     }
+
+    nearbyEnemyPortraits.sort((a, b) => a.hpRatio - b.hpRatio);
+    if (nearbyEnemyPortraits.length > 4) nearbyEnemyPortraits.length = 4;
 
     if (this.battlefield) {
       for (const t of this.battlefield.turrets) {
@@ -1468,6 +1768,7 @@ export class GameWorld implements CombatContext {
       (p.config.id === 'annie' && p.anniePassiveStacks >= 4) ||
       (p.config.id === 'darius' && p.dariusNoxianMightTimer > 0) ||
       (p.config.id === 'yasuo' && p.yasuoQStacks >= 2);
+    const canShop = this.canPlayerUseShop();
 
     return {
       elapsedSec: this.elapsedSec,
@@ -1475,6 +1776,7 @@ export class GameWorld implements CombatContext {
       redKills,
       playerKills: p.kills,
       playerDeaths: p.deaths,
+      playerAssists: p.assists,
       cs: p.cs,
       gold: Math.floor(p.gold),
       level: p.level,
@@ -1490,6 +1792,7 @@ export class GameWorld implements CombatContext {
       ap: p.getAbilityPower(),
       moveSpeed: Math.round(p.getMoveSpeed() * 62),
       armor: p.armor,
+      canUseShop: canShop,
       recalling: p.recalling,
       recallProgress: p.recalling ? Math.min(1, p.recallElapsed / 4.0) : 0,
       respawnRemaining: p.alive ? 0 : Math.ceil(p.respawnTimer),
@@ -1511,6 +1814,9 @@ export class GameWorld implements CombatContext {
         F: p.buildSummonerHudState('F'),
       },
       ownedItemIds: [...p.ownedItemIds],
+      recommendedItemIds: getRecommendedNextItems(p.config.id, p.ownedItemIds, p.gold),
+      lockedTargetUid: this.lockedTargetUid,
+      nearbyEnemyPortraits,
       minimapUnits,
       scoreboard,
       fps: Math.round(this.fpsSmoothed),
@@ -1531,6 +1837,7 @@ export class GameWorld implements CombatContext {
     this.activeSummonerSlot = null;
     this.activeSummonerAim = null;
     this.holdingAutoAttack = false;
+    this.lockedTargetUid = null;
     this.castIndicator.hide();
     this.disposeLaneGuidanceVisual();
     this.vfx.clearAll();
