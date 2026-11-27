@@ -264,7 +264,7 @@ function createFountainPad(pos: THREE.Vector3, team: 'blue' | 'red', isAram: boo
   const officialObelisk = worldModelBank.createFountainObeliskVisual(team);
   if (officialObelisk) {
     officialObelisk.position.set(backDir * 2.5, 0.2, -backDir * 2.5);
-    officialObelisk.rotation.y = team === 'blue' ? Math.PI * 0.25 : -Math.PI * 0.75;
+    officialObelisk.rotation.y = team === 'blue' ? Math.PI * 0.75 : -Math.PI * 0.25;
     pad.add(officialObelisk);
   }
 
@@ -585,13 +585,13 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     const blueInhib = worldModelBank.createInhibitorVisual('blue');
     if (blueInhib) {
       blueInhib.position.set(0, 0.02, -28.8);
-      blueInhib.rotation.y = Math.PI * 0.25;
+      blueInhib.rotation.y = 0;
       laneGroup.add(blueInhib);
     }
     const redInhib = worldModelBank.createInhibitorVisual('red');
     if (redInhib) {
       redInhib.position.set(0, 0.02, 28.8);
-      redInhib.rotation.y = -Math.PI * 0.75;
+      redInhib.rotation.y = Math.PI;
       laneGroup.add(redInhib);
     }
   }

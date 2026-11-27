@@ -282,9 +282,9 @@ class WorldModelBankImpl {
           ? textureCache.get(`./assets/world/map/turret_aram_${team}.webp`) ?? null
           : null;
 
-      // Orient turret statue down the mid lane toward enemy side
+      // Orient turret statue down the mid lane toward enemy side (local +Z -> +LANE_DIR for blue, -LANE_DIR for red)
       const modelGroup = new THREE.Group();
-      modelGroup.rotation.y = team === 'blue' ? Math.PI * 0.25 : -Math.PI * 0.75;
+      modelGroup.rotation.y = team === 'blue' ? Math.PI * 0.75 : -Math.PI * 0.25;
       root.add(modelGroup);
 
       const stageNodes: THREE.Group[] = [];
