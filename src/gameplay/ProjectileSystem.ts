@@ -490,6 +490,7 @@ export class ProjectileSystem {
           p.traveled += step;
           if (p.traveled >= spec.maxRange) {
             p.returning = true;
+            p.hitIds.clear();
           }
         } else {
           const dx = spec.owner.position.x - p.position.x;
@@ -520,10 +521,13 @@ export class ProjectileSystem {
         expired = true;
       }
 
-      // Linear collision test against enemies
-      if (!expired && spec.kind === 'linear') {
+      // Swept segment-vs-circle collision test against enemies (prevents tunneling on low-FPS mobile frames + enables boomerang Ahri Q)
+      if (!expired && (spec.kind === 'linear' || spec.kind === 'boomerang')) {
         const enemies = ctx.getEnemyUnits(spec.team);
-        const maxHits = spec.maxHits ?? 1;
+        const maxHits = spec.kind === 'boomerang' ? (spec.maxHits ?? 99) : (spec.maxHits ?? 1);
+        const segX = p.position.x - p.prevPosition.x;
+        const segZ = p.position.z - p.prevPosition.z;
+        const segLenSq = segX * segX + segZ * segZ;
         for (const u of enemies) {
           if (!u.alive || u.isUntargetable() || p.hitIds.has(u.uid)) continue;
           if (u.kind === 'turret' || u.kind === 'inhibitor' || u.kind === 'nexus') {
@@ -532,12 +536,21 @@ export class ProjectileSystem {
           if (spec.ignoreMinions && u.kind === 'minion') continue;
           if (spec.pierceChampionsOnly && u.kind !== 'hero' && u.kind !== 'turret' && u.kind !== 'inhibitor' && u.kind !== 'nexus') continue;
 
-          const dist = Math.hypot(u.position.x - p.position.x, u.position.z - p.position.z);
+          let t = 1;
+          if (segLenSq > 1e-6) {
+            t = Math.max(
+              0,
+              Math.min(1, ((u.position.x - p.prevPosition.x) * segX + (u.position.z - p.prevPosition.z) * segZ) / segLenSq),
+            );
+          }
+          const cx = p.prevPosition.x + segX * t;
+          const cz = p.prevPosition.z + segZ * t;
+          const dist = Math.hypot(u.position.x - cx, u.position.z - cz);
           if (dist <= spec.radius + u.radius) {
             const hitIndex = p.hitIds.size;
             p.hitIds.add(u.uid);
             spec.onHit(u, hitIndex);
-            if (p.hitIds.size >= maxHits) {
+            if (spec.kind === 'linear' && p.hitIds.size >= maxHits) {
               expired = true;
               break;
             }

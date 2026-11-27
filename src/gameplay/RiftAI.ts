@@ -160,6 +160,13 @@ export class RiftAIController {
       }
     }
 
+    // 7b. Smart Support AI: proactively heal / shield / giant-grow wounded allies (and Soraka global R!)
+    if (this.decisionCooldown <= 0) {
+      if (this.trySupportAllyAid(ai, ctx)) {
+        this.decisionCooldown = 0.7;
+      }
+    }
+
     // 8. Low-HP safety retreat & Recall behind safe distance
     if (hpRatio < 0.25) {
       const safeTarget = this.findSafeRetreatAnchor(ai, ctx, ownFountain);
@@ -512,6 +519,57 @@ export class RiftAIController {
     }
   }
 
+  private trySupportAllyAid(ai: HeroEntity, ctx: CombatContext): boolean {
+    const id = ai.config.id;
+    const allies = ctx.getAlliedHeroes(ai.team);
+    if (allies.length === 0) return false;
+
+    // Soraka Global R Wish when ANY ally across the whole Rift drops below 45% HP!
+    if (id === 'soraka' && ai.canCastSkill('R', ctx)) {
+      const critical = allies.find((a) => a.hp / Math.max(1, a.maxHp) < 0.45);
+      if (critical) {
+        return executeHeroSkill(
+          ai,
+          { slot: 'R', dirX: 0, dirZ: 1, targetX: ai.position.x, targetZ: ai.position.z, isSmartCast: true },
+          ctx,
+        );
+      }
+    }
+
+    const woundedNearby = allies
+      .filter((a) => a.uid !== ai.uid && a.position.distanceTo(ai.position) <= 9.6 && a.hp / Math.max(1, a.maxHp) < 0.72)
+      .sort((a, b) => a.hp / Math.max(1, a.maxHp) - b.hp / Math.max(1, b.maxHp))[0];
+    if (!woundedNearby) return false;
+
+    const dx = woundedNearby.position.x - ai.position.x;
+    const dz = woundedNearby.position.z - ai.position.z;
+    const dist = Math.max(0.01, Math.hypot(dx, dz));
+    const castOnAlly = (slot: SkillSlot) =>
+      ai.canCastSkill(slot, ctx) &&
+      executeHeroSkill(
+        ai,
+        {
+          slot,
+          dirX: dx / dist,
+          dirZ: dz / dist,
+          targetX: woundedNearby.position.x,
+          targetZ: woundedNearby.position.z,
+          isSmartCast: true,
+        },
+        ctx,
+      );
+
+    if (id === 'soraka' && castOnAlly('W')) return true;
+    if (id === 'nami' && (castOnAlly('W') || castOnAlly('E'))) return true;
+    if (id === 'lulu') {
+      if (woundedNearby.hp / Math.max(1, woundedNearby.maxHp) < 0.45 && castOnAlly('R')) return true;
+      if (castOnAlly('E')) return true;
+    }
+    if (id === 'thresh' && castOnAlly('W')) return true;
+    if (id === 'lux' && castOnAlly('W')) return true;
+    return false;
+  }
+
   private engageTarget(
     ai: HeroEntity,
     target: CombatUnit,
@@ -545,10 +603,16 @@ export class RiftAIController {
         const skill = ai.config.skills[slot];
         if (
           slot === 'R' &&
-          (ai.config.id === 'garen' || ai.config.id === 'darius') &&
+          (ai.config.id === 'garen' ||
+            ai.config.id === 'darius' ||
+            ai.config.id === 'caitlyn' ||
+            ai.config.id === 'jinx') &&
           target.hp / Math.max(1, target.maxHp) > 0.48
         ) {
           continue;
+        }
+        if (slot === 'R' && (ai.config.id === 'soraka' || ai.config.id === 'lulu')) {
+          continue; // Reserved for ally protection in trySupportAllyAid
         }
         const effectiveRange = Math.max(skill.range, 3.2);
         if (dist <= effectiveRange + 0.5) {

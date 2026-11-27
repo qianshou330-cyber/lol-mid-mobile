@@ -3,6 +3,31 @@ import { vfxTextureBank } from '../assets/VfxTextureBank';
 import type { CastPayload, CombatUnit } from '../types/combat';
 import type { HeroEntity } from '../gameplay/HeroEntity';
 import { isStructureKind, type CombatContext } from '../gameplay/CombatContext';
+import { execFiora, execJax, execMalphite, execNasus } from './executors/topExecutors';
+import { execAhri, execAkali, execFizz, execKatarina } from './executors/midExecutors';
+import {
+  execAmumu,
+  execJarvanIV,
+  execKhazix,
+  execMasterYi,
+  execVi,
+  execXinZhao,
+} from './executors/jungleExecutors';
+import {
+  execAshe,
+  execCaitlyn,
+  execJinx,
+  execLucian,
+  execMissFortune,
+} from './executors/adcExecutors';
+import {
+  execBlitzcrank,
+  execLeona,
+  execLulu,
+  execNami,
+  execSoraka,
+  execThresh,
+} from './executors/supportExecutors';
 
 function normalizeDir(dx: number, dz: number, fallbackYaw: number): { x: number; z: number } {
   const len = Math.hypot(dx, dz);
@@ -74,9 +99,9 @@ function findBestEnemyInDirection(
   return best;
 }
 
-/** Triggers hero auto-attack including all empowered AA passives (Garen Q, Darius W, Vayne Q/W, Riven passive, Lux passive, Ezreal W) */
+/** Triggers hero auto-attack including all 35 champions' empowered AA passives! */
 export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: CombatContext): void {
-  if (!hero.alive || !target.alive || target.isUntargetable()) return;
+  if (!hero.alive || !target.alive || target.isUntargetable() || hero.isPolymorphed() || hero.isCharmed()) return;
   hero.cancelRecall();
 
   const dx = target.position.x - hero.position.x;
@@ -88,11 +113,12 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
   const applyOnHitEffects = (victim: CombatUnit) => {
     if (!victim.alive) return;
     let dmg = hero.getAttackDamage();
+    const hid = hero.config.id;
     const sfxKey = hero.config.stats.isRanged ? 'attack_ranged' : 'attack_melee';
     ctx.playSfx(sfxKey);
 
     // Garen Q empowered silence strike
-    if (hero.config.id === 'garen' && hero.garenQBuffTimer > 0) {
+    if (hid === 'garen' && hero.garenQBuffTimer > 0) {
       hero.garenQBuffTimer = 0;
       dmg += 55 + hero.skillRanks.Q * 25;
       victim.addStatus({ id: 'garen_silence', type: 'silence', duration: 1.5, value: 1 });
@@ -103,7 +129,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
 
     // Darius W Crippling Strike
     let isDariusW = false;
-    if (hero.config.id === 'darius' && hero.dariusWBuffTimer > 0) {
+    if (hid === 'darius' && hero.dariusWBuffTimer > 0) {
       hero.dariusWBuffTimer = 0;
       isDariusW = true;
       dmg *= 1.55;
@@ -113,37 +139,293 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
     }
 
     // Riven Runic Blade passive charges
-    if (hero.config.id === 'riven' && hero.rivenPassiveCharges > 0) {
+    if (hid === 'riven' && hero.rivenPassiveCharges > 0) {
       hero.rivenPassiveCharges -= 1;
       dmg += 18 + hero.getAttackDamage() * 0.35;
       ctx.vfx.spawnBurst(victim.position, 0x34d399, 6, 4, './assets/vfx/riven/slash_green.webp');
     }
 
     // Vayne Q Tumble bonus
-    if (hero.config.id === 'vayne' && hero.vayneQBuffTimer > 0) {
+    if (hid === 'vayne' && hero.vayneQBuffTimer > 0) {
       hero.vayneQBuffTimer = 0;
       dmg += hero.getAttackDamage() * (0.55 + hero.skillRanks.Q * 0.08);
       ctx.vfx.spawnBurst(victim.position, 0xe2e8f0, 8, 5, './assets/vfx/vayne/e_glow.webp');
+    }
+
+    // --- 25 Expanded Champions Pre-Hit AA Modifiers ---
+    let isNasusQ = false;
+    if (hid === 'nasus' && hero.getBuff('nasus_q') > 0) {
+      hero.setBuff('nasus_q', 0);
+      isNasusQ = true;
+      dmg += 35 + hero.skillRanks.Q * 22 + hero.getCounter('nasus_q_stacks');
+      ctx.vfx.spawnBurst(victim.position, 0xa855f7, 12, 5.5);
+      ctx.playSfx('skill_impact');
+    }
+
+    if (hid === 'fiora' && hero.getBuff('fiora_e_charges') > 0 && hero.getCounter('fiora_e_hits') > 0) {
+      const rem = hero.getCounter('fiora_e_hits');
+      hero.setCounter('fiora_e_hits', rem - 1);
+      if (rem === 2) {
+        victim.addStatus({ id: 'fiora_e_slow', type: 'slow', duration: 1.0, value: 0.35, sourceId: hero.uid });
+      } else {
+        dmg *= 1.65;
+        hero.setBuff('fiora_e_charges', 0);
+        ctx.vfx.spawnPopup(victim.position, '必暴连刺!', 'status');
+      }
+    }
+
+    let isBlitzE = false;
+    if (hid === 'blitzcrank' && hero.getBuff('blitz_e') > 0) {
+      hero.setBuff('blitz_e', 0);
+      isBlitzE = true;
+      dmg *= 1.9;
+      ctx.playSfx('skill_impact');
+    }
+
+    if (hid === 'jinx' && hero.getBuff('jinx_rocket') > 0) {
+      dmg *= 1.15;
+    }
+
+    if (hid === 'ashe') {
+      if (victim.statuses.some((s) => s.type === 'slow')) dmg *= 1.15;
+      if (hero.getBuff('ashe_q') > 0) dmg *= 1.25;
+    }
+
+    if (hid === 'caitlyn') {
+      const hs = hero.getCounter('cait_aa_cnt') + 1;
+      if (hero.getBuff('cait_headshot') > 0 || hs >= 5) {
+        hero.setBuff('cait_headshot', 0);
+        hero.setCounter('cait_aa_cnt', 0);
+        dmg *= 1.65;
+        ctx.vfx.spawnBurst(victim.position, 0xfde047, 12, 5.5);
+        ctx.vfx.spawnPopup(victim.position, '爆头!', 'status');
+      } else {
+        hero.setCounter('cait_aa_cnt', hs);
+      }
+    }
+
+    if (hid === 'miss_fortune' && !isStructureKind(victim.kind)) {
+      if (hero.heroStrings.mf_last_target !== victim.uid) {
+        hero.heroStrings.mf_last_target = victim.uid;
+        dmg *= 1.5;
+        ctx.vfx.spawnBurst(victim.position, 0xfacc15, 8, 4.5);
+      }
+    }
+
+    if (hid === 'jarvan_iv' && !isStructureKind(victim.kind) && !victim.marks.j4_passive_cd) {
+      victim.marks.j4_passive_cd = { remaining: 6.0, sourceId: hero.uid };
+      dmg += Math.max(25, Math.round(victim.hp * 0.08));
+      ctx.vfx.spawnBurst(victim.position, 0xfacc15, 10, 5);
     }
 
     const res = ctx.dealDamage(hero, victim, dmg, 'physical', { isAutoAttack: true });
     if (isDariusW && res.killed) {
       hero.cooldowns.W *= 0.45;
     }
+    if (isNasusQ && res.killed) {
+      const gain = victim.kind === 'hero' ? 20 : 8;
+      hero.setCounter('nasus_q_stacks', hero.getCounter('nasus_q_stacks') + gain);
+      ctx.vfx.spawnPopup(hero.position, `汲魂 +${gain} (${hero.getCounter('nasus_q_stacks')})`, 'gold');
+    }
+    if (isBlitzE && victim.alive && !isStructureKind(victim.kind)) {
+      victim.addStatus({ id: 'blitz_e_ku', type: 'knockup', duration: 1.0, value: 1, sourceId: hero.uid });
+      ctx.vfx.spawnBurst(victim.position, 0xfacc15, 14, 6);
+      ctx.vfx.spawnPopup(victim.position, '冲天铁拳!', 'status');
+    }
+
+    // --- 25 Expanded Champions Post-Hit On-Hit Passives ---
+    // Malphite W Thunderclap splash
+    if (hid === 'malphite' && hero.getBuff('malphite_w') > 0 && !isStructureKind(victim.kind)) {
+      const splash = 28 + hero.armor * 0.35 + hero.getAbilityPower() * 0.2;
+      ctx.vfx.spawnRing(victim.position, 0.3, 2.8, 0xf59e0b, 0.28);
+      for (const e of ctx.getEnemyUnits(hero.team)) {
+        if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(victim.position) <= 2.9 + e.radius) {
+          ctx.dealDamage(hero, e, splash, 'magic', { skillTag: 'malphite_w' });
+        }
+      }
+    }
+
+    // Jax Passive AS + W Empower + R 3rd-hit slam
+    if (hid === 'jax') {
+      hero.setCounter('jax_passive', Math.min(6, hero.getCounter('jax_passive') + 1));
+      hero.setBuff('jax_passive_timer', 3.0);
+      if (hero.getBuff('jax_w') > 0 && victim.alive) {
+        hero.setBuff('jax_w', 0);
+        const wDmg = 55 + hero.getAbilityPower() * 0.6 + (hero.skillRanks.W - 1) * 32;
+        ctx.dealDamage(hero, victim, wDmg, 'magic', { skillTag: 'jax_w' });
+        ctx.vfx.spawnBurst(victim.position, 0xfacc15, 12, 5.5);
+      }
+      if (hero.skillRanks.R > 0 && victim.alive && !isStructureKind(victim.kind)) {
+        const cnt = hero.getCounter('jax_r_hits') + 1;
+        if (cnt >= 3) {
+          hero.setCounter('jax_r_hits', 0);
+          const rDmg = 95 + hero.getAbilityPower() * 0.65 + (hero.skillRanks.R - 1) * 45;
+          ctx.dealDamage(hero, victim, rDmg, 'magic', { skillTag: 'jax_r_3rd' });
+          ctx.vfx.spawnRing(victim.position, 0.3, 2.3, 0xf59e0b, 0.3);
+        } else {
+          hero.setCounter('jax_r_hits', cnt);
+        }
+      }
+    }
+
+    // Akali Assassin's Mark passive
+    if (hid === 'akali' && hero.getBuff('akali_passive') > 0 && victim.alive) {
+      hero.setBuff('akali_passive', 0);
+      const bonus = 48 + hero.level * 8 + hero.getAbilityPower() * 0.5 + hero.getAttackDamage() * 0.35;
+      ctx.dealDamage(hero, victim, bonus, 'magic', { skillTag: 'akali_passive' });
+      ctx.vfx.spawnBurst(victim.position, 0x34d399, 10, 5);
+    }
+
+    // Fizz W Seastone Trident
+    if (hid === 'fizz' && hero.getBuff('fizz_w') > 0 && victim.alive) {
+      hero.setBuff('fizz_w', 0);
+      const wDmg = 55 + hero.getAbilityPower() * 0.55 + (hero.skillRanks.W - 1) * 28;
+      const wRes = ctx.dealDamage(hero, victim, wDmg, 'magic', { skillTag: 'fizz_w' });
+      ctx.vfx.spawnBurst(victim.position, 0x0ea5e9, 10, 5);
+      if (wRes.killed && victim.kind === 'minion') {
+        hero.cooldowns.W *= 0.4;
+        hero.resource = Math.min(hero.maxResource, hero.resource + 30);
+      }
+    }
+
+    // Master Yi Double Strike + Q CDR + E Wuju True Damage
+    if (hid === 'master_yi') {
+      if (hero.cooldowns.Q > 0) hero.cooldowns.Q = Math.max(0, hero.cooldowns.Q - 1.0);
+      if (hero.getBuff('yi_e_true') > 0 && victim.alive && !isStructureKind(victim.kind)) {
+        const trueBonus = 28 + hero.getAttackDamage() * 0.32 + (hero.skillRanks.E - 1) * 14;
+        ctx.dealDamage(hero, victim, trueBonus, 'true', { skillTag: 'yi_e' });
+      }
+      const yiHits = hero.getCounter('yi_ds') + 1;
+      if (yiHits >= 4 && victim.alive) {
+        hero.setCounter('yi_ds', 0);
+        ctx.dealDamage(hero, victim, Math.round(hero.getAttackDamage() * 0.55), 'physical', { skillTag: 'yi_double' });
+        ctx.vfx.spawnBurst(victim.position, 0xfde047, 8, 5);
+      } else {
+        hero.setCounter('yi_ds', yiHits);
+      }
+    }
+
+    // Vi W Denting Blows 3-hit proc
+    if (hid === 'vi' && victim.alive && !isStructureKind(victim.kind)) {
+      const viCnt = (victim.marks.vi_w?.data?.stacks ?? 0) + 1;
+      if (viCnt >= 3) {
+        delete victim.marks.vi_w;
+        const pctDmg = Math.max(45, Math.round(victim.maxHp * 0.065 + hero.getAttackDamage() * 0.3));
+        ctx.dealDamage(hero, victim, pctDmg, 'physical', { skillTag: 'vi_w_3rd' });
+        hero.setBuff('vi_w_as', 4.0);
+        ctx.vfx.spawnRing(victim.position, 0.3, 2.3, 0xec4899, 0.32);
+        ctx.vfx.spawnPopup(victim.position, '破甲三环!', 'status');
+      } else {
+        victim.marks.vi_w = { remaining: 4.0, sourceId: hero.uid, data: { stacks: viCnt } };
+      }
+    }
+
+    // Amumu Passive Curse on AA
+    if (hid === 'amumu' && victim.alive && !isStructureKind(victim.kind)) {
+      victim.marks.amumu_curse = { remaining: 3.5, sourceId: hero.uid };
+    }
+
+    // Kha'Zix Unseen Threat
+    if (hid === 'khazix' && (hero.inBrush || hero.getBuff('khazix_passive') > 0) && victim.alive && !isStructureKind(victim.kind)) {
+      hero.setBuff('khazix_passive', 0);
+      const bonus = 35 + hero.level * 9 + hero.getAttackDamage() * 0.35;
+      ctx.dealDamage(hero, victim, bonus, 'magic', { skillTag: 'khazix_passive' });
+      victim.addStatus({ id: 'khazix_pass_slow', type: 'slow', duration: 2.0, value: 0.35, sourceId: hero.uid });
+    }
+
+    // Xin Zhao Passive 3rd-hit heal + Q Three Talon Strike knockup
+    if (hid === 'xin_zhao') {
+      const xp = hero.getCounter('xin_passive') + 1;
+      if (xp >= 3) {
+        hero.setCounter('xin_passive', 0);
+        const healAmt = Math.round(28 + hero.level * 5 + hero.getAttackDamage() * 0.15);
+        hero.heal(healAmt);
+        if (victim.alive) ctx.dealDamage(hero, victim, 24 + hero.getAttackDamage() * 0.25, 'physical', { skillTag: 'xin_passive' });
+      } else {
+        hero.setCounter('xin_passive', xp);
+      }
+      if (hero.getBuff('xin_q_buff') > 0 && hero.getCounter('xin_q_hits') > 0 && victim.alive) {
+        const rem = hero.getCounter('xin_q_hits');
+        hero.setCounter('xin_q_hits', rem - 1);
+        hero.cooldowns.W = Math.max(0, hero.cooldowns.W - 1.0);
+        hero.cooldowns.E = Math.max(0, hero.cooldowns.E - 1.0);
+        ctx.dealDamage(hero, victim, 26 + hero.getAttackDamage() * 0.32, 'physical', { skillTag: 'xin_q' });
+        if (rem === 1 && !isStructureKind(victim.kind)) {
+          hero.setBuff('xin_q_buff', 0);
+          victim.addStatus({ id: 'xin_q_ku', type: 'knockup', duration: 0.85, value: 1, sourceId: hero.uid });
+          ctx.vfx.spawnPopup(victim.position, '挑飞!', 'status');
+        }
+      }
+    }
+
+    // Jinx Q Fishbones AoE Splash
+    if (hid === 'jinx' && hero.getBuff('jinx_rocket') > 0) {
+      ctx.vfx.spawnRing(victim.position, 0.3, 2.7, 0xec4899, 0.28);
+      for (const e of ctx.getEnemyUnits(hero.team)) {
+        if (e.alive && e.uid !== victim.uid && !isStructureKind(e.kind) && e.position.distanceTo(victim.position) <= 2.7 + e.radius) {
+          ctx.dealDamage(hero, e, Math.round(hero.getAttackDamage() * 0.85), 'physical', { skillTag: 'jinx_q_aoe' });
+        }
+      }
+    }
+
+    // Ashe Frost Shot Slow
+    if (hid === 'ashe' && victim.alive && !isStructureKind(victim.kind)) {
+      victim.addStatus({ id: 'ashe_frost', type: 'slow', duration: 1.8, value: 0.22, sourceId: hero.uid });
+    }
+
+    // Lucian Lightslinger Double Shot + W speed proc
+    if (hid === 'lucian') {
+      if (hero.getBuff('lucian_passive') > 0 && victim.alive) {
+        hero.setBuff('lucian_passive', 0);
+        hero.cooldowns.E = Math.max(0, hero.cooldowns.E - 1.5);
+        ctx.dealDamage(hero, victim, Math.round(hero.getAttackDamage() * 0.58), 'physical', { skillTag: 'lucian_double' });
+        ctx.vfx.spawnBurst(victim.position, 0xe0f2fe, 8, 5);
+      }
+      if (victim.marks.lucian_w) {
+        hero.addStatus({ id: 'lucian_w_ms', type: 'haste', duration: 1.4, value: 0.32 });
+      }
+    }
+
+    // Leona Q Shield of Daybreak Stun
+    if (hid === 'leona' && hero.getBuff('leona_q') > 0 && victim.alive) {
+      hero.setBuff('leona_q', 0);
+      const qDmg = 45 + hero.getAbilityPower() * 0.35 + (hero.skillRanks.Q - 1) * 24;
+      ctx.dealDamage(hero, victim, qDmg, 'magic', { skillTag: 'leona_q' });
+      if (!isStructureKind(victim.kind)) {
+        victim.addStatus({ id: 'leona_q_stun', type: 'stun', duration: 1.15, value: 1, sourceId: hero.uid });
+        victim.marks.leona_sunlight = { remaining: 3.5, sourceId: hero.uid };
+        ctx.vfx.spawnPopup(victim.position, '盾晕!', 'status');
+      }
+    }
+
+    // Nami E Tidecaller's Blessing (works on Nami OR buffed ally!)
+    if (hero.getBuff('nami_e_buff') > 0 && hero.getCounter('nami_e_charges') > 0 && victim.alive && !isStructureKind(victim.kind)) {
+      hero.setCounter('nami_e_charges', hero.getCounter('nami_e_charges') - 1);
+      ctx.dealDamage(hero, victim, 38 + hero.level * 5, 'magic', { skillTag: 'nami_e' });
+      victim.addStatus({ id: 'nami_e_slow', type: 'slow', duration: 1.2, value: 0.3, sourceId: hero.uid });
+    }
+
+    // Lulu Passive Pix magic bolts
+    if (hid === 'lulu' && victim.alive && !isStructureKind(victim.kind)) {
+      ctx.dealDamage(hero, victim, 18 + hero.level * 4 + hero.getAbilityPower() * 0.15, 'magic', {
+        skillTag: 'lulu_pix',
+        suppressPopup: true,
+      });
+    }
 
     // Darius passive bleed
-    if (hero.config.id === 'darius') {
+    if (hid === 'darius') {
       hero.applyDariusBleed(victim);
       ctx.vfx.spawnBurst(victim.position, 0xdc2626, 4, 3.5, './assets/vfx/darius/bleed_drop.webp');
     }
 
     // Zed Contempt for the Weak (<50% HP bonus magic dmg)
-    if (hero.config.id === 'zed' && victim.alive && victim.hp / victim.maxHp < 0.5 && !isStructureKind(victim.kind)) {
+    if (hid === 'zed' && victim.alive && victim.hp / victim.maxHp < 0.5 && !isStructureKind(victim.kind)) {
       ctx.dealDamage(hero, victim, victim.maxHp * 0.06, 'magic', { skillTag: 'zed_passive' });
     }
 
     // Vayne W Silver Bolts 3-ring max-HP true damage (requires W learned!)
-    if (hero.config.id === 'vayne' && hero.skillRanks.W > 0 && victim.alive && !isStructureKind(victim.kind)) {
+    if (hid === 'vayne' && hero.skillRanks.W > 0 && victim.alive && !isStructureKind(victim.kind)) {
       applyVayneSilverBolt(hero, victim, ctx);
     }
 
@@ -266,7 +548,7 @@ function consumeAnnieStun(annie: HeroEntity): boolean {
 }
 
 /**
- * Executes ALL 10 heroes × 4 skills (40 distinct authentic League mechanics!).
+ * Executes ALL 35 heroes × 4 skills (140 distinct authentic Wild Rift mechanics!).
  */
 export function executeHeroSkill(hero: HeroEntity, payload: CastPayload, ctx: CombatContext): boolean {
   if (!hero.canCastSkill(payload.slot, ctx)) return false;
@@ -295,6 +577,7 @@ export function executeHeroSkill(hero: HeroEntity, payload: CastPayload, ctx: Co
   }
 
   switch (hero.config.id) {
+    // Original 10
     case 'yasuo':
       return execYasuo(hero, payload, dir, ctx);
     case 'lee_sin':
@@ -315,6 +598,61 @@ export function executeHeroSkill(hero: HeroEntity, payload: CastPayload, ctx: Co
       return execDarius(hero, payload, dir, ctx);
     case 'vayne':
       return execVayne(hero, payload, dir, ctx);
+    // Top (+4)
+    case 'malphite':
+      return execMalphite(hero, payload, dir, ctx);
+    case 'fiora':
+      return execFiora(hero, payload, dir, ctx);
+    case 'jax':
+      return execJax(hero, payload, dir, ctx);
+    case 'nasus':
+      return execNasus(hero, payload, dir, ctx);
+    // Mid (+4)
+    case 'ahri':
+      return execAhri(hero, payload, dir, ctx);
+    case 'akali':
+      return execAkali(hero, payload, dir, ctx);
+    case 'katarina':
+      return execKatarina(hero, payload, dir, ctx);
+    case 'fizz':
+      return execFizz(hero, payload, dir, ctx);
+    // Jungle (+6)
+    case 'master_yi':
+      return execMasterYi(hero, payload, dir, ctx);
+    case 'vi':
+      return execVi(hero, payload, dir, ctx);
+    case 'amumu':
+      return execAmumu(hero, payload, dir, ctx);
+    case 'khazix':
+      return execKhazix(hero, payload, dir, ctx);
+    case 'xin_zhao':
+      return execXinZhao(hero, payload, dir, ctx);
+    case 'jarvan_iv':
+      return execJarvanIV(hero, payload, dir, ctx);
+    // ADC (+5)
+    case 'jinx':
+      return execJinx(hero, payload, dir, ctx);
+    case 'ashe':
+      return execAshe(hero, payload, dir, ctx);
+    case 'caitlyn':
+      return execCaitlyn(hero, payload, dir, ctx);
+    case 'miss_fortune':
+      return execMissFortune(hero, payload, dir, ctx);
+    case 'lucian':
+      return execLucian(hero, payload, dir, ctx);
+    // Support (+6)
+    case 'blitzcrank':
+      return execBlitzcrank(hero, payload, dir, ctx);
+    case 'thresh':
+      return execThresh(hero, payload, dir, ctx);
+    case 'leona':
+      return execLeona(hero, payload, dir, ctx);
+    case 'nami':
+      return execNami(hero, payload, dir, ctx);
+    case 'lulu':
+      return execLulu(hero, payload, dir, ctx);
+    case 'soraka':
+      return execSoraka(hero, payload, dir, ctx);
   }
 }
 

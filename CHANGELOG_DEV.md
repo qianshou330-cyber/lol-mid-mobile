@@ -6,6 +6,84 @@
 
 ---
 
+## [v1.6.0] - 2026-11-27
+**主题：新增 25 位 Wild Rift 人气英雄（全池 35 人五路严格均分 7/7/7/7/7）、4 大复用战斗原语、智能辅助 AI、35 英雄滚动筛选选人与弹道/WebGL 底层修复**
+
+### Architecture & Asset Pipeline
+- **新增 25 英雄官方资源同步管线** `scripts/sync-25-heroes-assets.mjs`（`package.json` 新增 `npm run sync-25-heroes`）：
+  - 全自动下载并校验 25 位新英雄的 100% 自托管官方素材：Riot 原版骨骼模型 `.lmesh` + `.lanim` + 头部声明精确匹配的 UV `.png` 贴图（内置 `raw.githubusercontent.com` / `cdn.jsdelivr.net` / CommunityDragon `skins/base/` 多源回退）、Data Dragon `16.23.1` 头像/加载立绘/QWER 与被动图标、CommunityDragon 国服中文选人语音（经 `ffmpeg` 转码为全端通用 `.mp3`）。
+  - 重建 `public/assets/local-manifest.json`，自托管官方资产总数由 499 项扩充至 **774 项**（`public/assets` 总计 `106MB`，最大单文件 `412_0.lanim` `5.1MB`，远低于 GitHub 单文件 100MB 与 Pages 1GB 上限）。
+  - 全池 35 英雄完整性探针 **385 / 385 项 100% 通过**（0 缺失、0 坏魔数 `604210091`）；局内模型严格沿用按需加载 `loadHeroModelOnDemand`，每局仅拉取当前出战 10 人，零首屏显存膨胀。
+  - 升级 Service Worker 缓存版本 `public/sw.js`（`CACHE_NAME = 'rift-moba-assets-v4'`）。
+
+### Features & Modular Refactoring
+- **35 英雄模块化注册表与五路 7/7/7/7/7 元数据同步**：
+  - `src/types/hero.ts`：`HeroId` 扩展至 35 枚举，`HeroRole` 补充 `'坦克' | '辅助'`。
+  - 按分路拆分配置：`src/heroes/{animHelper,topHeroes,midHeroes,jungleHeroes,adcHeroes,supportHeroes}.ts` 并合入 `src/heroes/heroRegistry.ts`。
+  - 同步更新 `src/config/wildriftMeta.ts`（严格 7 上 / 7 中 / 7 野 / 7 射 / 7 辅 `primaryPosition`）、`src/config/riftMap.ts`（`ROLE_META[*].recommendedHeroes` 每路 7 人）、`src/config/keystones.ts`、`src/config/items.ts`、`src/assets/VfxTextureBank.ts`（`Partial<Record<HeroId, string[]>>`）。
+  - 联机服务端同步：`server/local-relay.mjs` 与 `server/worker.ts` 同步全 35 英雄池、`ALL_ROLES` 补位与推荐基石符文。
+- **4 大可复用战斗引擎原语 & 25 套专属技能执行器**：
+  - **原语 1 — 双向强制位移拉回**：`HeroEntity.applyPullToward()` 与 `PullState` 插值循环（驱动布里茨 Q、锤石 Q2/E、阿木木 Q 等拉人/抓人机制）。
+  - **原语 2 — 友军增益与状态背包**：`CombatContext.getAlliedHeroes()` + `HeroEntity` `heroBuffs`/`heroCounters`/`heroStrings`（跨死亡持久保留 `nasus_q_stacks` 汲魂层数与 `thresh_souls` 灵魂层数）+ 1.28× 动态体型放大（内瑟斯 R / 璐璐 R）+ Buff 到期结算回调（贾克斯 E、蕾欧娜 W、菲奥娜 W、卡特琳娜 W、菲兹 E）。
+  - **原语 3 — 扩展硬控/免伤状态机**：`src/types/combat.ts` 新增 `'polymorph' | 'dodge' | 'parry' | 'charm'`；`HeroEntity.ts` 实现阿狸 E 魅惑强制走向施法者、璐璐 W 变羊封锁普攻/技能、剑姬 W 招架免伤反晕、贾克斯 E 普攻闪避。
+  - **原语 4 — 持久地面区域 / 引导波次 / 临时开图视野**：`GameWorld.ts` 新增 `persistentZones`（支持皇子 R 3D 环形石墙碰撞、女警 W / 金克丝 E 夹子手雷、阿卡丽 W 霞阵、内瑟斯 E、阿木木 W、索拉卡 E）、`activeChannels`（卡特 R 可移动死亡莲华、女枪 R 弹幕扇形、剑圣 W 冥想）、`tempVisionReveals`（艾希 E 鹰击长空开图）、`applyTakedownPassives`（卡特/金克丝/剑圣/卡兹克/阿狸/锤石击杀助攻被动）及 `cleanupMatch()` 完整清理。
+  - **25 位新英雄模块化技能与被动**：新建 `src/heroes/executors/{execHelpers,topExecutors,midExecutors,jungleExecutors,adcExecutors,supportExecutors}.ts`，统一接入 `src/heroes/skillExecutors.ts`（含普攻强化被动与变羊/魅惑普攻拦截）。
+  - **智能辅助 AI & 头顶状态条**：`src/gameplay/RiftAI.ts` 新增 `trySupportAllyAid()`（索拉卡全图 R 残血急救 + W 奶队友、娜美 W/E、璐璐 E/R、锤石 W、拉克丝 W）；`src/ui/OverheadBarsOverlay.ts` 新增 `魅惑`、`变羊`、`无敌招架`、`反击闪避`、`狂野巨大化`、`火箭炮`、`汲魂+N`、`灵魂×N` 状态胶囊。
+- **35 英雄滚动筛选选人 & 图鉴 UI**：
+  - `src/ui/HeroSelectUI.ts` + `src/styles/main.css`：英雄图鉴与联机选人新增 5 路筛选条（`全部 (35)` + 5×`(7)`），单人选人默认高亮并聚焦当前所选分路（7 人），支持一键切换 `全部 (35)` 触控滚动网格（桌面 5 列 / 手机横屏 `<=820px` 4 列）；ADC/辅助默认推荐治疗。
+
+### Root-Cause Bug Fixes（同步与自动化实机验收定位）
+1. **卡兹克（Key `121`）3D 官方贴图在第三方镜像缺失导致 HTTP 404**：
+   - *根因*：`tengge1/lol-model-viewer` 仓库遗漏 `textures/121/`，但 `121_0.lmesh` 头部引用 `khazix_base_cm_tx.png`。
+   - *修复*：`scripts/sync-25-heroes-assets.mjs` 新增 CommunityDragon `assets/characters/<name>/skins/base/<tex>.png` 精准回退源，成功拉取 `364 KiB` 官方 UV 匹配贴图并经 3D 舞台目视核验无错位。
+2. **35 英雄图鉴连续切看 10+ 英雄触发 WebGL 上下文耗尽卡顿**：
+   - *根因*：`HeroSelectUI.render()` 每次点击筛选或头像都会重建 `container.innerHTML` 生成新的 `#gallery-stage-3d` DOM 节点，导致 `ChampionStage3D.mount()` 判定 `this.container !== container` 后反复销毁并新建 `THREE.WebGLRenderer`，且 `unmount()` 未调用 `forceContextLoss()`，短时间内堆满浏览器 WebGL 上下文配额（8–16 个）。
+   - *修复*：`src/ui/ChampionStage3D.ts` 在已有 `renderer/scene/camera` 时跨 DOM 重建直接复挂原有 Canvas 与 `ResizeObserver`（零上下文重建），并在真正关闭离开时的 `unmount()` 显式调用 `this.renderer.forceContextLoss()` 释放 GPU 资源。
+3. **阿狸 Q 回旋弹道缺失敌人碰撞判定 & 低帧率高速直线技能穿模风险**：
+   - *根因*：`src/gameplay/ProjectileSystem.ts` 碰撞循环仅判断 `spec.kind === 'linear'`，未包含 `spec.kind === 'boomerang'` 且折返点未重置 `hitIds`（导致阿狸 Q 欺诈宝珠去程法伤与折返真伤均未触发）；同时点距检测在低帧率（`dt=0.05s`）下对 `speed>=28` 的高速钩子/狙击弹道存在步长穿模风险。
+   - *修复*：升级 `ProjectileSystem.ts` 为 `prevPosition → position` 连续 2D 扫掠线段碰撞，将 `boomerang` 纳入敌人碰撞判定且在折返顶点 `p.hitIds.clear()`（保持拉克丝 W 护盾棒永不提前消失），同步修正 `src/heroes/executors/midExecutors.ts` 阿狸 Q 折返真伤判定逻辑。
+
+### Verification & Test Screenshots（全量 16 幕 CDP 自动化实机验收）
+- `npm run build`（`tsc --noEmit && vite build`）0 报错；`CLEAN_SUBPATH_URLS`（0 个根绝对路径 `/assets/`）通过。
+- 端到端 CDP 自动化套件覆盖：图鉴计数严格断言 `{"all":35,"top":7,"roam":7,"mid":7,"bot_adc":7,"bot_sup":7}`、5 路新英雄官方 3D 舞台实测、桌面 `1280×720` 与 iPhone SE `667×375` 横屏 35 英雄布局审计、5 位新英雄局内实战技能断言（布里茨 Q 拉回 `4.8 → 1.55` + R、索拉卡 R 全队 4 队友同时 `+360~+433 HP`、墨菲特 R 群击飞 `["knockup"]`、阿狸 E `["charm"]` + Q 回旋命中 + R 充能、金克丝 Q `jinx_rocket` + W/R 群伤）、双浏览器 `coop_5v5`（Host 阿狸 + Guest 金克丝）联机同步进入峡谷：**0 HTTP 404、0 Console 报错、0 破图、0 横向溢出、0 裁切、0 元素重叠**。
+
+#### 1) 35 英雄图鉴全景与五路新官模 3D 骨骼舞台（含卡兹克 CommunityDragon UV 校验）
+| 35 英雄图鉴全景（五路 7/7/7/7/7 筛选 + 阿狸 3D 舞台） | 单人路新英雄 · 墨菲特 3D 官模（单人路 7 人） |
+| :---: | :---: |
+| ![Gallery 35 All](./docs/releases/v1.6.0/01_gallery_35_all.jpg) | ![Stage Malphite](./docs/releases/v1.6.0/02_stage_malphite.jpg) |
+
+| 打野新英雄 · 卡兹克 3D 官模（CDragon 精准 UV 贴图） | 双人路新英雄 · 金克丝 3D 官模（双人路 7 人） |
+| :---: | :---: |
+| ![Stage Khazix](./docs/releases/v1.6.0/03_stage_khazix.jpg) | ![Stage Jinx](./docs/releases/v1.6.0/04_stage_jinx.jpg) |
+
+| 辅助新英雄 · 布里茨 3D 官模（辅助 7 人） | 桌面 `1280×720` 选人默认聚焦当前分路（7 人） |
+| :---: | :---: |
+| ![Stage Blitzcrank](./docs/releases/v1.6.0/05_stage_blitzcrank.jpg) | ![Draft 1280 Lane 7](./docs/releases/v1.6.0/06_draft_1280_lane7.jpg) |
+
+#### 2) 桌面 `1280×720` & 手机横屏 `667×375` 35 英雄滚动选人布局审计
+| 桌面 `1280×720` 切换「全部 (35)」5 列触控滚动网格 | iPhone SE `667×375` 横屏 4 列 35 英雄布局（0 重叠/0 溢出） |
+| :---: | :---: |
+| ![Draft 1280 All 35](./docs/releases/v1.6.0/07_draft_1280_all35.jpg) | ![Draft Mobile 667](./docs/releases/v1.6.0/08_draft_mobile_667.jpg) |
+
+#### 3) 5 位新英雄局内实机技能原语验证（拉回 / 全图群奶 / 群击飞 / 魅惑回旋 / 火箭切换）
+| 布里茨 Q 神钩拉回（`4.8 → 1.55`）+ R 静电力场破盾沉默 | 索拉卡 R 全图祈愿群奶（4 队友同步回血 + 金色光环） |
+| :---: | :---: |
+| ![Ingame Blitzcrank Q R](./docs/releases/v1.6.0/09_ingame_blitzcrank_q_r.jpg) | ![Ingame Soraka R Heal](./docs/releases/v1.6.0/10_ingame_soraka_r_heal.jpg) |
+
+| 墨菲特 R 势不可挡群击飞（同时击飞盖伦与易） | 阿狸 E 魅惑 + Q 回旋宝珠 + R 灵魄突袭 3 段充能 |
+| :---: | :---: |
+| ![Ingame Malphite R](./docs/releases/v1.6.0/11_ingame_malphite_r_knockup.jpg) | ![Ingame Ahri E Q R](./docs/releases/v1.6.0/12_ingame_ahri_e_charm_r.jpg) |
+
+| 金克丝 Q 鱼骨头火箭炮（`火箭炮` 状态）+ R 死神飞弹群伤 | 双端好友开黑 `coop_5v5` 35 英雄同步选人（阿狸 + 金克丝） |
+| :---: | :---: |
+| ![Ingame Jinx Q R](./docs/releases/v1.6.0/13_ingame_jinx_q_rocket_r.jpg) | ![MP Coop 35 Draft](./docs/releases/v1.6.0/14_mp_coop_35_draft.jpg) |
+
+| 双端好友开黑实机同屏入场（Host 阿狸 + Guest 金克丝 `1ms`） | — |
+| :---: | :---: |
+| ![MP Coop Ingame Ahri Jinx](./docs/releases/v1.6.0/15_mp_coop_ingame_ahri_jinx.jpg) | `0 HTTP 404` · `0 Console Error` · `385/385 Assets Verified` |
+
+---
+
 ## [v1.5.0] - 2026-11-27 (`d685703`)
 **主题：1:1 官方客户端大厅、严格匹配→BP 选人流程、360° 3D 英雄舞台、官方坍塌废墟模型与 4.2s 3D 主水晶爆炸过场**
 

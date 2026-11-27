@@ -1,4 +1,5 @@
 export type HeroId =
+  // Original 10
   | 'yasuo'
   | 'lee_sin'
   | 'ezreal'
@@ -8,7 +9,37 @@ export type HeroId =
   | 'zed'
   | 'riven'
   | 'darius'
-  | 'vayne';
+  | 'vayne'
+  // Top (+4 -> 7 total)
+  | 'malphite'
+  | 'fiora'
+  | 'jax'
+  | 'nasus'
+  // Mid (+4 -> 7 total)
+  | 'ahri'
+  | 'akali'
+  | 'katarina'
+  | 'fizz'
+  // Jungle (+6 -> 7 total)
+  | 'master_yi'
+  | 'vi'
+  | 'amumu'
+  | 'khazix'
+  | 'xin_zhao'
+  | 'jarvan_iv'
+  // ADC (+5 -> 7 total)
+  | 'jinx'
+  | 'ashe'
+  | 'caitlyn'
+  | 'miss_fortune'
+  | 'lucian'
+  // Support (+6 -> 7 total)
+  | 'blitzcrank'
+  | 'thresh'
+  | 'leona'
+  | 'nami'
+  | 'lulu'
+  | 'soraka';
 
 export type SkillSlot = 'Q' | 'W' | 'E' | 'R';
 
@@ -16,7 +47,7 @@ export type CastIndicatorType = 'line' | 'cone' | 'circle' | 'self' | 'target';
 
 export type ResourceType = 'mana' | 'energy' | 'flow' | 'none';
 
-export type HeroRole = '战士' | '刺客' | '法师' | '射手';
+export type HeroRole = '战士' | '刺客' | '法师' | '射手' | '坦克' | '辅助';
 
 export type AnimationKey =
   | 'idle'

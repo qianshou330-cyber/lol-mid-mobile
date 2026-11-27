@@ -98,9 +98,12 @@ import { NexusExplosionCinematic } from '../engine/NexusExplosionCinematic';
 import { BattlefieldManager, CoreStructureEntity, MinionEntity, TurretEntity } from './BattlefieldManager';
 import {
   isStructureKind,
+  type ActiveChannelSpec,
   type ActivePingOrder,
   type ActiveProjectileInfo,
   type CombatContext,
+  type PersistentZoneInstance,
+  type PersistentZoneSpec,
   type ProjectileSpec,
   type ZedShadowInstance,
 } from './CombatContext';
@@ -259,6 +262,16 @@ export class GameWorld implements CombatContext {
   private fpsSmoothed = 60;
   private hudSyncTimer = 0;
   private switchingHero = false;
+
+  // Expanded 25-champion combat primitives: persistent zones, multi-wave channels & vision reveals
+  private persistentZones: PersistentZoneInstance[] = [];
+  private activeChannels: Array<{
+    spec: ActiveChannelSpec;
+    elapsed: number;
+    tickAcc: number;
+  }> = [];
+  private tempVisionReveals: Array<{ team: Team; x: number; z: number; radius: number; remaining: number }> = [];
+  private zoneSeq = 1;
 
   constructor(renderEngine: RenderEngine, callbacks: WorldCallbacks) {
     this.renderEngine = renderEngine;
@@ -1019,10 +1032,17 @@ export class GameWorld implements CombatContext {
     const smartTarget = this.findSmartTarget(hero, Math.max(skill.range + 1.5, 8));
 
     if (aim.isQuickTap) {
+      const hid = hero.config.id;
       const isMobility =
-        (hero.config.id === 'ezreal' && slot === 'E') ||
-        (hero.config.id === 'vayne' && slot === 'Q') ||
-        (hero.config.id === 'riven' && slot === 'E');
+        (hid === 'ezreal' && slot === 'E') ||
+        (hid === 'vayne' && slot === 'Q') ||
+        (hid === 'riven' && slot === 'E') ||
+        (hid === 'fiora' && slot === 'Q') ||
+        (hid === 'ahri' && slot === 'R') ||
+        (hid === 'akali' && slot === 'R') ||
+        (hid === 'fizz' && slot === 'E') ||
+        (hid === 'khazix' && slot === 'E') ||
+        (hid === 'lucian' && slot === 'E');
       if (isMobility && Math.hypot(hero.moveInputX, hero.moveInputZ) > 0.15) {
         const len = Math.hypot(hero.moveInputX, hero.moveInputZ);
         const dx = hero.moveInputX / len;
@@ -1729,6 +1749,12 @@ export class GameWorld implements CombatContext {
 
     // Add placed viewerTeam Stealth Wards & Scuttle Shrines (+ detect warded brushes!)
     this.jungle.collectTeamVisionCircles(viewerTeam, vc);
+    for (let i = 0; i < this.tempVisionReveals.length; i++) {
+      const vr = this.tempVisionReveals[i];
+      if (vr.team === viewerTeam) {
+        vc.push({ x: vr.x, z: vr.z, radius: vr.radius });
+      }
+    }
     for (const w of this.jungle.wards) {
       if (w.team !== viewerTeam) continue;
       const bIdx = getRiftBrushIndex(w.position);
@@ -1987,6 +2013,7 @@ export class GameWorld implements CombatContext {
       }
 
       this.projectiles.update(dt, this);
+      this.updatePersistentZonesAndChannels(dt);
       this.updateLaneGuidance(dt);
 
       const locked = this.findSmartTarget(
@@ -2184,6 +2211,124 @@ export class GameWorld implements CombatContext {
     this.finishMatch(winner);
   }
 
+  /** Used strictly by automated E2E verification (?verify=1) to test new champion skills in mid lane */
+  public async verifySetupSkillDemo(opts?: {
+    heroId?: HeroId;
+    injureAllies?: boolean;
+    enemyDist?: number;
+  }): Promise<void> {
+    if (!this.playerHero) return;
+    if (opts?.heroId && this.playerHero.config.id !== opts.heroId) {
+      await this.debugSwitchPlayerHero(opts.heroId);
+    }
+    const player = this.playerHero;
+    if (!player) return;
+
+    this.disposeLaneGuidanceVisual();
+    this.renderEngine.clearCameraPeek();
+    while (player.level < 6) {
+      player.gainXp(600);
+    }
+    player.skillRanks = { Q: 2, W: 1, E: 1, R: 1 };
+    player.cooldowns = { Q: 0, W: 0, E: 0, R: 0 };
+    player.hp = player.maxHp;
+    player.resource = player.maxResource;
+    player.alive = true;
+    player.statuses.length = 0;
+    player.position.set(15.5, 0, 14.5);
+    player.root.position.set(15.5, 0, 14.5);
+    player.facingYaw = Math.atan2(1, -1);
+
+    const enemyDist = opts?.enemyDist ?? 7.4;
+    const dirX = Math.SQRT1_2;
+    const dirZ = -Math.SQRT1_2;
+    const enemies = this.heroes.filter((h) => h.team !== player.team);
+    const primaryEnemy =
+      enemies.find((h) => h.config.id !== 'yasuo' && h.config.id !== 'fiora' && h.assignedLane === 'mid') ??
+      enemies.find((h) => h.config.id !== 'yasuo' && h.config.id !== 'fiora') ??
+      enemies[0];
+    const secondaryEnemy = enemies.find((h) => h !== primaryEnemy);
+    if (primaryEnemy) {
+      primaryEnemy.alive = true;
+      primaryEnemy.hp = primaryEnemy.maxHp;
+      primaryEnemy.statuses.length = 0;
+      primaryEnemy.position.set(player.position.x + dirX * enemyDist, 0, player.position.z + dirZ * enemyDist);
+      primaryEnemy.root.position.copy(primaryEnemy.position);
+      primaryEnemy.facingYaw = Math.atan2(-dirX, -dirZ);
+      this.enemyHero = primaryEnemy;
+    }
+    if (secondaryEnemy) {
+      secondaryEnemy.alive = true;
+      secondaryEnemy.hp = secondaryEnemy.maxHp;
+      secondaryEnemy.position.set(
+        player.position.x + dirX * (enemyDist + 2.4) - 2.2,
+        0,
+        player.position.z + dirZ * (enemyDist + 2.4) - 2.0,
+      );
+      secondaryEnemy.root.position.copy(secondaryEnemy.position);
+    }
+
+    const allies = this.heroes.filter((h) => h.team === player.team && h.uid !== player.uid);
+    allies.forEach((a, idx) => {
+      a.alive = true;
+      a.hp = opts?.injureAllies ? Math.round(a.maxHp * 0.35) : a.maxHp;
+      if (idx === 0) {
+        a.position.set(player.position.x - 3.6, 0, player.position.z - 1.4);
+        a.root.position.copy(a.position);
+      } else if (idx === 1) {
+        a.position.set(player.position.x + 1.8, 0, player.position.z + 4.2);
+        a.root.position.copy(a.position);
+      }
+    });
+
+    this.renderEngine.followTarget(player.position, 0.016, true);
+    this.pushHudSnapshot();
+  }
+
+  public verifyCastSkill(slot: SkillSlot, targetKind: 'enemy' | 'ally' | 'self' = 'enemy'): boolean {
+    if (!this.playerHero) return false;
+    let pt: THREE.Vector3 | null = null;
+    if (targetKind === 'self') {
+      pt = this.playerHero.position.clone();
+    } else if (targetKind === 'ally') {
+      const ally = this.heroes.find((h) => h.team === this.playerHero!.team && h.uid !== this.playerHero!.uid && h.alive);
+      pt = ally ? ally.position.clone() : this.playerHero.position.clone();
+    } else {
+      const enemy = this.enemyHero ?? this.heroes.find((h) => h.team !== this.playerHero!.team && h.alive) ?? null;
+      pt = enemy ? enemy.position.clone() : new THREE.Vector3(4, 0, -4);
+    }
+    this.handleDesktopSkillCast(slot, pt);
+    this.pushHudSnapshot();
+    return true;
+  }
+
+  public verifyGetCombatState(): {
+    heroId: HeroId | null;
+    playerPos: { x: number; z: number } | null;
+    enemyPos: { x: number; z: number } | null;
+    enemyHp: number;
+    enemyDist: number;
+    enemyStatuses: string[];
+    allyHps: number[];
+    playerBuffs: Record<string, number>;
+    cooldowns: Record<SkillSlot, number> | null;
+  } {
+    const p = this.playerHero;
+    const e = this.enemyHero;
+    const allies = p ? this.heroes.filter((h) => h.team === p.team && h.uid !== p.uid) : [];
+    return {
+      heroId: p?.config.id ?? null,
+      playerPos: p ? { x: Number(p.position.x.toFixed(2)), z: Number(p.position.z.toFixed(2)) } : null,
+      enemyPos: e ? { x: Number(e.position.x.toFixed(2)), z: Number(e.position.z.toFixed(2)) } : null,
+      enemyHp: e ? Math.round(e.hp) : 0,
+      enemyDist: p && e ? Number(p.position.distanceTo(e.position).toFixed(2)) : -1,
+      enemyStatuses: e ? e.statuses.map((s) => s.type) : [],
+      allyHps: allies.map((a) => Math.round(a.hp)),
+      playerBuffs: p ? { ...p.heroBuffs } : {},
+      cooldowns: p ? { ...p.cooldowns } : null,
+    };
+  }
+
   private finishMatch(winner: Team): void {
     if (this.winner) return;
     this.winner = winner;
@@ -2361,6 +2506,10 @@ export class GameWorld implements CombatContext {
     return this.heroes.filter((h) => h.team === team);
   }
 
+  public getAlliedHeroes(team: Team): HeroEntity[] {
+    return this.heroes.filter((h) => h.team === team && h.alive);
+  }
+
   public getEnemyHero(team: Team, near?: THREE.Vector3): CombatUnit | null {
     const enemyTeam: Team = team === 'blue' ? 'red' : 'blue';
     let best: HeroEntity | null = null;
@@ -2409,6 +2558,19 @@ export class GameWorld implements CombatContext {
       return { dealt: 0, killed: false };
     }
 
+    // Fiora W Riposte: completely blocks incoming damage & primes counter-stun!
+    if (target instanceof HeroEntity && target.isParrying()) {
+      target.setBuff('fiora_parried', 2.0);
+      if (!opts?.suppressPopup) this.vfx.spawnPopup(target.position, '无敌格挡!', 'status');
+      return { dealt: 0, killed: false };
+    }
+
+    // Jax E Counter Strike: completely dodges incoming auto-attacks!
+    if (opts?.isAutoAttack && target instanceof HeroEntity && target.isDodging()) {
+      if (!opts?.suppressPopup) this.vfx.spawnPopup(target.position, '闪避!', 'status');
+      return { dealt: 0, killed: false };
+    }
+
     if (isStructureKind(target.kind) && this.isStructureInvulnerable(target)) {
       if (attacker === this.playerHero && !opts?.suppressPopup) {
         this.vfx.spawnPopup(target.position, '受外塔保护', 'status');
@@ -2439,9 +2601,19 @@ export class GameWorld implements CombatContext {
 
     let finalDmg = Math.max(1, Math.round(rawAmount * mult));
 
+    // Fizz Passive Nimble Fighter: flat mitigation vs auto-attacks
+    if (opts?.isAutoAttack && target instanceof HeroEntity && target.config.id === 'fizz') {
+      finalDmg = Math.max(1, finalDmg - (5 + target.level));
+    }
+
     // Attacking from a stealth brush briefly reveals the attacker (1.5s Wild Rift rule!)
     if (attacker instanceof HeroEntity && attacker.inBrush) {
       attacker.brushRevealTimer = BRUSH_REVEAL_ON_ATTACK_SEC;
+    }
+
+    // Nasus Passive Soul Eater: 16% physical lifesteal
+    if (attacker instanceof HeroEntity && attacker.config.id === 'nasus' && type === 'physical' && !isStructureKind(target.kind)) {
+      attacker.heal(Math.max(2, Math.round(finalDmg * 0.16)));
     }
 
     // Red Buff on-hit cinder burn + 20% slow!
@@ -2485,16 +2657,60 @@ export class GameWorld implements CombatContext {
       if (attacker.kind === 'hero' || attacker.kind === 'turret') {
         target.timeSinceHeroDamage = 0;
       }
+      // Amumu E Tantrum: taking auto-attacks reduces E cooldown by 0.5s
+      if (target.config.id === 'amumu' && opts?.isAutoAttack && target.cooldowns.E > 0) {
+        target.cooldowns.E = Math.max(0, target.cooldowns.E - 0.5);
+      }
       if (target.annieReflectTimer > 0 && attacker.alive && !isStructureKind(attacker.kind) && opts?.skillTag !== 'annie_reflect') {
         this.dealDamage(target, attacker, 28 + target.getAbilityPower() * 0.2, 'magic', {
           skillTag: 'annie_reflect',
         });
+      }
+      // Blitzcrank Passive Mana Barrier: auto shield when dropping below 35% HP (25s CD)
+      if (
+        target.config.id === 'blitzcrank' &&
+        (target.hp - finalDmg) / Math.max(1, target.maxHp) < 0.35 &&
+        target.getBuff('blitz_barrier_cd') <= 0
+      ) {
+        target.setBuff('blitz_barrier_cd', 25.0);
+        const barrier = Math.round(210 + target.level * 26);
+        target.addShield(barrier, 6.0, 'blitz_mana_barrier');
+        if (this.isNearCamera(target.position, 40)) {
+          this.vfx.spawnRing(target.position, 0.4, 2.5, 0x38bdf8, 0.42);
+          this.vfx.spawnPopup(target.position, `法力屏障 +${barrier}`, 'status');
+        }
       }
       finalDmg = target.absorbShield(finalDmg);
     } else if (target instanceof MinionEntity) {
       target.triggerHitFlash();
     } else if (target instanceof JungleMonsterEntity) {
       target.notifyAttackedBy(attacker.uid);
+    }
+
+    // Amumu Passive Curse bonus true damage on magic hits
+    if (
+      type === 'magic' &&
+      target.marks.amumu_curse &&
+      opts?.skillTag !== 'amumu_curse_proc' &&
+      finalDmg > 0
+    ) {
+      const bonusTrue = Math.max(4, Math.round(finalDmg * 0.12));
+      this.dealDamage(attacker, target, bonusTrue, 'true', { skillTag: 'amumu_curse_proc', suppressPopup: true });
+    }
+
+    // Leona Passive Sunlight detonated by an allied champion!
+    if (
+      attacker instanceof HeroEntity &&
+      target.marks.leona_sunlight &&
+      target.marks.leona_sunlight.sourceId !== attacker.uid &&
+      opts?.skillTag !== 'leona_sunlight'
+    ) {
+      delete target.marks.leona_sunlight;
+      const sunDmg = 36 + attacker.level * 9;
+      this.dealDamage(attacker, target, sunDmg, 'magic', { skillTag: 'leona_sunlight' });
+      if (this.isNearCamera(target.position, 38)) {
+        this.vfx.spawnRing(target.position, 0.3, 2.0, 0xfacc15, 0.3);
+      }
     }
 
     // Record accurate post-match 10-player damage/tank/turret telemetry!
@@ -2686,6 +2902,12 @@ export class GameWorld implements CombatContext {
           }
         }
 
+        // Trigger takedown passives for killer + all assisters (Katarina Voracity, Jinx Get Excited!, Yi R, KhaZix E, Ahri heal, Thresh souls)
+        this.applyTakedownPassives(creditedKiller);
+        for (const ah of assistHeroes) {
+          this.applyTakedownPassives(ah);
+        }
+
         const sidePrefix = creditedKiller.team === 'blue' ? '我方' : '敌方';
         const tagPrefix = tags.length > 0 ? `【${tags.join(' · ')}】` : '';
         this.callbacks.onAnnounce(
@@ -2798,8 +3020,16 @@ export class GameWorld implements CombatContext {
       // Reward conquering team heroes with global +150G tower/inhibitor bounty!
       const winnerTeam: Team = victim.team === 'red' ? 'blue' : 'red';
       for (let i = 0; i < this.heroes.length; i++) {
-        if (this.heroes[i].team === winnerTeam) {
-          this.heroes[i].gold += 150;
+        const h = this.heroes[i];
+        if (h.team === winnerTeam) {
+          h.gold += 150;
+          if (h.alive && h.config.id === 'jinx' && h.position.distanceTo(victim.position) <= 18) {
+            h.setBuff('jinx_passive', 5.0);
+            h.addStatus({ id: 'jinx_excited', type: 'haste', duration: 5.0, value: 0.55 });
+            if (this.isNearCamera(h.position, 40)) {
+              this.vfx.spawnPopup(h.position, '罪恶快感!', 'status');
+            }
+          }
         }
       }
       if (victim.kind === 'inhibitor') {
@@ -2814,6 +3044,245 @@ export class GameWorld implements CombatContext {
       }
     } else {
       victim.alive = false;
+    }
+  }
+
+  private applyTakedownPassives(hero: HeroEntity): void {
+    if (!hero.alive) return;
+    const id = hero.config.id;
+    const near = this.isNearCamera(hero.position, 42);
+    if (id === 'katarina') {
+      for (const s of ['Q', 'W', 'E', 'R'] as SkillSlot[]) {
+        hero.cooldowns[s] = Math.max(0, hero.cooldowns[s] - 15);
+      }
+      if (near) {
+        this.vfx.spawnRing(hero.position, 0.3, 2.8, 0xf43f5e, 0.38);
+        this.vfx.spawnPopup(hero.position, '贪婪刷新!', 'status');
+      }
+    } else if (id === 'jinx') {
+      hero.setBuff('jinx_passive', 5.0);
+      hero.addStatus({ id: 'jinx_excited', type: 'haste', duration: 5.0, value: 0.55 });
+      if (near) {
+        this.vfx.spawnRing(hero.position, 0.4, 3.0, 0xec4899, 0.4);
+        this.vfx.spawnPopup(hero.position, '罪恶快感!', 'status');
+      }
+    } else if (id === 'master_yi') {
+      if (hero.getBuff('yi_r') > 0) {
+        hero.setBuff('yi_r', hero.getBuff('yi_r') + 4.0);
+        hero.addStatus({ id: 'yi_r_haste', type: 'haste', duration: hero.getBuff('yi_r'), value: 0.38 });
+      }
+      hero.cooldowns.Q *= 0.3;
+      hero.cooldowns.W *= 0.3;
+      hero.cooldowns.E *= 0.3;
+      if (near) this.vfx.spawnPopup(hero.position, '高原刷新!', 'status');
+    } else if (id === 'khazix') {
+      hero.cooldowns.E = 0;
+      if (near) this.vfx.spawnPopup(hero.position, '跃击刷新!', 'status');
+    } else if (id === 'ahri') {
+      const healAmt = 65 + hero.level * 14 + Math.round(hero.getAbilityPower() * 0.25);
+      hero.heal(healAmt);
+      if (near) this.vfx.spawnPopup(hero.position, `+${healAmt} 摄魂`, 'heal');
+    } else if (id === 'thresh') {
+      hero.setCounter('thresh_souls', hero.getCounter('thresh_souls') + 2);
+      hero.recomputeStats(false);
+    }
+  }
+
+  public spawnPersistentZone(spec: PersistentZoneSpec): PersistentZoneInstance {
+    const group = new THREE.Group();
+    group.position.set(spec.position.x, 0.08, spec.position.z);
+
+    // Build crisp 3D visual representation based on style
+    const ringGeo = new THREE.RingGeometry(Math.max(0.2, spec.radius - 0.28), spec.radius, 36);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: spec.color,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: spec.style === 'smoke' ? 0.6 : 0.82,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    group.add(ring);
+
+    const discGeo = new THREE.CircleGeometry(spec.radius, 32);
+    const discMat = new THREE.MeshBasicMaterial({
+      color: spec.color,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: spec.style === 'smoke' ? 0.44 : spec.style === 'trap' ? 0.32 : 0.22,
+      depthWrite: false,
+    });
+    const disc = new THREE.Mesh(discGeo, discMat);
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = -0.01;
+    group.add(disc);
+
+    if (spec.style === 'stone_ring') {
+      // Jarvan IV R Cataclysm 3D Crater Stone Pillars!
+      const count = 14;
+      const pGeo = new THREE.ConeGeometry(0.68, 2.35, 5);
+      const pMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78, metalness: 0.2 });
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2;
+        const pillar = new THREE.Mesh(pGeo, pMat);
+        pillar.position.set(Math.cos(ang) * spec.radius, 1.05, Math.sin(ang) * spec.radius);
+        pillar.rotation.y = -ang;
+        group.add(pillar);
+      }
+    } else if (spec.style === 'banner') {
+      // Jarvan IV E Demacian Standard golden lance!
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.12, 3.0, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.3 }),
+      );
+      pole.position.y = 1.5;
+      const flag = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.6, 0.08),
+        new THREE.MeshBasicMaterial({ color: 0x2563eb }),
+      );
+      flag.position.set(0.45, 2.45, 0);
+      group.add(pole, flag);
+    } else if (spec.style === 'trap') {
+      const jaws = new THREE.Mesh(
+        new THREE.TorusGeometry(Math.max(0.45, spec.radius * 0.6), 0.12, 8, 18),
+        new THREE.MeshBasicMaterial({ color: spec.color }),
+      );
+      jaws.rotation.x = Math.PI / 2;
+      jaws.position.y = 0.15;
+      group.add(jaws);
+    }
+
+    this.scene.add(group);
+    const zone: PersistentZoneInstance = {
+      id: `pz_${this.zoneSeq++}`,
+      ownerId: spec.owner.uid,
+      team: spec.owner.team,
+      tag: spec.tag,
+      position: spec.position.clone(),
+      radius: spec.radius,
+      remaining: spec.duration,
+      duration: spec.duration,
+      tickInterval: spec.tickInterval ?? 0.45,
+      tickAcc: 0,
+      color: spec.color,
+      blocksEnemies: spec.blocksEnemies,
+      trapRadius: spec.trapRadius,
+      trapArmedDelay: spec.trapArmedDelay ?? 0.35,
+      age: 0,
+      mesh: group,
+      onTick: spec.onTick,
+      onTrapTrigger: spec.onTrapTrigger,
+      onExpire: spec.onExpire,
+    };
+    this.persistentZones.push(zone);
+    return zone;
+  }
+
+  public getPersistentZones(ownerId?: string, tag?: string): PersistentZoneInstance[] {
+    return this.persistentZones.filter(
+      (z) => (!ownerId || z.ownerId === ownerId) && (!tag || z.tag === tag),
+    );
+  }
+
+  public startChannel(spec: ActiveChannelSpec): void {
+    // Replace any existing channel with the same owner + tag
+    this.activeChannels = this.activeChannels.filter(
+      (c) => !(c.spec.owner.uid === spec.owner.uid && c.spec.tag === spec.tag),
+    );
+    this.activeChannels.push({ spec, elapsed: 0, tickAcc: spec.tickInterval });
+  }
+
+  public revealVisionArea(team: Team, pos: THREE.Vector3, radius: number, duration: number): void {
+    this.tempVisionReveals.push({ team, x: pos.x, z: pos.z, radius, remaining: duration });
+  }
+
+  private updatePersistentZonesAndChannels(dt: number): void {
+    // 1. Update temporary vision reveals (Ashe E Hawkshot)
+    for (let i = this.tempVisionReveals.length - 1; i >= 0; i--) {
+      this.tempVisionReveals[i].remaining -= dt;
+      if (this.tempVisionReveals[i].remaining <= 0) {
+        this.tempVisionReveals.splice(i, 1);
+      }
+    }
+
+    // 2. Update Persistent Ground Zones (traps, smoke, burn zones, stone rings, banners)
+    for (let i = this.persistentZones.length - 1; i >= 0; i--) {
+      const z = this.persistentZones[i];
+      z.age += dt;
+      z.remaining -= dt;
+      z.tickAcc += dt;
+
+      // Jarvan R / Thresh R enemy wall containment
+      if (z.blocksEnemies) {
+        const enemyTeam: Team = z.team === 'blue' ? 'red' : 'blue';
+        for (const h of this.heroes) {
+          if (!h.alive || h.team !== enemyTeam) continue;
+          const dx = h.position.x - z.position.x;
+          const dz = h.position.z - z.position.z;
+          const d = Math.hypot(dx, dz);
+          const maxInner = z.radius - h.radius - 0.15;
+          if (d > maxInner && d < z.radius + 1.45) {
+            const scale = maxInner / Math.max(0.01, d);
+            h.position.x = z.position.x + dx * scale;
+            h.position.z = z.position.z + dz * scale;
+            h.root.position.set(h.position.x, h.root.position.y, h.position.z);
+          }
+        }
+      }
+
+      // Trap trigger check (Caitlyn W / Jinx E)
+      let triggered = false;
+      if (z.trapRadius && z.age >= (z.trapArmedDelay ?? 0.35)) {
+        const enemyTeam: Team = z.team === 'blue' ? 'red' : 'blue';
+        for (const h of this.heroes) {
+          if (!h.alive || h.team !== enemyTeam || h.isUntargetable()) continue;
+          if (h.position.distanceTo(z.position) <= z.trapRadius + h.radius) {
+            z.onTrapTrigger?.(z, h, this);
+            triggered = true;
+            break;
+          }
+        }
+      }
+
+      if (!triggered && z.tickAcc >= z.tickInterval) {
+        z.tickAcc -= z.tickInterval;
+        z.onTick?.(z, this);
+      }
+
+      if (triggered || z.remaining <= 0) {
+        if (!triggered) z.onExpire?.(z, this);
+        this.scene.remove(z.mesh);
+        disposeObject3D(z.mesh);
+        this.persistentZones.splice(i, 1);
+      }
+    }
+
+    // 3. Update Multi-Wave Channels (Katarina R, MF R, Lucian R, Amumu W, Nasus R, Yi Q)
+    for (let i = this.activeChannels.length - 1; i >= 0; i--) {
+      const ch = this.activeChannels[i];
+      const owner = ch.spec.owner;
+      const interrupted =
+        !owner.alive || (!ch.spec.uninterruptible && (owner.isStunned() || owner.isSilenced()));
+      if (interrupted) {
+        ch.spec.onEnd?.(false, this);
+        this.activeChannels.splice(i, 1);
+        continue;
+      }
+      if (!ch.spec.allowMove && owner instanceof HeroEntity) {
+        owner.moveInputX = 0;
+        owner.moveInputZ = 0;
+      }
+      ch.elapsed += dt;
+      ch.tickAcc += dt;
+      while (ch.tickAcc >= ch.spec.tickInterval && ch.elapsed <= ch.spec.duration + 0.01) {
+        ch.tickAcc -= ch.spec.tickInterval;
+        ch.spec.onTick(ch.elapsed, Math.min(1, ch.elapsed / Math.max(0.01, ch.spec.duration)), this);
+      }
+      if (ch.elapsed >= ch.spec.duration) {
+        ch.spec.onEnd?.(true, this);
+        this.activeChannels.splice(i, 1);
+      }
     }
   }
 
@@ -3589,6 +4058,13 @@ export class GameWorld implements CombatContext {
     this.jungle.clear();
     this.vfx.clearAll();
     this.projectiles.clearAll();
+    for (const z of this.persistentZones) {
+      this.scene.remove(z.mesh);
+      disposeObject3D(z.mesh);
+    }
+    this.persistentZones.length = 0;
+    this.activeChannels.length = 0;
+    this.tempVisionReveals.length = 0;
     this.cachedAllUnits.length = 0;
     this.cachedBlueEnemies.length = 0;
     this.cachedRedEnemies.length = 0;

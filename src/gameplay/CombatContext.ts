@@ -66,6 +66,58 @@ export interface LuxZoneInstance {
   mesh: THREE.Group;
 }
 
+export interface PersistentZoneInstance {
+  id: string;
+  ownerId: string;
+  team: Team;
+  tag: string;
+  position: THREE.Vector3;
+  radius: number;
+  remaining: number;
+  duration: number;
+  tickInterval: number;
+  tickAcc: number;
+  color: number;
+  /** When true, creates a 3D ring barrier (e.g. Jarvan IV R Cataclysm) trapping enemies inside radius */
+  blocksEnemies?: boolean;
+  /** When set, arms a trap that triggers once on first enemy hero entering trapRadius */
+  trapRadius?: number;
+  trapArmedDelay?: number;
+  age: number;
+  mesh: THREE.Group;
+  onTick?: (zone: PersistentZoneInstance, ctx: CombatContext) => void;
+  onTrapTrigger?: (zone: PersistentZoneInstance, victim: CombatUnit, ctx: CombatContext) => void;
+  onExpire?: (zone: PersistentZoneInstance, ctx: CombatContext) => void;
+}
+
+export interface PersistentZoneSpec {
+  owner: CombatUnit;
+  tag: string;
+  position: THREE.Vector3;
+  radius: number;
+  duration: number;
+  color: number;
+  tickInterval?: number;
+  style?: 'ring' | 'smoke' | 'stone_ring' | 'trap' | 'banner' | 'heal_ring';
+  blocksEnemies?: boolean;
+  trapRadius?: number;
+  trapArmedDelay?: number;
+  onTick?: (zone: PersistentZoneInstance, ctx: CombatContext) => void;
+  onTrapTrigger?: (zone: PersistentZoneInstance, victim: CombatUnit, ctx: CombatContext) => void;
+  onExpire?: (zone: PersistentZoneInstance, ctx: CombatContext) => void;
+}
+
+export interface ActiveChannelSpec {
+  owner: CombatUnit;
+  tag: string;
+  duration: number;
+  tickInterval: number;
+  allowMove?: boolean;
+  uninterruptible?: boolean;
+  onTick: (elapsed: number, progress: number, ctx: CombatContext) => void;
+  onEnd?: (completed: boolean, ctx: CombatContext) => void;
+}
+
 export interface ArenaClampResult {
   hitWall: boolean;
 }
@@ -87,6 +139,7 @@ export interface CombatContext {
   getAllUnits(): CombatUnit[];
   getEnemyUnits(team: Team): CombatUnit[];
   getTeamHeroes(team: Team): CombatUnit[];
+  getAlliedHeroes(team: Team): CombatUnit[];
   getEnemyHero(team: Team, near?: THREE.Vector3): CombatUnit | null;
   getAlliedHero(team: Team): CombatUnit | null;
   getAliveTurrets(team: Team): CombatUnit[];
@@ -117,6 +170,10 @@ export interface CombatContext {
   spawnLuxZone(owner: CombatUnit, pos: THREE.Vector3, radius: number, damage: number, duration: number): void;
   detonateLuxZone(ownerId: string): boolean;
   spawnTibbers(owner: CombatUnit, pos: THREE.Vector3, duration: number): void;
+  spawnPersistentZone(spec: PersistentZoneSpec): PersistentZoneInstance;
+  getPersistentZones(ownerId?: string, tag?: string): PersistentZoneInstance[];
+  startChannel(spec: ActiveChannelSpec): void;
+  revealVisionArea(team: Team, pos: THREE.Vector3, radius: number, duration: number): void;
   playSfx(sfx: SfxName, customKey?: string): void;
   announce(text: string, tone?: 'gold' | 'blue' | 'red'): void;
 }

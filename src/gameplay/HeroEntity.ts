@@ -50,6 +50,13 @@ interface KnockbackState {
   onWallHit?: () => void;
 }
 
+interface PullState {
+  origin: THREE.Vector3;
+  stopDist: number;
+  speed: number;
+  onArrive?: () => void;
+}
+
 export class HeroEntity implements CombatUnit {
   public readonly uid: string;
   public readonly kind = 'hero' as const;
@@ -154,7 +161,7 @@ export class HeroEntity implements CombatUnit {
   public igniteTickDamage = 0;
   public igniteSourceId?: string;
 
-  // Champion-specific mechanics states
+  // Champion-specific mechanics states (original 10)
   public yasuoQStacks = 0;
   public yasuoQTimer = 0;
   public yasuoELockout = new Map<string, number>();
@@ -179,6 +186,13 @@ export class HeroEntity implements CombatUnit {
   public vayneQBuffTimer = 0;
   public vayneRTimer = 0;
 
+  // Unified lightweight buff/counter/tag bags for the 25 expanded Wild Rift champions
+  public heroBuffs: Record<string, number> = {};
+  public heroCounters: Record<string, number> = {};
+  public heroStrings: Record<string, string> = {};
+  public tempBonusMaxHp = 0;
+  private visualScaleCurrent = 1.0;
+
   // Phase 2: Jungle Buffs, Brush Stealth & Warding Totem
   public redBuffTimer = 0;
   public blueBuffTimer = 0;
@@ -202,6 +216,7 @@ export class HeroEntity implements CombatUnit {
   public fogHidden = false;
   private dashState: DashState | null = null;
   private knockbackState: KnockbackState | null = null;
+  private pullState: PullState | null = null;
   private airborneHeight = 0;
 
   // Visual model + animator
@@ -316,6 +331,23 @@ export class HeroEntity implements CombatUnit {
     this.recomputeStats(true);
   }
 
+  public getBuff(key: string): number {
+    return this.heroBuffs[key] ?? 0;
+  }
+
+  public setBuff(key: string, sec: number): void {
+    if (sec <= 0) delete this.heroBuffs[key];
+    else this.heroBuffs[key] = sec;
+  }
+
+  public getCounter(key: string): number {
+    return this.heroCounters[key] ?? 0;
+  }
+
+  public setCounter(key: string, val: number): void {
+    this.heroCounters[key] = val;
+  }
+
   private clearChampionStates(): void {
     this.yasuoQStacks = 0;
     this.yasuoQTimer = 0;
@@ -333,8 +365,20 @@ export class HeroEntity implements CombatUnit {
     this.dariusNoxianMightTimer = 0;
     this.vayneQBuffTimer = 0;
     this.vayneRTimer = 0;
+    // Preserve permanent scaling stacks (Nasus Q stacks & Thresh souls) across deaths
+    const keepNasus = this.heroCounters.nasus_q_stacks ?? 0;
+    const keepSouls = this.heroCounters.thresh_souls ?? 0;
+    this.heroBuffs = {};
+    this.heroCounters = {};
+    if (keepNasus > 0) this.heroCounters.nasus_q_stacks = keepNasus;
+    if (keepSouls > 0) this.heroCounters.thresh_souls = keepSouls;
+    this.heroStrings = {};
+    this.tempBonusMaxHp = 0;
+    this.visualScaleCurrent = 1.0;
+    this.root.scale.setScalar(1.0);
     this.dashState = null;
     this.knockbackState = null;
+    this.pullState = null;
     this.recalling = false;
     this.recallElapsed = 0;
   }
@@ -342,11 +386,15 @@ export class HeroEntity implements CombatUnit {
   public recomputeStats(refill = false): void {
     const s = this.config.stats;
     const prevMaxHp = this.maxHp;
-    this.maxHp = Math.round(s.maxHp + (this.level - 1) * s.hpPerLevel + this.bonusHp + this.graspBonusHp);
+    this.maxHp = Math.round(
+      s.maxHp + (this.level - 1) * s.hpPerLevel + this.bonusHp + this.graspBonusHp + this.tempBonusMaxHp,
+    );
     if (refill) {
       this.hp = this.maxHp;
     } else if (this.maxHp > prevMaxHp) {
       this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMaxHp));
+    } else if (this.hp > this.maxHp) {
+      this.hp = this.maxHp;
     }
 
     this.maxResource = s.maxResource;
@@ -356,8 +404,16 @@ export class HeroEntity implements CombatUnit {
       this.resource = Math.min(this.resource, this.maxResource);
     }
 
-    this.armor = Math.round(s.armor + (this.level - 1) * 3.1 + this.bonusArmor);
-    this.magicResist = Math.round(s.magicResist + (this.level - 1) * 1.4 + this.bonusMr);
+    const threshArmor = this.config.id === 'thresh' ? this.getCounter('thresh_souls') * 2 : 0;
+    const malphArmorBonus = this.getBuff('malphite_w') > 0 ? 28 : 0;
+    const jaxRBonus = this.getBuff('jax_r') > 0 ? 35 + this.level * 2 : 0;
+    const nasusRBonus = this.getBuff('nasus_r') > 0 ? 32 : 0;
+    this.armor = Math.round(
+      s.armor + (this.level - 1) * 3.1 + this.bonusArmor + threshArmor + malphArmorBonus + jaxRBonus + nasusRBonus,
+    );
+    this.magicResist = Math.round(
+      s.magicResist + (this.level - 1) * 1.4 + this.bonusMr + jaxRBonus * 0.7 + nasusRBonus,
+    );
   }
 
   private recomputeItemBonuses(): void {
@@ -397,6 +453,7 @@ export class HeroEntity implements CombatUnit {
 
   public getAbilityPower(): number {
     let ap = this.config.stats.abilityPower + (this.level - 1) * 4 + this.bonusAp;
+    if (this.config.id === 'thresh') ap += this.getCounter('thresh_souls') * 2;
     if (this.keystoneId === 'conqueror' && this.conquerorStacks > 0 && this.bonusAp > this.bonusAd) {
       ap += this.conquerorStacks * (4 + this.level * 0.8);
     }
@@ -407,7 +464,19 @@ export class HeroEntity implements CombatUnit {
 
   public getAttackSpeed(): number {
     const lethalBonus = this.keystoneId === 'lethal_tempo' ? this.lethalStacks * 0.09 : 0;
-    return this.config.stats.attackSpeed * (1 + (this.level - 1) * 0.03 + this.bonusAttackSpeed + lethalBonus);
+    let extra = 0;
+    if (this.getBuff('jax_passive_timer') > 0) extra += this.getCounter('jax_passive') * 0.08;
+    if (this.getBuff('yi_r') > 0) extra += 0.45;
+    if (this.getBuff('vi_w_as') > 0) extra += 0.35;
+    if (this.getBuff('xin_e_as') > 0) extra += 0.45;
+    if (this.getBuff('j4_e_as') > 0) extra += 0.28;
+    if (this.getBuff('jinx_passive') > 0) extra += 0.5;
+    if (this.getBuff('ashe_q') > 0) extra += 0.4;
+    if (this.getBuff('mf_w') > 0) extra += 0.55;
+    if (this.getBuff('blitz_w') > 0) extra += 0.35;
+    if (this.getBuff('lulu_w_buff') > 0) extra += 0.35;
+    if (this.getBuff('fiora_e_charges') > 0) extra += 0.35;
+    return this.config.stats.attackSpeed * (1 + (this.level - 1) * 0.03 + this.bonusAttackSpeed + lethalBonus + extra);
   }
 
   public getMoveSpeed(): number {
@@ -431,13 +500,21 @@ export class HeroEntity implements CombatUnit {
     let r = this.config.stats.attackRange;
     if (this.rivenRTimer > 0) r += 0.65;
     if (this.garenQBuffTimer > 0) r += 0.45;
+    if (this.getBuff('jinx_rocket') > 0) r += 2.1;
+    if (this.getBuff('akali_passive') > 0) r += 1.2;
+    if (this.getBuff('cait_headshot') > 0) r += 1.6;
+    if (this.getBuff('nasus_r') > 0) r += 0.5;
     return r;
   }
 
   public getSkillCooldown(slot: SkillSlot): number {
     const base = this.config.skills[slot].cooldown;
     const rank = Math.max(1, this.skillRanks[slot]);
-    return Math.max(0.5, base * (1 - (rank - 1) * 0.09));
+    let cd = Math.max(0.5, base * (1 - (rank - 1) * 0.09));
+    if (this.config.id === 'nasus' && slot === 'Q' && this.getBuff('nasus_r') > 0) {
+      cd *= 0.5;
+    }
+    return cd;
   }
 
   /** Buys an item with automatic Wild Rift component consumption & cost discounting! */
@@ -509,6 +586,21 @@ export class HeroEntity implements CombatUnit {
   }
 
   public addStatus(effect: Omit<StatusEffect, 'remaining'>): void {
+    // Master Yi R Highlander is immune to slows!
+    if (effect.type === 'slow' && this.getBuff('yi_r') > 0) return;
+    // Fiora W Riposte blocks CC & records parry!
+    if (
+      this.isParrying() &&
+      (effect.type === 'stun' ||
+        effect.type === 'knockup' ||
+        effect.type === 'root' ||
+        effect.type === 'silence' ||
+        effect.type === 'polymorph' ||
+        effect.type === 'charm')
+    ) {
+      this.setBuff('fiora_parried', 2.0);
+      return;
+    }
     const idx = this.statuses.findIndex((s) => s.id === effect.id);
     const full: StatusEffect = { ...effect, remaining: effect.duration };
     if (idx >= 0) this.statuses[idx] = full;
@@ -578,8 +670,24 @@ export class HeroEntity implements CombatUnit {
     return this.statuses.some((s) => s.type === 'root');
   }
 
+  public isPolymorphed(): boolean {
+    return this.statuses.some((s) => s.type === 'polymorph');
+  }
+
+  public isDodging(): boolean {
+    return this.statuses.some((s) => s.type === 'dodge');
+  }
+
+  public isParrying(): boolean {
+    return this.statuses.some((s) => s.type === 'parry');
+  }
+
+  public isCharmed(): boolean {
+    return this.statuses.some((s) => s.type === 'charm');
+  }
+
   public isSilenced(): boolean {
-    return this.statuses.some((s) => s.type === 'silence');
+    return this.statuses.some((s) => s.type === 'silence' || s.type === 'polymorph' || s.type === 'charm');
   }
 
   public getMoveSpeedMultiplier(): number {
@@ -588,7 +696,10 @@ export class HeroEntity implements CombatUnit {
     for (const s of this.statuses) {
       if (s.type === 'haste') haste += s.value;
       if (s.type === 'slow') maxSlow = Math.max(maxSlow, s.value);
+      if (s.type === 'polymorph') maxSlow = Math.max(maxSlow, 0.35);
+      if (s.type === 'charm') maxSlow = Math.max(maxSlow, 0.45);
     }
+    if (this.getBuff('yi_r') > 0) maxSlow = 0;
     return Math.max(0.25, (1 + haste) * (1 - maxSlow));
   }
 
@@ -602,12 +713,24 @@ export class HeroEntity implements CombatUnit {
 
   public startDash(dest: THREE.Vector3, speed: number, onArrive?: () => void): void {
     this.cancelRecall();
+    this.pullState = null;
     this.dashState = { target: dest.clone(), speed, onArrive };
     const dx = dest.x - this.position.x;
     const dz = dest.z - this.position.z;
     if (Math.hypot(dx, dz) > 0.05) {
       this.facingYaw = Math.atan2(dx, dz);
     }
+  }
+
+  public applyPullToward(origin: THREE.Vector3, stopDist = 1.65, speed = 28, onArrive?: () => void): void {
+    if (this.isParrying()) {
+      this.setBuff('fiora_parried', 2.0);
+      return;
+    }
+    this.cancelRecall();
+    this.dashState = null;
+    this.knockbackState = null;
+    this.pullState = { origin: origin.clone(), stopDist, speed, onArrive };
   }
 
   public applyKnockback(
@@ -619,6 +742,7 @@ export class HeroEntity implements CombatUnit {
   ): void {
     this.cancelRecall();
     this.dashState = null;
+    this.pullState = null;
     this.knockbackState = {
       dirX,
       dirZ,
@@ -994,6 +1118,37 @@ export class HeroEntity implements CombatUnit {
       if (this.rivenQComboTimer <= 0) this.rivenQCombo = 0;
     }
 
+    // Unified 25-champion buff countdown & expiry hooks
+    for (const key of Object.keys(this.heroBuffs)) {
+      const prev = this.heroBuffs[key];
+      const next = prev - dt;
+      if (next <= 0) {
+        delete this.heroBuffs[key];
+        this.onHeroBuffExpired(key, ctx);
+      } else {
+        this.heroBuffs[key] = next;
+      }
+    }
+
+    // Malphite Passive: Granite Shield out of combat (6s)
+    if (
+      this.config.id === 'malphite' &&
+      this.timeSinceHeroDamage >= 6.0 &&
+      this.getBuff('malphite_shield_cd') <= 0
+    ) {
+      this.setBuff('malphite_shield_cd', 8.0);
+      this.addShield(Math.round(this.maxHp * 0.11), 6.5, 'malphite_passive_shield');
+      if (nearCam) ctx.vfx.spawnRing(this.position, 0.3, 2.2, 0xd97706, 0.35);
+    }
+
+    // Master Yi W Meditate & Soraka Q Rejuvenation periodic heals
+    if (this.getBuff('yi_w_channel') > 0) {
+      this.heal((45 + this.level * 12 + this.getAbilityPower() * 0.35) * dt);
+    }
+    if (this.getBuff('soraka_q_regen') > 0) {
+      this.heal((32 + this.level * 6 + this.getAbilityPower() * 0.25) * dt);
+    }
+
     // Garen E spin damage ticks with official Riot e_spin vortex!
     if (this.garenESpinTimer > 0) {
       this.garenESpinTimer -= dt;
@@ -1033,7 +1188,7 @@ export class HeroEntity implements CombatUnit {
       }
     }
 
-    // Movement / Dash / Knockback / Recall
+    // Movement / Pull / Dash / Knockback / Charm / Recall
     const moving = Math.hypot(this.moveInputX, this.moveInputZ) > 0.08;
     if (moving && this.recalling) {
       this.cancelRecall();
@@ -1058,7 +1213,30 @@ export class HeroEntity implements CombatUnit {
       this.recallRingMesh.visible = false;
     }
 
-    if (this.knockbackState) {
+    const charmStatus = this.statuses.find((s) => s.type === 'charm');
+
+    if (this.pullState) {
+      const ps = this.pullState;
+      const dx = ps.origin.x - this.position.x;
+      const dz = ps.origin.z - this.position.z;
+      const dist = Math.hypot(dx, dz);
+      const step = ps.speed * dt;
+      if (dist <= ps.stopDist + step) {
+        if (dist > 0.05) {
+          const finalDist = Math.min(dist, Math.max(0, dist - ps.stopDist));
+          this.position.x += (dx / dist) * finalDist;
+          this.position.z += (dz / dist) * finalDist;
+        }
+        ctx.clampToArena(this.position, this.radius);
+        const cb = ps.onArrive;
+        this.pullState = null;
+        cb?.();
+      } else {
+        this.position.x += (dx / dist) * step;
+        this.position.z += (dz / dist) * step;
+        ctx.clampToArena(this.position, this.radius);
+      }
+    } else if (this.knockbackState) {
       const kb = this.knockbackState;
       const step = Math.min(kb.remainingDist, kb.speed * dt);
       this.position.x += kb.dirX * step;
@@ -1107,6 +1285,24 @@ export class HeroEntity implements CombatUnit {
         this.position.z += (dz / dist) * step;
         ctx.clampToArena(this.position, this.radius);
       }
+    } else if (charmStatus && !this.isStunned() && !this.isRooted()) {
+      // Ahri E Charm: victim walks helplessly toward the charmer!
+      const charmer = charmStatus.sourceId
+        ? ctx.getAllUnits().find((u) => u.uid === charmStatus.sourceId)
+        : null;
+      if (charmer && charmer.alive) {
+        const dx = charmer.position.x - this.position.x;
+        const dz = charmer.position.z - this.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 1.4) {
+          const stepDist = this.getMoveSpeed() * 0.72 * dt;
+          this.position.x += (dx / dist) * stepDist;
+          this.position.z += (dz / dist) * stepDist;
+          ctx.clampToArena(this.position, this.radius);
+          this.facingYaw = lerpAngle(this.facingYaw, Math.atan2(dx, dz), Math.min(1, dt * 12));
+          if (nearCam) this.animator?.playLoop('run');
+        }
+      }
     } else if (moving && !this.isStunned() && !this.isRooted()) {
       let speed = this.getMoveSpeed();
       if (this.config.id === 'vayne') {
@@ -1116,6 +1312,16 @@ export class HeroEntity implements CombatUnit {
           const toZ = enemyHero.position.z - this.position.z;
           const dot = toX * this.moveInputX + toZ * this.moveInputZ;
           if (dot > 0) speed *= this.vayneRTimer > 0 ? 1.24 : 1.1;
+        }
+      } else if (this.config.id === 'soraka') {
+        // Soraka Passive Salvation: +40% speed moving toward wounded allied hero (<45% HP)
+        const lowAlly = ctx
+          .getAlliedHeroes(this.team)
+          .find((a) => a.uid !== this.uid && a.alive && a.hp / Math.max(1, a.maxHp) < 0.45 && a.position.distanceTo(this.position) <= 28);
+        if (lowAlly) {
+          const toX = lowAlly.position.x - this.position.x;
+          const toZ = lowAlly.position.z - this.position.z;
+          if (toX * this.moveInputX + toZ * this.moveInputZ > 0) speed *= 1.4;
         }
       }
 
@@ -1136,7 +1342,14 @@ export class HeroEntity implements CombatUnit {
       this.animator?.playLoop('idle');
     }
 
-    const targetAirY = this.isAirborne() ? 1.55 : 0;
+    // Smooth visual growth for Nasus R (Fury of the Sands) & Lulu R (Wild Growth)
+    const desiredScale = this.getBuff('nasus_r') > 0 || this.getBuff('lulu_r_grow') > 0 ? 1.28 : 1.0;
+    if (Math.abs(desiredScale - this.visualScaleCurrent) > 0.004) {
+      this.visualScaleCurrent += (desiredScale - this.visualScaleCurrent) * Math.min(1, dt * 6);
+      this.root.scale.setScalar(this.visualScaleCurrent);
+    }
+
+    const targetAirY = this.isAirborne() || this.getBuff('fizz_e_air') > 0 ? 1.65 : 0;
     this.airborneHeight += (targetAirY - this.airborneHeight) * Math.min(1, dt * 12);
 
     this.root.position.set(this.position.x, this.airborneHeight, this.position.z);
@@ -1148,6 +1361,102 @@ export class HeroEntity implements CombatUnit {
       this.updateAuraRing();
       this.updateStealthVisual();
       this.animator?.update(dt);
+    }
+  }
+
+  private onHeroBuffExpired(key: string, ctx: CombatContext): void {
+    const near = ctx.isNearCamera(this.position, 42);
+    if (key === 'nasus_r' || key === 'lulu_r_grow') {
+      if (this.getBuff('nasus_r') <= 0 && this.getBuff('lulu_r_grow') <= 0) {
+        this.tempBonusMaxHp = 0;
+        this.recomputeStats(false);
+      }
+    } else if (key === 'malphite_w' || key === 'jax_r') {
+      this.recomputeStats(false);
+    } else if (key === 'jax_e_active') {
+      this.removeStatusesByType('dodge');
+      delete this.recasts.E;
+      const dmg = 65 + this.getAttackDamage() * 0.75 + (this.skillRanks.E - 1) * 32;
+      if (near) {
+        ctx.playSfx('skill_impact');
+        ctx.vfx.spawnRing(this.position, 0.4, 4.6, 0x818cf8, 0.38, './assets/vfx/common/shockwave.webp');
+        ctx.vfx.spawnBurst(this.position, 0xc084fc, 14, 6);
+      }
+      for (const e of ctx.getEnemyUnits(this.team)) {
+        if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(this.position) <= 4.6 + e.radius) {
+          ctx.dealDamage(this, e, dmg, 'physical', { skillTag: 'jax_e' });
+          e.addStatus({ id: 'jax_e_stun', type: 'stun', duration: 1.25, value: 1, sourceId: this.uid });
+          if (near) ctx.vfx.spawnPopup(e.position, '反击晕眩!', 'status');
+        }
+      }
+    } else if (key === 'leona_w_active') {
+      const dmg = 75 + this.getAbilityPower() * 0.55 + this.armor * 0.45 + (this.skillRanks.W - 1) * 32;
+      if (near) {
+        ctx.playSfx('skill_fire');
+        ctx.vfx.spawnRing(this.position, 0.5, 4.8, 0xf59e0b, 0.42, './assets/vfx/common/shockwave.webp');
+        ctx.vfx.spawnBurst(this.position, 0xfde047, 16, 6.5);
+      }
+      for (const e of ctx.getEnemyUnits(this.team)) {
+        if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(this.position) <= 4.7 + e.radius) {
+          ctx.dealDamage(this, e, dmg, 'magic', { skillTag: 'leona_w' });
+          e.marks.leona_sunlight = { remaining: 3.5, sourceId: this.uid };
+        }
+      }
+    } else if (key === 'fiora_w_active') {
+      const parried = this.getBuff('fiora_parried') > 0;
+      this.setBuff('fiora_parried', 0);
+      const dx = Math.sin(this.facingYaw);
+      const dz = Math.cos(this.facingYaw);
+      const dmg = 90 + this.getAttackDamage() * 0.65 + this.getAbilityPower() * 0.8 + (this.skillRanks.W - 1) * 35;
+      if (near) {
+        ctx.playSfx('skill_slash');
+        ctx.vfx.spawnBeam(this.position, dx, dz, 7.4, 1.35, parried ? 0xfacc15 : 0x38bdf8, 0.34);
+      }
+      for (const e of ctx.getEnemyUnits(this.team)) {
+        if (!e.alive || isStructureKind(e.kind)) continue;
+        const rx = e.position.x - this.position.x;
+        const rz = e.position.z - this.position.z;
+        const proj = rx * dx + rz * dz;
+        const perp = Math.abs(rx * -dz + rz * dx);
+        if (proj >= -0.4 && proj <= 7.5 + e.radius && perp <= 1.25 + e.radius) {
+          ctx.dealDamage(this, e, dmg, 'magic', { skillTag: 'fiora_w' });
+          if (parried) {
+            e.addStatus({ id: 'fiora_w_stun', type: 'stun', duration: 1.5, value: 1, sourceId: this.uid });
+            if (near) ctx.vfx.spawnPopup(e.position, '反手强晕!', 'status');
+          } else {
+            e.addStatus({ id: 'fiora_w_slow', type: 'slow', duration: 1.6, value: 0.45, sourceId: this.uid });
+          }
+          break;
+        }
+      }
+    } else if (key === 'kata_w_dagger') {
+      const dmg = 65 + this.getAbilityPower() * 0.72 + this.getAttackDamage() * 0.6 + (this.skillRanks.W - 1) * 28;
+      if (near) {
+        ctx.playSfx('skill_slash');
+        ctx.vfx.spawnRing(this.position, 0.4, 4.2, 0xf43f5e, 0.35, './assets/vfx/common/shockwave.webp');
+        ctx.vfx.spawnBurst(this.position, 0xfb7185, 12, 6);
+      }
+      for (const e of ctx.getEnemyUnits(this.team)) {
+        if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(this.position) <= 4.2 + e.radius) {
+          ctx.dealDamage(this, e, dmg, 'magic', { skillTag: 'katarina_w' });
+        }
+      }
+    } else if (key === 'fizz_e_air') {
+      this.removeStatusesByType('untargetable');
+      const dmg = 90 + this.getAbilityPower() * 0.85 + (this.skillRanks.E - 1) * 42;
+      if (near) {
+        ctx.playSfx('skill_impact');
+        ctx.vfx.spawnRing(this.position, 0.5, 4.2, 0x0ea5e9, 0.42, './assets/vfx/common/shockwave.webp');
+        ctx.vfx.spawnBurst(this.position, 0x38bdf8, 16, 6.5);
+      }
+      for (const e of ctx.getEnemyUnits(this.team)) {
+        if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(this.position) <= 4.1 + e.radius) {
+          ctx.dealDamage(this, e, dmg, 'magic', { skillTag: 'fizz_e' });
+          e.addStatus({ id: 'fizz_e_slow', type: 'slow', duration: 1.8, value: 0.45, sourceId: this.uid });
+        }
+      }
+    } else if (key === 'jax_passive_timer') {
+      this.setCounter('jax_passive', 0);
     }
   }
 
@@ -1201,7 +1510,25 @@ export class HeroEntity implements CombatUnit {
 
   private updateAuraRing(): void {
     const mat = this.statusAuraRing.material as THREE.MeshBasicMaterial;
-    if (this.config.id === 'yasuo' && this.yasuoQStacks >= 2) {
+    if (this.isPolymorphed()) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0xe879f9);
+    } else if (this.isCharmed()) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0xf472b6);
+    } else if (this.getBuff('jax_e_active') > 0 || this.isParrying()) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0x818cf8);
+    } else if (this.getBuff('nasus_r') > 0 || this.getBuff('yi_r') > 0 || this.getBuff('leona_w_active') > 0) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0xfacc15);
+    } else if (this.getBuff('lulu_r_grow') > 0) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0xc084fc);
+    } else if (this.getBuff('jinx_rocket') > 0 || this.getBuff('jinx_passive') > 0) {
+      this.statusAuraRing.visible = true;
+      mat.color.setHex(0xec4899);
+    } else if (this.config.id === 'yasuo' && this.yasuoQStacks >= 2) {
       this.statusAuraRing.visible = true;
       mat.color.setHex(0x38bdf8);
     } else if (this.config.id === 'annie' && this.anniePassiveStacks >= 4) {
@@ -1216,7 +1543,7 @@ export class HeroEntity implements CombatUnit {
     } else if (this.dariusNoxianMightTimer > 0) {
       this.statusAuraRing.visible = true;
       mat.color.setHex(0xdc2626);
-    } else if (this.garenQBuffTimer > 0) {
+    } else if (this.garenQBuffTimer > 0 || this.getBuff('blitz_e') > 0 || this.getBuff('leona_q') > 0) {
       this.statusAuraRing.visible = true;
       mat.color.setHex(0xfde047);
     } else if (this.baronBuffTimer > 0) {

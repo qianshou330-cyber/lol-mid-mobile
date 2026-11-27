@@ -541,7 +541,7 @@ export const ROLE_META: Record<RoleSlotId, RoleMetaInfo> = {
     iconPath: './assets/ui/lobby/pos_top.png',
     activeIconPath: './assets/ui/lobby/pos_top_blue.png',
     mapAnchor: [0.16, 0.2],
-    recommendedHeroes: ['darius', 'garen', 'riven', 'yasuo'],
+    recommendedHeroes: ['darius', 'garen', 'riven', 'malphite', 'fiora', 'jax', 'nasus'],
     defaultSummoner: 'ignite',
   },
   roam: {
@@ -554,7 +554,7 @@ export const ROLE_META: Record<RoleSlotId, RoleMetaInfo> = {
     iconPath: './assets/ui/lobby/pos_jungle.png',
     activeIconPath: './assets/ui/lobby/pos_jungle_blue.png',
     mapAnchor: [0.33, 0.56],
-    recommendedHeroes: ['lee_sin', 'riven', 'zed', 'darius'],
+    recommendedHeroes: ['lee_sin', 'master_yi', 'vi', 'amumu', 'khazix', 'xin_zhao', 'jarvan_iv'],
     defaultSummoner: 'smite',
   },
   mid: {
@@ -567,7 +567,7 @@ export const ROLE_META: Record<RoleSlotId, RoleMetaInfo> = {
     iconPath: './assets/ui/lobby/pos_middle.png',
     activeIconPath: './assets/ui/lobby/pos_middle_blue.png',
     mapAnchor: [0.5, 0.5],
-    recommendedHeroes: ['yasuo', 'zed', 'annie', 'lux', 'ezreal'],
+    recommendedHeroes: ['yasuo', 'zed', 'annie', 'ahri', 'akali', 'katarina', 'fizz'],
     defaultSummoner: 'ignite',
   },
   bot_adc: {
@@ -580,7 +580,7 @@ export const ROLE_META: Record<RoleSlotId, RoleMetaInfo> = {
     iconPath: './assets/ui/lobby/pos_bottom.png',
     activeIconPath: './assets/ui/lobby/pos_bottom_blue.png',
     mapAnchor: [0.82, 0.84],
-    recommendedHeroes: ['ezreal', 'vayne', 'yasuo'],
+    recommendedHeroes: ['ezreal', 'vayne', 'jinx', 'ashe', 'caitlyn', 'miss_fortune', 'lucian'],
     defaultSummoner: 'heal',
   },
   bot_sup: {
@@ -593,7 +593,7 @@ export const ROLE_META: Record<RoleSlotId, RoleMetaInfo> = {
     iconPath: './assets/ui/lobby/pos_utility.png',
     activeIconPath: './assets/ui/lobby/pos_utility_blue.png',
     mapAnchor: [0.69, 0.88],
-    recommendedHeroes: ['lux', 'annie', 'garen'],
+    recommendedHeroes: ['lux', 'blitzcrank', 'thresh', 'leona', 'nami', 'lulu', 'soraka'],
     defaultSummoner: 'heal',
   },
 };

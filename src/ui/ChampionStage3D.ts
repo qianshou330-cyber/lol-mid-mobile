@@ -29,7 +29,20 @@ export class ChampionStage3D {
 
   public mount(container: HTMLElement, heroId: HeroId, skinId?: string): void {
     const reqKey = `${heroId}:${skinId ?? 'classic'}`;
-    if (this.container === container && this.renderer) {
+    if (this.renderer && this.scene && this.camera) {
+      if (this.container !== container) {
+        this.ro?.disconnect();
+        this.container = container;
+        container.innerHTML = '';
+        container.appendChild(this.renderer.domElement);
+        this.ro = new ResizeObserver(() => this.handleResize());
+        this.ro.observe(container);
+        this.handleResize();
+      }
+      if (this.rafId === null) {
+        this.prevTime = performance.now();
+        this.loop(this.prevTime);
+      }
       if (this.currentKey !== reqKey) {
         void this.loadChampion(heroId, skinId);
       }
@@ -245,6 +258,7 @@ export class ChampionStage3D {
     if (this.renderer) {
       this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
       this.renderer.dispose();
+      this.renderer.forceContextLoss();
       this.renderer.domElement.remove();
       this.renderer = null;
     }

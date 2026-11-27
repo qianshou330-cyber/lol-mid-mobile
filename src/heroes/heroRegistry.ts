@@ -1,18 +1,12 @@
-import type { AnimationMap, HeroConfig, HeroId } from '../types/hero';
+import type { HeroConfig, HeroId } from '../types/hero';
+import { defaultAnimMap } from './animHelper';
+import { TOP_NEW_HEROES } from './topHeroes';
+import { MID_NEW_HEROES } from './midHeroes';
+import { JUNGLE_NEW_HEROES } from './jungleHeroes';
+import { ADC_NEW_HEROES } from './adcHeroes';
+import { SUPPORT_NEW_HEROES } from './supportHeroes';
 
-function defaultAnimMap(extra?: Partial<AnimationMap>): AnimationMap {
-  return {
-    idle: ['idle1', 'idle', 'idle2', 'idle_base', 'stand', ...(extra?.idle ?? [])],
-    run: ['run', 'run_haste', 'run_base', 'walk', 'move', ...(extra?.run ?? [])],
-    attack: ['attack1', 'attack2', 'crit', 'attack', 'attack3', ...(extra?.attack ?? [])],
-    spellQ: ['spell1', 'spell1a', 'q', ...(extra?.spellQ ?? [])],
-    spellW: ['spell2', 'w', ...(extra?.spellW ?? [])],
-    spellE: ['spell3', 'e', ...(extra?.spellE ?? [])],
-    spellR: ['spell4', 'r', 'channel', ...(extra?.spellR ?? [])],
-    recall: ['recall', 'channel', 'idle1', ...(extra?.recall ?? [])],
-    death: ['death', 'die', ...(extra?.death ?? [])],
-  };
-}
+export { defaultAnimMap };
 
 export const HERO_REGISTRY: Record<HeroId, HeroConfig> = {
   yasuo: {
@@ -992,6 +986,11 @@ export const HERO_REGISTRY: Record<HeroId, HeroConfig> = {
       spellQ: ['spell1', 'tumble'],
     }),
   },
+  ...TOP_NEW_HEROES,
+  ...MID_NEW_HEROES,
+  ...JUNGLE_NEW_HEROES,
+  ...ADC_NEW_HEROES,
+  ...SUPPORT_NEW_HEROES,
 };
 
 export const HERO_LIST: HeroConfig[] = Object.values(HERO_REGISTRY);

@@ -172,6 +172,23 @@ async function bootstrap(): Promise<void> {
       destroyInhibitor: (team: 'blue' | 'red' = 'red') => world.verifyDestroyInhibitorAndFocus(team),
       explodeNexus: (winner: 'blue' | 'red' = 'blue') => world.verifyTriggerNexusExplosion(winner),
       skipCinematic: () => world.skipCinematicToDashboard(),
+      setupSkillDemo: (opts?: { heroId?: import('./types/hero').HeroId; injureAllies?: boolean; enemyDist?: number }) =>
+        world.verifySetupSkillDemo(opts),
+      castSkill: (slot: import('./types/hero').SkillSlot, targetKind?: 'enemy' | 'ally' | 'self') =>
+        world.verifyCastSkill(slot, targetKind),
+      stepSim: (sec = 0.45, dt = 0.03) => {
+        const steps = Math.max(1, Math.round(sec / dt));
+        for (let i = 0; i < steps; i++) world.update(dt);
+        if (world.playerHero) {
+          overheadOverlay.update(
+            renderEngine.camera,
+            world.getAllUnits(),
+            world.vfx.getPopups(),
+            world.playerHero.getAttackDamage(),
+          );
+        }
+      },
+      getState: () => world.verifyGetCombatState(),
     };
   }
 

@@ -19,7 +19,11 @@ export type StatusEffectType =
   | 'damageReduction'
   | 'untargetable'
   | 'grievous_wounds'
-  | 'mark';
+  | 'mark'
+  | 'polymorph'
+  | 'dodge'
+  | 'parry'
+  | 'charm';
 
 export interface StatusEffect {
   id: string;
@@ -57,7 +61,7 @@ export interface CombatUnit {
   bleedStacks?: number;
   bleedTimer?: number;
   bleedSourceId?: string;
-  /** Marks: Lee Sin Q, Ezreal W, Lux Passive, Zed R */
+  /** Marks: Lee Sin Q, Ezreal W, Lux Passive, Zed R, Akali E, Leona Passive, Caitlyn Headshot, etc. */
   marks: Record<string, { remaining: number; sourceId: string; data?: Record<string, number> }>;
   statuses: StatusEffect[];
   isStealthed(): boolean;
@@ -66,6 +70,10 @@ export interface CombatUnit {
   isStunned(): boolean;
   isRooted(): boolean;
   isSilenced(): boolean;
+  isPolymorphed?(): boolean;
+  isDodging?(): boolean;
+  isParrying?(): boolean;
+  isCharmed?(): boolean;
   getMoveSpeedMultiplier(): number;
   getDamageReduction(): number;
   addStatus(effect: Omit<StatusEffect, 'remaining'>): void;

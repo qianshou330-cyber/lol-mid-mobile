@@ -5,19 +5,30 @@
  */
 
 const ALL_ROLES = [
-  { role: 'top', lane: 'top', sum: 'ignite', rec: ['darius', 'garen', 'riven', 'yasuo'] },
-  { role: 'roam', lane: 'mid', sum: 'smite', rec: ['lee_sin', 'riven', 'zed', 'darius'] },
-  { role: 'mid', lane: 'mid', sum: 'ignite', rec: ['yasuo', 'zed', 'annie', 'lux'] },
-  { role: 'bot_adc', lane: 'bot', sum: 'heal', rec: ['ezreal', 'vayne', 'yasuo'] },
-  { role: 'bot_sup', lane: 'bot', sum: 'heal', rec: ['lux', 'annie', 'garen'] },
+  { role: 'top', lane: 'top', sum: 'ignite', rec: ['darius', 'garen', 'riven', 'malphite', 'fiora', 'jax', 'nasus'] },
+  { role: 'roam', lane: 'mid', sum: 'smite', rec: ['lee_sin', 'master_yi', 'vi', 'amumu', 'khazix', 'xin_zhao', 'jarvan_iv'] },
+  { role: 'mid', lane: 'mid', sum: 'ignite', rec: ['yasuo', 'zed', 'annie', 'ahri', 'akali', 'katarina', 'fizz'] },
+  { role: 'bot_adc', lane: 'bot', sum: 'heal', rec: ['ezreal', 'vayne', 'jinx', 'ashe', 'caitlyn', 'miss_fortune', 'lucian'] },
+  { role: 'bot_sup', lane: 'bot', sum: 'heal', rec: ['lux', 'blitzcrank', 'thresh', 'leona', 'nami', 'lulu', 'soraka'] },
 ] as const;
-const ALL_HEROES = ['yasuo', 'lee_sin', 'ezreal', 'garen', 'annie', 'lux', 'zed', 'riven', 'darius', 'vayne'];
+const ALL_HEROES = [
+  'yasuo', 'lee_sin', 'ezreal', 'garen', 'annie', 'lux', 'zed', 'riven', 'darius', 'vayne',
+  'malphite', 'fiora', 'jax', 'nasus',
+  'ahri', 'akali', 'katarina', 'fizz',
+  'master_yi', 'vi', 'amumu', 'khazix', 'xin_zhao', 'jarvan_iv',
+  'jinx', 'ashe', 'caitlyn', 'miss_fortune', 'lucian',
+  'blitzcrank', 'thresh', 'leona', 'nami', 'lulu', 'soraka',
+];
 const BOT_NAMES = ['疾风之刃', '暗影行者', '星穹射手', '圣光守护', '峡谷先锋', '暮光猎手', '诺克萨斯之怒', '德玛西亚之力', '冰霜指挥官', '龙魂掌控者'];
 
+const ELECTROCUTE_SET = new Set(['zed', 'annie', 'lux', 'ahri', 'akali', 'katarina', 'fizz', 'khazix', 'nami', 'lulu', 'soraka']);
+const LETHAL_SET = new Set(['vayne', 'ezreal', 'jinx', 'ashe', 'caitlyn', 'miss_fortune', 'lucian', 'master_yi', 'jax']);
+const GRASP_SET = new Set(['garen', 'darius', 'malphite', 'nasus', 'amumu', 'blitzcrank', 'thresh', 'leona']);
+
 function defaultKeystone(heroId: string): string {
-  if (heroId === 'zed' || heroId === 'annie' || heroId === 'lux') return 'electrocute';
-  if (heroId === 'vayne' || heroId === 'ezreal') return 'lethal_tempo';
-  if (heroId === 'garen' || heroId === 'darius') return 'grasp';
+  if (ELECTROCUTE_SET.has(heroId)) return 'electrocute';
+  if (LETHAL_SET.has(heroId)) return 'lethal_tempo';
+  if (GRASP_SET.has(heroId)) return 'grasp';
   return 'conqueror';
 }
 

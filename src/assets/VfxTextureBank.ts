@@ -9,7 +9,7 @@ const COMMON_VFX_PATHS = [
   './assets/vfx/common/smoke.webp',
 ];
 
-const HERO_VFX_PATHS: Record<HeroId, string[]> = {
+const HERO_VFX_PATHS: Partial<Record<HeroId, string[]>> = {
   yasuo: [
     './assets/vfx/yasuo/weapon_trail.webp',
     './assets/vfx/yasuo/wind_swirl.webp',

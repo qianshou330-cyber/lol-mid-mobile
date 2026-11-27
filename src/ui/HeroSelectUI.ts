@@ -74,6 +74,8 @@ export class HeroSelectUI {
   private homeDrawer: HomeDrawer = 'none';
   private armoryCategory: 'all' | ItemCategory = 'all';
   private draftFilterRole: 'all' | RoleSlotId = 'all';
+  private galleryFilterRole: 'all' | RoleSlotId = 'all';
+  private onlineDraftFilterRole: 'all' | RoleSlotId = 'all';
 
   private mapTheme: MapTheme = 'mid';
   private quality: QualityLevel;
@@ -539,7 +541,7 @@ export class HeroSelectUI {
   private enterDraftPhase(): void {
     this.clearTimers();
     this.phase = 'draft';
-    this.draftFilterRole = 'all';
+    this.draftFilterRole = this.mapTheme === 'mid' ? this.playerRole : 'all';
     this.draftPlayerPicked = false;
     this.draftPlayerLocked = false;
     this.draftStage = 'picking';
@@ -897,6 +899,10 @@ export class HeroSelectUI {
   }
 
   private buildChampionsDrawerHtml(): string {
+    const filteredGallery =
+      this.galleryFilterRole === 'all'
+        ? HERO_LIST
+        : HERO_LIST.filter((h) => getWildRiftProfile(h.id).primaryPosition === this.galleryFilterRole);
     const active = getHeroConfig(this.galleryHeroId);
     const prof = getWildRiftProfile(this.galleryHeroId);
     const roleInfo = ROLE_META[prof.primaryPosition];
@@ -904,21 +910,39 @@ export class HeroSelectUI {
       <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
         <div class="wr-sheet-modal wr-gallery-modal" role="dialog" aria-label="英雄图鉴">
           <div class="wr-modal-header">
-            <h2>英雄图鉴 · 官方 3D 模型观摩 (10)</h2>
+            <h2>英雄图鉴 · 官方 3D 模型观摩 (${HERO_LIST.length})</h2>
             <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+          </div>
+          <div class="wr-draft-filter-bar wr-gallery-filter-bar" role="tablist" aria-label="按分路筛选图鉴英雄">
+            <button type="button" class="wr-filter-chip ${this.galleryFilterRole === 'all' ? 'active' : ''}" data-gallery-filter="all">
+              <img src="./assets/ui/lobby/pos_fill.png" alt="" />
+              <span>全部 (${HERO_LIST.length})</span>
+            </button>
+            ${ALL_ROLES.map((r) => {
+              const m = ROLE_META[r];
+              const isAct = this.galleryFilterRole === r;
+              const cnt = HERO_LIST.filter((h) => getWildRiftProfile(h.id).primaryPosition === r).length;
+              return `
+                <button type="button" class="wr-filter-chip ${isAct ? 'active' : ''}" data-gallery-filter="${r}">
+                  <img src="${isAct ? m.activeIconPath : m.iconPath}" alt="" />
+                  <span>${m.label} (${cnt})</span>
+                </button>`;
+            }).join('')}
           </div>
           <div class="wr-champ-drawer-body">
             <div class="wr-champ-mini-grid">
-              ${HERO_LIST.map((h) => {
-                const p = getWildRiftProfile(h.id);
-                const av = getHeroAvatarCandidates(h)[0] ?? h.avatarPath;
-                return `
+              ${filteredGallery
+                .map((h) => {
+                  const p = getWildRiftProfile(h.id);
+                  const av = getHeroAvatarCandidates(h)[0] ?? h.avatarPath;
+                  return `
                   <button type="button" class="wr-champ-tile ${h.id === this.galleryHeroId ? 'active' : ''}" data-gallery-hero="${h.id}">
-                    <img src="${av}" alt="${h.name}" />
+                    <img src="${av}" alt="${h.name}" loading="lazy" />
                     <span>${h.name}</span>
                     <img class="wr-champ-tile-pos" src="${ROLE_META[p.primaryPosition].iconPath}" alt="" />
                   </button>`;
-              }).join('')}
+                })
+                .join('')}
             </div>
             <div class="wr-champ-inspector">
               <div class="wr-champ-insp-top">
@@ -1051,6 +1075,22 @@ export class HeroSelectUI {
         this.homeDrawer = 'none';
         audioManager.playSfx('ui_click');
         this.rebuildRoster();
+        this.render();
+      });
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('.wr-filter-chip[data-gallery-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextFilter = btn.dataset.galleryFilter as 'all' | RoleSlotId;
+        this.galleryFilterRole = nextFilter;
+        const list =
+          nextFilter === 'all'
+            ? HERO_LIST
+            : HERO_LIST.filter((h) => getWildRiftProfile(h.id).primaryPosition === nextFilter);
+        if (list.length > 0 && !list.some((h) => h.id === this.galleryHeroId)) {
+          this.galleryHeroId = list[0].id;
+        }
+        audioManager.playSfx('ui_click');
         this.render();
       });
     });
@@ -1457,6 +1497,27 @@ export class HeroSelectUI {
         </aside>
 
         <main class="draft-center-col">
+          ${
+            isFullRift
+              ? `
+            <div class="wr-draft-filter-bar" role="tablist" aria-label="联机按分路筛选英雄">
+              <button type="button" class="wr-filter-chip ${this.onlineDraftFilterRole === 'all' ? 'active' : ''}" data-ofilter="all">
+                <img src="./assets/ui/lobby/pos_fill.png" alt="" />
+                <span>全部 (${HERO_LIST.length})</span>
+              </button>
+              ${ALL_ROLES.map((r) => {
+                const m = ROLE_META[r];
+                const act = this.onlineDraftFilterRole === r;
+                const cnt = HERO_LIST.filter((h) => getWildRiftProfile(h.id).primaryPosition === r).length;
+                return `
+                  <button type="button" class="wr-filter-chip ${act ? 'active' : ''}" data-ofilter="${r}">
+                    <img src="${act ? m.activeIconPath : m.iconPath}" alt="" />
+                    <span>${m.label} (${cnt})</span>
+                  </button>`;
+              }).join('')}
+            </div>`
+              : ''
+          }
           <div class="hero-grid draft-grid" id="online-hero-grid" style="--grid-cols:5"></div>
 
           <div class="draft-bottom-bar">
@@ -1515,14 +1576,28 @@ export class HeroSelectUI {
       });
     }
 
+    this.container.querySelectorAll<HTMLButtonElement>('.wr-filter-chip[data-ofilter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.onlineDraftFilterRole = btn.dataset.ofilter as 'all' | RoleSlotId;
+        audioManager.playSfx('ui_click');
+        this.render();
+      });
+    });
+
+    const onlineVisible =
+      !isFullRift || this.onlineDraftFilterRole === 'all'
+        ? HERO_LIST
+        : HERO_LIST.filter((h) => getWildRiftProfile(h.id).primaryPosition === this.onlineDraftFilterRole);
+
     const grid = this.container.querySelector('#online-hero-grid')!;
-    for (const h of HERO_LIST) {
+    for (const h of onlineVisible) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `hero-card ${h.id === mySeat.heroId ? 'selected-player' : ''}`;
       btn.dataset.heroId = h.id;
       const img = document.createElement('img');
       img.className = 'hero-card-img';
+      img.loading = 'lazy';
       img.alt = h.name;
       bindImageWithFallback(img, getHeroSplashCandidates(h));
       const foot = document.createElement('div');
@@ -1991,15 +2066,7 @@ export class HeroSelectUI {
     const visibleHeroes =
       !isFullRift || this.draftFilterRole === 'all'
         ? HERO_LIST
-        : HERO_LIST.filter((h) => {
-            const prof = getWildRiftProfile(h.id);
-            const recList = ROLE_META[this.draftFilterRole as RoleSlotId].recommendedHeroes;
-            return (
-              prof.primaryPosition === this.draftFilterRole ||
-              prof.secondaryPosition === this.draftFilterRole ||
-              recList.includes(h.id)
-            );
-          });
+        : HERO_LIST.filter((h) => getWildRiftProfile(h.id).primaryPosition === this.draftFilterRole);
 
     const renderTeamSlot = (slot: TeamRosterSlot) => {
       const roleInfo = ROLE_META[slot.role];
@@ -2089,17 +2156,18 @@ export class HeroSelectUI {
               ${ALL_ROLES.map((r) => {
                 const m = ROLE_META[r];
                 const active = this.draftFilterRole === r;
+                const cnt = HERO_LIST.filter((h) => getWildRiftProfile(h.id).primaryPosition === r).length;
                 return `
                   <button type="button" class="wr-filter-chip ${active ? 'active' : ''}" data-filter="${r}">
                     <img src="${active ? m.activeIconPath : m.iconPath}" alt="" />
-                    <span>${m.label}</span>
+                    <span>${m.label} (${cnt})</span>
                   </button>`;
               }).join('')}
             </div>`
               : ''
           }
 
-          <div class="hero-grid draft-grid ${visibleHeroes.length <= 5 ? 'single-row' : ''} ${this.draftPlayerLocked ? 'locked-grid' : ''}" id="hero-grid" style="--grid-cols:${Math.min(5, Math.max(3, visibleHeroes.length))}"></div>
+          <div class="hero-grid draft-grid ${this.draftPlayerLocked ? 'locked-grid' : ''}" id="hero-grid"></div>
 
           <div class="draft-bottom-bar">
             <div class="draft-hero-brief">
@@ -2255,6 +2323,7 @@ export class HeroSelectUI {
 
       const img = document.createElement('img');
       img.className = 'hero-card-img';
+      img.loading = 'lazy';
       img.alt = h.name;
       bindImageWithFallback(img, getHeroSplashCandidates(h));
 
@@ -2289,7 +2358,7 @@ export class HeroSelectUI {
         this.playerKeystone = getRecommendedKeystone(h.id);
         if (!this.summonerManuallyPicked && this.playerRole !== 'roam') {
           this.secondarySummoner =
-            h.id === 'ezreal' || h.id === 'vayne' ? 'heal' : ROLE_META[this.playerRole].defaultSummoner;
+            h.role === '射手' || h.role === '辅助' ? 'heal' : ROLE_META[this.playerRole].defaultSummoner;
         }
         audioManager.playChampionChooseVo(h);
         this.rebuildRoster();

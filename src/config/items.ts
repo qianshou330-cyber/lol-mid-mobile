@@ -313,6 +313,36 @@ export const HERO_RECOMMENDED_BUILDS: Record<HeroId, string[]> = {
   riven: ['long_sword', 'boots_speed', 'plated_steelcaps', 'black_cleaver', 'trinity_force', 'infinity_edge', 'spirit_visage'],
   darius: ['ruby_crystal', 'boots_speed', 'plated_steelcaps', 'trinity_force', 'black_cleaver', 'randuins_omen', 'spirit_visage'],
   vayne: ['dagger', 'boots_speed', 'berserkers_greaves', 'blade_ruined_king', 'infinity_edge', 'trinity_force', 'randuins_omen'],
+  // Top (+4)
+  malphite: ['ruby_crystal', 'boots_speed', 'plated_steelcaps', 'sunfire_aegis', 'randuins_omen', 'spirit_visage', 'zhonyas_hourglass'],
+  fiora: ['long_sword', 'boots_speed', 'plated_steelcaps', 'trinity_force', 'blade_ruined_king', 'black_cleaver', 'spirit_visage'],
+  jax: ['dagger', 'boots_speed', 'plated_steelcaps', 'trinity_force', 'blade_ruined_king', 'randuins_omen', 'spirit_visage'],
+  nasus: ['ruby_crystal', 'boots_speed', 'plated_steelcaps', 'trinity_force', 'sunfire_aegis', 'spirit_visage', 'randuins_omen'],
+  // Mid (+4)
+  ahri: ['amp_tome', 'boots_speed', 'sorcerers_shoes', 'ludens_echo', 'rabadons_deathcap', 'zhonyas_hourglass', 'spirit_visage'],
+  akali: ['amp_tome', 'boots_speed', 'sorcerers_shoes', 'ludens_echo', 'zhonyas_hourglass', 'rabadons_deathcap', 'spirit_visage'],
+  katarina: ['amp_tome', 'boots_speed', 'sorcerers_shoes', 'ludens_echo', 'rabadons_deathcap', 'zhonyas_hourglass', 'blade_ruined_king'],
+  fizz: ['amp_tome', 'boots_speed', 'sorcerers_shoes', 'ludens_echo', 'zhonyas_hourglass', 'rabadons_deathcap', 'spirit_visage'],
+  // Jungle (+6)
+  master_yi: ['dagger', 'boots_speed', 'berserkers_greaves', 'blade_ruined_king', 'infinity_edge', 'trinity_force', 'randuins_omen'],
+  vi: ['long_sword', 'boots_speed', 'plated_steelcaps', 'trinity_force', 'black_cleaver', 'sunfire_aegis', 'spirit_visage'],
+  amumu: ['ruby_crystal', 'boots_speed', 'plated_steelcaps', 'sunfire_aegis', 'zhonyas_hourglass', 'randuins_omen', 'spirit_visage'],
+  khazix: ['long_sword', 'boots_speed', 'plated_steelcaps', 'black_cleaver', 'infinity_edge', 'blade_ruined_king', 'randuins_omen'],
+  xin_zhao: ['long_sword', 'boots_speed', 'plated_steelcaps', 'trinity_force', 'blade_ruined_king', 'black_cleaver', 'randuins_omen'],
+  jarvan_iv: ['ruby_crystal', 'boots_speed', 'plated_steelcaps', 'black_cleaver', 'sunfire_aegis', 'randuins_omen', 'spirit_visage'],
+  // ADC (+5)
+  jinx: ['dagger', 'boots_speed', 'berserkers_greaves', 'infinity_edge', 'blade_ruined_king', 'trinity_force', 'randuins_omen'],
+  ashe: ['dagger', 'boots_speed', 'berserkers_greaves', 'blade_ruined_king', 'infinity_edge', 'trinity_force', 'randuins_omen'],
+  caitlyn: ['long_sword', 'boots_speed', 'berserkers_greaves', 'infinity_edge', 'blade_ruined_king', 'trinity_force', 'randuins_omen'],
+  miss_fortune: ['long_sword', 'boots_speed', 'berserkers_greaves', 'infinity_edge', 'black_cleaver', 'blade_ruined_king', 'randuins_omen'],
+  lucian: ['long_sword', 'boots_speed', 'berserkers_greaves', 'trinity_force', 'infinity_edge', 'blade_ruined_king', 'black_cleaver'],
+  // Support (+6)
+  blitzcrank: ['ruby_crystal', 'boots_speed', 'plated_steelcaps', 'sunfire_aegis', 'randuins_omen', 'spirit_visage', 'zhonyas_hourglass'],
+  thresh: ['ruby_crystal', 'boots_speed', 'plated_steelcaps', 'sunfire_aegis', 'randuins_omen', 'spirit_visage', 'zhonyas_hourglass'],
+  leona: ['ruby_crystal', 'boots_speed', 'plated_steelcaps', 'sunfire_aegis', 'randuins_omen', 'spirit_visage', 'black_cleaver'],
+  nami: ['amp_tome', 'boots_speed', 'sorcerers_shoes', 'ludens_echo', 'zhonyas_hourglass', 'rabadons_deathcap', 'spirit_visage'],
+  lulu: ['amp_tome', 'boots_speed', 'sorcerers_shoes', 'ludens_echo', 'zhonyas_hourglass', 'rabadons_deathcap', 'spirit_visage'],
+  soraka: ['amp_tome', 'boots_speed', 'sorcerers_shoes', 'ludens_echo', 'zhonyas_hourglass', 'rabadons_deathcap', 'spirit_visage'],
 };
 
 /**

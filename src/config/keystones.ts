@@ -59,12 +59,33 @@ export function getRecommendedKeystone(heroId: HeroId): KeystoneId {
     case 'zed':
     case 'annie':
     case 'lux':
+    case 'ahri':
+    case 'akali':
+    case 'katarina':
+    case 'fizz':
+    case 'khazix':
+    case 'nami':
+    case 'lulu':
+    case 'soraka':
       return 'electrocute';
     case 'vayne':
     case 'ezreal':
+    case 'jinx':
+    case 'ashe':
+    case 'caitlyn':
+    case 'miss_fortune':
+    case 'lucian':
+    case 'master_yi':
+    case 'jax':
       return 'lethal_tempo';
     case 'garen':
     case 'darius':
+    case 'malphite':
+    case 'nasus':
+    case 'amumu':
+    case 'blitzcrank':
+    case 'thresh':
+    case 'leona':
       return 'grasp';
     default:
       return 'conqueror';

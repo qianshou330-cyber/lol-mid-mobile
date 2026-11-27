@@ -252,9 +252,22 @@ export class OverheadBarsOverlay {
     const chips: string[] = [];
     const stunIco = '<img class="oh-cc-ico" src="./assets/ui/hud/stun.png" alt="" />';
     if (hero.isAirborne()) chips.push(`<span class="oh-status-chip cc">${stunIco}击飞</span>`);
+    else if (hero.isCharmed()) chips.push(`<span class="oh-status-chip cc">${stunIco}魅惑</span>`);
+    else if (hero.isPolymorphed()) chips.push(`<span class="oh-status-chip cc">${stunIco}变羊</span>`);
     else if (hero.isStunned()) chips.push(`<span class="oh-status-chip cc">${stunIco}晕眩</span>`);
     else if (hero.isRooted()) chips.push(`<span class="oh-status-chip cc">${stunIco}禁锢</span>`);
     else if (hero.isSilenced()) chips.push(`<span class="oh-status-chip cc">${stunIco}沉默</span>`);
+
+    if (hero.isParrying()) chips.push('<span class="oh-status-chip buff">无敌招架</span>');
+    else if (hero.isDodging()) chips.push('<span class="oh-status-chip buff">反击闪避</span>');
+    if (hero.getBuff('lulu_r_grow') > 0) chips.push('<span class="oh-status-chip buff">狂野巨大化</span>');
+    if (hero.getBuff('jinx_rocket') > 0) chips.push('<span class="oh-status-chip buff">火箭炮</span>');
+    if (hero.config.id === 'nasus' && hero.getCounter('nasus_q_stacks') > 0) {
+      chips.push(`<span class="oh-status-chip buff">汲魂+${hero.getCounter('nasus_q_stacks')}</span>`);
+    }
+    if (hero.config.id === 'thresh' && hero.getCounter('thresh_souls') > 0) {
+      chips.push(`<span class="oh-status-chip buff">灵魂×${hero.getCounter('thresh_souls')}</span>`);
+    }
 
     if ((hero.bleedStacks ?? 0) > 0) {
       chips.push(`<span class="oh-status-chip">流血×${hero.bleedStacks}</span>`);
