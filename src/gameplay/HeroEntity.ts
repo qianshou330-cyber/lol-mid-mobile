@@ -11,8 +11,8 @@ import { AnimationController } from '../engine/AnimationController';
 import { disposeObject3D, type LoadedHeroModel } from '../assets/ModelLoader';
 import type { HeroConfig, HeroId, SkillSlot } from '../types/hero';
 import type { CombatUnit, StatusEffect, Team } from '../types/combat';
-import type { ItemConfig, SkillHudState, SummonerHudState, SummonerSlot, SummonerSpellId } from '../types/game';
-import type { CombatContext } from './CombatContext';
+import type { ItemConfig, LaneId, RoleSlotId, SkillHudState, SummonerHudState, SummonerSlot, SummonerSpellId } from '../types/game';
+import { isStructureKind, type CombatContext } from './CombatContext';
 
 export const SUMMONER_META: Record<SummonerSpellId, { name: string; cooldown: number; desc: string }> = {
   flash: { name: '闪现', cooldown: 75, desc: '朝目标方向瞬间传送一段距离，可穿越技能弹道与地形' },
@@ -52,6 +52,12 @@ export class HeroEntity implements CombatUnit {
 
   public config: HeroConfig;
   public name: string;
+  public displayName: string;
+  public isHuman = false;
+  public assignedLane: LaneId = 'mid';
+  public role: RoleSlotId = 'mid';
+  public spawnPoint = new THREE.Vector3();
+  public homeguardTimer = 10.0;
 
   public readonly root = new THREE.Group();
   public position = new THREE.Vector3();
@@ -155,13 +161,24 @@ export class HeroEntity implements CombatUnit {
   private shieldBubble: THREE.Mesh;
   private statusAuraRing: THREE.Mesh;
 
-  constructor(uid: string, team: Team, config: HeroConfig, spawnPos: THREE.Vector3) {
+  constructor(
+    uid: string,
+    team: Team,
+    config: HeroConfig,
+    spawnPos: THREE.Vector3,
+    meta?: { isHuman?: boolean; displayName?: string; lane?: LaneId; role?: RoleSlotId },
+  ) {
     this.uid = uid;
     this.team = team;
     this.config = config;
     this.name = config.name;
+    this.isHuman = meta?.isHuman ?? false;
+    this.displayName = meta?.displayName ?? config.name;
+    this.assignedLane = meta?.lane ?? 'mid';
+    this.role = meta?.role ?? 'mid';
+    this.spawnPoint.copy(spawnPos);
     this.position.copy(spawnPos);
-    this.facingYaw = team === 'blue' ? Math.PI * 0.25 : -Math.PI * 0.75;
+    this.facingYaw = team === 'blue' ? Math.PI * 0.75 : -Math.PI * 0.25;
     this.root.position.copy(spawnPos);
     this.root.rotation.y = this.facingYaw;
 
@@ -310,7 +327,8 @@ export class HeroEntity implements CombatUnit {
   }
 
   public getMoveSpeed(): number {
-    return (this.config.stats.moveSpeed + this.bonusMoveSpeed) * this.getMoveSpeedMultiplier();
+    const homeguardMult = this.homeguardTimer > 0 ? 1.45 : 1.0;
+    return (this.config.stats.moveSpeed + this.bonusMoveSpeed) * this.getMoveSpeedMultiplier() * homeguardMult;
   }
 
   public getEffectiveAttackRange(): number {
@@ -514,12 +532,13 @@ export class HeroEntity implements CombatUnit {
     this.animator?.setDead(true);
   }
 
-  public respawnAtFountain(): void {
-    const fountain = this.team === 'blue' ? BLUE_FOUNTAIN_POS : RED_FOUNTAIN_POS;
+  public respawnAtFountain(fountainOverride?: THREE.Vector3): void {
+    const fountain = fountainOverride ?? (this.spawnPoint.lengthSq() > 0.1 ? this.spawnPoint : this.team === 'blue' ? BLUE_FOUNTAIN_POS : RED_FOUNTAIN_POS);
     this.position.copy(fountain);
     this.root.position.copy(fountain);
     this.alive = true;
     this.respawnTimer = 0;
+    this.homeguardTimer = 10.0;
     this.statuses = [];
     this.marks = {};
     this.bleedStacks = 0;
@@ -550,7 +569,7 @@ export class HeroEntity implements CombatUnit {
       return enemies.some(
         (u) =>
           u.alive &&
-          u.kind !== 'turret' &&
+          !isStructureKind(u.kind) &&
           u.isAirborne() &&
           u.position.distanceTo(this.position) <= cfg.range,
       );
@@ -628,18 +647,29 @@ export class HeroEntity implements CombatUnit {
   }
 
   public update(dt: number, ctx: CombatContext): void {
+    const nearCam = this.isHuman || ctx.isNearCamera(this.position, 30);
+    this.root.visible = nearCam;
+
     // Summoner Spell cooldowns always tick even during respawn
     if (this.summonerCooldowns.D > 0) this.summonerCooldowns.D = Math.max(0, this.summonerCooldowns.D - dt);
     if (this.summonerCooldowns.F > 0) this.summonerCooldowns.F = Math.max(0, this.summonerCooldowns.F - dt);
 
+    const ownFountain = ctx.getFountainPosition(this.team);
+
     if (!this.alive) {
       this.respawnTimer -= dt;
-      this.animator?.update(dt);
+      if (nearCam) this.animator?.update(dt);
       if (this.respawnTimer <= 0) {
-        this.respawnAtFountain();
-        ctx.vfx.spawnRing(this.position, 0.5, 3.2, 0x38bdf8, 0.5);
+        this.respawnAtFountain(this.spawnPoint);
+        if (ctx.isNearCamera(this.position)) {
+          ctx.vfx.spawnRing(this.position, 0.5, 3.2, 0x38bdf8, 0.5);
+        }
       }
       return;
+    }
+
+    if (this.homeguardTimer > 0) {
+      this.homeguardTimer = Math.max(0, this.homeguardTimer - dt);
     }
 
     this.timeSinceHeroDamage += dt;
@@ -676,12 +706,14 @@ export class HeroEntity implements CombatUnit {
       this.heal(this.maxHp * 0.022 * dt);
     }
 
-    // Fountain fast heal
-    const ownFountain = this.team === 'blue' ? BLUE_FOUNTAIN_POS : RED_FOUNTAIN_POS;
-    if (this.position.distanceTo(ownFountain) <= FOUNTAIN_HEAL_RADIUS) {
-      this.heal(this.maxHp * 0.24 * dt);
+    // Fountain fast heal & Homeguard speed refresh
+    if (this.position.distanceTo(ownFountain) <= FOUNTAIN_HEAL_RADIUS + 2.2) {
+      this.heal(this.maxHp * 0.28 * dt);
       if (st.resourceType === 'mana') {
-        this.resource = Math.min(this.maxResource, this.resource + this.maxResource * 0.28 * dt);
+        this.resource = Math.min(this.maxResource, this.resource + this.maxResource * 0.32 * dt);
+      }
+      if (ctx.getTheme() === 'mid') {
+        this.homeguardTimer = Math.max(this.homeguardTimer, 8.5);
       }
     }
 
@@ -704,9 +736,11 @@ export class HeroEntity implements CombatUnit {
           const popDmg = 110 + accum * 0.42;
           if (zed) {
             ctx.dealDamage(zed, this, popDmg, 'physical', { skillTag: 'zed_r_pop' });
-            ctx.vfx.spawnBurst(this.position, 0xef4444, 18, 7.5, './assets/vfx/zed/ult_swirls.webp');
-            ctx.vfx.spawnGroundDecal(this.position, 3.2, 0xef4444, 0.45, './assets/vfx/zed/r_marker.webp', { spinSpeed: 4 });
-            ctx.playSfx('skill_ult');
+            if (nearCam) {
+              ctx.vfx.spawnBurst(this.position, 0xef4444, 18, 7.5, './assets/vfx/zed/ult_swirls.webp');
+              ctx.vfx.spawnGroundDecal(this.position, 3.2, 0xef4444, 0.45, './assets/vfx/zed/r_marker.webp', { spinSpeed: 4 });
+              ctx.playSfx('skill_ult');
+            }
           }
         }
         delete this.marks[markKey];
@@ -721,7 +755,9 @@ export class HeroEntity implements CombatUnit {
         this.igniteTickAcc -= 1.0;
         const caster = ctx.getAllUnits().find((u) => u.uid === this.igniteSourceId) ?? this;
         ctx.dealDamage(caster, this, this.igniteTickDamage, 'true', { skillTag: 'summoner_ignite' });
-        ctx.vfx.spawnBurst(this.position, 0xf97316, 6, 3.6, './assets/vfx/common/spark.webp');
+        if (nearCam) {
+          ctx.vfx.spawnBurst(this.position, 0xf97316, 6, 3.6, './assets/vfx/common/spark.webp');
+        }
       }
       if (this.igniteTimer <= 0) {
         this.igniteTimer = 0;
@@ -770,9 +806,11 @@ export class HeroEntity implements CombatUnit {
       if (this.garenESpinTick <= 0) {
         this.garenESpinTick = 0.34;
         const spinDmg = 28 + this.getAttackDamage() * 0.42 + (this.skillRanks.E - 1) * 12;
-        ctx.vfx.spawnGroundDecal(this.position, 4.0, 0xfde047, 0.34, './assets/vfx/garen/e_spin.webp', { spinSpeed: 9 });
+        if (nearCam) {
+          ctx.vfx.spawnGroundDecal(this.position, 4.0, 0xfde047, 0.34, './assets/vfx/garen/e_spin.webp', { spinSpeed: 9 });
+        }
         for (const enemy of ctx.getEnemyUnits(this.team)) {
-          if (enemy.alive && enemy.kind !== 'turret' && enemy.position.distanceTo(this.position) <= 4.2) {
+          if (enemy.alive && !isStructureKind(enemy.kind) && enemy.position.distanceTo(this.position) <= 4.2) {
             ctx.dealDamage(this, enemy, spinDmg, 'physical', { skillTag: 'garen_e' });
           }
         }
@@ -812,10 +850,13 @@ export class HeroEntity implements CombatUnit {
       if (this.recallElapsed >= RECALL_DURATION) {
         this.recalling = false;
         this.recallElapsed = 0;
-        this.position.copy(ownFountain);
-        this.root.position.copy(ownFountain);
-        ctx.vfx.spawnRing(ownFountain, 0.6, 3.8, 0x38bdf8, 0.55);
-        ctx.playSfx('skill_shield');
+        this.position.copy(this.spawnPoint.lengthSq() > 0.1 ? this.spawnPoint : ownFountain);
+        this.root.position.copy(this.position);
+        this.homeguardTimer = 9.0;
+        if (ctx.isNearCamera(this.position)) {
+          ctx.vfx.spawnRing(this.position, 0.6, 3.8, 0x38bdf8, 0.55);
+          ctx.playSfx('skill_shield');
+        }
       }
     } else {
       this.recallRingMesh.visible = false;
@@ -831,14 +872,13 @@ export class HeroEntity implements CombatUnit {
       const clamp = ctx.clampToArena(this.position, this.radius);
       const hitTower = ctx.hitsSolidObstacle(this.position, this.radius);
 
-      // Lee Sin R bowling collision check against nearby allies of the kicked victim
       if (kb.onCollision) {
         for (const unit of ctx.getAllUnits()) {
           if (
             unit.alive &&
             unit.uid !== this.uid &&
             unit.team === this.team &&
-            unit.kind !== 'turret' &&
+            !isStructureKind(unit.kind) &&
             !kb.hitCheckedIds.has(unit.uid) &&
             unit.position.distanceTo(this.position) <= this.radius + unit.radius + 0.65
           ) {
@@ -872,10 +912,9 @@ export class HeroEntity implements CombatUnit {
         ctx.clampToArena(this.position, this.radius);
       }
     } else if (moving && !this.isStunned() && !this.isRooted()) {
-      // Vayne Night Hunter chase bonus toward enemy hero
       let speed = this.getMoveSpeed();
       if (this.config.id === 'vayne') {
-        const enemyHero = ctx.getEnemyHero(this.team);
+        const enemyHero = ctx.getEnemyHero(this.team, this.position);
         if (enemyHero && enemyHero.alive) {
           const toX = enemyHero.position.x - this.position.x;
           const toZ = enemyHero.position.z - this.position.z;
@@ -888,32 +927,30 @@ export class HeroEntity implements CombatUnit {
       this.position.z += this.moveInputZ * speed * dt;
       ctx.clampToArena(this.position, this.radius);
 
-      // Yasuo builds Flow while moving
       if (this.config.id === 'yasuo') {
         this.resource = Math.min(this.maxResource, this.resource + speed * dt * 3.5);
       }
 
-      // Smooth yaw rotation toward movement direction
       const targetYaw = Math.atan2(this.moveInputX, this.moveInputZ);
       this.facingYaw = lerpAngle(this.facingYaw, targetYaw, Math.min(1, dt * 14));
-      this.animator?.playLoop('run');
-    } else if (!this.recalling) {
+      if (nearCam) this.animator?.playLoop('run');
+    } else if (!this.recalling && nearCam) {
       this.animator?.playLoop('idle');
     }
 
-    // Airborne visual lift
     const targetAirY = this.isAirborne() ? 1.55 : 0;
     this.airborneHeight += (targetAirY - this.airborneHeight) * Math.min(1, dt * 12);
 
     this.root.position.set(this.position.x, this.airborneHeight, this.position.z);
     this.root.rotation.y = this.facingYaw;
 
-    // Visual toggles: shield, stealth opacity, and hero aura
-    this.shieldBubble.visible = this.shield > 0;
-    this.updateAuraRing();
-    this.updateStealthVisual();
-
-    this.animator?.update(dt);
+    // Skip visual ring/stealth/skeletal GPU matrix updates for distant off-screen heroes (5v5 60fps!)
+    if (nearCam) {
+      this.shieldBubble.visible = this.shield > 0;
+      this.updateAuraRing();
+      this.updateStealthVisual();
+      this.animator?.update(dt);
+    }
   }
 
   private executeDariusQSwing(ctx: CombatContext): void {
@@ -923,14 +960,16 @@ export class HeroEntity implements CombatUnit {
     const outerDmg = 65 + ad * 1.15 + (this.skillRanks.Q - 1) * 30;
     const innerDmg = outerDmg * 0.35;
 
-    ctx.playSfx('skill_slash');
-    ctx.vfx.spawnGroundDecal(this.position, outerR, 0xdc2626, 0.36, './assets/vfx/darius/q_spin.webp', { spinSpeed: 12 });
-    ctx.vfx.spawnRing(this.position, innerR, outerR, 0xdc2626, 0.34, './assets/vfx/darius/q_outer.webp');
-    ctx.vfx.spawnBurst(this.position, 0xef4444, 14, 6.5, './assets/vfx/darius/blood_splat.webp');
+    if (ctx.isNearCamera(this.position)) {
+      ctx.playSfx('skill_slash');
+      ctx.vfx.spawnGroundDecal(this.position, outerR, 0xdc2626, 0.36, './assets/vfx/darius/q_spin.webp', { spinSpeed: 12 });
+      ctx.vfx.spawnRing(this.position, innerR, outerR, 0xdc2626, 0.34, './assets/vfx/darius/q_outer.webp');
+      ctx.vfx.spawnBurst(this.position, 0xef4444, 14, 6.5, './assets/vfx/darius/blood_splat.webp');
+    }
 
     let hitEnemyHeroOuter = false;
     for (const enemy of ctx.getEnemyUnits(this.team)) {
-      if (!enemy.alive || enemy.kind === 'turret') continue;
+      if (!enemy.alive || isStructureKind(enemy.kind)) continue;
       const dist = enemy.position.distanceTo(this.position);
       if (dist <= outerR + enemy.radius) {
         if (dist >= innerR - enemy.radius * 0.4) {
@@ -946,12 +985,14 @@ export class HeroEntity implements CombatUnit {
     if (hitEnemyHeroOuter) {
       const healAmt = Math.round((this.maxHp - this.hp) * 0.16 + 45);
       this.heal(healAmt);
-      ctx.vfx.spawnPopup(this.position, `+${healAmt}`, 'heal');
+      if (ctx.isNearCamera(this.position)) {
+        ctx.vfx.spawnPopup(this.position, `+${healAmt}`, 'heal');
+      }
     }
   }
 
   public applyDariusBleed(target: CombatUnit): void {
-    if (target.kind === 'turret') return;
+    if (isStructureKind(target.kind)) return;
     target.bleedStacks = Math.min(5, (target.bleedStacks ?? 0) + 1);
     target.bleedTimer = 5.0;
     target.bleedSourceId = this.uid;

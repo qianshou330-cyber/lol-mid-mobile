@@ -11,10 +11,11 @@ import {
 } from '../assets/AssetManager';
 import { audioManager } from '../assets/AudioManager';
 import { SHOP_ITEMS } from '../config/items';
+import { LANE_LABELS, ROLE_META } from '../config/riftMap';
 import { getHeroConfig } from '../heroes/heroRegistry';
 import type { TouchInputManager } from '../input/TouchInputManager';
 import type { Team } from '../types/combat';
-import type { HudSnapshot, ItemConfig, QualityLevel, SummonerSlot } from '../types/game';
+import type { HudSnapshot, ItemConfig, QualityLevel, ScoreboardEntry, SummonerSlot } from '../types/game';
 import type { HeroId, SkillSlot } from '../types/hero';
 import { MinimapOverlay } from './MinimapOverlay';
 
@@ -45,7 +46,9 @@ export class HUDManager {
   private lastPassiveReady = false;
   private announceTimer: number | null = null;
   private shopOpen = false;
+  private scoreboardOpen = false;
   private minimapCollapsed = false;
+  private lastSnap: HudSnapshot | null = null;
 
   // Cached DOM references updated cleanly with strict dirty-checking
   private elBlueKills!: HTMLElement;
@@ -56,6 +59,8 @@ export class HUDManager {
   private elQualityBtn!: HTMLButtonElement;
   private elMuteBtn!: HTMLButtonElement;
   private elAnnouncer!: HTMLElement;
+  private elLaneGuide!: HTMLElement;
+  private elScoreboardModal!: HTMLElement;
   private elRecallWrap!: HTMLElement;
   private elRecallFill!: HTMLElement;
   private elVitalAvatar!: HTMLImageElement;
@@ -110,21 +115,17 @@ export class HUDManager {
     this.container.classList.add('hidden');
     this.elMatchEnd.classList.add('hidden');
     this.shopOpen = false;
+    this.scoreboardOpen = false;
     this.elShopDrawer.classList.add('hidden');
+    this.elScoreboardModal.classList.add('hidden');
   }
 
   private buildDom(): void {
-    // Authentic Wild Rift (英雄联盟手游) Mobile Landscape HUD Layout:
-    // - Top-Left: Official Minimap + Quick-Shop Gold Pill
-    // - Top-Right: Compact KDA / CS / Time Scoreboard + Minimal Utility Icons (NO Hero-Switcher!)
-    // - Upper-Right: Ergonomic Cancel Cast Zone
-    // - Bottom-Center: Sleek Champion Vital + Passive + XP + Mini Owned-Item Strip
-    // - Bottom-Right: Dual-Arc Wheel (B Recall + D Ignite/Heal + F Flash + Q/W/E/R around A Attack)
     this.container.innerHTML = `
-      <!-- 左上角：英雄联盟手游布局官方小地图 + 快捷出装商店 -->
+      <!-- 左上角：英雄联盟手游布局官方三路小地图 + 快捷出装商店 -->
       <div class="hud-topleft-cluster">
         <div id="hud-minimap-wrap" class="hud-minimap-wrap hud-interactive" title="点击收起/展开小地图">
-          <canvas id="hud-minimap-canvas" width="128" height="128"></canvas>
+          <canvas id="hud-minimap-canvas" width="144" height="144"></canvas>
           <span class="minimap-tag">小地图</span>
         </div>
         <button id="btn-shop-toggle" class="shop-trigger-btn hud-interactive" type="button" title="打开出装商店">
@@ -134,9 +135,9 @@ export class HUDManager {
       </div>
       <div id="shop-drawer" class="shop-drawer hud-interactive hidden"></div>
 
-      <!-- 右上角：手游风格战绩计时条 + 轻量系统图标（无顶部换人按钮） -->
+      <!-- 右上角：手游风格 5v5 战绩计时条（点击可展开 5v5 全员战绩） -->
       <div class="hud-topright-cluster">
-        <div class="hud-score-cluster hud-interactive">
+        <button id="btn-scoreboard" class="hud-score-cluster hud-interactive" type="button" title="点击查看 5v5 全员战绩面板">
           <div class="score-kda">
             <span class="score-blue" id="hud-blue-kills">0</span>
             <span class="score-sep">:</span>
@@ -146,23 +147,28 @@ export class HUDManager {
           <span class="score-cs" id="hud-cs">⚔ 0</span>
           <span class="score-divider"></span>
           <span class="score-time" id="hud-timer">00:00</span>
-        </div>
+          <span class="score-tab-hint">≡</span>
+        </button>
 
         <div class="hud-tools-cluster hud-interactive">
           <span class="hud-mini-chip fps-pill"><span id="hud-fps" class="fps-badge">60</span>FPS</span>
           <button id="btn-quality" class="hud-mini-chip" type="button" title="切换画质档位">高</button>
           <button id="btn-mute" class="hud-mini-chip icon-only" type="button" title="开关声音">🔊</button>
-          <button id="btn-back-select" class="hud-mini-chip icon-only" type="button" title="返回选人界面">↩</button>
+          <button id="btn-back-select" class="hud-mini-chip icon-only" type="button" title="返回匹配大厅">↩</button>
         </div>
       </div>
 
-      <!-- 右上方取消施法区（右手拖动技能向上即可松手取消） -->
+      <!-- 5v5 实时战绩面板浮层 -->
+      <div id="hud-scoreboard-modal" class="scoreboard-modal hud-interactive hidden"></div>
+
+      <!-- 右上方取消施法区 -->
       <div id="cancel-cast-zone" class="cancel-cast-zone">✕ 取消施法</div>
 
-      <!-- 顶部中央无遮挡事件播报横幅 -->
+      <!-- 顶部中央无遮挡事件播报横幅 & 分路前往指引条 -->
       <div id="hud-announcer" class="hud-announcer"></div>
+      <div id="hud-lane-guide" class="hud-lane-guide hidden"></div>
 
-      <!-- 底部中央：手游紧凑状态栏（头像/等级 + 被动 + 血蓝经验条 + 已购装备槽） -->
+      <!-- 底部中央：手游紧凑状态栏 -->
       <div class="hud-bottom-status">
         <div id="recall-progress-wrap" class="recall-progress-wrap hidden">
           <div id="recall-progress-fill" class="recall-progress-fill" style="width:0%"></div>
@@ -198,7 +204,7 @@ export class HUDManager {
         </div>
       </div>
 
-      <!-- 右下角：英雄联盟手游双弧技能轮盘（回城 B + 召唤师技能 D/F + Q/W/E/R 环绕普攻 A） -->
+      <!-- 右下角：英雄联盟手游双弧技能轮盘 -->
       <div class="skill-wheel">
         <button id="btn-recall" class="btn-recall hud-interactive" type="button" title="回城 (B)">
           <img id="recall-icon-img" alt="回城" />
@@ -262,6 +268,8 @@ export class HUDManager {
     this.elQualityBtn = this.container.querySelector('#btn-quality') as HTMLButtonElement;
     this.elMuteBtn = this.container.querySelector('#btn-mute') as HTMLButtonElement;
     this.elAnnouncer = this.container.querySelector('#hud-announcer')!;
+    this.elLaneGuide = this.container.querySelector('#hud-lane-guide')!;
+    this.elScoreboardModal = this.container.querySelector('#hud-scoreboard-modal')!;
     this.elRecallWrap = this.container.querySelector('#recall-progress-wrap')!;
     this.elRecallFill = this.container.querySelector('#recall-progress-fill')!;
     this.elVitalAvatar = this.container.querySelector('#vital-avatar') as HTMLImageElement;
@@ -283,6 +291,15 @@ export class HUDManager {
     this.elMatchEnd = this.container.querySelector('#match-end-overlay')!;
     this.elMinimapWrap = this.container.querySelector('#hud-minimap-wrap')!;
     this.minimap = new MinimapOverlay(this.container.querySelector('#hud-minimap-canvas') as HTMLCanvasElement);
+
+    this.container.querySelector('#btn-scoreboard')!.addEventListener('click', () => {
+      this.scoreboardOpen = !this.scoreboardOpen;
+      this.elScoreboardModal.classList.toggle('hidden', !this.scoreboardOpen);
+      if (this.scoreboardOpen && this.lastSnap) {
+        this.renderScoreboardModal(this.lastSnap);
+      }
+      audioManager.playSfx('ui_click');
+    });
 
     // Pre-build 6 tiny Wild Rift owned-item slots
     this.elVitalItems.innerHTML = Array.from({ length: 6 }, () => `<span class="vital-item-slot"></span>`).join('');
@@ -438,6 +455,7 @@ export class HUDManager {
   };
 
   public update(snap: HudSnapshot): void {
+    this.lastSnap = snap;
     this.syncHeroIcons(snap.playerHeroId);
     const hero = getHeroConfig(snap.playerHeroId);
     const c = this.hudCache;
@@ -453,8 +471,22 @@ export class HUDManager {
     if (!this.minimapCollapsed) {
       c.minimapTick = (c.minimapTick + 1) % 2;
       if (c.minimapTick === 1) {
-        this.minimap.render(snap.theme, snap.minimapUnits);
+        this.minimap.render(snap.theme, snap.minimapUnits, snap.laneGuideWaypoints);
       }
+    }
+
+    // Lane guidance HUD pill while marching from Fountain to assigned lane
+    const guideText = snap.laneGuideActive
+      ? `➤ 前往【${LANE_LABELS[snap.playerLane].name}】对线 · 跟随地面金色箭头指引（泉水加速中）`
+      : '';
+    if (this.elLaneGuide.textContent !== guideText) {
+      this.elLaneGuide.textContent = guideText;
+      this.elLaneGuide.classList.toggle('hidden', !snap.laneGuideActive);
+    }
+
+    // Live 5v5 Scoreboard Modal (only updated when opened)
+    if (this.scoreboardOpen) {
+      this.renderScoreboardModal(snap);
     }
 
     if (snap.blueKills !== c.blueKills) {
@@ -658,33 +690,81 @@ export class HUDManager {
     }
   }
 
+  private renderScoreboardModal(snap: HudSnapshot): void {
+    const blues = snap.scoreboard.filter((e) => e.team === 'blue');
+    const reds = snap.scoreboard.filter((e) => e.team === 'red');
+    const renderRow = (entry: ScoreboardEntry) => {
+      const cfg = getHeroConfig(entry.heroId);
+      const role = ROLE_META[entry.role];
+      const avatarSrc = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
+      return `
+        <div class="sb-row ${entry.team} ${entry.isPlayer ? 'self' : ''} ${entry.alive ? '' : 'dead'}">
+          <span class="sb-role">${role?.short ?? '中'}</span>
+          <img class="sb-avatar" src="${avatarSrc}" alt="${cfg.name}" />
+          <div class="sb-names">
+            <b>${cfg.name}${entry.isPlayer ? ' (你)' : ''}</b>
+            <small>Lv.${entry.level} · ${entry.displayName}</small>
+          </div>
+          <span class="sb-kda">${entry.kills}/${entry.deaths}</span>
+          <span class="sb-cs">${entry.cs}兵</span>
+          <span class="sb-gold">${entry.gold}G</span>
+        </div>`;
+    };
+
+    this.elScoreboardModal.innerHTML = `
+      <div class="sb-header">
+        <span class="sb-team-title blue">蓝方我队 (${snap.blueKills})</span>
+        <span class="sb-vs">5V5 实时战绩</span>
+        <span class="sb-team-title red">红方敌队 (${snap.redKills})</span>
+        <button id="btn-close-sb" class="sb-close" type="button">✕</button>
+      </div>
+      <div class="sb-cols">
+        <div class="sb-col">${blues.map(renderRow).join('')}</div>
+        <div class="sb-col">${reds.map(renderRow).join('')}</div>
+      </div>
+    `;
+    this.elScoreboardModal.querySelector('#btn-close-sb')?.addEventListener('click', () => {
+      this.scoreboardOpen = false;
+      this.elScoreboardModal.classList.add('hidden');
+    });
+  }
+
   public showAnnouncement(text: string, tone: 'gold' | 'blue' | 'red' = 'gold'): void {
     this.elAnnouncer.textContent = text;
     this.elAnnouncer.className = `hud-announcer show ${tone}`;
     if (this.announceTimer !== null) window.clearTimeout(this.announceTimer);
     this.announceTimer = window.setTimeout(() => {
       this.elAnnouncer.classList.remove('show');
-    }, 3200);
+    }, 3400);
   }
 
   public showMatchEnd(winner: Team, snap: HudSnapshot): void {
     const isWin = winner === 'blue';
+    const isFullRift = snap.theme === 'mid';
     this.elMatchEnd.classList.remove('hidden');
     this.elMatchEnd.innerHTML = `
       <div class="match-end-card ${isWin ? 'victory' : 'defeat'} hud-interactive">
         <h2>${isWin ? 'VICTORY · 胜利' : 'DEFEAT · 失败'}</h2>
         <p style="margin:0;font-size:12px;color:#93a4bc;">
-          ${isWin ? '成功摧毁敌方中路防御塔！' : '我方中路防御塔已被摧毁。'}
+          ${
+            isFullRift
+              ? isWin
+                ? '三路推进成功，彻底摧毁敌方主水晶枢纽！'
+                : '我方主水晶枢纽已被敌军摧毁。'
+              : isWin
+                ? '成功摧毁敌方守护塔！'
+                : '我方守护塔已被摧毁。'
+          }
         </p>
         <div class="match-end-stats">
-          <div>击杀比<strong>${snap.blueKills} : ${snap.redKills}</strong></div>
+          <div>团队击杀<strong>${snap.blueKills} : ${snap.redKills}</strong></div>
+          <div>个人战绩<strong>${snap.playerKills} / ${snap.playerDeaths}</strong></div>
           <div>补刀数<strong>${snap.cs}</strong></div>
           <div>总经济<strong>${snap.gold}G</strong></div>
-          <div>英雄等级<strong>Lv.${snap.level}</strong></div>
         </div>
         <div class="match-end-actions">
           <button id="btn-end-again" type="button" class="hex-btn primary">再来一局</button>
-          <button id="btn-end-select" type="button" class="hex-btn ghost">返回选人</button>
+          <button id="btn-end-select" type="button" class="hex-btn ghost">返回大厅</button>
         </div>
       </div>
     `;

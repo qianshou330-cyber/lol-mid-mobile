@@ -112,13 +112,16 @@ async function bootstrap(): Promise<void> {
 
     loadingOverlay.classList.remove('hidden');
     loadingBarFill.style.width = '10%';
-    loadingDetail.textContent = '准备召唤英雄进入中路...';
+    loadingDetail.textContent =
+      payload.mapTheme === 'mid' ? '正在加载 5V5 召唤师峡谷与双方 10 名英雄...' : '正在加载嚎哭深渊与英雄模型...';
 
     world.setQuality(payload.quality);
 
     await world.startMatch(payload.playerHeroId, payload.enemyHeroId, payload.mapTheme, {
       playerSkinId: payload.playerSkinId,
+      playerLane: payload.playerLane,
       secondarySummoner: payload.secondarySummoner,
+      roster: payload.roster,
       onProgress: (pct, text) => {
         loadingBarFill.style.width = `${pct}%`;
         loadingDetail.textContent = text;

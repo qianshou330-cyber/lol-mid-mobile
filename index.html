@@ -15,10 +15,10 @@
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23091428'/%3E%3Cpolygon points='32,8 54,32 32,56 10,32' fill='none' stroke='%23c8aa6e' stroke-width='4'/%3E%3Cpolygon points='32,18 44,32 32,46 20,32' fill='%230ac8b9'/%3E%3C/svg%3E"
   />
-  <title>峡谷中路单挑 · 3D MOBA 移动端原型</title>
+  <title>召唤师峡谷 · 5V5 三路推塔 3D MOBA</title>
   <meta
     name="description"
-    content="纯前端 Three.js 移动端 3D MOBA 中路单挑对线原型，支持多点触控摇杆与技能拖动瞄准、10 英雄完整机制与原版资源无缝替换。"
+    content="纯前端 Three.js 移动端 3D MOBA 完整 5V5 三路召唤师峡谷对抗推塔游戏，包含匹配大厅、自动补齐 AI 队友与对手、自由分路选人、分路指引与官方 3D 英雄资源。"
   />
 </head>
 <body>
@@ -40,18 +40,18 @@
       </div>
     </div>
 
-    <!-- 开局 10 英雄选择界面 -->
+    <!-- 匹配大厅 & 5V5 分路选人界面 -->
     <div id="hero-select-layer"></div>
 
     <!-- 按需模型加载进度遮罩 -->
     <div id="loading-overlay" class="loading-overlay hidden">
       <div class="loading-card">
         <div class="loading-emblem"></div>
-        <h2 id="loading-title">正在召唤英雄进入中路...</h2>
+        <h2 id="loading-title">正在前往召唤师峡谷...</h2>
         <div class="loading-bar-track">
           <div id="loading-bar-fill" class="loading-bar-fill"></div>
         </div>
-        <p id="loading-detail" class="loading-detail">按需加载当前双方模型，保护移动端显存</p>
+        <p id="loading-detail" class="loading-detail">并行加载官方三路地图、防御塔与 10 名英雄模型</p>
       </div>
     </div>
 

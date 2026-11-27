@@ -5,7 +5,7 @@ export type Team = 'blue' | 'red';
 
 export type DamageType = 'physical' | 'magic' | 'true';
 
-export type UnitKind = 'hero' | 'minion' | 'turret' | 'summon';
+export type UnitKind = 'hero' | 'minion' | 'turret' | 'inhibitor' | 'nexus' | 'summon';
 
 export type StatusEffectType =
   | 'stun'

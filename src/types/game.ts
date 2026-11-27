@@ -5,6 +5,10 @@ export type QualityLevel = 'low' | 'medium' | 'high';
 
 export type MapTheme = 'mid' | 'aram';
 
+export type LaneId = 'top' | 'mid' | 'bot';
+
+export type RoleSlotId = 'top' | 'mid' | 'bot_adc' | 'bot_sup' | 'roam';
+
 export type MatchPhase = 'select' | 'loading' | 'playing' | 'victory' | 'defeat';
 
 export interface QualityPreset {
@@ -52,7 +56,8 @@ export interface MinimapUnitDot {
   x: number;
   z: number;
   team: Team;
-  kind: 'hero' | 'turret' | 'minion';
+  kind: 'hero' | 'turret' | 'inhibitor' | 'nexus' | 'minion';
+  isPlayer?: boolean;
 }
 
 export type SummonerSpellId = 'flash' | 'ignite' | 'heal';
@@ -68,10 +73,41 @@ export interface SummonerHudState {
   canCast: boolean;
 }
 
+export interface TeamRosterSlot {
+  uid: string;
+  displayName: string;
+  team: Team;
+  role: RoleSlotId;
+  lane: LaneId;
+  heroId: HeroId;
+  isHuman: boolean;
+  skinId?: string;
+  secondarySummoner: 'ignite' | 'heal';
+}
+
+export interface ScoreboardEntry {
+  uid: string;
+  displayName: string;
+  heroId: HeroId;
+  team: Team;
+  lane: LaneId;
+  role: RoleSlotId;
+  isPlayer: boolean;
+  level: number;
+  kills: number;
+  deaths: number;
+  cs: number;
+  gold: number;
+  alive: boolean;
+  ownedItemIds: string[];
+}
+
 export interface HudSnapshot {
   elapsedSec: number;
   blueKills: number;
   redKills: number;
+  playerKills: number;
+  playerDeaths: number;
   cs: number;
   gold: number;
   level: number;
@@ -92,12 +128,16 @@ export interface HudSnapshot {
   respawnRemaining: number;
   playerHeroId: HeroId;
   enemyHeroId: HeroId;
+  playerLane: LaneId;
+  laneGuideActive: boolean;
+  laneGuideWaypoints: { x: number; z: number }[];
   theme: MapTheme;
   passiveReady: boolean;
   skills: Record<SkillSlot, SkillHudState>;
   summoners: Record<SummonerSlot, SummonerHudState>;
   ownedItemIds: string[];
   minimapUnits: MinimapUnitDot[];
+  scoreboard: ScoreboardEntry[];
   fps: number;
   quality: QualityLevel;
   winner: Team | null;

@@ -11,7 +11,7 @@ import {
 } from './ProceduralModels';
 import { vfxTextureBank } from './VfxTextureBank';
 
-export type MinionKind = 'melee' | 'caster' | 'siege';
+export type MinionKind = 'melee' | 'caster' | 'siege' | 'super';
 
 export interface MinionVisualHandle {
   root: THREE.Group;
@@ -183,14 +183,16 @@ class WorldModelBankImpl {
   public async preload(theme: MapTheme, onProgress?: (label: string) => void): Promise<void> {
     if (loadedThemes.has(theme)) return;
 
-    onProgress?.('加载官方小兵（含炮车）、现代防御塔、魔晶与泉水模型...');
+    onProgress?.('加载官方小兵（含炮车/超级兵）、三路防御塔、水晶与主枢纽模型...');
     const jobs: Promise<unknown>[] = [
       loadWorldGlb('./assets/world/minion_blue_melee.glb'),
       loadWorldGlb('./assets/world/minion_blue_caster.glb'),
       loadWorldGlb('./assets/world/minion_blue_siege.glb'),
+      loadWorldGlb('./assets/world/minion_blue_super.glb'),
       loadWorldGlb('./assets/world/minion_red_melee.glb'),
       loadWorldGlb('./assets/world/minion_red_caster.glb'),
       loadWorldGlb('./assets/world/minion_red_siege.glb'),
+      loadWorldGlb('./assets/world/minion_red_super.glb'),
       loadWorldGlb('./assets/world/tibbers.glb'),
       loadWorldGlb('./assets/world/turret_crystal_blue.glb'),
       loadWorldGlb('./assets/world/turret_crystal_red.glb'),
@@ -221,6 +223,8 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/turret_red_rubble.glb'),
         loadWorldGlb('./assets/world/inhibitor_blue.glb'),
         loadWorldGlb('./assets/world/inhibitor_red.glb'),
+        loadWorldGlb('./assets/world/nexus_blue.glb'),
+        loadWorldGlb('./assets/world/nexus_red.glb'),
       );
     }
 
@@ -230,13 +234,12 @@ class WorldModelBankImpl {
 
   public createMinionVisual(team: Team, minionKind: MinionKind): MinionVisualHandle {
     const key = `./assets/world/minion_${team}_${minionKind}.glb`;
-    const tpl = glbTemplateCache.get(key);
+    const tpl = glbTemplateCache.get(key) ?? glbTemplateCache.get(`./assets/world/minion_${team}_melee.glb`);
     const root = new THREE.Group();
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
 
     if (tpl) {
-      // Single draw call per minion (no extra RingGeometry) with shared GPU geometry/texture
       const { group, clonedMaterials } = instantiateTemplate(tpl, { cloneMaterial: true });
       bodyPivot.add(group);
 
@@ -255,9 +258,9 @@ class WorldModelBankImpl {
       };
     }
 
-    // Zero-error fallback
     const fallback = createMinionModel(team, minionKind === 'caster');
     if (minionKind === 'siege') fallback.scale.setScalar(1.35);
+    else if (minionKind === 'super') fallback.scale.setScalar(1.65);
     bodyPivot.add(fallback);
     return {
       root,
@@ -267,7 +270,7 @@ class WorldModelBankImpl {
     };
   }
 
-  public createTurretVisual(team: Team, theme: MapTheme): TurretVisualHandle {
+  public createTurretVisual(team: Team, theme: MapTheme, customYaw?: number): TurretVisualHandle {
     const prefix = theme === 'aram' ? 'aram' : team;
     const baseTpl = glbTemplateCache.get(`./assets/world/turret_${prefix}_base.glb`);
     const s1Tpl = glbTemplateCache.get(`./assets/world/turret_${prefix}_stage1.glb`);
@@ -282,9 +285,9 @@ class WorldModelBankImpl {
           ? textureCache.get(`./assets/world/map/turret_aram_${team}.webp`) ?? null
           : null;
 
-      // Orient turret statue down the mid lane toward enemy side (local +Z -> +LANE_DIR for blue, -LANE_DIR for red)
+      // Orient turret statue straight down its assigned lane toward approaching enemies!
       const modelGroup = new THREE.Group();
-      modelGroup.rotation.y = team === 'blue' ? Math.PI * 0.75 : -Math.PI * 0.25;
+      modelGroup.rotation.y = customYaw ?? (team === 'blue' ? Math.PI * 0.75 : -Math.PI * 0.25);
       root.add(modelGroup);
 
       const stageNodes: THREE.Group[] = [];
@@ -297,7 +300,6 @@ class WorldModelBankImpl {
         stageNodes.push(group);
       }
 
-      // Official 3D Riot Mage Crystal floating & rotating above turret crown!
       const accent = team === 'blue' ? 0x38bdf8 : 0xef4444;
       let crystal: THREE.Object3D;
       if (crystalTpl) {
@@ -341,7 +343,6 @@ class WorldModelBankImpl {
       };
     }
 
-    // Zero-error procedural fallback
     const proc = createTurretModel(team);
     return {
       root: proc.root,
@@ -369,12 +370,67 @@ class WorldModelBankImpl {
     return group;
   }
 
-  /** Official Riot 3D Blue/Red Inhibitor landmark */
-  public createInhibitorVisual(team: Team): THREE.Group | null {
+  /** Official Riot 3D Blue/Red Inhibitor structure with glowing floating core crystal */
+  public createInhibitorVisual(team: Team): { root: THREE.Group; crystal: THREE.Object3D } {
+    const root = new THREE.Group();
+    const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
     const tpl = glbTemplateCache.get(`./assets/world/inhibitor_${team}.glb`);
-    if (!tpl) return null;
-    const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
-    return group;
+    if (tpl) {
+      const { group } = instantiateTemplate(tpl, { castShadow: true, receiveShadow: true });
+      group.scale.setScalar(1.38);
+      root.add(group);
+    } else {
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.7, 2.0, 1.1, 8),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 }),
+      );
+      base.position.y = 0.55;
+      root.add(base);
+    }
+    const crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.68, 0),
+      new THREE.MeshStandardMaterial({
+        color: accent,
+        emissive: accent,
+        emissiveIntensity: 1.35,
+        roughness: 0.16,
+      }),
+    );
+    crystal.position.y = 2.65;
+    root.add(crystal);
+    return { root, crystal };
+  }
+
+  /** Official Riot 3D Blue/Red Nexus Core (主水晶枢纽) with rotating energy crystal crown */
+  public createNexusVisual(team: Team): { root: THREE.Group; crystal: THREE.Object3D } {
+    const root = new THREE.Group();
+    const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
+    const tpl = glbTemplateCache.get(`./assets/world/nexus_${team}.glb`);
+    if (tpl) {
+      const { group } = instantiateTemplate(tpl, { castShadow: true, receiveShadow: true });
+      group.scale.setScalar(1.25);
+      root.add(group);
+    } else {
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.4, 2.8, 1.5, 8),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 }),
+      );
+      base.position.y = 0.75;
+      root.add(base);
+    }
+    const crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(1.05, 0),
+      new THREE.MeshStandardMaterial({
+        color: accent,
+        emissive: accent,
+        emissiveIntensity: 1.55,
+        roughness: 0.12,
+      }),
+    );
+    crystal.position.y = 4.65;
+    crystal.scale.set(0.85, 1.45, 0.85);
+    root.add(crystal);
+    return { root, crystal };
   }
 
   /** Official 3D Howling Abyss Bridge Lane Guardian Statue */

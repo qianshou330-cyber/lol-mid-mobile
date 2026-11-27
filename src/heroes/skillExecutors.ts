@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { vfxTextureBank } from '../assets/VfxTextureBank';
 import type { CastPayload, CombatUnit } from '../types/combat';
 import type { HeroEntity } from '../gameplay/HeroEntity';
-import type { CombatContext } from '../gameplay/CombatContext';
+import { isStructureKind, type CombatContext } from '../gameplay/CombatContext';
 
 function normalizeDir(dx: number, dz: number, fallbackYaw: number): { x: number; z: number } {
   const len = Math.hypot(dx, dz);
@@ -57,7 +57,9 @@ function findBestEnemyInDirection(
   let bestScore = -Infinity;
   for (const u of ctx.getEnemyUnits(hero.team)) {
     if (!u.alive || u.isUntargetable() || u.isStealthed()) continue;
-    if (!allowTurret && u.kind === 'turret') continue;
+    if (isStructureKind(u.kind)) {
+      if (!allowTurret || ctx.isStructureInvulnerable(u)) continue;
+    }
     const dx = u.position.x - hero.position.x;
     const dz = u.position.z - hero.position.z;
     const dist = Math.hypot(dx, dz);
@@ -136,12 +138,12 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
     }
 
     // Zed Contempt for the Weak (<50% HP bonus magic dmg)
-    if (hero.config.id === 'zed' && victim.alive && victim.hp / victim.maxHp < 0.5 && victim.kind !== 'turret') {
+    if (hero.config.id === 'zed' && victim.alive && victim.hp / victim.maxHp < 0.5 && !isStructureKind(victim.kind)) {
       ctx.dealDamage(hero, victim, victim.maxHp * 0.06, 'magic', { skillTag: 'zed_passive' });
     }
 
     // Vayne W Silver Bolts 3-ring max-HP true damage!
-    if (hero.config.id === 'vayne' && victim.alive && victim.kind !== 'turret') {
+    if (hero.config.id === 'vayne' && victim.alive && !isStructureKind(victim.kind)) {
       applyVayneSilverBolt(hero, victim, ctx);
     }
 
@@ -353,7 +355,7 @@ function execYasuo(
           vfxTex: './assets/vfx/yasuo/wind_swirl.webp',
           onHit: (victim) => {
             ctx.dealDamage(hero, victim, dmg * 1.15, 'physical', { skillTag: 'yasuo_q3' });
-            if (victim.kind !== 'turret') {
+            if (!isStructureKind(victim.kind)) {
               victim.addStatus({ id: 'yasuo_q3_air', type: 'knockup', duration: 1.05, value: 1 });
               ctx.vfx.spawnBurst(victim.position, 0xbae6fd, 10, 5.5, './assets/vfx/yasuo/wind_swirl.webp');
               ctx.vfx.spawnPopup(victim.position, '击飞!', 'status');
@@ -368,7 +370,7 @@ function execYasuo(
         const endZ = hero.position.z + dir.z * 6.2;
         let hitAny = false;
         for (const u of ctx.getEnemyUnits(hero.team)) {
-          if (!u.alive || u.isUntargetable() || u.kind === 'turret') continue;
+          if (!u.alive || u.isUntargetable() || isStructureKind(u.kind)) continue;
           const d = pointToSegmentDist(u.position.x, u.position.z, hero.position.x, hero.position.z, endX, endZ);
           if (d <= u.radius + 0.9) {
             ctx.dealDamage(hero, u, dmg, 'physical', { skillTag: 'yasuo_q' });
@@ -428,7 +430,7 @@ function execYasuo(
     case 'R': {
       const airborne = ctx
         .getEnemyUnits(hero.team)
-        .filter((u) => u.alive && u.kind !== 'turret' && u.isAirborne() && u.position.distanceTo(hero.position) <= 13.5)
+        .filter((u) => u.alive && !isStructureKind(u.kind) && u.isAirborne() && u.position.distanceTo(hero.position) <= 13.5)
         .sort((a, b) => (a.kind === 'hero' ? -1 : 1) - (b.kind === 'hero' ? -1 : 1));
       const primary = airborne[0];
       if (!primary) return false;
@@ -514,7 +516,7 @@ function execLeeSin(
         onHit: (victim) => {
           ctx.dealDamage(hero, victim, dmg, 'physical', { skillTag: 'lee_q1' });
           ctx.vfx.spawnGroundDecal(victim.position, 1.85, 0x38bdf8, 1.8, './assets/vfx/lee_sin/q_mark.webp');
-          if (victim.alive && victim.kind !== 'turret') {
+          if (victim.alive && !isStructureKind(victim.kind)) {
             victim.marks.lee_q = { remaining: 3.0, sourceId: hero.uid };
             hero.recasts.Q = {
               label: '回音击',
@@ -546,7 +548,7 @@ function execLeeSin(
       ctx.vfx.spawnBurst(hero.position, 0xfbbf24, 14, 6, './assets/vfx/lee_sin/r_trail.webp');
       const dmg = 85 + ad * 0.9 + (hero.skillRanks.E - 1) * 35;
       for (const enemy of ctx.getEnemyUnits(hero.team)) {
-        if (enemy.alive && enemy.kind !== 'turret' && enemy.position.distanceTo(hero.position) <= 4.6) {
+        if (enemy.alive && !isStructureKind(enemy.kind) && enemy.position.distanceTo(hero.position) <= 4.6) {
           ctx.dealDamage(hero, enemy, dmg, 'magic', { skillTag: 'lee_e' });
           enemy.addStatus({ id: 'lee_e_slow', type: 'slow', duration: 2.5, value: 0.4 });
         }
@@ -845,7 +847,7 @@ function execAnnie(
         onHit: (victim) => {
           const res = ctx.dealDamage(hero, victim, dmg, 'magic', { skillTag: 'annie_q' });
           ctx.vfx.spawnBurst(victim.position, 0xf97316, 12, 6, './assets/vfx/annie/flames.webp');
-          if (stun && victim.alive && victim.kind !== 'turret') {
+          if (stun && victim.alive && !isStructureKind(victim.kind)) {
             victim.addStatus({ id: 'annie_stun', type: 'stun', duration: 1.25, value: 1 });
             ctx.vfx.spawnPopup(victim.position, '嗜火晕眩!', 'status');
           }
@@ -876,7 +878,7 @@ function execAnnie(
 
       const dmg = 90 + ap * 0.85 + (hero.skillRanks.W - 1) * 40;
       for (const u of ctx.getEnemyUnits(hero.team)) {
-        if (!u.alive || u.kind === 'turret') continue;
+        if (!u.alive || isStructureKind(u.kind)) continue;
         if (isInsideCone(hero.position, dir.x, dir.z, u.position, range, halfAngle, u.radius)) {
           ctx.dealDamage(hero, u, dmg, 'magic', { skillTag: 'annie_w' });
           ctx.vfx.spawnBurst(u.position, 0xfb923c, 8, 5, './assets/vfx/annie/flames.webp');
@@ -920,7 +922,7 @@ function execAnnie(
       ctx.vfx.spawnRing(dropPos, 0.6, 4.1, 0xef4444, 0.45, './assets/vfx/common/shockwave.webp');
       ctx.vfx.spawnBurst(dropPos, 0xf97316, 24, 8, './assets/vfx/annie/flames.webp');
       for (const u of ctx.getEnemyUnits(hero.team)) {
-        if (u.alive && u.kind !== 'turret' && u.position.distanceTo(dropPos) <= 3.6 + u.radius) {
+        if (u.alive && !isStructureKind(u.kind) && u.position.distanceTo(dropPos) <= 3.6 + u.radius) {
           ctx.dealDamage(hero, u, dmg, 'magic', { skillTag: 'annie_r' });
           if (stun) {
             u.addStatus({ id: 'annie_stun', type: 'stun', duration: 1.35, value: 1 });
@@ -966,7 +968,7 @@ function execLux(
         vfxTex: './assets/vfx/lux/q_trail.webp',
         onHit: (victim) => {
           ctx.dealDamage(hero, victim, dmg, 'magic', { skillTag: 'lux_q' });
-          if (victim.kind !== 'turret') {
+          if (!isStructureKind(victim.kind)) {
             victim.addStatus({ id: 'lux_q_root', type: 'root', duration: 1.75, value: 1 });
             victim.marks.lux_passive = { remaining: 5.0, sourceId: hero.uid };
             ctx.vfx.spawnGroundDecal(victim.position, 1.7, 0xfef08a, 1.4, './assets/vfx/lux/e_ring.webp');
@@ -1046,7 +1048,7 @@ function execLux(
         const endX = startPos.x + dir.x * range;
         const endZ = startPos.z + dir.z * range;
         for (const u of ctx.getEnemyUnits(hero.team)) {
-          if (!u.alive || u.kind === 'turret') continue;
+          if (!u.alive || isStructureKind(u.kind)) continue;
           const d = pointToSegmentDist(u.position.x, u.position.z, startPos.x, startPos.z, endX, endZ);
           if (d <= u.radius + 1.35) {
             let total = dmg;
@@ -1156,7 +1158,7 @@ function execZed(
       const spinSlash = (center: THREE.Vector3, applySlow: boolean) => {
         ctx.vfx.spawnGroundDecal(center, 3.85, 0xdc2626, 0.3, './assets/vfx/zed/e_slash.webp', { spinSpeed: 10 });
         for (const u of ctx.getEnemyUnits(hero.team)) {
-          if (u.alive && u.kind !== 'turret' && u.position.distanceTo(center) <= 4.0) {
+          if (u.alive && !isStructureKind(u.kind) && u.position.distanceTo(center) <= 4.0) {
             ctx.dealDamage(hero, u, dmg, 'physical', { skillTag: 'zed_e' });
             if (applySlow) {
               u.addStatus({ id: 'zed_e_slow', type: 'slow', duration: 1.5, value: 0.35 });
@@ -1255,7 +1257,7 @@ function execRiven(
         ctx.vfx.spawnRing(hero.position, 0.5, radius, 0x34d399, 0.3, './assets/vfx/riven/w_runes.webp');
         ctx.vfx.spawnSlashArc(hero.position, dir.x, dir.z, radius, 0x6ee7b7, 0.28, './assets/vfx/riven/slash_green.webp');
         for (const u of ctx.getEnemyUnits(hero.team)) {
-          if (u.alive && u.kind !== 'turret' && u.position.distanceTo(hero.position) <= radius + u.radius * 0.5) {
+          if (u.alive && !isStructureKind(u.kind) && u.position.distanceTo(hero.position) <= radius + u.radius * 0.5) {
             ctx.dealDamage(hero, u, isThird ? dmg * 1.2 : dmg, 'physical', { skillTag: 'riven_q' });
             if (isThird) {
               u.addStatus({ id: 'riven_q3_air', type: 'knockup', duration: 0.75, value: 1 });
@@ -1275,7 +1277,7 @@ function execRiven(
       ctx.vfx.spawnBurst(hero.position, 0x34d399, 14, 6, './assets/vfx/riven/slash_green.webp');
       const dmg = 75 + ad * 0.95 + (hero.skillRanks.W - 1) * 32;
       for (const u of ctx.getEnemyUnits(hero.team)) {
-        if (u.alive && u.kind !== 'turret' && u.position.distanceTo(hero.position) <= radius + u.radius * 0.5) {
+        if (u.alive && !isStructureKind(u.kind) && u.position.distanceTo(hero.position) <= radius + u.radius * 0.5) {
           ctx.dealDamage(hero, u, dmg, 'physical', { skillTag: 'riven_w' });
           u.addStatus({ id: 'riven_w_stun', type: 'stun', duration: 0.85, value: 1 });
           ctx.vfx.spawnPopup(u.position, '晕眩!', 'status');
@@ -1419,7 +1421,7 @@ function execDarius(
       ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, range, halfAngle * 2, 0xef4444, 0.34, './assets/vfx/darius/q_spin.webp');
 
       for (const u of ctx.getEnemyUnits(hero.team)) {
-        if (!u.alive || u.kind === 'turret') continue;
+        if (!u.alive || isStructureKind(u.kind)) continue;
         if (isInsideCone(hero.position, dir.x, dir.z, u.position, range, halfAngle, u.radius)) {
           const pullDest = hero.position.clone().add(new THREE.Vector3(dir.x * 1.65, 0, dir.z * 1.65));
           ctx.clampToArena(pullDest, u.radius);

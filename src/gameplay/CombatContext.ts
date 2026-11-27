@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { VFXManager } from '../engine/VFXManager';
 import type { CombatUnit, DamageType, Team, WindWallSegment } from '../types/combat';
+import type { MapTheme } from '../types/game';
 import type { SfxName } from '../assets/AudioManager';
 
 export interface ProjectileSpec {
@@ -62,15 +63,26 @@ export interface ArenaClampResult {
   hitWall: boolean;
 }
 
+export function isStructureKind(kind: CombatUnit['kind']): boolean {
+  return kind === 'turret' || kind === 'inhibitor' || kind === 'nexus';
+}
+
 export interface CombatContext {
   readonly scene: THREE.Scene;
   readonly vfx: VFXManager;
+  getTheme(): MapTheme;
+  getFountainPosition(team: Team): THREE.Vector3;
+  isNearCamera(pos: THREE.Vector3, radius?: number): boolean;
+  isStructureInvulnerable(unit: CombatUnit): boolean;
   clampToArena(pos: THREE.Vector3, radius?: number): ArenaClampResult;
   hitsSolidObstacle(pos: THREE.Vector3, radius?: number): boolean;
   getAllUnits(): CombatUnit[];
   getEnemyUnits(team: Team): CombatUnit[];
-  getEnemyHero(team: Team): CombatUnit | null;
+  getTeamHeroes(team: Team): CombatUnit[];
+  getEnemyHero(team: Team, near?: THREE.Vector3): CombatUnit | null;
   getAlliedHero(team: Team): CombatUnit | null;
+  getAliveTurrets(team: Team): CombatUnit[];
+  getAliveStructures(team: Team): CombatUnit[];
   dealDamage(
     attacker: CombatUnit,
     target: CombatUnit,

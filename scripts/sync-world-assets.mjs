@@ -447,6 +447,34 @@ async function syncModels(syncedFiles) {
       targetHeight: 5.6,
       texSize: 512,
     },
+    {
+      out: 'world/nexus_blue.glb',
+      obj: 'assets/characters/nexus/skins/base/nexus/SRUAP_OrderNexus_Mat.obj',
+      tex: 'assets/characters/nexus/skins/base/nexus_tx_cm.png',
+      targetHeight: 4.9,
+      texSize: 512,
+    },
+    {
+      out: 'world/nexus_red.glb',
+      obj: 'assets/characters/nexus/skins/base/nexus/SRUAP_OrderNexus_Mat.obj',
+      tex: 'assets/characters/nexus/skins/base/nexus_tx_cm_red.png',
+      targetHeight: 4.9,
+      texSize: 512,
+    },
+    {
+      out: 'world/minion_blue_super.glb',
+      obj: 'assets/characters/sru_orderminionsuper/skins/base/blue_minion_superminion/Order_Mat.obj',
+      tex: 'assets/characters/sru_orderminionsuper/skins/base/blue_superminion_tx_cm.png',
+      targetHeight: 1.85,
+      texSize: 256,
+    },
+    {
+      out: 'world/minion_red_super.glb',
+      obj: 'assets/characters/sru_chaosminionsuper/skins/base/red_minion_superminion/Chaos_Mat.obj',
+      tex: 'assets/characters/sru_chaosminionsuper/skins/base/red_superminion_tx_cm.png',
+      targetHeight: 1.85,
+      texSize: 256,
+    },
   ];
 
   for (const m of singleModels) {

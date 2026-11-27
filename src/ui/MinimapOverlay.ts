@@ -1,14 +1,13 @@
 import { LANE_HALF_LENGTH, SQRT1_2 } from '../config/constants';
+import { riftWorldToUv } from '../config/riftMap';
 import type { MapTheme, MinimapUnitDot } from '../types/game';
 
 /**
  * Compact Hextech corner minimap backed by official Riot minimap textures:
- * - Summoner's Rift: ./assets/world/map/sr_minimap.webp
+ * - Full 3-Lane Summoner's Rift: ./assets/world/map/sr_minimap.webp (1:1 UV mapped!)
  * - Howling Abyss (ARAM): ./assets/world/map/aram_minimap.webp
- * - Official Minimap Tower icon: ./assets/ui/minimap/tower.png
- *
- * Pre-renders the static map backdrop onto an offscreen canvas once per theme
- * so live 10Hz updates perform only a fast single blit + unit dots.
+ * - Renders ALL 16 Turrets, 6 Inhibitors, 2 Nexuses, 3-lane Minions, 10 Heroes,
+ *   AND the glowing Lane Guidance Route from Fountain to the player's chosen lane!
  */
 export class MinimapOverlay {
   private readonly canvas: HTMLCanvasElement;
@@ -57,7 +56,7 @@ export class MinimapOverlay {
   }
 
   private buildTintedTower(tint: string): HTMLCanvasElement {
-    const sz = 24;
+    const sz = 20;
     const c = document.createElement('canvas');
     c.width = sz;
     c.height = sz;
@@ -88,7 +87,6 @@ export class MinimapOverlay {
         ctx.drawImage(this.aramImg, 0, 0, w, h);
         ctx.restore();
       } else {
-        ctx.save();
         ctx.strokeStyle = 'rgba(125, 211, 252, 0.35)';
         ctx.lineWidth = w * 0.24;
         ctx.lineCap = 'round';
@@ -96,11 +94,10 @@ export class MinimapOverlay {
         ctx.moveTo(w * 0.12, h * 0.88);
         ctx.lineTo(w * 0.88, h * 0.12);
         ctx.stroke();
-        ctx.restore();
       }
     } else if (this.srLoaded) {
       ctx.save();
-      ctx.globalAlpha = 0.94;
+      ctx.globalAlpha = 0.96;
       ctx.drawImage(this.srImg, 0, 0, w, h);
       ctx.restore();
     } else {
@@ -116,7 +113,11 @@ export class MinimapOverlay {
     this.backdropDirty = false;
   }
 
-  public render(theme: MapTheme, units: readonly MinimapUnitDot[]): void {
+  public render(
+    theme: MapTheme,
+    units: readonly MinimapUnitDot[],
+    guidePath?: readonly { x: number; z: number }[],
+  ): void {
     if (this.backdropDirty || this.cachedTheme !== theme) {
       this.rebuildBackdrop(theme);
     }
@@ -125,24 +126,64 @@ export class MinimapOverlay {
     const h = this.canvas.height;
     const ctx = this.ctx;
 
-    // Single fast GPU blit of the cached official map backdrop
     ctx.drawImage(this.backdropCanvas, 0, 0);
 
-    const span = LANE_HALF_LENGTH * SQRT1_2 * 1.18;
-    const mapX = (wx: number) => ((wx / span) * 0.44 + 0.5) * w;
-    const mapY = (wz: number) => ((wz / span) * 0.44 + 0.5) * h;
+    const aramSpan = LANE_HALF_LENGTH * SQRT1_2 * 1.18;
+    const mapX = (wx: number) =>
+      theme === 'aram' ? ((wx / aramSpan) * 0.44 + 0.5) * w : riftWorldToUv(wx, 0).u * w;
+    const mapY = (wz: number) =>
+      theme === 'aram' ? ((wz / aramSpan) * 0.44 + 0.5) * h : riftWorldToUv(0, wz).v * h;
 
-    // 1. Minions
+    // 0. Glowing golden Lane Guidance Line on minimap while player walks to chosen lane
+    if (guidePath && guidePath.length >= 2) {
+      ctx.save();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(mapX(guidePath[0].x), mapY(guidePath[0].z));
+      for (let i = 1; i < guidePath.length; i++) {
+        ctx.lineTo(mapX(guidePath[i].x), mapY(guidePath[i].z));
+      }
+      ctx.stroke();
+      const dest = guidePath[guidePath.length - 1];
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#0ac8b9';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(mapX(dest.x), mapY(dest.z), 5.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 1. 3-Lane Minions
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       if (u.kind !== 'minion') continue;
       ctx.fillStyle = u.team === 'blue' ? '#60a5fa' : '#f87171';
       ctx.beginPath();
-      ctx.arc(mapX(u.x), mapY(u.z), 2.1, 0, Math.PI * 2);
+      ctx.arc(mapX(u.x), mapY(u.z), 1.7, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 2. Official Turret Icons
+    // 2. Inhibitors & Nexuses
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (u.kind !== 'inhibitor' && u.kind !== 'nexus') continue;
+      const px = mapX(u.x);
+      const py = mapY(u.z);
+      const isNex = u.kind === 'nexus';
+      ctx.fillStyle = u.team === 'blue' ? '#38bdf8' : '#f43f5e';
+      ctx.strokeStyle = '#091428';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(px, py, isNex ? 5.2 : 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 3. Official Turret Icons
+    const tSz = theme === 'aram' ? 14 : 9.5;
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       if (u.kind !== 'turret') continue;
@@ -150,27 +191,37 @@ export class MinimapOverlay {
       const py = mapY(u.z);
       const icon = u.team === 'blue' ? this.blueTowerIcon : this.redTowerIcon;
       if (this.towerLoaded && icon) {
-        ctx.drawImage(icon, px - 7, py - 8, 14, 15);
+        ctx.drawImage(icon, px - tSz * 0.5, py - tSz * 0.55, tSz, tSz * 1.08);
       } else {
         ctx.fillStyle = u.team === 'blue' ? '#38bdf8' : '#ef4444';
-        ctx.strokeStyle = '#091428';
-        ctx.lineWidth = 1.5;
-        ctx.fillRect(px - 4.5, py - 4.5, 9, 9);
-        ctx.strokeRect(px - 4.5, py - 4.5, 9, 9);
+        ctx.fillRect(px - 3, py - 3, 6, 6);
       }
     }
 
-    // 3. Heroes on top
+    // 4. AI Heroes first, Player Hero on very top with bright gold/cyan ring!
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
-      if (u.kind !== 'hero') continue;
+      if (u.kind !== 'hero' || u.isPlayer) continue;
       const px = mapX(u.x);
       const py = mapY(u.z);
-      ctx.fillStyle = u.team === 'blue' ? '#0ac8b9' : '#f43f5e';
-      ctx.strokeStyle = '#f0e6d2';
-      ctx.lineWidth = 2;
+      ctx.fillStyle = u.team === 'blue' ? '#38bdf8' : '#f43f5e';
+      ctx.strokeStyle = '#091428';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(px, py, 5.0, 0, Math.PI * 2);
+      ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (u.kind !== 'hero' || !u.isPlayer) continue;
+      const px = mapX(u.x);
+      const py = mapY(u.z);
+      ctx.fillStyle = '#2ec46c';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(px, py, 4.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }

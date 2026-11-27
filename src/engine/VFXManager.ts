@@ -30,6 +30,8 @@ export class VFXManager {
   private readonly sharedUnitQuad: THREE.PlaneGeometry;
   private popupSeq = 1;
   private maxParticles = 110;
+  private cullCenter: THREE.Vector3 | null = null;
+  private cullDistSq = 36 * 36;
 
   private readonly lockRing: THREE.Mesh;
 
@@ -56,6 +58,18 @@ export class VFXManager {
     this.scene.add(this.lockRing);
   }
 
+  public setCullCenter(pos: THREE.Vector3 | null, maxDist = 36): void {
+    this.cullCenter = pos;
+    this.cullDistSq = maxDist * maxDist;
+  }
+
+  private isCulled(pos: THREE.Vector3): boolean {
+    if (!this.cullCenter) return false;
+    const dx = pos.x - this.cullCenter.x;
+    const dz = pos.z - this.cullCenter.z;
+    return dx * dx + dz * dz > this.cullDistSq;
+  }
+
   public setParticleBudget(budget: number): void {
     this.maxParticles = budget;
   }
@@ -80,6 +94,7 @@ export class VFXManager {
     text: string,
     type: DamageType | 'heal' | 'gold' | 'status',
   ): void {
+    if (this.isCulled(worldPos)) return;
     this.popups.push({
       id: this.popupSeq++,
       text,
@@ -139,6 +154,7 @@ export class VFXManager {
     speed = 5.5,
     texPath = './assets/vfx/common/spark.webp',
   ): void {
+    if (this.isCulled(pos)) return;
     const allowed = Math.min(count, Math.max(0, this.maxParticles - this.particles.length));
     if (allowed <= 0) return;
 
@@ -185,6 +201,7 @@ export class VFXManager {
     duration = 0.35,
     texPath = './assets/vfx/common/shockwave.webp',
   ): void {
+    if (this.isCulled(pos)) return;
     const tex = vfxTextureBank.get(texPath) ?? vfxTextureBank.get('./assets/vfx/common/ring.webp');
 
     if (tex) {
@@ -261,6 +278,7 @@ export class VFXManager {
     texPath: string,
     opts?: { spinSpeed?: number; additive?: boolean; pulseScale?: boolean },
   ): void {
+    if (this.isCulled(pos)) return;
     const tex = vfxTextureBank.get(texPath);
     const mat = new THREE.MeshBasicMaterial({
       color,
@@ -305,6 +323,7 @@ export class VFXManager {
     duration = 0.32,
     texPath = './assets/vfx/annie/w_decal.webp',
   ): void {
+    if (this.isCulled(origin)) return;
     const tex = vfxTextureBank.get(texPath);
     const group = new THREE.Group();
     const geo = new THREE.CircleGeometry(range, 24, -angle / 2, angle);
@@ -351,6 +370,7 @@ export class VFXManager {
     duration = 0.45,
     texPath?: string,
   ): void {
+    if (this.isCulled(origin)) return;
     const group = new THREE.Group();
     const yaw = Math.atan2(dirX, dirZ);
     group.position.set(
@@ -426,6 +446,7 @@ export class VFXManager {
     duration = 0.75,
     style: 'garen' | 'darius' = 'garen',
   ): void {
+    if (this.isCulled(targetPos)) return;
     const group = new THREE.Group();
     group.position.set(targetPos.x, 0, targetPos.z);
 
@@ -568,6 +589,7 @@ export class VFXManager {
     duration = 0.26,
     texPath = './assets/vfx/yasuo/weapon_trail.webp',
   ): void {
+    if (this.isCulled(origin)) return;
     const tex = vfxTextureBank.get(texPath);
     const geo = new THREE.RingGeometry(radius * 0.42, radius * 1.08, 24, 1, -Math.PI * 0.52, Math.PI * 1.04);
     const mat = new THREE.MeshBasicMaterial({

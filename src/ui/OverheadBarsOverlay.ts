@@ -67,7 +67,7 @@ export class OverheadBarsOverlay {
 
     for (let i = 0; i < units.length; i++) {
       const unit = units[i];
-      if (!unit.alive || (unit.team === 'red' && unit.isStealthed())) continue;
+      if (!unit.alive || !unit.getRootObject().visible || (unit.team === 'red' && unit.isStealthed())) continue;
       seenUids.add(unit.uid);
 
       let entry = this.unitBars.get(unit.uid);
@@ -276,10 +276,11 @@ export class OverheadBarsOverlay {
       statusRow.className = 'oh-status-row';
 
       const nameTag = document.createElement('div');
-      nameTag.className = 'oh-name-tag';
-      nameTag.textContent = unit.name;
+      nameTag.className = `oh-name-tag ${unit.isHuman ? 'self' : isEnemy ? 'enemy' : 'ally'}`;
+      nameTag.textContent = unit.isHuman ? unit.name : `${unit.name}`;
 
-      const isSelf = !isEnemy;
+      const isSelf = unit.isHuman;
+      const barTone = isSelf ? 'self' : isEnemy ? 'enemy' : 'ally';
       const wrap = document.createElement('div');
       wrap.className = `oh-hero-wrap ${isSelf ? 'self' : 'enemy'}`;
 
@@ -292,22 +293,21 @@ export class OverheadBarsOverlay {
       frameBg.draggable = false;
 
       const levelBg = document.createElement('div');
-      levelBg.className = `oh-level-bg ${isSelf ? 'self' : 'enemy'}`;
+      levelBg.className = `oh-level-bg ${barTone}`;
 
       const levelEl = document.createElement('div');
-      levelEl.className = `oh-level-badge ${isSelf ? 'self' : 'enemy'}`;
+      levelEl.className = `oh-level-badge ${barTone}`;
       levelEl.textContent = `${unit.level}`;
 
       const hpTrack = document.createElement('div');
       hpTrack.className = 'oh-hp-track';
       const hpFill = document.createElement('div');
-      hpFill.className = `oh-hp-fill ${isSelf ? 'self' : 'enemy'}`;
+      hpFill.className = `oh-hp-fill ${barTone}`;
       const shieldFill = document.createElement('div');
       shieldFill.className = 'oh-hp-shield';
       shieldFill.style.display = 'none';
       const ticks = document.createElement('div');
       ticks.className = 'oh-hp-ticks';
-      // Authentic LoL 100-HP tick spacing relative to champion maxHp
       const tickPct = Math.max(8, Math.min(25, (100 / Math.max(400, unit.maxHp)) * 100));
       ticks.style.backgroundSize = `${tickPct.toFixed(2)}% 100%`;
       hpTrack.append(hpFill, shieldFill, ticks);
@@ -324,13 +324,13 @@ export class OverheadBarsOverlay {
       return { ...baseCache, root, hpFill, shieldFill, resFill, levelEl, statusRow };
     }
 
-    if (unit.kind === 'turret') {
+    if (unit.kind === 'turret' || unit.kind === 'inhibitor' || unit.kind === 'nexus') {
       const nameTag = document.createElement('div');
       nameTag.className = `oh-name-tag turret ${isEnemy ? 'enemy' : 'ally'}`;
       nameTag.textContent = unit.name;
 
       const wrap = document.createElement('div');
-      wrap.className = 'oh-turret-wrap';
+      wrap.className = unit.kind === 'nexus' ? 'oh-turret-wrap nexus' : 'oh-turret-wrap';
 
       const frameBg = document.createElement('img');
       frameBg.className = 'oh-frame-img';
@@ -342,16 +342,18 @@ export class OverheadBarsOverlay {
       track.className = 'oh-turret-track';
       const hpFill = document.createElement('div');
       hpFill.className = `oh-hp-fill ${isEnemy ? 'enemy' : 'ally'}`;
-      const plates = document.createElement('div');
-      plates.className = 'oh-turret-plates';
-      track.append(hpFill, plates);
+      track.append(hpFill);
+      if (unit.kind === 'turret') {
+        const plates = document.createElement('div');
+        plates.className = 'oh-turret-plates';
+        track.append(plates);
+      }
 
       wrap.append(frameBg, track);
       root.append(nameTag, wrap);
       return { ...baseCache, root, hpFill, trackEl: track };
     }
 
-    // Minion (including Siege Cannon) or Summon (Tibbers) with official Riot minion bar frame
     const isBig = unit.kind === 'summon' || unit.maxHp >= 750;
     const wrap = document.createElement('div');
     wrap.className = isBig ? 'oh-minion-wrap big' : 'oh-minion-wrap';

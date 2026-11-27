@@ -46,7 +46,7 @@ export class RenderEngine {
     this.renderer.toneMappingExposure = 1.2;
     // Fast PCFShadowMap (4x faster than PCFSoftShadowMap on mobile tiled GPUs)
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(w, h, false);
 
     container.innerHTML = '';
     container.appendChild(this.renderer.domElement);

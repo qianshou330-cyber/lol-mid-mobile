@@ -1,0 +1,440 @@
+import * as THREE from 'three';
+import type { Team } from '../types/combat';
+import type { LaneId, RoleSlotId } from '../types/game';
+import type { HeroId } from '../types/hero';
+
+/**
+ * Full 3-Lane Summoner's Rift coordinate system:
+ * Maps the complete 5x5 stitched official Riot map (sr_full_rift.webp) and
+ * official minimap (sr_minimap.webp) 1:1 onto [-80, +80] x [-80, +80] world units!
+ *
+ * u = 0..1 (west -> east => x = -80..+80)
+ * v = 0..1 (north -> south => z = -80..+80)
+ * Blue Base is bottom-left (u~0.08, v~0.91); Red Base is top-right (u~0.91, v~0.08).
+ */
+export const RIFT_WORLD_SIZE = 160;
+export const RIFT_HALF = RIFT_WORLD_SIZE * 0.5;
+export const RIFT_PLAYABLE_LIMIT = RIFT_HALF - 3.6;
+
+export function uvToRiftWorld(u: number, v: number): THREE.Vector3 {
+  return new THREE.Vector3((u - 0.5) * RIFT_WORLD_SIZE, 0, (v - 0.5) * RIFT_WORLD_SIZE);
+}
+
+export function riftWorldToUv(x: number, z: number): { u: number; v: number } {
+  return {
+    u: x / RIFT_WORLD_SIZE + 0.5,
+    v: z / RIFT_WORLD_SIZE + 0.5,
+  };
+}
+
+export const RIFT_FOUNTAINS: Record<Team, THREE.Vector3> = {
+  blue: uvToRiftWorld(0.042, 0.954),
+  red: uvToRiftWorld(0.958, 0.046),
+};
+
+export const RIFT_NEXUS_POS: Record<Team, THREE.Vector3> = {
+  blue: uvToRiftWorld(0.082, 0.906),
+  red: uvToRiftWorld(0.912, 0.082),
+};
+
+/** 5 clean spawn pad positions right inside each team's Fountain */
+export function getRiftHeroSpawn(team: Team, slotIndex: number): THREE.Vector3 {
+  const base = RIFT_FOUNTAINS[team];
+  const dir = team === 'blue' ? 1 : -1;
+  // Neat fan arc just in front of Fountain Obelisk facing out toward Nexus
+  const offsets: [number, number][] = [
+    [dir * 2.2, -dir * 2.2],
+    [dir * 0.6, -dir * 3.1],
+    [dir * 3.1, -dir * 0.6],
+    [dir * 1.4, -dir * 0.8],
+    [dir * 0.8, -dir * 1.4],
+  ];
+  const [ox, oz] = offsets[slotIndex % offsets.length];
+  return new THREE.Vector3(base.x + ox, 0, base.z + oz);
+}
+
+export interface RiftStructureSpec {
+  id: string;
+  team: Team;
+  lane: LaneId | 'base';
+  kind: 'turret' | 'inhibitor' | 'nexus';
+  tier: 1 | 2 | 3 | 4 | 5;
+  name: string;
+  pos: THREE.Vector3;
+  facingYaw: number;
+  maxHp: number;
+  radius: number;
+  /** Structure stays invulnerable while ANY prerequisite ID is still alive (for lane push order!) */
+  prereqAll?: string[];
+  /** Structure unlocks once AT LEAST ONE of these IDs is destroyed (e.g. any lane Inhibitor unlocks Nexus Twin Turrets!) */
+  prereqAnyDestroyed?: string[];
+}
+
+function yawBetween(from: THREE.Vector3, to: THREE.Vector3): number {
+  return Math.atan2(to.x - from.x, to.z - from.z);
+}
+
+function makeTurret(
+  id: string,
+  team: Team,
+  lane: LaneId | 'base',
+  tier: 1 | 2 | 4,
+  name: string,
+  uv: [number, number],
+  lookUv: [number, number],
+  maxHp: number,
+  extra?: Pick<RiftStructureSpec, 'prereqAll' | 'prereqAnyDestroyed'>,
+): RiftStructureSpec {
+  const pos = uvToRiftWorld(uv[0], uv[1]);
+  const look = uvToRiftWorld(lookUv[0], lookUv[1]);
+  return {
+    id,
+    team,
+    lane,
+    kind: 'turret',
+    tier,
+    name,
+    pos,
+    facingYaw: yawBetween(pos, look),
+    maxHp,
+    radius: 1.85,
+    ...extra,
+  };
+}
+
+function makeInhib(
+  id: string,
+  team: Team,
+  lane: LaneId,
+  name: string,
+  uv: [number, number],
+  lookUv: [number, number],
+  prereqTurretId: string,
+): RiftStructureSpec {
+  const pos = uvToRiftWorld(uv[0], uv[1]);
+  const look = uvToRiftWorld(lookUv[0], lookUv[1]);
+  return {
+    id,
+    team,
+    lane,
+    kind: 'inhibitor',
+    tier: 3,
+    name,
+    pos,
+    facingYaw: yawBetween(pos, look),
+    maxHp: 2200,
+    radius: 2.05,
+    prereqAll: [prereqTurretId],
+  };
+}
+
+function makeNexus(team: Team): RiftStructureSpec {
+  const pos = RIFT_NEXUS_POS[team];
+  const opp = RIFT_NEXUS_POS[team === 'blue' ? 'red' : 'blue'];
+  const prefix = team === 'blue' ? 'blue' : 'red';
+  return {
+    id: `${prefix}_nexus`,
+    team,
+    lane: 'base',
+    kind: 'nexus',
+    tier: 5,
+    name: team === 'blue' ? '蓝方主水晶枢纽' : '红方主水晶枢纽',
+    pos,
+    facingYaw: yawBetween(pos, opp),
+    maxHp: 3800,
+    radius: 2.7,
+    prereqAll: [`${prefix}_nexus_t1`, `${prefix}_nexus_t2`],
+  };
+}
+
+/**
+ * All 24 official Summoner's Rift structures (16 Turrets + 6 Inhibitors + 2 Nexuses)
+ * pixel-calibrated directly onto Riot's 5x5 stitched grnd_terrain painted stone sockets!
+ */
+export const RIFT_STRUCTURES: RiftStructureSpec[] = [
+  // ===== BLUE TEAM (12 Structures) =====
+  // Top Lane
+  makeTurret('blue_top_t1', 'blue', 'top', 1, '蓝方上路一塔', [0.072, 0.305], [0.095, 0.145], 2400),
+  makeTurret('blue_top_t2', 'blue', 'top', 2, '蓝方上路二塔', [0.088, 0.556], [0.072, 0.305], 2600, {
+    prereqAll: ['blue_top_t1'],
+  }),
+  makeInhib('blue_top_inhib', 'blue', 'top', '蓝方上路水晶', [0.056, 0.764], [0.088, 0.556], 'blue_top_t2'),
+  // Mid Lane
+  makeTurret('blue_mid_t1', 'blue', 'mid', 1, '蓝方中路一塔', [0.386, 0.566], [0.5, 0.5], 2400),
+  makeTurret('blue_mid_t2', 'blue', 'mid', 2, '蓝方中路二塔', [0.302, 0.726], [0.386, 0.566], 2600, {
+    prereqAll: ['blue_mid_t1'],
+  }),
+  makeInhib('blue_mid_inhib', 'blue', 'mid', '蓝方中路水晶', [0.197, 0.785], [0.302, 0.726], 'blue_mid_t2'),
+  // Bot Lane
+  makeTurret('blue_bot_t1', 'blue', 'bot', 1, '蓝方下路一塔', [0.715, 0.935], [0.855, 0.9], 2400),
+  makeTurret('blue_bot_t2', 'blue', 'bot', 2, '蓝方下路二塔', [0.428, 0.916], [0.715, 0.935], 2600, {
+    prereqAll: ['blue_bot_t1'],
+  }),
+  makeInhib('blue_bot_inhib', 'blue', 'bot', '蓝方下路水晶', [0.217, 0.935], [0.428, 0.916], 'blue_bot_t2'),
+  // Base Nexus Twin Turrets + Nexus (pixel-calibrated dead-center on painted dark sockets!)
+  makeTurret('blue_nexus_t1', 'blue', 'base', 4, '蓝方门牙塔·左', [0.095, 0.861], [0.197, 0.785], 2500, {
+    prereqAnyDestroyed: ['blue_top_inhib', 'blue_mid_inhib', 'blue_bot_inhib'],
+  }),
+  makeTurret('blue_nexus_t2', 'blue', 'base', 4, '蓝方门牙塔·右', [0.126, 0.896], [0.197, 0.785], 2500, {
+    prereqAnyDestroyed: ['blue_top_inhib', 'blue_mid_inhib', 'blue_bot_inhib'],
+  }),
+  makeNexus('blue'),
+
+  // ===== RED TEAM (12 Structures) =====
+  // Top Lane
+  makeTurret('red_top_t1', 'red', 'top', 1, '红方上路一塔', [0.285, 0.062], [0.145, 0.095], 2400),
+  makeTurret('red_top_t2', 'red', 'top', 2, '红方上路二塔', [0.558, 0.074], [0.285, 0.062], 2600, {
+    prereqAll: ['red_top_t1'],
+  }),
+  makeInhib('red_top_inhib', 'red', 'top', '红方上路水晶', [0.768, 0.056], [0.558, 0.074], 'red_top_t2'),
+  // Mid Lane
+  makeTurret('red_mid_t1', 'red', 'mid', 1, '红方中路一塔', [0.614, 0.434], [0.5, 0.5], 2400),
+  makeTurret('red_mid_t2', 'red', 'mid', 2, '红方中路二塔', [0.692, 0.27], [0.614, 0.434], 2600, {
+    prereqAll: ['red_mid_t1'],
+  }),
+  makeInhib('red_mid_inhib', 'red', 'mid', '红方中路水晶', [0.791, 0.194], [0.692, 0.27], 'red_mid_t2'),
+  // Bot Lane
+  makeTurret('red_bot_t1', 'red', 'bot', 1, '红方下路一塔', [0.928, 0.692], [0.905, 0.85], 2400),
+  makeTurret('red_bot_t2', 'red', 'bot', 2, '红方下路二塔', [0.916, 0.436], [0.928, 0.692], 2600, {
+    prereqAll: ['red_bot_t1'],
+  }),
+  makeInhib('red_bot_inhib', 'red', 'bot', '红方下路水晶', [0.936, 0.218], [0.916, 0.436], 'red_bot_t2'),
+  // Base Nexus Twin Turrets + Nexus
+  makeTurret('red_nexus_t1', 'red', 'base', 4, '红方门牙塔·左', [0.864, 0.094], [0.791, 0.194], 2500, {
+    prereqAnyDestroyed: ['red_top_inhib', 'red_mid_inhib', 'red_bot_inhib'],
+  }),
+  makeTurret('red_nexus_t2', 'red', 'base', 4, '红方门牙塔·右', [0.896, 0.126], [0.791, 0.194], 2500, {
+    prereqAnyDestroyed: ['red_top_inhib', 'red_mid_inhib', 'red_bot_inhib'],
+  }),
+  makeNexus('red'),
+];
+
+/** Exact 3-Lane Blue->Red polylines calibrated cleanly along the center of Top, Mid, and Bot lanes */
+const RAW_LANE_UVS: Record<LaneId, [number, number][]> = {
+  top: [
+    [0.095, 0.86],
+    [0.077, 0.728],
+    [0.075, 0.556],
+    [0.072, 0.305],
+    [0.095, 0.145],
+    [0.145, 0.095],
+    [0.285, 0.068],
+    [0.558, 0.074],
+    [0.768, 0.062],
+    [0.885, 0.095],
+  ],
+  mid: [
+    [0.125, 0.868],
+    [0.222, 0.778],
+    [0.315, 0.7],
+    [0.395, 0.585],
+    [0.5, 0.5],
+    [0.605, 0.415],
+    [0.685, 0.295],
+    [0.79, 0.194],
+    [0.88, 0.115],
+  ],
+  bot: [
+    [0.135, 0.905],
+    [0.27, 0.916],
+    [0.435, 0.922],
+    [0.715, 0.93],
+    [0.855, 0.9],
+    [0.905, 0.85],
+    [0.925, 0.692],
+    [0.922, 0.436],
+    [0.93, 0.225],
+    [0.905, 0.115],
+  ],
+};
+
+const BLUE_TO_RED_WAYPOINTS: Record<LaneId, THREE.Vector3[]> = {
+  top: RAW_LANE_UVS.top.map(([u, v]) => uvToRiftWorld(u, v)),
+  mid: RAW_LANE_UVS.mid.map(([u, v]) => uvToRiftWorld(u, v)),
+  bot: RAW_LANE_UVS.bot.map(([u, v]) => uvToRiftWorld(u, v)),
+};
+
+const RED_TO_BLUE_WAYPOINTS: Record<LaneId, THREE.Vector3[]> = {
+  top: [...BLUE_TO_RED_WAYPOINTS.top].reverse(),
+  mid: [...BLUE_TO_RED_WAYPOINTS.mid].reverse(),
+  bot: [...BLUE_TO_RED_WAYPOINTS.bot].reverse(),
+};
+
+export function getRiftLaneWaypoints(lane: LaneId, team: Team): readonly THREE.Vector3[] {
+  return team === 'blue' ? BLUE_TO_RED_WAYPOINTS[lane] : RED_TO_BLUE_WAYPOINTS[lane];
+}
+
+/** Lane guidance polyline from Blue Fountain straight to the player's assigned lane front line */
+export function getBlueLaneGuidancePath(lane: LaneId): THREE.Vector3[] {
+  const full = BLUE_TO_RED_WAYPOINTS[lane];
+  // Guide from Fountain -> Base exit -> T2 -> T1 -> Midpoint of lane!
+  const endIdx = lane === 'mid' ? 4 : 4;
+  return [RIFT_FOUNTAINS.blue.clone(), ...full.slice(0, endIdx + 1)];
+}
+
+/** Center clash anchor for each lane (used for arrival detection & roam targeting) */
+export const RIFT_LANE_CLASH_CENTER: Record<LaneId, THREE.Vector3> = {
+  top: uvToRiftWorld(0.115, 0.115),
+  mid: uvToRiftWorld(0.5, 0.5),
+  bot: uvToRiftWorld(0.885, 0.885),
+};
+
+export interface RiftCliffObstacle {
+  x: number;
+  z: number;
+  radius: number;
+  side: 'blue' | 'red';
+  heightScale: number;
+}
+
+/**
+ * 12 solid mossy cliff islands strictly inside the dark unwalkable Summoner's Rift jungle walls:
+ * Provides both smooth circle-sliding wall collision (plus Vayne E wall-stun!) and 1:1 visual cliffs/trees!
+ */
+const RAW_CLIFFS: [number, number, number, 'blue' | 'red', number][] = [
+  // NW Blue Jungle cliffs (between Top & Mid, south of river)
+  [0.18, 0.44, 0.036, 'blue', 0.95],
+  [0.29, 0.54, 0.032, 'blue', 0.85],
+  [0.19, 0.6, 0.036, 'blue', 0.92],
+  // North Red Jungle cliffs (between Top & Mid, north of river)
+  [0.46, 0.21, 0.038, 'red', 1.0],
+  [0.55, 0.23, 0.034, 'red', 0.92],
+  [0.6, 0.31, 0.028, 'red', 0.82],
+  // SE Blue Jungle cliffs (between Mid & Bot, south of river)
+  [0.45, 0.66, 0.032, 'blue', 0.86],
+  [0.45, 0.78, 0.036, 'blue', 0.95],
+  [0.58, 0.78, 0.036, 'blue', 0.92],
+  // East Red Jungle cliffs (between Mid & Bot, north of river)
+  [0.73, 0.45, 0.034, 'red', 0.9],
+  [0.81, 0.44, 0.032, 'red', 0.88],
+  [0.8, 0.59, 0.034, 'red', 0.94],
+];
+
+export const RIFT_JUNGLE_CLIFFS: RiftCliffObstacle[] = RAW_CLIFFS.map(([u, v, rUv, side, heightScale]) => {
+  const p = uvToRiftWorld(u, v);
+  return { x: p.x, z: p.z, radius: rUv * RIFT_WORLD_SIZE, side, heightScale };
+});
+
+/** 8 authentic Summoner's Rift river & lane stealth brush clusters */
+export const RIFT_BRUSH_SPOTS: { pos: THREE.Vector3; radius: number }[] = [
+  { pos: uvToRiftWorld(0.442, 0.442), radius: 2.6 }, // Mid NW River Brush
+  { pos: uvToRiftWorld(0.558, 0.558), radius: 2.6 }, // Mid SE River Brush
+  { pos: uvToRiftWorld(0.185, 0.165), radius: 2.8 }, // Top River Mouth Brush
+  { pos: uvToRiftWorld(0.095, 0.105), radius: 2.8 }, // Top Lane Bend Brush
+  { pos: uvToRiftWorld(0.815, 0.835), radius: 2.8 }, // Bot River Mouth Brush
+  { pos: uvToRiftWorld(0.905, 0.895), radius: 2.8 }, // Bot Lane Bend Brush
+  { pos: uvToRiftWorld(0.285, 0.365), radius: 2.3 }, // Top River Pixel Brush
+  { pos: uvToRiftWorld(0.715, 0.635), radius: 2.3 }, // Bot River Pixel Brush
+];
+
+/** Clamps a world position smoothly inside the full 3-lane Rift perimeter and slides cleanly around jungle cliffs */
+export function clampToRiftArena(pos: THREE.Vector3, radius = 0.6): { hitWall: boolean } {
+  let hitWall = false;
+  const lim = RIFT_PLAYABLE_LIMIT - radius;
+  if (pos.x < -lim) {
+    pos.x = -lim;
+    hitWall = true;
+  } else if (pos.x > lim) {
+    pos.x = lim;
+    hitWall = true;
+  }
+  if (pos.z < -lim) {
+    pos.z = -lim;
+    hitWall = true;
+  } else if (pos.z > lim) {
+    pos.z = lim;
+    hitWall = true;
+  }
+
+  for (let i = 0; i < RIFT_JUNGLE_CLIFFS.length; i++) {
+    const c = RIFT_JUNGLE_CLIFFS[i];
+    const dx = pos.x - c.x;
+    const dz = pos.z - c.z;
+    const minDist = c.radius + radius;
+    const distSq = dx * dx + dz * dz;
+    if (distSq < minDist * minDist) {
+      const dist = Math.sqrt(distSq);
+      if (dist > 0.001) {
+        pos.x = c.x + (dx / dist) * minDist;
+        pos.z = c.z + (dz / dist) * minDist;
+      } else {
+        pos.x = c.x + minDist;
+      }
+      hitWall = true;
+    }
+  }
+  return { hitWall };
+}
+
+export function hitsRiftCliff(pos: THREE.Vector3, radius = 0.6): boolean {
+  const lim = RIFT_PLAYABLE_LIMIT - radius;
+  if (Math.abs(pos.x) >= lim - 0.1 || Math.abs(pos.z) >= lim - 0.1) return true;
+  for (let i = 0; i < RIFT_JUNGLE_CLIFFS.length; i++) {
+    const c = RIFT_JUNGLE_CLIFFS[i];
+    const dx = pos.x - c.x;
+    const dz = pos.z - c.z;
+    const minDist = c.radius + radius + 0.2;
+    if (dx * dx + dz * dz <= minDist * minDist) return true;
+  }
+  return false;
+}
+
+export const LANE_LABELS: Record<LaneId, { name: string; short: string; badgeColor: string; desc: string }> = {
+  top: { name: '上路', short: '上单', badgeColor: '#f59e0b', desc: '单人战士抗压推塔线' },
+  mid: { name: '中路', short: '中单', badgeColor: '#38bdf8', desc: '法师刺客核心节奏线' },
+  bot: { name: '下路', short: '下路', badgeColor: '#4ade80', desc: '双人射手辅助对拼线' },
+};
+
+export const ROLE_META: Record<
+  RoleSlotId,
+  { label: string; short: string; lane: LaneId; recommendedHeroes: HeroId[]; defaultSummoner: 'ignite' | 'heal' }
+> = {
+  top: {
+    label: '上单',
+    short: '上',
+    lane: 'top',
+    recommendedHeroes: ['darius', 'garen', 'riven', 'yasuo'],
+    defaultSummoner: 'ignite',
+  },
+  roam: {
+    label: '游走',
+    short: '野',
+    lane: 'mid',
+    recommendedHeroes: ['lee_sin', 'riven', 'zed', 'darius'],
+    defaultSummoner: 'ignite',
+  },
+  mid: {
+    label: '中单',
+    short: '中',
+    lane: 'mid',
+    recommendedHeroes: ['yasuo', 'zed', 'annie', 'lux', 'ezreal'],
+    defaultSummoner: 'ignite',
+  },
+  bot_adc: {
+    label: '射手',
+    short: '下',
+    lane: 'bot',
+    recommendedHeroes: ['ezreal', 'vayne', 'yasuo'],
+    defaultSummoner: 'heal',
+  },
+  bot_sup: {
+    label: '辅助',
+    short: '辅',
+    lane: 'bot',
+    recommendedHeroes: ['lux', 'annie', 'garen'],
+    defaultSummoner: 'heal',
+  },
+};
+
+export const AI_BOT_NAMES = [
+  '疾风之刃',
+  '暗影行者',
+  '星穹射手',
+  '圣光守护',
+  '峡谷先锋',
+  '暮光猎手',
+  '诺克萨斯之怒',
+  '德玛西亚之力',
+  '冰霜指挥官',
+  '龙魂掌控者',
+];

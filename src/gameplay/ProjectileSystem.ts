@@ -526,8 +526,11 @@ export class ProjectileSystem {
         const maxHits = spec.maxHits ?? 1;
         for (const u of enemies) {
           if (!u.alive || u.isUntargetable() || p.hitIds.has(u.uid)) continue;
+          if (u.kind === 'turret' || u.kind === 'inhibitor' || u.kind === 'nexus') {
+            if (ctx.isStructureInvulnerable(u)) continue;
+          }
           if (spec.ignoreMinions && u.kind === 'minion') continue;
-          if (spec.pierceChampionsOnly && u.kind !== 'hero' && u.kind !== 'turret') continue;
+          if (spec.pierceChampionsOnly && u.kind !== 'hero' && u.kind !== 'turret' && u.kind !== 'inhibitor' && u.kind !== 'nexus') continue;
 
           const dist = Math.hypot(u.position.x - p.position.x, u.position.z - p.position.z);
           if (dist <= spec.radius + u.radius) {
@@ -542,24 +545,28 @@ export class ProjectileSystem {
         }
       }
 
-      // Animate visual projectile & subtle trail particles for signature skills
+      // Animate visual projectile & cull distant off-screen projectiles cleanly
+      const nearCam = ctx.isNearCamera(p.position, 30);
+      p.mesh.visible = nearCam;
       p.mesh.position.copy(p.position);
-      if (spec.shape === 'tornado' || spec.shape === 'shuriken' || spec.shape === 'wand') {
-        p.mesh.rotation.y += dt * (spec.shape === 'tornado' ? 11 : 16);
-      } else {
-        p.mesh.rotation.y = Math.atan2(p.dirX, p.dirZ);
-      }
+      if (nearCam) {
+        if (spec.shape === 'tornado' || spec.shape === 'shuriken' || spec.shape === 'wand') {
+          p.mesh.rotation.y += dt * (spec.shape === 'tornado' ? 11 : 16);
+        } else {
+          p.mesh.rotation.y = Math.atan2(p.dirX, p.dirZ);
+        }
 
-      p.trailTimer -= dt;
-      if (p.trailTimer <= 0 && (spec.shape === 'tornado' || spec.shape === 'crescent' || (spec.scale ?? 1) >= 1.15)) {
-        p.trailTimer = 0.065;
-        ctx.vfx.spawnBurst(
-          p.position,
-          spec.color,
-          1,
-          1.4,
-          spec.vfxTex ?? './assets/vfx/common/glow.webp',
-        );
+        p.trailTimer -= dt;
+        if (p.trailTimer <= 0 && (spec.shape === 'tornado' || spec.shape === 'crescent' || (spec.scale ?? 1) >= 1.15)) {
+          p.trailTimer = 0.065;
+          ctx.vfx.spawnBurst(
+            p.position,
+            spec.color,
+            1,
+            1.4,
+            spec.vfxTex ?? './assets/vfx/common/glow.webp',
+          );
+        }
       }
 
       if (expired) {
