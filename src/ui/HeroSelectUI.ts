@@ -2804,13 +2804,17 @@ export class HeroSelectUI {
     const activeMeta = ROLE_META[this.playerRole];
     const blues = this.roster.filter((r) => r.team === 'blue');
     const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/skills/summoner_flash.png';
+    const activeRecAvatars = activeMeta.recommendedHeroes
+      .slice(0, 4)
+      .map((hid) => {
+        const hc = getHeroConfig(hid);
+        return `<img src="${getHeroAvatarCandidates(hc)[0] ?? hc.avatarPath}" alt="${hc.name}" title="${hc.name}" />`;
+      })
+      .join('');
 
     this.container.innerHTML = `
       <div class="wr-role-root wr-role-1to1">
-        <div class="wr-cs-bg" aria-hidden="true">
-          <img src="./assets/ui/client/sr_champ_intro.jpg" alt="" />
-          <div class="wr-role-bg-scrim"></div>
-        </div>
+        <div class="wr-role-ambient-bg" aria-hidden="true"></div>
         <div class="wr-timer-track thin">
           <div id="wr-role-timer-fill" class="wr-timer-fill" style="width:${(this.roleCountdownSec / 15) * 100}%"></div>
         </div>
@@ -2827,13 +2831,11 @@ export class HeroSelectUI {
             </div>
             <span class="wr-gold-elbow right"></span>
           </div>
-          <div class="wr-cs-head-right">
-            <button id="btn-role-back" type="button" class="wr-ghost-link">↩ 返回房间</button>
-          </div>
+          <div class="wr-cs-head-right" aria-hidden="true"></div>
         </header>
 
-        <div class="wr-role-body-1to1">
-          <!-- 左侧：无厚重外框的官方召唤师峡谷战术地图 + 发光进军轨迹 + 5 枚悬浮位置徽章 -->
+        <div class="wr-role-body-1to1 wr-role-centered">
+          <!-- 正中央：唯一居中融合的官方召唤师峡谷战术地图 + 发光进军轨迹 + 5 枚悬浮位置徽章 -->
           <section class="wr-role-map-stage">
             <div class="wr-role-map-medallion">
               <img class="wr-role-map-img" src="./assets/ui/client/pos_map_south.png" alt="召唤师峡谷分路图" />
@@ -2858,81 +2860,67 @@ export class HeroSelectUI {
                   </button>`;
               }).join('')}
             </div>
-            <div class="wr-role-map-footnote">
-              <img src="${activeMeta.activeIconPath}" alt="${activeMeta.label}" />
-              <span><b>${activeMeta.fullName}</b> · ${activeMeta.desc}</span>
-            </div>
           </section>
 
-          <!-- 右侧：无厚重卡片的 5 行极细金线分路选择列表 + 切角官方确认按钮 -->
-          <aside class="wr-role-list-pane">
-            <div class="wr-role-hairline-list">
+          <!-- 底部居中：1:1 紧凑 5 路横向切换条 + 推荐英雄与我方分配 + 官方切角确认按钮 -->
+          <section class="wr-role-bottom-dock">
+            <div class="wr-role-strip-5" role="radiogroup" aria-label="分路选择">
               ${ALL_ROLES.map((r) => {
                 const m = ROLE_META[r];
                 const isSel = r === this.playerRole;
-                const recAvatars = m.recommendedHeroes
-                  .slice(0, 4)
-                  .map((hid) => {
-                    const hc = getHeroConfig(hid);
-                    return `<img src="${getHeroAvatarCandidates(hc)[0] ?? hc.avatarPath}" alt="${hc.name}" title="${hc.name}" />`;
-                  })
-                  .join('');
                 const secSumIcon =
                   getSummonerIconCandidates(m.defaultSummoner)[0] ?? './assets/ui/skills/summoner_ignite.png';
                 return `
-                  <button type="button" class="wr-role-row ${isSel ? 'active' : ''}" data-pick-role="${r}" style="--role-color:${m.badgeColor}">
+                  <button type="button" class="wr-role-tab ${isSel ? 'active' : ''}" data-pick-role="${r}" style="--role-color:${m.badgeColor}">
                     <span class="wr-role-row-icon">
                       <img src="${isSel ? m.activeIconPath : m.iconPath}" alt="${m.label}" />
                     </span>
-                    <div class="wr-role-row-text">
-                      <div class="wr-role-row-top">
-                        <strong>${m.label}</strong>
-                        <span class="wr-role-sum-icons" title="推荐召唤师技能">
-                          <img src="${flashIcon}" alt="闪现" />
-                          <img src="${secSumIcon}" alt="" />
-                        </span>
-                      </div>
-                      <small>${m.desc}</small>
-                    </div>
-                    <div class="wr-role-rec-avatars">${recAvatars}</div>
+                    <strong class="wr-role-tab-name">${m.label}</strong>
+                    <span class="wr-role-sum-icons" title="推荐召唤师技能">
+                      <img src="${flashIcon}" alt="闪现" />
+                      <img src="${secSumIcon}" alt="" />
+                    </span>
                   </button>`;
               }).join('')}
             </div>
 
-            <div class="wr-role-ally-strip">
-              <span class="wr-role-ally-lbl">我方分配</span>
-              <div class="wr-role-ally-items">
-                ${blues
-                  .map((slot) => {
-                    const m = ROLE_META[slot.role];
-                    return `
-                      <span class="wr-role-ally-tag ${slot.isHuman ? 'me' : ''}">
-                        <img src="${slot.isHuman ? m.activeIconPath : m.iconPath}" alt="" />
-                        <b>${slot.isHuman ? '你' : slot.displayName.slice(0, 4)}</b>
-                      </span>`;
-                  })
-                  .join('')}
+            <div class="wr-role-meta-confirm-bar">
+              <div class="wr-role-active-meta">
+                <img class="wr-role-active-ico" src="${activeMeta.activeIconPath}" alt="${activeMeta.label}" />
+                <div class="wr-role-active-copy">
+                  <b>${activeMeta.fullName}</b>
+                  <small>${activeMeta.desc}</small>
+                </div>
+                <div class="wr-role-rec-avatars" title="推荐英雄">${activeRecAvatars}</div>
+              </div>
+
+              <div class="wr-role-ally-strip">
+                <span class="wr-role-ally-lbl">我方分配</span>
+                <div class="wr-role-ally-items">
+                  ${blues
+                    .map((slot) => {
+                      const m = ROLE_META[slot.role];
+                      return `
+                        <span class="wr-role-ally-tag ${slot.isHuman ? 'me' : ''}">
+                          <img src="${slot.isHuman ? m.activeIconPath : m.iconPath}" alt="" />
+                          <b>${slot.isHuman ? '你' : slot.displayName.slice(0, 4)}</b>
+                        </span>`;
+                    })
+                    .join('')}
+                </div>
+              </div>
+
+              <div class="wr-role-confirm-dock">
+                <button id="btn-confirm-role" type="button" class="official-lockin-btn role-confirm">
+                  <img class="lockin-bg-img" src="./assets/ui/client/btn_lockin.png" alt="" />
+                  <span>确认 ${activeMeta.label} · 进入选人</span>
+                </button>
               </div>
             </div>
-
-            <div class="wr-role-confirm-dock">
-              <button id="btn-confirm-role" type="button" class="official-lockin-btn role-confirm">
-                <img class="lockin-bg-img" src="./assets/ui/client/btn_lockin.png" alt="" />
-                <span>确认 ${activeMeta.label} · 进入选人</span>
-              </button>
-            </div>
-          </aside>
+          </section>
         </div>
       </div>
     `;
-
-    this.container.querySelector('#btn-role-back')?.addEventListener('click', () => {
-      this.clearTimers();
-      audioManager.stopBgm();
-      this.phase = 'room';
-      audioManager.playSfx('ui_cancel');
-      this.render();
-    });
 
     this.container.querySelectorAll<HTMLButtonElement>('[data-pick-role]').forEach((btn) => {
       btn.addEventListener('click', () => {

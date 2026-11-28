@@ -250,6 +250,7 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/banner_chaos.glb'),
         loadWorldGlb('./assets/world/basedoor_order.glb'),
         loadWorldGlb('./assets/world/basedoor_chaos.glb'),
+        loadWorldGlb('./assets/world/sru_gromp_prop.glb'),
         loadWorldGlb('./assets/world/sru_herald.glb'),
         loadWorldGlb('./assets/world/sightward.glb'),
       );
@@ -848,6 +849,17 @@ class WorldModelBankImpl {
     if (!tpl) return null;
     const { group } = instantiateTemplate(tpl, {
       castShadow: false,
+      receiveShadow: true,
+    });
+    return group;
+  }
+
+  /** Official Riot 3D Gromp Jungle Cave Rock Alcove Prop (sru_gromp_prop.glb) */
+  public createGrompPropVisual(): THREE.Group | null {
+    const tpl = glbTemplateCache.get('./assets/world/sru_gromp_prop.glb');
+    if (!tpl) return null;
+    const { group } = instantiateTemplate(tpl, {
+      castShadow: true,
       receiveShadow: true,
     });
     return group;

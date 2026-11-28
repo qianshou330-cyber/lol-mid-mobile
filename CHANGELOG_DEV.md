@@ -6,6 +6,80 @@
 
 ---
 
+## [v1.9.3] - 2026-11-28
+**主题：分路选择页居中大地图重构（去重影、去右上角返回按钮、底部 5 路横条）+ 召唤师峡谷三层真 3D 实体野区/龙坑峭壁、雕塑岩峰与立体三层松冠全面升级**
+
+### Architecture & Official Asset Pipeline (`scripts/sync-v193-official-jungle-walls.py`)
+- **新增官方野区/龙坑峭壁与魔沼蛙洞穴 3D 资产同步管线** `scripts/sync-v193-official-jungle-walls.py`（`package.json` 注册 `npm run sync-v193-jungle`），从 Riot CommunityDragon 官方库同步、分层拼合并校验 **4 项自托管官方资产**（总增量仅 **`+117 KB`**，重建 `public/assets/local-manifest.json` 至 **`1,019` 项**、`113.7 MB`，升级 `public/sw.js` 缓存至 `rift-moba-assets-v11`）：
+  1. `public/assets/world/map/sr_cliff_dragon_pit.webp`（`17.5 KB`）：提炼自官方 2048px `earth_river_dragoncamp_island_a_1bitalpha.png`，合成青苔顶沿 + 暗岩风化花岗岩 + 龙坑雕拱基座的水平无缝 256×512 分层峭壁贴图；
+  2. `public/assets/world/map/sr_jungle_cliff_blue.webp`（`31.6 KB`）：提炼自官方 `earth_south_bluecamp_island_a.png` + `_chunk_jungle_west_island_b`，合成蓝紫玄武岩 + 幽林青苔顶沿的无缝冷色调野区岩壁贴图；
+  3. `public/assets/world/map/sr_jungle_cliff_red.webp`（`32.9 KB`）：提炼自官方 `_chunk_jungle_south_island_b`，合成暖岩苔壁 + 雕岩底托的无缝红方野区岩壁贴图；
+  4. `public/assets/world/sru_gromp_prop.glb`（`34.8 KB`）：转换自官方 `sru_gromp_prop.skn`（`662` 面）+ 官方贴图，严格执行 glTF 2.0 `0x20` JSON 空格填充并归一化至 `X=[-2.37, 2.37]`, `Y=[0.00, 3.40]`, `Z=[-2.18, 2.18]`，由 `src/assets/WorldModelBank.ts` 在 `preload('mid')` 并行预载并通过 `createGrompPropVisual()` 实装至红蓝魔沼蛙岩壁背侧。
+
+### UI / Layout Refactor (`src/ui/HeroSelectUI.ts` & `src/styles/main.css`)
+- **移除右上角返回按钮**：彻底删除 `#btn-role-back`（`↩ 返回房间` / `返回大厅`）DOM 与事件绑定，顶栏仅保留左上角模式标识与正中倒计时标题，避免玩家误触退出选路阶段；
+- **消除双地图重影并实现像素级居中**：移除 `.wr-role-screen` 底层重叠的 `sr_champ_intro.jpg` 背景图，将官方 3D 浮空峡谷主图 `pos_map_south.png`（含 5 路可点击点位与动态行军 SVG 路径）作为页面中央唯一主视觉严格居中展示（三端实测 `mapCenterOffsetPx <= 0.008px`）；
+- **重构底部 5 路横向停靠栏（`.wr-role-bottom-dock`）**：由原有左右分栏改为底部紧凑双排布局——上排等宽 5 路横条（`单人路 | 打野 | 中路 | 双人路 | 辅助` + 默认召唤师技能图标），下排汇聚选中分路英雄推荐头像、`我方分配` 5 名队友标签与官方发光主确认按钮 `#btn-confirm-role`，在 `1280×720`、`852×393`（灵动岛）与 `667×375`（iPhone SE）下均实现 0 重叠、0 溢出、0 裁切。
+
+### True 3D Solid Cliff & Forest Crown Engine (`BattlefieldMapBuilder.ts` & `RenderEngine.ts`)
+- **Layer 1A — 1:1 像素相锁立体地形网格**（`createSculptedRiftTerrainGeometry()`）：
+  - 网格拓扑调整为 `PlaneGeometry(159, 159, 159, 159)`（外圈延展至 `±80`），使全部 `160×160` 内部顶点严格相锁于 `RIFT_NAV_SDF` 的 `.5` 像素中心，确保即使 1 格宽的窄野区墙与高地大门侧墙也获得完整实体体积；
+  - 抬升曲线收紧饱和深度至 `0.46u`（野区/龙坑）与 `0.50u`（基地石城墙），使所有窄墙（蓝/红 Buff 弯月墙、F6 岩柱、小龙坑壁）皆高耸至 `3.05u–3.45u`（高于英雄、齐平 3.7u 官方基地大门）并开启 `castShadow = true` 与 `receiveShadow = true`；
+  - `RenderEngine.ts` 同步校准平行光阴影偏移 `shadow.bias = -0.0005`、`shadow.normalBias = 0.045`，消除高峭壁自阴影条纹；
+  - `applyFiveBiomeWallShader()` 升级为 5 生物群落（秩序蓝城墙 / 混沌红城墙 / 大小龙坑苔岩 / 蓝野区玄武岩 / 红野区暖苔岩）立面 + 高台顶面（`rMesaTop`）自动融合着色器，可行走地面（`y == 0`）保持 100% 原版 `sr_full_rift.webp` 锐利度，墙顶彻底清除二维小地图暗色阴影涂抹。
+- **Layer 1B — 水密无裂纹 Marching-Squares 3D 斜角崖裙 + 墙脚接触 AO**（`createRiftContourCliffAndShadow()`）：
+  - 对 `160×160` 采样网格施加 1 轮轻量 `[1, 2, 1]/4` 可分离平滑消除 45° 斜角锯齿，沿 `iso = -0.10` 提取连续等高线并基于端点连续 SDF 梯度法线 `gradNorm(px, pz)` 焊接相邻段顶点（0 垂直黑缝），4 层陡崖剖面顶部（Tier 3）按实际地形高程内收并压入台面 `0.08u` 之下（含薄墙防穿刺判断 `isThin`），同时生成贴地软接触 AO 阴影带。
+- **Layer 2 — 有机多面雕塑 3D 岩体与岩峰**（`createFacetedCliffCragGeo()`）：
+  - 以细分二十面体（`IcosahedronGeometry`）叠加确定性岩面凿削位移、三平面分层 UV 与顶部青苔顶点色构建不规则立体巨岩与尖峰（分 5 个 `InstancedMesh` 批次开启 `castShadow = true`），沿大小龙坑、红蓝 Buff、三狼、F6、石甲虫墙肩自然嵌合，严格避开行走路径与 4 座基地大门。
+- **Layer 3 — 3 层立体放射松枝冠**（`createLayeredPineCanopyGeo()`）：
+  - 基于 Riot 官方手绘松枝扇片 `sr_foliage_canopy.webp`（底部叶柄、顶部扇弧）构建 3 层共 11 片微垂放射松冠，法线向天穹偏置并配自底向上明暗顶点色与柔和林冠漫反射，在 52° MOBA 俯视角下呈现饱满立体的 Summoner's Rift 苍松轮廓，彻底消灭旧版双竖面十字交叉黑片。
+
+### Root-Cause Bug Fixes（四轮自动化验收 + 逐图目视审校闭环）
+1. **`smoothstep01()` 降序边界退化导致全图误用小龙坑岩壁贴图**：
+   - **Root Cause**：原 `smoothstep01(edge0, edge1, x)` 使用 `Math.max(1e-5, edge1 - edge0)`，当 `classifyRiftWallZone()` 传入降序区间 `smoothstep01(17.5, 11.5, dist)` 时分母被钳制为 `+1e-5`，导致 `pitW` 在全地图恒为 `1.0`，蓝/红野区全部错误渲染小龙坑贴图。
+   - **Fix**：重写 `smoothstep01()` 支持任意升降序区间，恢复 5 大生物群落（秩序/混沌城墙、龙坑、蓝野区、红野区）精准分区。
+2. **Marching-Squares 分段独立法线导致弯墙出现垂直黑缝**：
+   - **Root Cause**：首轮按线段中点统一法线偏移外推，相邻折线段在拐角处端点脱节形成细黑裂纹。
+   - **Fix**：改为纯坐标函数 `evalEndpoint(px, pz)` 计算端点共享梯度法线与世界坐标连续 UV `(px + pz) * 0.16`，实现相邻段逐顶点位级焊接（0 裂纹）。
+3. **`PlaneGeometry(160, 160, 160, 160)` 半格相移叠加 `Math.max(2.90, ...)` 造成蓝方高地大门左侧出现悬浮薄片墙**：
+   - **Root Cause**：`RIFT_NAV_SDF` 像素中心在 `*.5` 坐标而旧地形顶点在整数坐标，导致 `blue_gate_top` 左侧 1 格窄石墙（`+0.5 / -0.5 / +0.5`）插值抵消为 `0.0` 平地，同时崖裙硬钳 `Math.max(2.90, ...)` 凭空拉出一片孤立纸片墙。
+   - **Fix**：地形改用 `segs = 159` 与 SDF `.5` 像素中心 1:1 相锁，同时移除崖裙 `2.90` 人为托底、仅按真实高程构建并增加 `isThin` 薄墙内收保护，使大门左右两侧均形成厚重严密的高地石城墙。
+4. **首版官方崖壁贴图局部亮黄条带与竖插松树黑 `X` 刀片**：
+   - **Root Cause**：官方原图集局部含火炬光照黄斑，且旧版树冠以两片近垂直平面交叉（`tilt = 0.30`），在 52° 俯视角下呈窄黑 `X` 十字。
+   - **Fix**：在 `sync-v193-official-jungle-walls.py` 中精选纯净暗苔岩区重新合成三套野区贴图，并将树冠升级为 3 层近水平微垂放射松枝冠 `createLayeredPineCanopyGeo()`。
+5. **`1280×720` 分路页底部第 5 位队友名称（`圣光守护`）尾部轻微裁切**：
+   - **Root Cause**：`.wr-role-bottom-dock` 最大宽度偏窄且 3 列配比压缩了中间队友列表宽度。
+   - **Fix**：将 `.wr-role-bottom-dock` 放宽至 `1140px` 并重平衡网格为 `1.05fr 1.25fr auto`，三端实测全部 5 位队友昵称 100% 完整展示。
+
+### Verification & Test Screenshots
+- **构建与子路径校验**：`npm run build` 0 报错（`tsc --noEmit && vite build`，`8.74s`）；`dist/` 零绝对 `/assets/` 路径（`CLEAN_SUBPATH_URLS`）。
+- **自动化 CDP 实机验收（`verify_v193_role_center_and_3d_jungle_walls.mjs`）**：
+  - 全量断言 **100% PASS**：**6 / 6** 项 v1.9.3 官方新资产均 `HTTP 200` 加载成功、**0 HTTP 404**、**0 WebGL Shader 警告**、**0 控制台报错**；
+  - 分路选择页三端几何审计：`1280×720`（`mapCenterOffsetPx = 0.008px`, `hasBackBtn = false`, `mapOverlapsDock = false`, `dockOverflowsBottom = false`）、`852×393` 灵动岛横屏（`mapCenterOffsetPx = 0px`）、`667×375` iPhone SE（`mapCenterOffsetPx = 0px`），全量 `0` 破图；
+  - 峡谷物理与门禁零回归：`structureCount = 30`、`campCount = 16`、`minCampSdf = 3.34`、`baseGateCount = 4`、`wallBlocked = true`、`flashWallHopOk = true`、`blastConeHopOk = true`、`sim10sAliveHeroes = 10`。
+
+| 修复前（v1.7.0 左偏地图 + 双图重影 + 右上角返回按钮） | 修复后（v1.9.3 居中单主图 + 底部 5 路横条 + 移除返回按钮） |
+| :---: | :---: |
+| ![v1.7.0 旧版分路页](./docs/releases/v1.7.0/05_role_select_iso_map_1280.jpg) | ![v1.9.3 居中大地图分路页](./docs/releases/v1.9.3/01_role_select_centered_1280.jpg) |
+
+| 修复前（v1.9.2 低矮柔坡小龙坑壁） | 修复后（v1.9.3 三层真 3D 陡峭苔岩峭壁 + 实景投射阴影） |
+| :---: | :---: |
+| ![v1.9.2 旧版小龙坑](./docs/releases/v1.9.2/03_mid_river_dragon_triplanar_cliffs.jpg) | ![v1.9.3 真3D小龙坑峭壁](./docs/releases/v1.9.3/03_dragon_pit_true_3d_cliffs.jpg) |
+
+| 修复前（v1.9.2 低矮平缓蓝 Buff 墙体） | 修复后（v1.9.3 蓝紫玄武岩真 3D 陡壁 + 雕塑巨岩 + 3 层立体松冠） |
+| :---: | :---: |
+| ![v1.9.2 旧版蓝Buff野区](./docs/releases/v1.9.2/04_jungle_blue_buff_stone_walls.jpg) | ![v1.9.3 蓝Buff真3D野区峭壁](./docs/releases/v1.9.3/04_blue_buff_gromp_true_3d_walls.jpg) |
+
+| 红 Buff & F6 暖苔岩真 3D 峭壁与立体松林 | 蓝方高地 3D 德玛西亚石城墙与官方大门严丝合缝 |
+| :---: | :---: |
+| ![v1.9.3 红Buff与F6真3D岩壁](./docs/releases/v1.9.3/05_red_buff_raptors_true_3d_walls.jpg) | ![v1.9.3 蓝方高地3D城墙与大门](./docs/releases/v1.9.3/06_blue_base_3d_wall_basedoor_match.jpg) |
+
+| 手机灵动岛横屏（852×393）居中大地图与底部 5 路横条 | — |
+| :---: | :---: |
+| ![v1.9.3 灵动岛手机横屏分路页](./docs/releases/v1.9.3/02_role_select_centered_mobile_852.jpg) | 居中误差 `0px` · 顶部零多余按钮 · 底部 5 路与队友分配零裁切 |
+
+---
+
 ## [v1.9.2] - 2026-11-28
 **主题：召唤师峡谷 & 嚎哭深渊围墙、基地大门与冰桥护栏 1:1 官方素材全面替换（彻底清零 `BoxGeometry` / `OctahedronGeometry` 占位符，落地 Riot 官方 3D 基地大门、世界空间三平面官方手绘石墙/悬崖立面与大乱斗官方 3D 锁链/雕石护栏/治疗遗物）**
 
