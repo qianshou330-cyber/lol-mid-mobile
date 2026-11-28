@@ -12685,3 +12685,539 @@ body.cinematic-nexus #joystick-layer {
   font-weight: 800;
 }
 
+/* ============================================================================
+ * v2.3.0: Official 3D Skins, Elemental Dragon Soul/Elder HUD, Death Recap,
+ *         Cast Windup Bar, Mastery 7 Button & 4-Way Smart Ping Wheel
+ * ============================================================================ */
+
+/* 1. Wild Rift Official Skin Selector Strip & Tile Badge */
+.wr-champ-tile,
+.wr-cs-tile-frame {
+  position: relative;
+}
+
+.wr-skin-count-pip {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.94), rgba(180, 83, 9, 0.94));
+  border: 1px solid rgba(254, 240, 138, 0.85);
+  color: #fffbeb;
+  font-style: normal;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: 0.2px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.wr-gallery-3d-wrap {
+  position: relative;
+}
+
+.wr-skin-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(8, 18, 34, 0.82);
+  border: 1px solid rgba(200, 170, 110, 0.34);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wr-skin-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.wr-skin-strip.stage-overlay {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  margin-top: 0;
+  background: rgba(6, 14, 28, 0.86);
+  backdrop-filter: blur(8px);
+  border-color: rgba(200, 170, 110, 0.52);
+  z-index: 6;
+}
+
+.draft-3d-modal .wr-skin-strip.stage-overlay {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  margin-top: 8px;
+}
+
+.wr-skin-strip-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: #c8aa6e;
+  white-space: nowrap;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+
+.wr-skin-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.wr-skin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 29, 52, 0.88);
+  color: #dbeafe;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.wr-skin-pill:hover {
+  border-color: rgba(250, 204, 21, 0.72);
+  background: rgba(24, 44, 76, 0.94);
+}
+
+.wr-skin-pill.active {
+  border-color: #f0c96e;
+  background: linear-gradient(135deg, rgba(200, 155, 60, 0.32), rgba(14, 42, 74, 0.96));
+  color: #fef3c7;
+  box-shadow: 0 0 10px rgba(240, 201, 110, 0.42);
+}
+
+.wr-skin-pill.epic.active {
+  border-color: #38bdf8;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.48);
+}
+
+.wr-skin-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 5px rgba(255, 255, 255, 0.45);
+}
+
+.wr-skin-pill em {
+  font-style: normal;
+  font-size: 8.5px;
+  font-weight: 900;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(56, 189, 248, 0.25);
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  color: #bae6fd;
+}
+
+/* 2. VS Loading Card Official Skin Splash Crest */
+.wr-vs-card.has-skin {
+  border-color: rgba(245, 202, 102, 0.92) !important;
+  box-shadow: 0 0 16px rgba(245, 180, 65, 0.36), inset 0 0 0 1px rgba(254, 243, 199, 0.35);
+}
+
+.wr-vs-skin-badge {
+  position: absolute;
+  top: 26px;
+  left: 5px;
+  max-width: calc(100% - 10px);
+  padding: 1.5px 6px;
+  border-radius: 4px;
+  background: rgba(8, 16, 30, 0.86);
+  border: 1px solid var(--skin-tint, #f0b84b);
+  color: #fef3c7;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+  z-index: 4;
+}
+
+/* 3. Elemental Dragon Soul, Elder Buff & Scoreboard Dragon Strip */
+.buff-pill.elder {
+  border-color: rgba(253, 224, 71, 0.9);
+  background: linear-gradient(90deg, rgba(161, 98, 7, 0.88), rgba(202, 138, 4, 0.84));
+  color: #fef9c3;
+  font-weight: 900;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.55);
+}
+
+.buff-pill.soul {
+  font-weight: 900;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.22);
+}
+.buff-pill.soul-infernal {
+  border-color: #fb923c;
+  background: rgba(124, 45, 18, 0.85);
+  color: #ffedd5;
+}
+.buff-pill.soul-mountain {
+  border-color: #facc15;
+  background: rgba(113, 63, 18, 0.85);
+  color: #fef3c7;
+}
+.buff-pill.soul-ocean {
+  border-color: #38bdf8;
+  background: rgba(12, 74, 110, 0.85);
+  color: #e0f2fe;
+}
+.buff-pill.soul-ice {
+  border-color: #a5f3fc;
+  background: rgba(22, 78, 99, 0.85);
+  color: #ecfeff;
+}
+
+.sb-drake-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px;
+  background: rgba(6, 14, 26, 0.72);
+  border-bottom: 1px solid rgba(200, 170, 110, 0.2);
+  font-size: 10px;
+}
+
+.sb-drake-side {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.sb-drake-empty {
+  color: #64748b;
+  font-size: 9.5px;
+}
+
+.sb-drake-pip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 900;
+  font-size: 9.5px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.sb-drake-pip.el-infernal,
+.sb-soul-tag.el-infernal { background: rgba(194, 65, 12, 0.82); color: #ffedd5; border-color: #fb923c; }
+.sb-drake-pip.el-mountain,
+.sb-soul-tag.el-mountain { background: rgba(161, 98, 7, 0.82); color: #fef3c7; border-color: #facc15; }
+.sb-drake-pip.el-ocean,
+.sb-soul-tag.el-ocean { background: rgba(3, 105, 161, 0.82); color: #e0f2fe; border-color: #38bdf8; }
+.sb-drake-pip.el-ice,
+.sb-soul-tag.el-ice { background: rgba(14, 116, 144, 0.82); color: #ecfeff; border-color: #67e8f9; }
+
+.sb-soul-tag {
+  padding: 1px 6px;
+  border-radius: 99px;
+  border: 1px solid #fde047;
+  font-weight: 900;
+  font-size: 9.5px;
+}
+
+/* 4. Wild Rift Cast Windup / Channel Bar */
+.cast-windup-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 128px;
+  transform: translateX(-50%);
+  width: 214px;
+  padding: 3px 6px;
+  border-radius: 99px;
+  background: rgba(8, 17, 32, 0.84);
+  border: 1.5px solid rgba(245, 202, 102, 0.88);
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.65), 0 0 12px rgba(245, 202, 102, 0.36);
+  pointer-events: none;
+  z-index: 16;
+}
+
+#hud-layer.hud-wr-minimal .cast-windup-wrap {
+  bottom: calc(62px + var(--safe-bottom));
+  width: 176px;
+}
+
+.cast-windup-track {
+  position: relative;
+  width: 100%;
+  height: 15px;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.9);
+  overflow: hidden;
+}
+
+.cast-windup-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b 0%, #fde047 65%, #e0f2fe 100%);
+  box-shadow: 0 0 10px rgba(253, 224, 71, 0.8);
+  transition: width 0.05s linear;
+}
+
+.cast-windup-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  letter-spacing: 0.4px;
+}
+
+/* 5. Death Recap Breakdown Panel inside #respawn-banner */
+.respawn-banner {
+  flex-direction: column;
+  gap: 8px;
+}
+
+.death-recap-panel {
+  width: min(368px, 86vw);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(7, 16, 30, 0.93);
+  border: 1px solid rgba(200, 170, 110, 0.52);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.72);
+  color: #e2e8f0;
+  pointer-events: auto;
+}
+
+.dr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+
+.dr-head strong {
+  color: #f0c96e;
+  font-size: 12.5px;
+  letter-spacing: 0.5px;
+}
+
+.dr-head em {
+  font-style: normal;
+  color: #fb7185;
+  font-weight: 900;
+}
+
+.dr-bar {
+  display: flex;
+  width: 100%;
+  height: 7px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(30, 41, 59, 0.9);
+  margin-bottom: 5px;
+}
+
+.dr-seg.phys { background: linear-gradient(90deg, #ea580c, #fb923c); }
+.dr-seg.magic { background: linear-gradient(90deg, #7e22ce, #c084fc); }
+.dr-seg.true { background: linear-gradient(90deg, #cbd5e1, #ffffff); }
+
+.dr-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 800;
+  margin-bottom: 7px;
+}
+
+.dr-t-phys { color: #fb923c; font-style: normal; }
+.dr-t-magic { color: #c084fc; font-style: normal; }
+.dr-t-true { color: #f8fafc; font-style: normal; }
+
+.dr-sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.dr-source-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(15, 29, 52, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.dr-source-av {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid rgba(244, 63, 94, 0.72);
+  flex-shrink: 0;
+}
+
+.dr-source-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.dr-source-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
+}
+
+.dr-source-top b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #f1f5f9;
+}
+
+.dr-source-top span {
+  font-weight: 900;
+  color: #fda4af;
+  font-variant-numeric: tabular-nums;
+}
+
+.dr-source-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  margin-top: 1px;
+}
+
+/* 6. Mastery 7 Emote Button & 4-Way Smart Ping Wheel */
+.ping-btn.mastery-btn {
+  border-color: rgba(250, 204, 21, 0.85) !important;
+  background: radial-gradient(circle, rgba(161, 98, 7, 0.62), rgba(10, 22, 42, 0.92)) !important;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.42);
+}
+
+.ping-btn.mastery-btn:active {
+  transform: scale(0.92);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.8);
+}
+
+.ping-wheel-overlay {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  width: 158px;
+  height: 158px;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.pw-ring {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(10, 24, 46, 0.82) 32%, rgba(6, 15, 30, 0.92) 72%, rgba(56, 189, 248, 0.16) 100%);
+  border: 2px solid rgba(200, 170, 110, 0.78);
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.78), 0 0 18px rgba(56, 189, 248, 0.34);
+}
+
+.pw-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(15, 29, 52, 0.96);
+  border: 1.5px solid rgba(200, 170, 110, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 900;
+  color: #f0c96e;
+}
+
+.pw-petal {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(11, 24, 44, 0.88);
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+  font-size: 9px;
+  font-weight: 800;
+  transition: transform 0.1s ease, border-color 0.1s ease, background 0.1s ease, box-shadow 0.1s ease;
+}
+
+.pw-petal img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.pw-petal.top { left: 50%; top: 5px; transform: translateX(-50%); }
+.pw-petal.bottom { left: 50%; bottom: 5px; transform: translateX(-50%); }
+.pw-petal.left { left: 5px; top: 50%; transform: translateY(-50%); }
+.pw-petal.right { right: 5px; top: 50%; transform: translateY(-50%); }
+
+.pw-petal.active {
+  border-color: #fde047;
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.35), rgba(14, 45, 82, 0.96));
+  color: #fef08a;
+  box-shadow: 0 0 14px rgba(253, 224, 71, 0.72);
+}
+.pw-petal.top.active,
+.pw-petal.bottom.active { transform: translateX(-50%) scale(1.14); }
+.pw-petal.left.active,
+.pw-petal.right.active { transform: translateY(-50%) scale(1.14); }
+
+@media (max-height: 460px) {
+  .death-recap-panel {
+    width: min(330px, 78vw);
+    padding: 7px 10px;
+  }
+  .respawn-card {
+    padding: 6px 18px;
+  }
+  .respawn-card strong {
+    font-size: 16px;
+  }
+  .dr-source-av {
+    width: 22px;
+    height: 22px;
+  }
+  .wr-skin-strip {
+    padding: 3px 6px;
+  }
+  .wr-skin-pill {
+    padding: 2.5px 6px;
+    font-size: 9.5px;
+  }
+}
+
+

@@ -237,6 +237,10 @@ async function bootstrap(): Promise<void> {
       verifyCombatFixes: () => world.verifyV181CombatFixes(),
       verifyMapOverhaul: () => world.verifyV190MapOverhaul(),
       v220Showcase: (mode: 'herald_pit' | 'herald_summon' | 'zhonya_crit') => world.verifyV220Showcase(mode),
+      v230Showcase: (mode: 'elder_soul' | 'death_recap' | 'cast_windup' | 'recall_anim') =>
+        world.verifyV230Showcase(mode),
+      previewPingWheel: (dir: import('./types/game').PingKind | null, cx?: number, cy?: number) =>
+        hudManager.previewPingWheel(dir, cx, cy),
       getRoomClient: () => roomClient,
       triggerPing: (kind: import('./types/game').PingKind, u: number, v: number) => world.verifyTriggerPing(kind, u, v),
       triggerPlant: (plantId: string) => world.verifyTriggerPlant(plantId),
@@ -281,15 +285,19 @@ async function bootstrap(): Promise<void> {
     const buildCard = (slot: HeroSelectStartPayload['roster'][number]) => {
       const cfg = getHeroConfig(slot.heroId);
       const role = ROLE_META[slot.role];
-      const splash = getHeroSplashCandidates(cfg)[0] ?? cfg.avatarPath;
+      const skin = cfg.skins?.find((s) => s.id === slot.skinId);
+      const hasAltSkin = Boolean(skin && skin.id !== 'classic');
+      const splash =
+        (hasAltSkin && skin?.cardPath) || getHeroSplashCandidates(cfg)[0] || cfg.avatarPath;
       const isMe = slot.uid === localUid;
       const ks = KEYSTONE_BY_ID[slot.keystoneId ?? getRecommendedKeystone(slot.heroId)];
       const secIcon = getSummonerIconCandidates(slot.secondarySummoner ?? 'ignite')[0] ?? './assets/ui/skills/summoner_ignite.png';
       return `
-        <div class="wr-vs-card ${slot.team} ${isMe ? 'human' : ''}">
+        <div class="wr-vs-card ${slot.team} ${isMe ? 'human' : ''} ${hasAltSkin ? 'has-skin' : ''}">
           <img class="wr-vs-card-splash" src="${splash}" alt="${cfg.name}" />
           <div class="wr-vs-card-scrim"></div>
           <span class="wr-vs-role-chip"><img src="${role.iconPath}" alt="${role.label}" /></span>
+          ${hasAltSkin && skin ? `<span class="wr-vs-skin-badge" style="--skin-tint:${skin.badgeColor ?? '#f0b84b'}">${skin.name}</span>` : ''}
           <div class="wr-vs-card-loadout">
             <img class="wr-vs-mini-rune" src="${ks.iconPath}" alt="${ks.name}" />
             <img class="wr-vs-mini-sum" src="${flashIcon}" alt="闪现" />
@@ -297,7 +305,7 @@ async function bootstrap(): Promise<void> {
           </div>
           <div class="wr-vs-card-foot">
             <div class="wr-vs-card-names">
-              <strong>${cfg.name}</strong>
+              <strong>${hasAltSkin && skin ? `${skin.name} · ${cfg.name}` : cfg.name}</strong>
               <small>${isMe ? `你 · ${role.label}` : slot.displayName}</small>
             </div>
             <span class="wr-vs-card-pct">12%</span>
@@ -327,14 +335,16 @@ async function bootstrap(): Promise<void> {
   if (new URLSearchParams(window.location.search).get('verify') === '1') {
     const v = (window as unknown as Record<string, Record<string, unknown>>).__RIFT_VERIFY__;
     if (v) {
-      v.previewLoading = (pct = 68) => {
-        if (lastStartPayload) {
+      v.previewLoading = (pct = 68, customPayload?: HeroSelectStartPayload) => {
+        if (customPayload) {
+          renderVsLoadingCards(customPayload);
+        } else if (lastStartPayload) {
           renderVsLoadingCards(lastStartPayload);
         } else {
           renderVsLoadingCards({
-            playerHeroId: 'ahri',
+            playerHeroId: 'zed',
             enemyHeroId: 'yasuo',
-            playerSkinId: 'classic',
+            playerSkinId: 'zed_shockblade',
             playerLane: 'mid',
             playerRole: 'mid',
             secondarySummoner: 'ignite',
@@ -342,22 +352,22 @@ async function bootstrap(): Promise<void> {
             quality: 'high',
             localPlayerUid: 'hero_blue_0',
             roster: [
-              { uid: 'hero_blue_1', team: 'blue', lane: 'top', role: 'top', heroId: 'malphite', isHuman: false, displayName: '上路石像', secondarySummoner: 'ignite', keystoneId: 'grasp' },
+              { uid: 'hero_blue_1', team: 'blue', lane: 'top', role: 'top', heroId: 'malphite', skinId: 'malphite_shamrock', isHuman: false, displayName: '上路石像', secondarySummoner: 'ignite', keystoneId: 'grasp' },
               { uid: 'hero_blue_2', team: 'blue', lane: 'mid', role: 'roam', heroId: 'lee_sin', isHuman: false, displayName: '盲僧控龙', secondarySummoner: 'smite', keystoneId: 'conqueror' },
-              { uid: 'hero_blue_0', team: 'blue', lane: 'mid', role: 'mid', heroId: 'ahri', isHuman: true, displayName: '峡谷召唤师', secondarySummoner: 'ignite', keystoneId: 'electrocute' },
-              { uid: 'hero_blue_3', team: 'blue', lane: 'bot', role: 'bot_adc', heroId: 'jinx', isHuman: false, displayName: '金克丝连射', secondarySummoner: 'heal', keystoneId: 'lethal_tempo' },
-              { uid: 'hero_blue_4', team: 'blue', lane: 'bot', role: 'bot_sup', heroId: 'thresh', isHuman: false, displayName: '魂锁护航', secondarySummoner: 'heal', keystoneId: 'grasp' },
-              { uid: 'hero_red_1', team: 'red', lane: 'top', role: 'top', heroId: 'darius', isHuman: false, displayName: '诺克萨斯', secondarySummoner: 'ignite', keystoneId: 'conqueror' },
+              { uid: 'hero_blue_0', team: 'blue', lane: 'mid', role: 'mid', heroId: 'zed', skinId: 'zed_shockblade', isHuman: true, displayName: '峡谷召唤师', secondarySummoner: 'ignite', keystoneId: 'electrocute' },
+              { uid: 'hero_blue_3', team: 'blue', lane: 'bot', role: 'bot_adc', heroId: 'vayne', skinId: 'vayne_vindicator', isHuman: false, displayName: '暗夜圣银', secondarySummoner: 'heal', keystoneId: 'lethal_tempo' },
+              { uid: 'hero_blue_4', team: 'blue', lane: 'bot', role: 'bot_sup', heroId: 'blitzcrank', skinId: 'blitz_molten', isHuman: false, displayName: '蒸汽神钩', secondarySummoner: 'heal', keystoneId: 'grasp' },
+              { uid: 'hero_red_1', team: 'red', lane: 'top', role: 'top', heroId: 'garen', skinId: 'garen_noble', isHuman: false, displayName: '皇家近卫', secondarySummoner: 'ignite', keystoneId: 'conqueror' },
               { uid: 'hero_red_2', team: 'red', lane: 'mid', role: 'roam', heroId: 'khazix', isHuman: false, displayName: '虚空潜行', secondarySummoner: 'smite', keystoneId: 'electrocute' },
-              { uid: 'hero_red_0', team: 'red', lane: 'mid', role: 'mid', heroId: 'yasuo', isHuman: false, displayName: '疾风剑豪', secondarySummoner: 'ignite', keystoneId: 'lethal_tempo' },
-              { uid: 'hero_red_3', team: 'red', lane: 'bot', role: 'bot_adc', heroId: 'caitlyn', isHuman: false, displayName: '皮城狙击', secondarySummoner: 'heal', keystoneId: 'lethal_tempo' },
-              { uid: 'hero_red_4', team: 'red', lane: 'bot', role: 'bot_sup', heroId: 'lux', isHuman: false, displayName: '光辉制裁', secondarySummoner: 'heal', keystoneId: 'electrocute' },
+              { uid: 'hero_red_0', team: 'red', lane: 'mid', role: 'mid', heroId: 'yasuo', skinId: 'project', isHuman: false, displayName: '疾风剑豪', secondarySummoner: 'ignite', keystoneId: 'lethal_tempo' },
+              { uid: 'hero_red_3', team: 'red', lane: 'bot', role: 'bot_adc', heroId: 'ashe', skinId: 'ashe_freljord', isHuman: false, displayName: '寒冰女王', secondarySummoner: 'heal', keystoneId: 'lethal_tempo' },
+              { uid: 'hero_red_4', team: 'red', lane: 'bot', role: 'bot_sup', heroId: 'lux', skinId: 'lux_spellthief', isHuman: false, displayName: '光辉制裁', secondarySummoner: 'heal', keystoneId: 'electrocute' },
             ],
           });
         }
         loadingOverlay.classList.remove('hidden');
         updateCardLoadingBars(pct);
-        loadingDetail.textContent = `正在同步双方 10 名英雄 3D 模型 (${pct}%)`;
+        loadingDetail.textContent = `正在同步双方 10 名英雄 3D 官模与皮肤 (${pct}%)`;
       };
       v.hideLoading = () => {
         loadingOverlay.classList.add('hidden');

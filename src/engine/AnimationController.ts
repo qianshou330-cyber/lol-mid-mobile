@@ -48,6 +48,8 @@ export class AnimationController {
   private procPhase = 0;
   private spinning = false;
   private dead = false;
+  private hasNativeRecallClip = false;
+  private recallVisualPhase = 0;
 
   constructor(model: LoadedHeroModel, animMap: AnimationMap) {
     this.model = model;
@@ -83,14 +85,23 @@ export class AnimationController {
     ];
     const summary: Record<string, string> = {};
     for (const k of keys) {
-      const match =
-        resolveClipName(availableNames, animMap[k]) ??
-        (k.startsWith('spell') ? resolveClipName(availableNames, ['spell1', 'attack1', 'channel']) : null) ??
-        resolveClipName(availableNames, ['idle1', 'idle']) ??
-        availableNames[0];
+      let match = resolveClipName(availableNames, animMap[k]);
+      if (!match && k === 'recall') {
+        // 18/20 champions without 'recall' carry genuine Riot 'channel' / 'channel_windup' / 'dance' / 'taunt' clips!
+        match = resolveClipName(availableNames, ['channel', 'channel_windup', 'channel_wndup', 'dance', 'taunt', 'idle4']);
+      }
+      if (!match && k.startsWith('spell')) {
+        match = resolveClipName(availableNames, ['spell1', 'attack1', 'channel']);
+      }
+      if (!match) {
+        match = resolveClipName(availableNames, ['idle1', 'idle']) ?? availableNames[0];
+      }
       if (match) {
         this.resolvedMap.set(k, match);
         summary[k] = match;
+        if (k === 'recall') {
+          this.hasNativeRecallClip = match.toLowerCase().includes('recall');
+        }
       }
     }
     if (availableNames.length > 0) {
@@ -100,6 +111,10 @@ export class AnimationController {
 
   public setSpinning(active: boolean): void {
     this.spinning = active;
+  }
+
+  public getResolvedClipName(key: AnimationKey): string | null {
+    return this.resolvedMap.get(key) ?? null;
   }
 
   public setDead(dead: boolean): void {
@@ -117,6 +132,7 @@ export class AnimationController {
     if (this.dead) return;
     if (this.currentLoopKey === key && this.oneShotTimer <= 0) return;
     this.currentLoopKey = key;
+    if (key === 'recall') this.recallVisualPhase = 0;
     if (this.oneShotTimer <= 0) {
       this.triggerKey(key, true, 1);
     }
@@ -167,11 +183,20 @@ export class AnimationController {
       this.lolDriver.update(dt);
     }
 
-    // Extra visual spin for Garen E even on real .glb/.lmesh models
+    // Extra visual spin for Garen E & stylized mystical levitation recall channel for non-native recall clips!
     if (this.spinning) {
       this.model.root.rotation.y += dt * 15;
+      this.model.root.position.y = 0;
+    } else if (!this.dead && this.currentLoopKey === 'recall' && this.oneShotTimer <= 0 && !this.hasNativeRecallClip) {
+      this.recallVisualPhase += dt;
+      const lift = Math.min(1, this.recallVisualPhase / 0.55);
+      this.model.root.position.y = lift * (0.24 + Math.sin(this.recallVisualPhase * 4.2) * 0.08);
+      this.model.root.rotation.y = Math.sin(this.recallVisualPhase * 1.45) * 0.42;
     } else {
       this.model.root.rotation.y = 0;
+      if (this.model.root.position.y > 0.001) {
+        this.model.root.position.y = Math.max(0, this.model.root.position.y - dt * 1.8);
+      }
     }
 
     if (this.rig) {

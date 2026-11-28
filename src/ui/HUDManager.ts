@@ -85,6 +85,18 @@ const SVG_GEAR = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" st
 const SVG_CHAT = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3.5 4.5h13a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H8l-3.5 2.5v-2.5H3.5A1.5 1.5 0 0 1 2 13V6a1.5 1.5 0 0 1 1.5-1.5z" stroke-linejoin="round"/></svg>`;
 const SVG_WR_SWORD = `<svg class="wr-atk-svg" viewBox="0 0 48 48" fill="none"><path d="M9 9l10 3 16 16-6 6-16-16L9 9z" fill="url(#wrAtkG)" stroke="#bff7ff" stroke-width="2" stroke-linejoin="round"/><path d="M29 36l7-7m-3 4l6 6" stroke="#7de8ff" stroke-width="3.2" stroke-linecap="round"/><defs><linearGradient id="wrAtkG" x1="9" y1="9" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop stop-color="#e0fbff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`;
 const SVG_WR_ARROW = `<svg class="wr-atk-svg" viewBox="0 0 48 48" fill="none"><path d="M10 10l12 4-4 4 19 19-3 3-19-19-4 4-4-12 3-3z" fill="url(#wrArrG)" stroke="#bff7ff" stroke-width="1.9" stroke-linejoin="round"/><path d="M30 33l8 2-2-8" stroke="#7de8ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="wrArrG" x1="10" y1="10" x2="38" y2="38" gradientUnits="userSpaceOnUse"><stop stop-color="#e0fbff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`;
+const SVG_MASTERY_7 = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M12 2.2l3.1 4.1 5.1-.6-2.4 4.6 2.8 4.4-5.1.2-3.5 6.9-3.5-6.9-5.1-.2 2.8-4.4-2.4-4.6 5.1.6L12 2.2z" fill="url(#m7G)" stroke="#fef08a" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 6.8l2.2 3.2-2.2 5.4-2.2-5.4L12 6.8z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="0.9"/><defs><linearGradient id="m7G" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse"><stop stop-color="#fde047"/><stop offset="1" stop-color="#b45309"/></linearGradient></defs></svg>`;
+
+const DRAGON_ELEM_META: Record<
+  'infernal' | 'mountain' | 'ocean' | 'ice' | 'elder',
+  { name: string; short: string; soul: string }
+> = {
+  infernal: { name: '炼狱亚龙', short: '火', soul: '炼狱龙魂' },
+  mountain: { name: '山脉亚龙', short: '土', soul: '山脉龙魂' },
+  ocean: { name: '海洋亚龙', short: '水', soul: '海洋龙魂' },
+  ice: { name: '冰霜亚龙', short: '冰', soul: '冰霜龙魂' },
+  elder: { name: '远古巨龙', short: '远古', soul: '远古龙威' },
+};
 
 export class HUDManager {
   private readonly container: HTMLElement;
@@ -128,6 +140,9 @@ export class HUDManager {
   private elRecallWrap!: HTMLElement;
   private elRecallFill!: HTMLElement;
   private elRecallLabel!: HTMLElement;
+  private elCastWindupWrap!: HTMLElement;
+  private elCastWindupFill!: HTMLElement;
+  private elCastWindupLabel!: HTMLElement;
   private elVitalAvatar!: HTMLImageElement;
   private elVitalLvl!: HTMLElement;
   private elVitalHpFill!: HTMLElement;
@@ -154,8 +169,11 @@ export class HUDManager {
   private elHeraldBtn!: HTMLButtonElement;
   private elHeraldTimer!: HTMLElement;
   private elPingBar!: HTMLElement;
+  private elMasteryBtn!: HTMLButtonElement;
+  private elPingWheel!: HTMLElement;
   private elRespawn!: HTMLElement;
   private elRespawnSec!: HTMLElement;
+  private elDeathRecap!: HTMLElement;
   private elCinematicFlash!: HTMLElement;
   private elCinematicCrest!: HTMLElement;
   private elMatchEnd!: HTMLElement;
@@ -201,6 +219,19 @@ export class HUDManager {
 
   public setMirroredView(mirrored: boolean): void {
     this.minimap.setMirroredView(mirrored);
+  }
+
+  public previewPingWheel(activeDir: PingKind | null, cx?: number, cy?: number): void {
+    if (!activeDir) {
+      this.elPingWheel.classList.add('hidden');
+      return;
+    }
+    this.elPingWheel.style.left = `${cx ?? Math.round(window.innerWidth * 0.78)}px`;
+    this.elPingWheel.style.top = `${cy ?? Math.round(window.innerHeight * 0.42)}px`;
+    this.elPingWheel.classList.remove('hidden');
+    this.elPingWheel.querySelectorAll<HTMLElement>('.pw-petal[data-pw]').forEach((el) => {
+      el.classList.toggle('active', el.dataset.pw === activeDir);
+    });
   }
 
   public show(): void {
@@ -367,6 +398,9 @@ export class HUDManager {
         <button id="btn-quick-chat" type="button" class="ping-btn chat-toggle" title="快捷语音短语与队伍聊天">
           ${SVG_CHAT}
         </button>
+        <button id="btn-mastery" type="button" class="ping-btn mastery-btn" title="亮出 7 级英雄成就徽章 (快捷键 6)">
+          ${SVG_MASTERY_7}
+        </button>
       </div>
 
       <!-- 快捷聊天气泡流 & 预设战术短语菜单 -->
@@ -408,6 +442,14 @@ export class HUDManager {
       <!-- 顶部中央无遮挡事件播报横幅 & 分路前往指引条 -->
       <div id="hud-announcer" class="hud-announcer"></div>
       <div id="hud-lane-guide" class="hud-lane-guide hidden"></div>
+
+      <!-- 底部中央技能前摇/引导进度条（大招聚能 / 钩爪甩钩 / 扫射引导） -->
+      <div id="cast-windup-wrap" class="cast-windup-wrap hidden">
+        <div class="cast-windup-track">
+          <div id="cast-windup-fill" class="cast-windup-fill" style="width:0%"></div>
+          <span id="cast-windup-label" class="cast-windup-label">施法中</span>
+        </div>
+      </div>
 
       <!-- 底部中央独立回城引导条（与左下角虚拟摇杆区域彻底隔离） -->
       <div id="recall-progress-wrap" class="recall-progress-wrap hidden">
@@ -533,11 +575,35 @@ export class HUDManager {
         </button>
       </div>
 
-      <!-- 阵亡复活倒计时 -->
+      <!-- 阵亡复活倒计时 + 死亡回放（Death Recap） -->
       <div id="respawn-banner" class="respawn-banner hidden">
         <div class="respawn-card">
           <span>正在泉水复活（此时可打开商店买装）</span>
           <strong id="respawn-sec">8s</strong>
+        </div>
+        <div id="death-recap-panel" class="death-recap-panel hidden"></div>
+      </div>
+
+      <!-- 手游按住拖动 4 向智能信号轮盘（上进攻 / 下撤退 / 右正在路上 / 左请求协助） -->
+      <div id="ping-wheel-overlay" class="ping-wheel-overlay hidden" aria-hidden="true">
+        <div class="pw-ring">
+          <div class="pw-center">信号</div>
+          <div class="pw-petal top" data-pw="attack">
+            <img src="./assets/ui/pings/attack.png" alt="进攻" />
+            <span>进攻</span>
+          </div>
+          <div class="pw-petal right" data-pw="omw">
+            <img src="./assets/ui/pings/omw.png" alt="正在路上" />
+            <span>路上</span>
+          </div>
+          <div class="pw-petal bottom" data-pw="retreat">
+            <img src="./assets/ui/pings/retreat.png" alt="撤退" />
+            <span>撤退</span>
+          </div>
+          <div class="pw-petal left" data-pw="assist">
+            <img src="./assets/ui/pings/assist.png" alt="协助" />
+            <span>协助</span>
+          </div>
         </div>
       </div>
 
@@ -573,6 +639,9 @@ export class HUDManager {
     this.elRecallWrap = this.container.querySelector('#recall-progress-wrap')!;
     this.elRecallFill = this.container.querySelector('#recall-progress-fill')!;
     this.elRecallLabel = this.container.querySelector('#recall-progress-label')!;
+    this.elCastWindupWrap = this.container.querySelector('#cast-windup-wrap')!;
+    this.elCastWindupFill = this.container.querySelector('#cast-windup-fill')!;
+    this.elCastWindupLabel = this.container.querySelector('#cast-windup-label')!;
     this.elVitalAvatar = this.container.querySelector('#vital-avatar')!;
     this.elVitalLvl = this.container.querySelector('#vital-lvl')!;
     this.elVitalHpFill = this.container.querySelector('#vital-hp-fill')!;
@@ -599,8 +668,11 @@ export class HUDManager {
     this.elHeraldBtn = this.container.querySelector('#btn-herald')!;
     this.elHeraldTimer = this.container.querySelector('#herald-timer-badge')!;
     this.elPingBar = this.container.querySelector('#hud-ping-bar')!;
+    this.elMasteryBtn = this.container.querySelector('#btn-mastery')!;
+    this.elPingWheel = this.container.querySelector('#ping-wheel-overlay')!;
     this.elRespawn = this.container.querySelector('#respawn-banner')!;
     this.elRespawnSec = this.container.querySelector('#respawn-sec')!;
+    this.elDeathRecap = this.container.querySelector('#death-recap-panel')!;
     this.elCinematicFlash = this.container.querySelector('#hud-cinematic-flash')!;
     this.elCinematicCrest = this.container.querySelector('#hud-cinematic-crest')!;
     this.elMatchEnd = this.container.querySelector('#match-end-overlay')!;
@@ -657,10 +729,92 @@ export class HUDManager {
       e.stopPropagation();
       this.callbacks.onSummonHerald?.();
     });
+    this.elMasteryBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onMasteryEmote?.();
+    });
+
+    // Wild Rift Smart Ping: single tap sends button ping immediately; press & drag >18px opens 4-Way Ping Wheel!
+    let wheelActive = false;
+    let wheelStartX = 0;
+    let wheelStartY = 0;
+    let wheelSelected: PingKind | null = null;
+    let wheelPointerId: number | null = null;
+    let wheelFallbackKind: PingKind = 'attack';
+    const setWheelHighlight = (dir: PingKind | null) => {
+      wheelSelected = dir;
+      this.elPingWheel.querySelectorAll<HTMLElement>('.pw-petal[data-pw]').forEach((el) => {
+        el.classList.toggle('active', el.dataset.pw === dir);
+      });
+    };
+    const openWheelAt = (cx: number, cy: number, initDir: PingKind | null) => {
+      const clampedX = Math.max(96, Math.min(window.innerWidth - 96, cx));
+      const clampedY = Math.max(96, Math.min(window.innerHeight - 96, cy));
+      this.elPingWheel.style.left = `${clampedX}px`;
+      this.elPingWheel.style.top = `${clampedY}px`;
+      this.elPingWheel.classList.remove('hidden');
+      setWheelHighlight(initDir);
+    };
+    const closeWheel = () => {
+      wheelActive = false;
+      wheelPointerId = null;
+      this.elPingWheel.classList.add('hidden');
+      setWheelHighlight(null);
+    };
+
     this.container.querySelectorAll<HTMLButtonElement>('#hud-ping-bar .ping-btn[data-ping]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
+      btn.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
-        this.callbacks.onPing(btn.dataset.ping as PingKind);
+        wheelPointerId = e.pointerId;
+        wheelStartX = e.clientX;
+        wheelStartY = e.clientY;
+        wheelFallbackKind = btn.dataset.ping as PingKind;
+        wheelActive = false;
+        wheelSelected = null;
+        try {
+          btn.setPointerCapture(e.pointerId);
+        } catch {
+          /* ignore */
+        }
+      });
+      btn.addEventListener('pointermove', (e) => {
+        if (wheelPointerId !== e.pointerId) return;
+        const dx = e.clientX - wheelStartX;
+        const dy = e.clientY - wheelStartY;
+        const dist = Math.hypot(dx, dy);
+        if (!wheelActive && dist > 18) {
+          wheelActive = true;
+          openWheelAt(wheelStartX, wheelStartY, null);
+        }
+        if (wheelActive) {
+          if (dist < 14) {
+            setWheelHighlight(null);
+          } else if (Math.abs(dy) >= Math.abs(dx)) {
+            setWheelHighlight(dy < 0 ? 'attack' : 'retreat');
+          } else {
+            setWheelHighlight(dx > 0 ? 'omw' : 'assist');
+          }
+        }
+      });
+      const finishPing = (e: PointerEvent) => {
+        if (wheelPointerId !== e.pointerId) return;
+        const wasWheel = wheelActive;
+        const chosen = wheelSelected;
+        closeWheel();
+        if (wasWheel) {
+          if (chosen) this.callbacks.onPing(chosen);
+        } else {
+          this.callbacks.onPing(wheelFallbackKind);
+        }
+      };
+      btn.addEventListener('pointerup', finishPing);
+      btn.addEventListener('pointercancel', () => closeWheel());
+      // Keep synthetic .click() working seamlessly for keyboard/accessibility/tests
+      btn.addEventListener('click', (e) => {
+        if (e.detail === 0) {
+          e.stopPropagation();
+          this.callbacks.onPing(btn.dataset.ping as PingKind);
+        }
       });
     });
 
@@ -1062,6 +1216,9 @@ export class HUDManager {
     itemsKey: '',
     recalling: false,
     recallWidth: '',
+    buffKey: '',
+    windupKey: '',
+    recapKey: '',
     respawn: -1,
     minimapTick: 0,
   };
@@ -1198,14 +1355,29 @@ export class HUDManager {
       if (this.elHeraldTimer.textContent !== ht) this.elHeraldTimer.textContent = ht;
     }
 
-    // Compact Active Jungle Buff / Stealth Brush / Dragon Stack Strip (with Riot official circular icons!)
+    // Compact Active Jungle Buff / Stealth Brush / Elemental Dragon Soul / Elder Execute Strip
     const ownDragons = snap.localTeam === 'red' ? snap.redDragons : snap.blueDragons;
-    const buffKey = `${snap.inStealthBrush ? 1 : 0}|${snap.hasRedBuff ? 1 : 0}|${snap.hasBlueBuff ? 1 : 0}|${snap.hasBaronBuff ? 1 : 0}|${snap.hasHeraldEye ? 1 : 0}|${ownDragons}`;
-    if (buffKey !== (c as unknown as { buffKey?: string }).buffKey) {
-      (c as unknown as { buffKey?: string }).buffKey = buffKey;
+    const ownElems = snap.localTeam === 'red' ? (snap.redDragonElements ?? []) : (snap.blueDragonElements ?? []);
+    const ownSoul = snap.localTeam === 'red' ? (snap.redSoul ?? null) : (snap.blueSoul ?? null);
+    const buffKey = `${snap.inStealthBrush ? 1 : 0}|${snap.hasRedBuff ? 1 : 0}|${snap.hasBlueBuff ? 1 : 0}|${snap.hasBaronBuff ? 1 : 0}|${snap.hasElderBuff ? 1 : 0}|${snap.hasHeraldEye ? 1 : 0}|${ownDragons}|${ownElems.join(',')}|${ownSoul ?? ''}`;
+    if (buffKey !== c.buffKey) {
+      c.buffKey = buffKey;
       const pills: string[] = [];
       if (snap.inStealthBrush) {
         pills.push('<span class="buff-pill brush"><img src="./assets/world/map/sr_brush_tuft.webp" alt="" />草丛隐匿</span>');
+      }
+      if (snap.hasElderBuff) {
+        pills.push('<span class="buff-pill elder"><img src="./assets/ui/buffs/dragon.png" alt="" />远古龙威 · 15%斩杀</span>');
+      }
+      if (ownSoul) {
+        pills.push(
+          `<span class="buff-pill soul soul-${ownSoul}"><img src="./assets/ui/buffs/dragon.png" alt="" />${DRAGON_ELEM_META[ownSoul].soul}</span>`,
+        );
+      } else if (ownElems.length > 0) {
+        const label = ownElems.map((el) => DRAGON_ELEM_META[el].short).join('·');
+        pills.push(`<span class="buff-pill dragon"><img src="./assets/ui/buffs/dragon.png" alt="" />${label}龙×${ownElems.length}</span>`);
+      } else if (ownDragons > 0) {
+        pills.push(`<span class="buff-pill dragon"><img src="./assets/ui/buffs/dragon.png" alt="" />亚龙×${ownDragons}</span>`);
       }
       if (snap.hasRedBuff) {
         pills.push('<span class="buff-pill red"><img src="./assets/ui/buffs/red.png" alt="" />红Buff</span>');
@@ -1218,9 +1390,6 @@ export class HUDManager {
       }
       if (snap.hasBaronBuff) {
         pills.push('<span class="buff-pill baron"><img src="./assets/ui/buffs/baron.png" alt="" />男爵之手</span>');
-      }
-      if (ownDragons > 0) {
-        pills.push(`<span class="buff-pill dragon"><img src="./assets/ui/buffs/dragon.png" alt="" />亚龙×${ownDragons}</span>`);
       }
       this.elBuffStrip.innerHTML = pills.join('');
     }
@@ -1449,6 +1618,18 @@ export class HUDManager {
       }
     }
 
+    // Cast Windup / Channel Progress Bar (Wild Rift iconic ultimate/hook windup bar!)
+    const cw = snap.castWindup ?? null;
+    const cwKey = cw ? `${cw.label}|${Math.round(cw.progress * 100)}` : '';
+    if (cwKey !== c.windupKey) {
+      c.windupKey = cwKey;
+      this.elCastWindupWrap.classList.toggle('hidden', !cw);
+      if (cw) {
+        this.elCastWindupFill.style.width = `${Math.round(cw.progress * 100)}%`;
+        this.elCastWindupLabel.textContent = cw.label;
+      }
+    }
+
     // Official Summoner Spells (D: Ignite/Heal, F: Flash)
     for (const slot of ['D', 'F'] as SummonerSlot[]) {
       const st = snap.summoners[slot];
@@ -1588,12 +1769,64 @@ export class HUDManager {
       }
     }
 
-    // Respawn countdown
-    if (snap.respawnRemaining !== c.respawn) {
+    // Respawn countdown + Wild Rift Death Recap Breakdown Panel
+    const dr = snap.respawnRemaining > 0 ? (snap.deathRecap ?? null) : null;
+    const recapKey = dr
+      ? `${dr.totalDamage}|${dr.killerName}|${dr.sources.map((x) => `${x.name}:${x.total}`).join(',')}`
+      : '';
+    if (snap.respawnRemaining !== c.respawn || recapKey !== c.recapKey) {
       c.respawn = snap.respawnRemaining;
+      c.recapKey = recapKey;
       this.elRespawn.classList.toggle('hidden', snap.respawnRemaining <= 0);
       if (snap.respawnRemaining > 0) {
         this.elRespawnSec.textContent = `${snap.respawnRemaining}s`;
+        if (dr && dr.totalDamage > 0) {
+          this.elDeathRecap.classList.remove('hidden');
+          const rowsHtml = dr.sources
+            .slice(0, 4)
+            .map((src) => {
+              const av = src.heroId
+                ? (getHeroAvatarCandidates(getHeroConfig(src.heroId))[0] ?? getHeroConfig(src.heroId).avatarPath)
+                : './assets/ui/buffs/baron.png';
+              const parts: string[] = [];
+              if (src.physical > 0) parts.push(`<em class="dr-t-phys">物 ${src.physical}</em>`);
+              if (src.magic > 0) parts.push(`<em class="dr-t-magic">法 ${src.magic}</em>`);
+              if (src.trueDmg > 0) parts.push(`<em class="dr-t-true">真 ${src.trueDmg}</em>`);
+              return `
+                <div class="dr-source-row">
+                  <img class="dr-source-av" src="${av}" alt="${src.name}" />
+                  <div class="dr-source-meta">
+                    <div class="dr-source-top">
+                      <b>${src.name}</b>
+                      <span>${src.total}</span>
+                    </div>
+                    <div class="dr-source-chips">${parts.join('')}</div>
+                  </div>
+                </div>`;
+            })
+            .join('');
+          this.elDeathRecap.innerHTML = `
+            <div class="dr-head">
+              <strong>死亡回放</strong>
+              <span>击杀者：<b>${dr.killerName}</b> · 总承伤 <em>${dr.totalDamage}</em></span>
+            </div>
+            <div class="dr-bar" title="物理 ${dr.physicalPct}% / 魔法 ${dr.magicPct}% / 真实 ${dr.truePct}%">
+              <i class="dr-seg phys" style="width:${dr.physicalPct}%"></i>
+              <i class="dr-seg magic" style="width:${dr.magicPct}%"></i>
+              <i class="dr-seg true" style="width:${dr.truePct}%"></i>
+            </div>
+            <div class="dr-legend">
+              <span class="dr-t-phys">物理 ${dr.physicalPct}%</span>
+              <span class="dr-t-magic">魔法 ${dr.magicPct}%</span>
+              <span class="dr-t-true">真实 ${dr.truePct}%</span>
+            </div>
+            <div class="dr-sources">${rowsHtml}</div>
+          `;
+        } else {
+          this.elDeathRecap.classList.add('hidden');
+        }
+      } else {
+        this.elDeathRecap.classList.add('hidden');
       }
     }
   }
@@ -1622,14 +1855,31 @@ export class HUDManager {
 
     const blueLabel = snap.localTeam === 'blue' ? `蓝方我队 (${snap.blueKills})` : `蓝方敌队 (${snap.blueKills})`;
     const redLabel = snap.localTeam === 'red' ? `红方我队 (${snap.redKills})` : `红方敌队 (${snap.redKills})`;
+    const renderDragons = (elems: ('infernal' | 'mountain' | 'ocean' | 'ice')[] | undefined, soul: 'infernal' | 'mountain' | 'ocean' | 'ice' | null | undefined) => {
+      if (!elems || elems.length === 0) return '<span class="sb-drake-empty">无亚龙</span>';
+      const pips = elems
+        .map((el) => `<span class="sb-drake-pip el-${el}" title="${DRAGON_ELEM_META[el].name}">${DRAGON_ELEM_META[el].short}</span>`)
+        .join('');
+      const soulHtml = soul ? `<span class="sb-soul-tag el-${soul}">${DRAGON_ELEM_META[soul].soul}</span>` : '';
+      return `${pips}${soulHtml}`;
+    };
+    const nextEl = snap.nextDragonElement ?? 'infernal';
 
     this.elScoreboardModal.innerHTML = `
       <div class="sb-header">
         <span class="sb-team-title blue">${blueLabel}</span>
-        <span class="sb-vs">实时战绩 (K/D/A)</span>
+        <span class="sb-vs">实时战绩 · 下一条：${DRAGON_ELEM_META[nextEl].name}</span>
         <span class="sb-team-title red">${redLabel}</span>
         <button id="btn-close-sb" class="sb-close" type="button">✕</button>
       </div>
+      ${
+        snap.theme === 'mid'
+          ? `<div class="sb-drake-strip">
+              <div class="sb-drake-side blue">${renderDragons(snap.blueDragonElements, snap.blueSoul)}</div>
+              <div class="sb-drake-side red">${renderDragons(snap.redDragonElements, snap.redSoul)}</div>
+            </div>`
+          : ''
+      }
       <div class="sb-cols">
         <div class="sb-col">${blues.map(renderRow).join('')}</div>
         <div class="sb-col">${reds.map(renderRow).join('')}</div>

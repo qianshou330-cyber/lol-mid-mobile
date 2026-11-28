@@ -31,7 +31,7 @@ import {
   type MatchLaunchPayload,
   type RoomStateSnapshot,
 } from '../net/protocol';
-import type { HeroId, SkillSlot } from '../types/hero';
+import type { HeroConfig, HeroId, SkillSlot } from '../types/hero';
 import type {
   ItemCategory,
   KeystoneId,
@@ -235,6 +235,7 @@ export class HeroSelectUI {
   private mapTheme: MapTheme = 'mid';
   private quality: QualityLevel;
   private galleryHeroId: HeroId = 'yasuo';
+  private gallerySkinId = 'classic';
   private playerRole: RoleSlotId = 'mid';
   private preferredSecondaryRole: RoleSlotId = 'top';
   private playerHeroId: HeroId = 'yasuo';
@@ -1369,6 +1370,35 @@ export class HeroSelectUI {
     `;
   }
 
+  private buildSkinStripHtml(
+    hero: HeroConfig,
+    selectedSkinId: string,
+    attrName: string,
+    isStageOverlay = false,
+  ): string {
+    const skins = hero.skins;
+    if (!skins || skins.length <= 1) return '';
+    return `
+      <div class="wr-skin-strip ${isStageOverlay ? 'stage-overlay' : ''}" role="radiogroup" aria-label="${hero.name} 皮肤选择">
+        <span class="wr-skin-strip-label">皮肤</span>
+        <div class="wr-skin-pills">
+          ${skins
+            .map((sk) => {
+              const active = sk.id === selectedSkinId;
+              const isFullMesh = (sk.lolSkinIndex ?? 0) > 0;
+              const dotColor = sk.badgeColor ?? (sk.id === 'classic' ? '#C8AA6E' : '#38BDF8');
+              return `
+                <button type="button" class="wr-skin-pill ${active ? 'active' : ''} ${isFullMesh ? 'epic' : ''}" data-${attrName}="${sk.id}" title="${sk.name}">
+                  <i class="wr-skin-dot" style="background:${dotColor}"></i>
+                  <span>${sk.id === 'classic' ? '经典' : sk.name}</span>
+                  ${isFullMesh ? '<em>3D</em>' : ''}
+                </button>`;
+            })
+            .join('')}
+        </div>
+      </div>`;
+  }
+
   private buildChampionsDrawerHtml(): string {
     const filteredGallery =
       this.galleryFilterRole === 'all'
@@ -1410,6 +1440,7 @@ export class HeroSelectUI {
                   <button type="button" class="wr-champ-tile ${h.id === this.galleryHeroId ? 'active' : ''}" data-gallery-hero="${h.id}">
                     <img src="${av}" alt="${h.name}" loading="lazy" />
                     <span>${h.name}</span>
+                    ${h.skins && h.skins.length > 1 ? `<em class="wr-skin-count-pip">${h.skins.length - 1}皮</em>` : ''}
                     <img class="wr-champ-tile-pos" src="${ROLE_META[p.primaryPosition].iconPath}" alt="" />
                   </button>`;
                 })
@@ -1429,6 +1460,7 @@ export class HeroSelectUI {
               </div>
               <div class="wr-gallery-3d-wrap">
                 <div id="gallery-stage-3d" class="wr-stage-3d-host"></div>
+                ${this.buildSkinStripHtml(active, this.gallerySkinId, 'gallery-skin', true)}
               </div>
               <p class="wr-champ-insp-quote">“${prof.quote}” — ${prof.playstyleTip}</p>
               <div class="wr-champ-skill-grid">
@@ -1536,8 +1568,19 @@ export class HeroSelectUI {
     if (this.homeDrawer === 'champions') {
       const host = this.container.querySelector<HTMLElement>('#gallery-stage-3d');
       if (host) {
-        this.stage3d.mount(host, this.galleryHeroId);
+        this.stage3d.mount(host, this.galleryHeroId, this.gallerySkinId);
       }
+      this.container.querySelectorAll<HTMLButtonElement>('[data-gallery-skin]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sid = btn.dataset.gallerySkin ?? 'classic';
+          this.gallerySkinId = sid;
+          audioManager.playSfx('ui_click');
+          this.container.querySelectorAll<HTMLButtonElement>('[data-gallery-skin]').forEach((el) => {
+            el.classList.toggle('active', el.dataset.gallerySkin === sid);
+          });
+          void this.stage3d.loadChampion(this.galleryHeroId, sid);
+        });
+      });
     }
 
     this.container.querySelectorAll<HTMLButtonElement>('.wr-mode-card[data-pick-mode]').forEach((btn) => {
@@ -1560,6 +1603,7 @@ export class HeroSelectUI {
             : HERO_LIST.filter((h) => getWildRiftProfile(h.id).primaryPosition === nextFilter);
         if (list.length > 0 && !list.some((h) => h.id === this.galleryHeroId)) {
           this.galleryHeroId = list[0].id;
+          this.gallerySkinId = getHeroConfig(this.galleryHeroId).skins?.[0]?.id ?? 'classic';
         }
         audioManager.playSfx('ui_click');
         this.render();
@@ -1571,6 +1615,7 @@ export class HeroSelectUI {
         const hid = btn.dataset.galleryHero as HeroId;
         this.galleryHeroId = hid;
         const h = getHeroConfig(hid);
+        this.gallerySkinId = h.skins?.[0]?.id ?? 'classic';
         audioManager.playChampionChooseVo(h);
         this.render();
       });
@@ -2476,6 +2521,7 @@ export class HeroSelectUI {
                 <h3>${inspectTitle}</h3>
                 <p>${inspectDesc}</p>
               </div>
+              ${hero ? this.buildSkinStripHtml(hero, mySeat.skinId || 'classic', 'odraft-skin') : ''}
             </div>
 
             <div class="wr-cs-loadout-bar draft-bottom-bar">
@@ -2504,6 +2550,7 @@ export class HeroSelectUI {
                     <button type="button" class="wr-close-btn" id="btn-close-draft-3d"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
                   </div>
                   <div id="draft-stage-3d" class="wr-stage-3d-host large"></div>
+                  ${this.buildSkinStripHtml(hero, mySeat.skinId || 'classic', 'odraft-skin', true)}
                 </div>
               </div>`
             : ''
@@ -2578,6 +2625,12 @@ export class HeroSelectUI {
       img.alt = h.name;
       bindImageWithFallback(img, getHeroAvatarCandidates(h));
       frame.appendChild(img);
+      if (h.skins && h.skins.length > 1) {
+        const sp = document.createElement('em');
+        sp.className = 'wr-skin-count-pip';
+        sp.textContent = `${h.skins.length - 1}皮`;
+        frame.appendChild(sp);
+      }
       const label = document.createElement('span');
       label.className = 'wr-cs-tile-name';
       label.textContent = h.name;
@@ -2586,10 +2639,25 @@ export class HeroSelectUI {
         audioManager.unlock();
         audioManager.playChampionChooseVo(h);
         this.draftInspectSkill = 'P';
-        roomClient.send({ type: 'update_pick', heroId: h.id, keystoneId: getRecommendedKeystone(h.id), locked: false });
+        const defSkin = h.skins?.[0]?.id ?? 'classic';
+        roomClient.send({ type: 'update_pick', heroId: h.id, skinId: defSkin, keystoneId: getRecommendedKeystone(h.id), locked: false });
       });
       grid.appendChild(btn);
     }
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-odraft-skin]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const sid = b.dataset.odraftSkin ?? 'classic';
+        audioManager.playSfx('ui_click');
+        roomClient.send({ type: 'update_pick', skinId: sid });
+        this.container.querySelectorAll<HTMLButtonElement>('[data-odraft-skin]').forEach((el) => {
+          el.classList.toggle('active', el.dataset.odraftSkin === sid);
+        });
+        if (this.draftShow3dModal && hero) {
+          void this.stage3d.loadChampion(hero.id, sid);
+        }
+      });
+    });
 
     this.container.querySelector('#btn-online-toggle-3d')?.addEventListener('click', () => {
       this.draftShow3dModal = !this.draftShow3dModal;
@@ -3216,6 +3284,7 @@ export class HeroSelectUI {
                 <h3>${inspectTitle}</h3>
                 <p>${inspectDesc}</p>
               </div>
+              ${hero ? this.buildSkinStripHtml(hero, this.playerSkinId, 'draft-skin') : ''}
             </div>
 
             <div class="wr-cs-loadout-bar draft-bottom-bar">
@@ -3245,18 +3314,6 @@ export class HeroSelectUI {
                     : ''
                 }
               </div>
-              ${
-                hero && hero.skins && hero.skins.length > 1
-                  ? `<select id="skin-select" class="wr-cs-skin-sel" title="皮肤模型">
-                      ${hero.skins
-                        .map(
-                          (sk) =>
-                            `<option value="${sk.id}" ${sk.id === this.playerSkinId ? 'selected' : ''}>${sk.name}</option>`,
-                        )
-                        .join('')}
-                    </select>`
-                  : ''
-              }
             </div>
           </aside>
         </div>
@@ -3269,6 +3326,7 @@ export class HeroSelectUI {
                     <button type="button" class="wr-close-btn" id="btn-close-draft-3d"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
                   </div>
                   <div id="draft-stage-3d" class="wr-stage-3d-host large"></div>
+                  ${this.buildSkinStripHtml(hero, this.playerSkinId, 'draft-skin', true)}
                 </div>
               </div>`
             : ''
@@ -3352,6 +3410,13 @@ export class HeroSelectUI {
       bindImageWithFallback(img, getHeroAvatarCandidates(h));
       frame.appendChild(img);
 
+      if (h.skins && h.skins.length > 1) {
+        const sp = document.createElement('em');
+        sp.className = 'wr-skin-count-pip';
+        sp.textContent = `${h.skins.length - 1}皮`;
+        frame.appendChild(sp);
+      }
+
       if (isMine || allyHeroSet.has(h.id) || enemyHeroSet.has(h.id)) {
         const tag = document.createElement('span');
         tag.className = `wr-cs-tile-pip ${isMine ? 'player' : allyHeroSet.has(h.id) ? 'ally' : 'enemy'}`;
@@ -3434,12 +3499,19 @@ export class HeroSelectUI {
       }
     });
 
-    this.container.querySelector('#skin-select')?.addEventListener('change', (ev) => {
-      this.playerSkinId = (ev.target as HTMLSelectElement).value;
-      this.rebuildRoster();
-      if (this.draftShow3dModal && hero) {
-        void this.stage3d.loadChampion(hero.id, this.playerSkinId);
-      }
+    this.container.querySelectorAll<HTMLButtonElement>('[data-draft-skin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sid = btn.dataset.draftSkin ?? 'classic';
+        this.playerSkinId = sid;
+        audioManager.playSfx('ui_click');
+        this.rebuildRoster();
+        this.container.querySelectorAll<HTMLButtonElement>('[data-draft-skin]').forEach((el) => {
+          el.classList.toggle('active', el.dataset.draftSkin === sid);
+        });
+        if (this.draftShow3dModal && hero) {
+          void this.stage3d.loadChampion(hero.id, this.playerSkinId);
+        }
+      });
     });
 
     this.container.querySelector('#btn-enter-rift')?.addEventListener('click', () => {

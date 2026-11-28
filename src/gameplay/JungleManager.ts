@@ -64,7 +64,8 @@ export class JungleMonsterEntity implements CombatUnit {
   public readonly isNeutral = true;
   public readonly campKind: JungleCampKind;
   public readonly side: 'blue' | 'red' | 'river';
-  public readonly name: string;
+  public name: string;
+  public dragonElement: 'infernal' | 'mountain' | 'ocean' | 'ice' | 'elder' = 'infernal';
   public readonly radius: number;
   public readonly barHeight: number;
   public readonly spec: RiftJungleCampSpec;
@@ -102,6 +103,7 @@ export class JungleMonsterEntity implements CombatUnit {
   private readonly setHitFlashFn: (amount: number) => void;
   private readonly spawnHologram: THREE.Mesh | null;
   private readonly hologramTexPath: string | null;
+  private dragonAuraRing: THREE.Mesh | null = null;
 
   constructor(spec: RiftJungleCampSpec) {
     this.spec = spec;
@@ -125,6 +127,25 @@ export class JungleMonsterEntity implements CombatUnit {
     this.root.position.copy(this.position);
     this.root.rotation.y = this.facingYaw;
     this.root.visible = false;
+
+    if (spec.kind === 'dragon') {
+      const aura = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.8, 5.8),
+        new THREE.MeshBasicMaterial({
+          color: 0xf97316,
+          map: vfxTextureBank.get('./assets/vfx/indicators/dragon_spawn_ring.webp') ?? undefined,
+          transparent: true,
+          opacity: 0.52,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      );
+      aura.rotation.x = -Math.PI / 2;
+      aura.position.y = 0.08;
+      this.root.add(aura);
+      this.dragonAuraRing = aura;
+    }
 
     // 3D Pre-spawn Pit/River Countdown Hologram Sigil for Dragon, Rift Herald, Baron, and Scuttle Crabs
     if (spec.kind === 'dragon' || spec.kind === 'baron' || spec.kind === 'herald' || spec.kind === 'crab') {
@@ -158,6 +179,29 @@ export class JungleMonsterEntity implements CombatUnit {
     }
   }
 
+  public setDragonElement(element: 'infernal' | 'mountain' | 'ocean' | 'ice' | 'elder'): void {
+    if (this.campKind !== 'dragon') return;
+    this.dragonElement = element;
+    const meta: Record<typeof element, { label: string; color: number; scale: number }> = {
+      infernal: { label: '炼狱亚龙', color: 0xf97316, scale: 1.0 },
+      mountain: { label: '山脉亚龙', color: 0xd97706, scale: 1.04 },
+      ocean: { label: '海洋亚龙', color: 0x10b981, scale: 1.0 },
+      ice: { label: '冰霜亚龙', color: 0x38bdf8, scale: 1.02 },
+      elder: { label: '远古巨龙', color: 0xfacc15, scale: 1.28 },
+    };
+    const m = meta[element];
+    this.name = m.label;
+    this.root.scale.setScalar(m.scale);
+    if (this.dragonAuraRing) {
+      const mat = this.dragonAuraRing.material as THREE.MeshBasicMaterial;
+      mat.color.setHex(m.color);
+      mat.opacity = element === 'elder' ? 0.78 : 0.54;
+    }
+    if (this.spawnHologram) {
+      (this.spawnHologram.material as THREE.MeshBasicMaterial).color.setHex(m.color);
+    }
+  }
+
   public getRootObject(): THREE.Object3D {
     return this.root;
   }
@@ -167,8 +211,9 @@ export class JungleMonsterEntity implements CombatUnit {
   }
 
   public spawn(elapsedSec: number, ctx?: CombatContext): void {
-    // Scale monster HP gently over match duration (authentic Wild Rift pacing)
-    const minuteScale = 1 + Math.min(1.1, (elapsedSec / 60) * 0.09);
+    // Scale monster HP gently over match duration (authentic Wild Rift pacing; Elder Dragon is extra tanky!)
+    const elderBonus = this.campKind === 'dragon' && this.dragonElement === 'elder' ? 1.55 : 1.0;
+    const minuteScale = (1 + Math.min(1.1, (elapsedSec / 60) * 0.09)) * elderBonus;
     this.maxHp = Math.round(this.spec.maxHp * minuteScale);
     this.hp = this.maxHp;
     this.level = Math.max(1, Math.min(15, 1 + Math.floor(elapsedSec / 65)));

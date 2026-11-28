@@ -288,7 +288,18 @@ export const MID_NEW_HEROES: Record<'ahri' | 'akali' | 'katarina' | 'fizz', Hero
       },
     },
     animationMap: defaultAnimMap(),
-    skins: [{ id: 'classic', name: '经典不祥之刃', lolSkinIndex: 0, skinLoadingId: '55000' }],
+    skins: [
+      { id: 'classic', name: '经典不祥之刃', lolSkinIndex: 0, skinLoadingId: '55000' },
+      {
+        id: 'katarina_mercenary',
+        name: '赏金猎人',
+        lolSkinIndex: 0,
+        skinLoadingId: '55001',
+        texturePath: './assets/lol_models/textures/55/katarina_mercenary_2012_tx_cm.png',
+        cardPath: './assets/ui/skins/55001.jpg',
+        badgeColor: '#38BDF8',
+      },
+    ],
   },
 
   fizz: {
@@ -384,6 +395,26 @@ export const MID_NEW_HEROES: Record<'ahri' | 'akali' | 'katarina' | 'fizz', Hero
       },
     },
     animationMap: defaultAnimMap(),
-    skins: [{ id: 'classic', name: '经典潮汐海灵', lolSkinIndex: 0, skinLoadingId: '105000' }],
+    skins: [
+      { id: 'classic', name: '经典潮汐海灵', lolSkinIndex: 0, skinLoadingId: '105000' },
+      {
+        id: 'fizz_yellow',
+        name: '黄刚玉之心',
+        lolSkinIndex: 0,
+        skinLoadingId: '105005',
+        texturePath: './assets/lol_models/textures/105/fizz_base_rc01_tx_cm.png',
+        cardPath: './assets/ui/skins/105005.jpg',
+        badgeColor: '#FACC15',
+      },
+      {
+        id: 'fizz_blue',
+        name: '蓝宝石之心',
+        lolSkinIndex: 0,
+        skinLoadingId: '105006',
+        texturePath: './assets/lol_models/textures/105/fizz_base_rc02_tx_cm.png',
+        cardPath: './assets/ui/skins/105006.jpg',
+        badgeColor: '#60A5FA',
+      },
+    ],
   },
 };

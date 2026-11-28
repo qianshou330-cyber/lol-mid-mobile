@@ -755,8 +755,8 @@ function buildFromParsedBuffers(
 
   const matParams: THREE.MeshStandardMaterialParameters = {
     color: tex ? 0xffffff : 0x93c5fd,
-    roughness: 0.72,
-    metalness: 0.14,
+    roughness: 0.62,
+    metalness: 0.18,
     side: THREE.DoubleSide,
   };
   if (tex) matParams.map = tex;
@@ -780,7 +780,7 @@ function buildFromParsedBuffers(
   });
   mesh.userData.lolDriver = driver;
 
-  // Inject GPU hardware skinning into both MeshStandardMaterial and customDepthMaterial (for animated shadows!)
+  // Inject GPU hardware skinning + Wild Rift PBR Fresnel Rim Light into MeshStandardMaterial & customDepthMaterial
   const boneTexHeight = driver.getBoneTexHeight();
   const boneMaxIdx = driver.getBoneCount();
   const skinUniforms = {
@@ -833,6 +833,20 @@ function buildFromParsedBuffers(
     vec3 transformed = vec3(-lolSkinnedPos.x, lolSkinnedPos.y, lolSkinnedPos.z);
   `;
 
+  // Wild Rift silhouette Fresnel rim light + subtle armor specular pop in fragment shader
+  const wrRimFragGlsl = `
+    {
+      vec3 wrN = normalize(normal);
+      vec3 wrV = normalize(vViewPosition);
+      float wrFresnel = pow(1.0 - clamp(abs(dot(wrN, wrV)), 0.0, 1.0), 2.75);
+      float wrTopMask = clamp(wrN.y * 0.45 + 0.65, 0.25, 1.0);
+      float wrLuma = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+      vec3 wrRimTint = mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.94, 0.80), clamp(wrLuma * 1.4, 0.0, 1.0));
+      gl_FragColor.rgb += wrRimTint * wrFresnel * wrTopMask * 0.24;
+    }
+    #include <dithering_fragment>
+  `;
+
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uLolBoneTex = skinUniforms.uLolBoneTex;
     shader.uniforms.uLolBoneTexHeight = skinUniforms.uLolBoneTexHeight;
@@ -841,8 +855,9 @@ function buildFromParsedBuffers(
       .replace('#include <common>', `#include <common>\n${skinHeaderGlsl}`)
       .replace('#include <beginnormal_vertex>', skinNormalGlsl)
       .replace('#include <begin_vertex>', skinVertexGlsl);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', wrRimFragGlsl);
   };
-  material.customProgramCacheKey = () => 'lol_gpu_skinning_std_v1';
+  material.customProgramCacheKey = () => 'lol_gpu_skinning_wr_rim_v2';
 
   const depthMat = new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
@@ -885,6 +900,7 @@ function buildFromParsedBuffers(
 /**
  * Loads an official League champion 3D mesh, texture, and skeletal animations in
  * tengge1/lol-model-viewer's .lmesh / .lanim format directly into a Three.js Group.
+ * Supports optional official Riot alternate skin texture override (`overrideTextureUrl`).
  */
 export async function loadLolModelFromSources(
   championKey: number,
@@ -892,6 +908,7 @@ export async function loadLolModelFromSources(
   targetHeight: number,
   yawOffset = 0,
   onProgress?: (label: string) => void,
+  overrideTextureUrl?: string,
 ): Promise<LoadedLolModelResult | null> {
   const stem = `${championKey}_${skinIndex}`;
 
@@ -910,7 +927,9 @@ export async function loadLolModelFromSources(
     const meshU8 = pako.inflate(gzBytes);
     const meshBuf = meshU8.buffer.slice(meshU8.byteOffset, meshU8.byteOffset + meshU8.byteLength);
     const animBuf = embedded.lanimB64 ? base64ToArrayBuffer(embedded.lanimB64) : null;
-    const tex = embedded.texDataUrl ? await loadTextureSafe(embedded.texDataUrl) : null;
+    const tex =
+      (overrideTextureUrl ? await loadTextureSafe(overrideTextureUrl) : null) ??
+      (embedded.texDataUrl ? await loadTextureSafe(embedded.texDataUrl) : null);
     return buildFromParsedBuffers(meshBuf, animBuf, tex, targetHeight, yawOffset, 'inline://lol_models/');
   }
 
@@ -926,17 +945,22 @@ export async function loadLolModelFromSources(
     const animFile = hdr.getString();
     const textureFile = hdr.getString();
 
-    onProgress?.(`加载骨骼动画与贴图 (${stem})...`);
-    const [tex, animBuf] = await Promise.all([
-      textureFile
+    onProgress?.(`加载骨骼动画与皮肤贴图 (${stem})...`);
+    const [overrideTex, baseTex, animBuf] = await Promise.all([
+      overrideTextureUrl ? loadTextureSafe(overrideTextureUrl) : Promise.resolve(null),
+      textureFile && !overrideTextureUrl
         ? loadTextureSafe(`${base}textures/${championKey}/${textureFile}.png`)
         : Promise.resolve(null),
       animFile
         ? fetchBinaryWithTimeout(`${base}models/${animFile}.lanim`, base.startsWith('./') ? 2500 : 10000)
         : Promise.resolve(null),
     ]);
+    const finalTex =
+      overrideTex ??
+      baseTex ??
+      (textureFile ? await loadTextureSafe(`${base}textures/${championKey}/${textureFile}.png`) : null);
 
-    return buildFromParsedBuffers(meshBuf, animBuf, tex, targetHeight, yawOffset, base);
+    return buildFromParsedBuffers(meshBuf, animBuf, finalTex, targetHeight, yawOffset, base);
   }
 
   return null;

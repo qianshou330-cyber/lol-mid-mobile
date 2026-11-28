@@ -109,10 +109,12 @@ export const HERO_REGISTRY: Record<HeroId, HeroConfig> = {
       { id: 'classic', name: '经典疾风剑豪', lolSkinIndex: 0, skinLoadingId: '157000' },
       {
         id: 'project',
-        name: '原计划：风 (.glb插槽)',
-        glbPath: './assets/models/yasuo_project.glb',
-        lolSkinIndex: 0,
+        name: '源计划：风',
+        lolSkinIndex: 2,
         skinLoadingId: '157002',
+        texturePath: './assets/lol_models/textures/157/yasuo_skin02_tx_cm.png',
+        cardPath: './assets/ui/skins/157002.jpg',
+        badgeColor: '#F97316',
       },
     ],
   },
@@ -404,6 +406,27 @@ export const HERO_REGISTRY: Record<HeroId, HeroConfig> = {
     animationMap: defaultAnimMap({
       spellE: ['spell3', 'spin'],
     }),
+    skins: [
+      { id: 'classic', name: '经典德玛西亚之力', lolSkinIndex: 0, skinLoadingId: '86000' },
+      {
+        id: 'garen_sanguine',
+        name: '浴血先锋',
+        lolSkinIndex: 0,
+        skinLoadingId: '86007',
+        texturePath: './assets/lol_models/textures/86/garen_base_rc01_tx_cm.png',
+        cardPath: './assets/ui/skins/86007.jpg',
+        badgeColor: '#EF4444',
+      },
+      {
+        id: 'garen_noble',
+        name: '皇家近卫',
+        lolSkinIndex: 0,
+        skinLoadingId: '86008',
+        texturePath: './assets/lol_models/textures/86/garen_base_rc02_tx_cm.png',
+        cardPath: './assets/ui/skins/86008.jpg',
+        badgeColor: '#F59E0B',
+      },
+    ],
   },
 
   annie: {
@@ -598,6 +621,18 @@ export const HERO_REGISTRY: Record<HeroId, HeroConfig> = {
       },
     },
     animationMap: defaultAnimMap(),
+    skins: [
+      { id: 'classic', name: '经典光辉女郎', lolSkinIndex: 0, skinLoadingId: '99000' },
+      {
+        id: 'lux_spellthief',
+        name: '游侠法师',
+        lolSkinIndex: 2,
+        skinLoadingId: '99002',
+        texturePath: './assets/lol_models/textures/99/lux_spellthief_tx_cm.png',
+        cardPath: './assets/ui/skins/99002.jpg',
+        badgeColor: '#A78BFA',
+      },
+    ],
   },
 
   zed: {
@@ -693,6 +728,18 @@ export const HERO_REGISTRY: Record<HeroId, HeroConfig> = {
       },
     },
     animationMap: defaultAnimMap(),
+    skins: [
+      { id: 'classic', name: '经典影流之主', lolSkinIndex: 0, skinLoadingId: '238000' },
+      {
+        id: 'zed_shockblade',
+        name: '冲击之刃',
+        lolSkinIndex: 1,
+        skinLoadingId: '238001',
+        texturePath: './assets/lol_models/textures/238/zed_stormninja_tx_cm.png',
+        cardPath: './assets/ui/skins/238001.jpg',
+        badgeColor: '#38BDF8',
+      },
+    ],
   },
 
   riven: {
@@ -885,6 +932,27 @@ export const HERO_REGISTRY: Record<HeroId, HeroConfig> = {
       },
     },
     animationMap: defaultAnimMap(),
+    skins: [
+      { id: 'classic', name: '经典诺克萨斯之手', lolSkinIndex: 0, skinLoadingId: '122000' },
+      {
+        id: 'darius_forge',
+        name: '暗金将军',
+        lolSkinIndex: 0,
+        skinLoadingId: '122005',
+        texturePath: './assets/lol_models/textures/122/darius_base_rc01_tx_cm.png',
+        cardPath: './assets/ui/skins/122000.jpg',
+        badgeColor: '#D97706',
+      },
+      {
+        id: 'darius_gale',
+        name: '烈风将军',
+        lolSkinIndex: 0,
+        skinLoadingId: '122006',
+        texturePath: './assets/lol_models/textures/122/darius_base_rc02_tx_cm.png',
+        cardPath: './assets/ui/skins/122000.jpg',
+        badgeColor: '#22D3EE',
+      },
+    ],
   },
 
   vayne: {
@@ -985,6 +1053,18 @@ export const HERO_REGISTRY: Record<HeroId, HeroConfig> = {
     animationMap: defaultAnimMap({
       spellQ: ['spell1', 'tumble'],
     }),
+    skins: [
+      { id: 'classic', name: '经典暗夜猎手', lolSkinIndex: 0, skinLoadingId: '67000' },
+      {
+        id: 'vayne_vindicator',
+        name: '猎天使魔女',
+        lolSkinIndex: 2,
+        skinLoadingId: '67002',
+        texturePath: './assets/lol_models/textures/67/vayne_victorian_tx_cm.png',
+        cardPath: './assets/ui/skins/67002.jpg',
+        badgeColor: '#F43F5E',
+      },
+    ],
   },
   ...TOP_NEW_HEROES,
   ...MID_NEW_HEROES,

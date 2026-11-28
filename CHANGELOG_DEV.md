@@ -6,6 +6,67 @@
 
 ---
 
+## [v2.3.0] - 2026-11-28
+**主题：19 款官方 Riot 3D 换装皮肤（含 4 款 Patch 16.23 真 `.skl+.skn -> .lmesh v2` 全新建模皮肤 + 15 款同 UV 官方炫彩/经典重绘 + 腾讯官版皮肤载入卡片）+ 全 35 英雄 Wild Rift PBR 菲涅尔轮廓缘光 + 全 20 位缺失回城骨骼动画补齐 + 元素峡谷（四系亚龙 / 三龙永久龙魂 / 远古巨龙 15% 血量斩杀）+ 死亡回放（Death Recap）+ 4 向拖拽智能信号轮盘 + 7 级成就亮狗牌 + 技能前摇引导条**
+
+### Official Riot 3D Alternate Skins Pipeline & Wild Rift PBR Fresnel Rim Shader
+- **`scripts/sync-v230-skins.py` [NEW] & `package.json` (`sync-v230-skins`) & `public/assets/local-manifest.json` (`v2.3.0`, `1,394` 项) & `public/sw.js` (`rift-moba-assets-v15`)**：
+  - **4 款全新 3D 建模史诗/经典皮肤（Riot Patch 16.23 WAD 原始 `.skl v0 (0x22FD4FC3)` + `.skn` → 数学精确 `.lmesh v2`）**：完整解析皮肤独立骨骼层级、`localBind (incrMatrix)`、`inverseBind (baseMatrix)` 与 `influences[]` 蒙皮映射表（矩阵校验误差 `0.000000`），原生复用对应英雄的完整 `.lanim` 骨骼动画库（按骨骼名绑定，附加披风/剑鞘/护目镜骨骼自动继承父级实时变换）：
+    - `源计划：风 亚索`（`157_2.lmesh`, 4,990v, 118 joints + `yasuo_skin02_tx_cm.png` + `ui/skins/157002.jpg`）
+    - `冲击之刃 劫`（`238_1.lmesh`, 4,282v, 84 joints + `zed_stormninja_tx_cm.png` + `ui/skins/238001.jpg`）
+    - `游侠法师 拉克丝`（`99_2.lmesh`, 5,150v, 79 joints + `lux_spellthief_tx_cm.png` + `ui/skins/99002.jpg`）
+    - `猎天使魔女 薇恩`（`67_2.lmesh`, 5,195v, 82 joints + `vayne_victorian_tx_cm.png` + `ui/skins/67002.jpg`）
+  - **15 款官方 Riot 同 UV 炫彩与经典皮肤贴图**（0 额外网格开销，100% 完整骨骼动画，覆盖全部 5 条分路共 12 位英雄）：盖伦（浴血先锋 / 皇家近卫）、德莱厄斯（暗金将军 / 烈风将军）、墨菲特（三叶草）、菲兹（黄刚玉之心 / 蓝宝石之心）、卡特琳娜（赏金猎人）、艾希（极地女神 / 丛林侠盗）、卢锡安（斗气全开 / 杀意绽放）、布里茨（铁锈斑斑 / 炎之斗魂 / 雷之气势）；
+  - **Wild Rift 角色 PBR 菲涅尔轮廓缘光（`src/assets/LolModelLoader.ts`, `src/assets/ModelLoader.ts`, `src/types/hero.ts`）**：升级全 35 英雄 GPU 硬件蒙皮 `MeshStandardMaterial`（`roughness: 0.62`, `metalness: 0.18`），在 `onBeforeCompile` (`lol_gpu_skinning_wr_rim_v2`) 注入视角相关 Fresnel Rim Light（暖金+天青柔和轮廓边缘提亮），同时新增 `overrideTextureUrl` 支持任意同 UV 皮肤贴图零重建切换；
+  - **皮肤切换 UI + 腾讯官版 VS 载入皮肤卡片（`src/ui/HeroSelectUI.ts`, `src/main.ts`, `src/heroes/{heroRegistry,topHeroes,midHeroes,adcHeroes,supportHeroes}.ts`）**：英雄图鉴 3D 展台、单机选人界面、联机选人界面与 3D 弹窗均加入 `.wr-skin-strip` 皮肤胶囊条（英雄头像左上角标注金色 `1皮/2皮/3皮` 徽标），点击实时热重载 3D 舞台官模并通过 P2P `update_pick.skinId` 同步给好友；VS 载入页自动渲染皮肤专属原画卡（`cardPath`）、金色边框与皮肤名徽章。
+
+### 35/35 Recall Animation Fix, Elemental Rift / Dragon Soul / Elder Execute & Wild Rift UX Polish
+- **补齐全部 20/35 位缺失原生 `recall` 动作英雄的回城骨骼动画（`src/engine/AnimationController.ts`）**：
+  - 审计全部 35 份 `.lanim` 轨道后，将 `'recall'` 的降级链从僵硬 `idle1` 升级为优先匹配官方真实 `channel` / `channel_windup` / `channel_wndup` / `dance` / `taunt` / `idle4` 骨骼轨道（如拉克丝自动解析为真实 `channel` 聚能引导动作），并叠加轻盈的回城悬浮律动，彻底告别 20 位英雄回城罚站。
+- **元素峡谷、四系龙魂与远古巨龙 15% 斩杀机制（`src/gameplay/JungleManager.ts`, `src/gameplay/GameWorld.ts`, `src/ui/HUDManager.ts`）**：
+  - 小龙坑按序轮换 **炼狱 / 山脉 / 海洋 / 冰霜** 四系元素亚龙（动态染色龙坑光环、全息符文与名称），任意一方集齐 3 条亚龙立即解锁永久 **元素龙魂**（炼狱爆炸余烬、山脉脱战护盾、海洋命中双回、冰霜减速压制）；
+  - 龙魂诞生后下一条自动进化为 **远古巨龙（`1.28×` 体型、`1.55×` 生命、金色龙坑结界）**；击杀获得 90 秒 **远古龙威**，对低于 `15%` 最大生命值的敌方英雄触发金色雷柱直接斩杀（`远古巨龙 · 斩杀!!`）并广播全图播报；
+  - HUD 状态条与战绩板实时展示元素龙徽记、永久龙魂与「远古龙威 · 15%斩杀」金标。
+- **死亡回放（Death Recap）、技能前摇条、4 向智能信号轮盘与 7 级狗牌按钮（`src/ui/HUDManager.ts`, `src/heroes/skillExecutors.ts`, `src/styles/main.css`, `src/main.ts`）**：
+  - **死亡回放面板 (`#death-recap-panel`)**：阵亡复活框下方自动展示击杀者、总承伤、物理（橙）/魔法（紫）/真实（白）三色占比条及前 4 位伤害来源英雄头像与分项伤害；
+  - **技能前摇/引导进度条 (`#cast-windup-wrap`)**：为 20 个高辨识度大招与钩爪技能（亚索 R、劫 R、拉克丝 R、伊泽瑞尔 R、机器人 Q、锤石 Q、诺手 Q/R、盖伦 R、女警 R、金克丝 R、卡特 R、女枪 R 等）添加底中金青渐进施法进度条；
+  - **4 向按住拖拽智能信号轮盘 (`#ping-wheel-overlay`) + 7 级成就亮狗牌 (`#btn-mastery`)**：短按信号键保持 0 回归即刻发信号，按住拖拽 `>18px` 弹出 4 向轮盘（上进攻 / 下撤退 / 右路上 / 左协助）；信号栏底部新增金色 7 级英雄成就徽章按钮（同步电脑快捷键 `6`），一键头顶亮标并播放真 Riot `mastery_emote.mp3`。
+
+### Root-Cause Bug Fixes
+1. **初次用基础骨骼索引表强行映射 `yasuo_skin02.skn` 导致 `157_2.lmesh` 顶点拉扯错位**：
+   - **Root Cause**：皮肤 `.skn` 的顶点 `boneIndex` 索引的是该皮肤专属 `.skl` 的 `influences[]` 表，与基础皮肤 `yasuo.skl` 的骨骼编号顺序不同（且多出 4 根护目镜/剑鞘骨骼）。
+   - **Fix**：在 `scripts/sync-v230-skins.py` 直接从 Riot Patch 16.23 WAD 通过 `xxh64` 提取每款皮肤原生 `.skl (0x22FD4FC3)` + `.skn`，完整写出该皮肤独立骨骼层级、`rawOrig (transpose(inv(invBind)))`、`rawIncr (transpose(localBind))` 及 `influences[bi]` 精确映射，经 `yasuo.skl` vs `157_0.lmesh` 逐矩阵比对验证误差 `0.000000`。
+2. **自定义 `.lmesh` 头部写入 `"157_0.lanim"` 触发二次拼接导致 `157_0.lanim.lanim` 404 且皮肤缺失骨骼动画**：
+   - **Root Cause**：`LolModelLoader.ts` 读取 `animFile` 字段时会自动追加 `.lanim` 后缀，写入带扩展名的字符串导致请求双后缀路径。
+   - **Fix**：`sync-v230-skins.py` 改为写入纯干名 `f"{key}_0"`，4 款全新建模皮肤 `157_2` / `238_1` / `99_2` / `67_2` 实现 0 404 并完整驱动所有待机/移动/普攻/技能/回城骨骼动画。
+3. **20 位无原生 `recall` 轨道英雄回城期间僵直罚站**：
+   - **Root Cause**：`AnimationController.buildResolvedMap()` 查不到 `recall` 轨道时直接落回 `idle1`。
+   - **Fix**：新增 `['channel', 'channel_windup', 'channel_wndup', 'dance', 'taunt', 'idle4']` 真实官方动作降级链 + 回城微悬浮律动，全 35 英雄回城均生动自然。
+
+### Verification & Test Screenshots (`verify_v230_skins_elemental_ux.mjs`)
+- **Build & Subpath**：`tsc --noEmit && vite build` 零报错，`dist/` 零 `/assets/` 绝对根路径泄漏（`CLEAN_SUBPATH_URLS`）；
+- **Headless Chrome CDP 全流程 13/13 断言 PASS（Desktop `1280×720` + Mobile `852×393`，`0` HTTP 404、`0` Console Error）**：
+  - 图鉴 3D 舞台实测切换 `源计划：风 亚索`（`157_2.lmesh` + `yasuo_skin02_tx_cm.png` HTTP 200，`skinPipCount: 12`）；
+  - VS 载入页实测展示 8 张腾讯官版皮肤原画卡 + 金框徽标；
+  - 局内实测 `源计划：风 亚索` 骨骼回城（`recallClip: 'recall'`）与 `拉克丝` 回城修复（`recallClip: 'channel'`）；
+  - 实测元素峡谷 **远古巨龙**（`dragonElement: 'elder'`）+ 永久 **炼狱龙魂** + `15%` 血量金色雷柱斩杀（`executedByElder: true`）+ 技能前摇条；
+  - 实测 **死亡回放**（`totalDamage: 1159`, `sourceRows: 3`, 物理/魔法/真实三色条）与 **4 向智能信号轮盘**（`activePetal: 'attack'`）；
+  - 手机横屏 `852×393` 极简 HUD 实测 **冲击之刃 劫**（`238_1.lmesh`）迎战远古巨龙，7 级狗牌按钮、技能引导条、龙魂与远古龙威徽标全部 `inBounds: true` 零遮挡。
+
+| 英雄图鉴 3D 皮肤展台（12 英雄皮肤徽标 + 源计划：风亚索原生骨骼动画与皮肤胶囊条） | VS 载入页官方皮肤原画卡（8 款腾讯官版皮肤加载卡 + 金色主题边框与皮肤徽章） |
+| :---: | :---: |
+| ![英雄图鉴源计划亚索3D展示](./docs/releases/v2.3.0/01_gallery_project_yasuo_skin.jpg) | ![VS载入页官版皮肤卡片](./docs/releases/v2.3.0/02_vs_loading_official_skin_cards.jpg) |
+
+| 局内源计划：风亚索实景（菲涅尔轮廓缘光 + 完整回城骨骼动画 + 右上角金色 7 级狗牌按钮） | 元素峡谷远古巨龙 + 永久炼狱龙魂 + 远古龙威 15% 斩杀 + 底部大招聚能进度条 |
+| :---: | :---: |
+| ![局内源计划亚索菲涅尔回城](./docs/releases/v2.3.0/03_ingame_project_yasuo_fresnel_recall.jpg) | ![远古巨龙龙魂与施法引导条](./docs/releases/v2.3.0/04_elemental_elder_dragon_soul_execute.jpg) |
+
+| 阵亡死亡回放面板（击杀者、总承伤、物/法/真三色占比条与伤害来源）+ 4 向拖拽信号轮盘 | 手机横屏 `852×393` 极简通透 HUD（冲击之刃·劫迎战远古巨龙 + 瞬狱影杀阵聚能条零遮挡） |
+| :---: | :---: |
+| ![死亡回放与4向智能信号轮盘](./docs/releases/v2.3.0/05_death_recap_and_ping_wheel.jpg) | ![手机横屏852冲击之刃劫与极简HUD](./docs/releases/v2.3.0/06_mobile_852_v230_hud_skins.jpg) |
+
+---
+
 ## [v2.2.0] - 2026-11-28
 **主题：零中继 6 位纯数字房号 WebRTC P2P 好友联机系统（浏览器房主权威 + 缺人自动 AI 补齐 + 断线托管重连）+ 激活官方 3D 峡谷先锋与召唤撞塔 + 100% 贴图化技能特效与弹道 + Wild Rift 暴击/双穿/吸血/急速/主动附魔 + 12 条真 Riot Patch 16.23 微音效与播报**
 

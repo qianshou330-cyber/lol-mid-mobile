@@ -67,6 +67,12 @@ export interface SkinOption {
   name: string;
   /** Optional local .glb override path (e.g. ./assets/models/yasuo_project.glb) */
   glbPath?: string;
+  /** Optional official Riot alternate skin texture overriding base .lmesh texture (100% GPU-skinned!) */
+  texturePath?: string;
+  /** Optional official Tencent skin loading card path (./assets/ui/skins/<skinId>.jpg) */
+  cardPath?: string;
+  /** Optional Wild Rift skin tier accent color hex */
+  badgeColor?: string;
   /** Skin index in tengge1/lol-model-viewer (default 0) */
   lolSkinIndex?: number;
   /** Tencent skinloading ID (e.g. 157000 or 157002) */

@@ -98,7 +98,36 @@ export const SUPPORT_NEW_HEROES: Record<
       },
     },
     animationMap: defaultAnimMap(),
-    skins: [{ id: 'classic', name: '经典蒸汽机器人', lolSkinIndex: 0, skinLoadingId: '53000' }],
+    skins: [
+      { id: 'classic', name: '经典蒸汽机器人', lolSkinIndex: 0, skinLoadingId: '53000' },
+      {
+        id: 'blitz_rusty',
+        name: '铁锈斑斑',
+        lolSkinIndex: 0,
+        skinLoadingId: '53001',
+        texturePath: './assets/lol_models/textures/53/blitzcrank_rusty_tx_cm.png',
+        cardPath: './assets/ui/skins/53001.jpg',
+        badgeColor: '#B45309',
+      },
+      {
+        id: 'blitz_molten',
+        name: '炎之斗魂',
+        lolSkinIndex: 0,
+        skinLoadingId: '53008',
+        texturePath: './assets/lol_models/textures/53/blitzcrank_base_rc01_tx_cm.png',
+        cardPath: './assets/ui/skins/53008.jpg',
+        badgeColor: '#EF4444',
+      },
+      {
+        id: 'blitz_cobalt',
+        name: '雷之气势',
+        lolSkinIndex: 0,
+        skinLoadingId: '53009',
+        texturePath: './assets/lol_models/textures/53/blitzcrank_base_rc02_tx_cm.png',
+        cardPath: './assets/ui/skins/53000.jpg',
+        badgeColor: '#38BDF8',
+      },
+    ],
   },
 
   thresh: {

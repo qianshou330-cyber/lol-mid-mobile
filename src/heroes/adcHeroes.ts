@@ -198,7 +198,27 @@ export const ADC_NEW_HEROES: Record<
       },
     },
     animationMap: defaultAnimMap(),
-    skins: [{ id: 'classic', name: '经典寒冰射手', lolSkinIndex: 0, skinLoadingId: '22000' }],
+    skins: [
+      { id: 'classic', name: '经典寒冰射手', lolSkinIndex: 0, skinLoadingId: '22000' },
+      {
+        id: 'ashe_freljord',
+        name: '极地女神',
+        lolSkinIndex: 0,
+        skinLoadingId: '22001',
+        texturePath: './assets/lol_models/textures/22/ashe_freljord_2012_tx_cm.png',
+        cardPath: './assets/ui/skins/22001.jpg',
+        badgeColor: '#E2E8F0',
+      },
+      {
+        id: 'ashe_sherwood',
+        name: '丛林侠盗',
+        lolSkinIndex: 0,
+        skinLoadingId: '22002',
+        texturePath: './assets/lol_models/textures/22/ashe_sherwoodforest_2012_tx_cm.png',
+        cardPath: './assets/ui/skins/22002.jpg',
+        badgeColor: '#4ADE80',
+      },
+    ],
   },
 
   caitlyn: {
@@ -491,6 +511,26 @@ export const ADC_NEW_HEROES: Record<
       },
     },
     animationMap: defaultAnimMap(),
-    skins: [{ id: 'classic', name: '经典圣枪游侠', lolSkinIndex: 0, skinLoadingId: '236000' }],
+    skins: [
+      { id: 'classic', name: '经典圣枪游侠', lolSkinIndex: 0, skinLoadingId: '236000' },
+      {
+        id: 'lucian_yellow',
+        name: '斗气全开',
+        lolSkinIndex: 0,
+        skinLoadingId: '236003',
+        texturePath: './assets/lol_models/textures/236/lucian_base_rc01_tx_cm.png',
+        cardPath: './assets/ui/skins/236000.jpg',
+        badgeColor: '#FBBF24',
+      },
+      {
+        id: 'lucian_red',
+        name: '杀意绽放',
+        lolSkinIndex: 0,
+        skinLoadingId: '236004',
+        texturePath: './assets/lol_models/textures/236/lucian_base_rc02_tx_cm.png',
+        cardPath: './assets/ui/skins/236000.jpg',
+        badgeColor: '#F43F5E',
+      },
+    ],
   },
 };

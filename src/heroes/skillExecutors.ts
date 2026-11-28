@@ -717,6 +717,34 @@ export function executeHeroSkill(hero: HeroEntity, payload: CastPayload, ctx: Co
   }
 
   hero.cancelRecall();
+  const ICONIC_CAST_WINDUPS: Record<string, { duration: number; label?: string }> = {
+    'lux:R': { duration: 0.75, label: '终极闪光 · 聚能' },
+    'lux:Q': { duration: 0.28 },
+    'ezreal:R': { duration: 0.85, label: '精准弹幕 · 蓄力' },
+    'blitzcrank:Q': { duration: 0.32, label: '机械飞爪' },
+    'thresh:Q': { duration: 0.42, label: '死亡判决 · 甩钩' },
+    'ahri:E': { duration: 0.28 },
+    'malphite:R': { duration: 0.45, label: '势不可挡' },
+    'caitlyn:R': { duration: 0.9, label: '让子弹飞 · 锁定' },
+    'darius:Q': { duration: 0.65, label: '大杀四方 · 蓄力' },
+    'darius:R': { duration: 0.45, label: '诺克萨斯断头台' },
+    'jinx:W': { duration: 0.45 },
+    'jinx:R': { duration: 0.55, label: '超究极死神飞弹' },
+    'yasuo:R': { duration: 0.65, label: '狂风绝息斩' },
+    'garen:R': { duration: 0.42, label: '德玛西亚正义' },
+    'ashe:R': { duration: 0.38, label: '魔法水晶箭' },
+    'miss_fortune:R': { duration: 1.4, label: '弹幕时间 · 扫射' },
+    'katarina:R': { duration: 1.5, label: '死亡莲华 · 引导' },
+    'zed:R': { duration: 0.48, label: '瞬狱影杀阵' },
+    'lee_sin:R': { duration: 0.35 },
+    'vi:R': { duration: 0.55, label: '天霸横空烈轰' },
+  };
+  const windup = !isRecast ? ICONIC_CAST_WINDUPS[`${hero.config.id}:${slot}`] : undefined;
+  if (windup) {
+    hero.castWindupLabel = windup.label ?? cfg.name;
+    hero.castWindupTotal = windup.duration;
+    hero.castWindupTimer = windup.duration;
+  }
   const animKey = slot === 'Q' ? 'spellQ' : slot === 'W' ? 'spellW' : slot === 'E' ? 'spellE' : 'spellR';
   hero.animator?.playOnce(animKey, 0.42, 1.2);
   if (hero.config.id === 'riven') {

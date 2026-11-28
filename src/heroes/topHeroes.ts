@@ -94,7 +94,18 @@ export const TOP_NEW_HEROES: Record<'malphite' | 'fiora' | 'jax' | 'nasus', Hero
       },
     },
     animationMap: defaultAnimMap(),
-    skins: [{ id: 'classic', name: '经典熔岩巨兽', lolSkinIndex: 0, skinLoadingId: '54000' }],
+    skins: [
+      { id: 'classic', name: '经典熔岩巨兽', lolSkinIndex: 0, skinLoadingId: '54000' },
+      {
+        id: 'malphite_shamrock',
+        name: '三叶草',
+        lolSkinIndex: 0,
+        skinLoadingId: '54001',
+        texturePath: './assets/lol_models/textures/54/malphite_shamrock.png',
+        cardPath: './assets/ui/skins/54001.jpg',
+        badgeColor: '#22C55E',
+      },
+    ],
   },
 
   fiora: {

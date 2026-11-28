@@ -181,7 +181,7 @@ export async function loadHeroModelOnDemand(
     };
   }
 
-  // Tier 2: Native tengge1/lol-model-viewer (.lmesh + .lanim + .png)
+  // Tier 2: Native tengge1/lol-model-viewer (.lmesh + .lanim + .png, with optional official alternate skin texture!)
   const skinIdx = skin?.lolSkinIndex ?? 0;
   const lolResult = await loadLolModelFromSources(
     hero.championKey,
@@ -189,10 +189,11 @@ export async function loadHeroModelOnDemand(
     hero.targetHeight,
     hero.modelYawOffset,
     opts?.onProgress,
+    skin?.texturePath,
   );
   if (lolResult) {
     console.groupCollapsed(
-      `[ModelLoader] 已加载真实 LoL 模型 (.lmesh/.lanim): ${hero.name} (ID ${hero.championKey}_${skinIdx}) | 动画轨道数: ${lolResult.driver.clips.length}`,
+      `[ModelLoader] 已加载真实 LoL 模型 (.lmesh/.lanim): ${hero.name} (ID ${hero.championKey}_${skinIdx}${skin?.id ? `/${skin.id}` : ''}) | 动画轨道数: ${lolResult.driver.clips.length}`,
     );
     console.info('模型来源:', lolResult.sourceBase);
     console.info('全部骨骼动画轨道:', lolResult.driver.clipNames.join(', '));

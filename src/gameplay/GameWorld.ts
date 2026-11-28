@@ -234,6 +234,13 @@ export class GameWorld implements CombatContext {
   private fountainLaserTick = 0;
   private blueDragons = 0;
   private redDragons = 0;
+  private dragonRotation: ('infernal' | 'mountain' | 'ocean' | 'ice')[] = ['infernal', 'mountain', 'ocean', 'ice'];
+  private dragonRotationIdx = 0;
+  private currentDragonElement: 'infernal' | 'mountain' | 'ocean' | 'ice' | 'elder' = 'infernal';
+  private blueDragonElements: ('infernal' | 'mountain' | 'ocean' | 'ice')[] = [];
+  private redDragonElements: ('infernal' | 'mountain' | 'ocean' | 'ice')[] = [];
+  private blueSoul: 'infernal' | 'mountain' | 'ocean' | 'ice' | null = null;
+  private redSoul: 'infernal' | 'mountain' | 'ocean' | 'ice' | null = null;
   private aramRelicCooldowns: [number, number] = [0, 0];
   private pingRipples: MinimapPingRipple[] = [];
   private pingSeq = 1;
@@ -334,6 +341,13 @@ export class GameWorld implements CombatContext {
     this.fountainLaserTick = 0;
     this.blueDragons = 0;
     this.redDragons = 0;
+    this.dragonRotation = ['infernal', 'mountain', 'ocean', 'ice'];
+    this.dragonRotationIdx = 0;
+    this.currentDragonElement = 'infernal';
+    this.blueDragonElements = [];
+    this.redDragonElements = [];
+    this.blueSoul = null;
+    this.redSoul = null;
     this.pingRipples.length = 0;
     this.activeTeamPing = { blue: null, red: null };
     this.cachedVisionCircles.length = 0;
@@ -407,6 +421,8 @@ export class GameWorld implements CombatContext {
 
     this.battlefield = new BattlefieldManager(this.scene, theme);
     this.jungle.initForTheme(theme === 'mid');
+    const initDragon = this.jungle.monsters.find((m) => m.campKind === 'dragon');
+    initDragon?.setDragonElement(this.currentDragonElement);
 
     if (this.netRole === 'guest') {
       this.guestMinionGroup = new THREE.Group();
@@ -2171,6 +2187,12 @@ export class GameWorld implements CombatContext {
         const ai = this.aiControllers.get(h.uid);
         if (ai) ai.update(dt, h, this);
         h.update(dt, this);
+        // Mountain Dragon Soul: out-of-combat regenerating stone shield (180 + 12% maxHp)
+        const teamSoul = h.team === 'blue' ? this.blueSoul : this.redSoul;
+        if (h.alive && teamSoul === 'mountain' && h.timeSinceHeroDamage >= 4.0 && h.getBuff('mountain_soul_cd') <= 0) {
+          h.setBuff('mountain_soul_cd', 8.0);
+          h.addShield(Math.round(180 + h.maxHp * 0.12), 8.0, 'mountain_soul_shield');
+        }
         if (h.alive) heroPosList.push(h.position);
       }
 
@@ -3118,7 +3140,45 @@ export class GameWorld implements CombatContext {
       }
     }
 
-    // Guard against double-death if a recursive passive/keystone proc (Electrocute, Leona Sunlight, Amumu Curse, Grasp) already killed the target!
+    // Elemental Dragon Soul Combat Procs (Infernal AoE / Ocean Heal / Ice Shatter, 3s CD)
+    if (
+      finalDmg > 0 &&
+      attacker instanceof HeroEntity &&
+      target instanceof HeroEntity &&
+      attacker.team !== target.team &&
+      opts?.skillTag !== 'dragon_soul_proc' &&
+      opts?.skillTag !== 'elder_execute'
+    ) {
+      const soul = attacker.team === 'blue' ? this.blueSoul : this.redSoul;
+      if (soul && soul !== 'mountain' && attacker.getBuff('dragon_soul_cd') <= 0) {
+        attacker.setBuff('dragon_soul_cd', 3.0);
+        if (soul === 'infernal') {
+          const blast = Math.round(75 + attacker.getAttackDamage() * 0.18 + attacker.getAbilityPower() * 0.15);
+          if (this.isNearCamera(target.position, 42)) {
+            this.vfx.spawnRing(target.position, 0.4, 3.1, 0xf97316, 0.36, './assets/vfx/annie/r_ring.webp');
+            this.vfx.spawnPopup(target.position, `炼狱龙魂 ${blast}!`, 'magic');
+          }
+          this.dealDamage(attacker, target, blast, 'magic', { skillTag: 'dragon_soul_proc', suppressPopup: true });
+        } else if (soul === 'ocean') {
+          const healAmt = Math.round(75 + attacker.maxHp * 0.05);
+          attacker.heal(healAmt);
+          if (this.isNearCamera(attacker.position, 42)) {
+            this.vfx.spawnRing(attacker.position, 0.3, 2.1, 0x10b981, 0.34, './assets/vfx/common/ring.webp');
+            this.vfx.spawnPopup(attacker.position, `+${healAmt} 海洋龙魂`, 'heal');
+          }
+        } else if (soul === 'ice') {
+          const frost = 55 + attacker.level * 5;
+          target.addStatus({ id: 'ice_soul_slow', type: 'slow', duration: 1.5, value: 0.3, sourceId: attacker.uid });
+          if (this.isNearCamera(target.position, 42)) {
+            this.vfx.spawnRing(target.position, 0.3, 2.4, 0x38bdf8, 0.34, './assets/vfx/common/ring.webp');
+            this.vfx.spawnPopup(target.position, `冰霜龙魂 ${frost}!`, 'magic');
+          }
+          this.dealDamage(attacker, target, frost, 'magic', { skillTag: 'dragon_soul_proc', suppressPopup: true });
+        }
+      }
+    }
+
+    // Guard against double-death if a recursive passive/keystone/soul proc already killed the target!
     if (!target.alive) {
       return { dealt: finalDmg, killed: true };
     }
@@ -3126,6 +3186,31 @@ export class GameWorld implements CombatContext {
     target.hp = Math.max(0, target.hp - finalDmg);
     if (finalDmg > 0 && target instanceof HeroEntity && this.isNearCamera(target.position, 42)) {
       target.triggerHitFlash();
+    }
+
+    // Elder Dragon Aspect of the Dragon: Golden Burn + 15% HP Threshold Execute Beam!
+    if (
+      target.alive &&
+      target.hp > 0 &&
+      target instanceof HeroEntity &&
+      attacker instanceof HeroEntity &&
+      attacker.team !== target.team &&
+      attacker.elderBuffTimer > 0 &&
+      opts?.skillTag !== 'elder_execute'
+    ) {
+      if (target.hp / Math.max(1, target.maxHp) <= 0.15) {
+        const execDmg = Math.ceil(target.hp + 999);
+        target.hp = 0;
+        if (this.isNearCamera(target.position, 46)) {
+          this.vfx.spawnRing(target.position, 0.5, 4.2, 0xfacc15, 0.55, './assets/vfx/garen/r_decal.webp');
+          this.vfx.spawnBurst(target.position, 0xfde047, 24, 9.0, './assets/vfx/common/spark.webp');
+          this.vfx.spawnPopup(target.position, '远古巨龙 · 斩杀!!', 'gold', true);
+          this.playSfx('dragon_roar', undefined, target.position);
+        }
+        target.recordIncomingDamage(attacker.uid, `${attacker.displayName} (远古龙斩杀)`, attacker.config.id, 'true', execDmg, this.elapsedSec);
+        this.handleUnitDeath(attacker, target);
+        return { dealt: finalDmg + execDmg, killed: true };
+      }
     }
 
     // Wild Rift Tier-1 Outer Turret Plating Shatter Bounty (+125G split among nearby attacking heroes!)
@@ -3386,24 +3471,83 @@ export class GameWorld implements CombatContext {
             './assets/ui/buffs/baron.png',
           );
         } else if (victim.campKind === 'dragon') {
-          if (killerHero.team === 'blue') this.blueDragons += 1;
-          else this.redDragons += 1;
-          for (const ally of this.heroes) {
-            if (ally.team === killerHero.team) {
-              ally.dragonStacks += 1;
-              if (ally !== killerHero) ally.gold += 100;
+          const slainEl = victim.dragonElement;
+          const elMeta: Record<typeof slainEl, { cn: string; bonus: string }> = {
+            infernal: { cn: '炼狱亚龙', bonus: '永久 +6% 双攻' },
+            mountain: { cn: '山脉亚龙', bonus: '永久 +6% 双抗' },
+            ocean: { cn: '海洋亚龙', bonus: '永久 +4% 全能吸血' },
+            ice: { cn: '冰霜亚龙', bonus: '永久 +10 技能急速' },
+            elder: { cn: '远古巨龙', bonus: '90 秒远古龙威 · 低于 15% 生命直接斩杀！' },
+          };
+
+          if (slainEl === 'elder') {
+            for (const ally of this.heroes) {
+              if (ally.team === killerHero.team) {
+                if (ally.alive) ally.elderBuffTimer = 90;
+                if (ally !== killerHero) ally.gold += 200;
+              }
             }
+            this.playSfx('dragon_roar', undefined, victim.position);
+            this.playAnnouncer('dragon_slain');
+            if (this.netRole === 'host') {
+              this.pendingNetEvents.push({ kind: 'sfx', sfx: 'dragon_roar', x: victim.position.x, z: victim.position.z });
+            }
+            this.announce(
+              `【远古巨龙】${sidePrefix} ${killerHero.name} 斩杀远古巨龙！全队获得 ${elMeta.elder.bonus}`,
+              killerHero.team,
+              './assets/ui/buffs/dragon.png',
+            );
+          } else {
+            if (killerHero.team === 'blue') {
+              this.blueDragons += 1;
+              this.blueDragonElements.push(slainEl);
+            } else {
+              this.redDragons += 1;
+              this.redDragonElements.push(slainEl);
+            }
+            for (const ally of this.heroes) {
+              if (ally.team === killerHero.team) {
+                ally.dragonStacks += 1;
+                if (slainEl === 'infernal') ally.infernalDragons += 1;
+                else if (slainEl === 'mountain') ally.mountainDragons += 1;
+                else if (slainEl === 'ocean') ally.oceanDragons += 1;
+                else if (slainEl === 'ice') ally.iceDragons += 1;
+                ally.recomputeStats(false);
+                if (ally !== killerHero) ally.gold += 100;
+              }
+            }
+
+            // Check Permanent Dragon Soul claim at 3 Elemental Dragons!
+            const teamTotal = killerHero.team === 'blue' ? this.blueDragons : this.redDragons;
+            let soulMsg = '';
+            if (teamTotal >= 3 && !this.blueSoul && !this.redSoul) {
+              if (killerHero.team === 'blue') this.blueSoul = slainEl;
+              else this.redSoul = slainEl;
+              const soulCn: Record<typeof slainEl, string> = {
+                infernal: '炼狱龙魂（攻击触发炽焰爆裂）',
+                mountain: '山脉龙魂（脱战自动生成护盾）',
+                ocean: '海洋龙魂（战斗持续回复生命）',
+                ice: '冰霜龙魂（攻击减速并附加寒霜碎裂）',
+              };
+              soulMsg = ` · 已觉醒永久【${soulCn[slainEl]}】！下条刷新远古巨龙`;
+              this.currentDragonElement = 'elder';
+            } else if (!this.blueSoul && !this.redSoul) {
+              this.dragonRotationIdx = (this.dragonRotationIdx + 1) % this.dragonRotation.length;
+              this.currentDragonElement = this.dragonRotation[this.dragonRotationIdx];
+            }
+            victim.setDragonElement(this.currentDragonElement);
+
+            this.playSfx('dragon_roar', undefined, victim.position);
+            this.playAnnouncer('dragon_slain');
+            if (this.netRole === 'host') {
+              this.pendingNetEvents.push({ kind: 'sfx', sfx: 'dragon_roar', x: victim.position.x, z: victim.position.z });
+            }
+            this.announce(
+              `【${elMeta[slainEl].cn}】${sidePrefix} ${killerHero.name} 斩获元素亚龙！全队${elMeta[slainEl].bonus}${soulMsg}`,
+              killerHero.team,
+              './assets/ui/buffs/dragon.png',
+            );
           }
-          this.playSfx('dragon_roar', undefined, victim.position);
-          this.playAnnouncer('dragon_slain');
-          if (this.netRole === 'host') {
-            this.pendingNetEvents.push({ kind: 'sfx', sfx: 'dragon_roar', x: victim.position.x, z: victim.position.z });
-          }
-          this.announce(
-            `【炼狱亚龙】${sidePrefix} ${killerHero.name} 斩获元素亚龙！全队永久 +8% 双攻与移速`,
-            killerHero.team,
-            './assets/ui/buffs/dragon.png',
-          );
         } else if (victim.campKind === 'baron') {
           for (const ally of this.heroes) {
             if (ally.team === killerHero.team) {
@@ -4701,6 +4845,11 @@ export class GameWorld implements CombatContext {
       inStealthBrush: p.inBrush,
       enchant: enchantHud,
       castWindup,
+      nextDragonElement: this.currentDragonElement,
+      blueDragonElements: [...this.blueDragonElements],
+      redDragonElements: [...this.redDragonElements],
+      blueSoul: this.blueSoul,
+      redSoul: this.redSoul,
       deathRecap,
       wardCharges: p.wardCharges,
       wardCooldownRemaining: p.wardCooldown,
@@ -4826,6 +4975,122 @@ export class GameWorld implements CombatContext {
       armorPen: p.getArmorPen(),
       abilityHaste: p.getAbilityHaste(),
       enchantCd: Number(p.enchantCooldown.toFixed(1)),
+    };
+  }
+
+  public verifyV230Showcase(
+    mode: 'elder_soul' | 'death_recap' | 'cast_windup' | 'recall_anim',
+  ): Record<string, unknown> {
+    if (!this.playerHero) return { ok: false };
+    const p = this.playerHero;
+    if (mode === 'elder_soul') {
+      this.elapsedSec = Math.max(this.elapsedSec, 240);
+      this.laneGuideActive = false;
+      this.disposeLaneGuidanceVisual();
+      this.blueDragonElements = ['infernal', 'mountain', 'ocean'];
+      this.blueDragons = 3;
+      this.blueSoul = 'infernal';
+      this.currentDragonElement = 'elder';
+      const dragon = this.jungle.monsters.find((m) => m.campKind === 'dragon');
+      const pos = dragon ? dragon.position.clone() : uvToRiftWorld(0.675, 0.72);
+      if (dragon) {
+        dragon.setDragonElement('elder');
+        if (!dragon.alive) dragon.spawn(this.elapsedSec, this);
+      }
+      p.alive = true;
+      p.hp = p.maxHp;
+      p.cancelRecall();
+      p.elderBuffTimer = 90;
+      p.castWindupLabel = p.config.id === 'zed' ? '瞬狱影杀阵 · 聚能' : '狂风绝息斩 · 聚能';
+      p.castWindupTotal = 0.75;
+      p.castWindupTimer = 0.34;
+      p.position.set(pos.x - 2.6, 0, pos.z + 2.2);
+      p.root.position.copy(p.position);
+      const enemy = this.heroes.find((h) => h.team !== p.team);
+      let executed = false;
+      if (enemy) {
+        enemy.alive = true;
+        enemy.hp = Math.max(25, Math.floor(enemy.maxHp * 0.12));
+        enemy.position.set(pos.x + 2.4, 0, pos.z + 1.8);
+        enemy.root.position.copy(enemy.position);
+        this.dealDamage(p, enemy, 65, 'physical', { skillTag: 'Q' });
+        executed = !enemy.alive;
+      }
+      this.jungle.update(0.05, this.elapsedSec, this);
+      this.vfx.update(0.05);
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(pos, 0.016, true);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+      return {
+        ok: true,
+        dragonName: dragon?.name ?? '',
+        dragonElement: this.currentDragonElement,
+        blueSoul: this.blueSoul,
+        hasElderBuff: p.elderBuffTimer > 0,
+        executedByElder: executed,
+      };
+    }
+    if (mode === 'death_recap') {
+      const enemies = this.heroes.filter((h) => h.team !== p.team);
+      const e0 = enemies[0];
+      const e1 = enemies[1] ?? e0;
+      const e2 = enemies[2] ?? e0;
+      p.alive = true;
+      p.hp = p.maxHp;
+      p.shield = 0;
+      p.recentDamageLog.length = 0;
+      if (e0) this.dealDamage(e0, p, 310, 'physical', { skillTag: 'Q' });
+      if (e1) this.dealDamage(e1, p, 245, 'magic', { skillTag: 'R' });
+      if (e2) this.dealDamage(e2, p, 190, 'true', { skillTag: 'R' });
+      if (e0 && p.alive) this.dealDamage(e0, p, p.hp * 2.8 + 400, 'physical', { isAutoAttack: true });
+      const snap = this.buildHudSnapshot();
+      this.callbacks.onHudUpdate(snap);
+      this.renderEngine.render();
+      return {
+        ok: true,
+        alive: p.alive,
+        hasRecap: Boolean(snap.deathRecap),
+        totalDamage: snap.deathRecap?.totalDamage ?? 0,
+        sourcesCount: snap.deathRecap?.sources.length ?? 0,
+      };
+    }
+    if (mode === 'cast_windup') {
+      p.alive = true;
+      p.hp = p.maxHp;
+      p.position.set(0, 0, 0);
+      p.root.position.copy(p.position);
+      p.castWindupLabel = '终极闪光 · 聚能';
+      p.castWindupTotal = 0.75;
+      p.castWindupTimer = 0.34;
+      this.triggerPlayerMasteryEmote();
+      this.vfx.update(0.05);
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(p.position, 0.016, true);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+      return { ok: true, castWindupLabel: p.castWindupLabel, masteryEmote: true };
+    }
+    // recall_anim
+    p.alive = true;
+    p.hp = p.maxHp;
+    p.position.set(-2.5, 0, 2.5);
+    p.root.position.copy(p.position);
+    p.facingYaw = -Math.PI * 0.25;
+    p.root.rotation.y = p.facingYaw;
+    this.verifyPreviewRecall(0.48);
+    this.triggerPlayerMasteryEmote();
+    p.update(0.032, this);
+    this.vfx.update(0.05);
+    this.renderEngine.clearCameraPeek();
+    this.renderEngine.followTarget(p.position, 0.016, true);
+    this.pushHudSnapshot();
+    this.renderEngine.render();
+    return {
+      ok: true,
+      heroId: p.config.id,
+      recalling: p.recalling,
+      recallClip: p.animator?.getResolvedClipName('recall') ?? 'none',
     };
   }
 
