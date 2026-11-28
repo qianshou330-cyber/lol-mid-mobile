@@ -1,14 +1,21 @@
+import pako from 'pako';
 import * as THREE from 'three';
 import type { Team } from '../types/combat';
 import type { LaneId, RoleSlotId } from '../types/game';
 import type { HeroId } from '../types/hero';
+import { worldToLane } from './constants';
+import {
+  RIFT_BRUSH_GRID_SIZE,
+  RIFT_BRUSH_GRID_ZLIB_B64,
+  RIFT_OFFICIAL_BRUSH_CLUSTERS,
+} from './riftBrushData';
 import {
   RIFT_BASE_GATES,
-  RIFT_CALIBRATED_BRUSH_UVS,
   RIFT_CALIBRATED_PLANTS,
 } from './riftNavData';
 import {
   clampToRiftNavGrid,
+  hasRiftLineOfSight,
   hitsRiftWall,
   resolveRiftBlink,
   sampleRiftSdf,
@@ -320,10 +327,10 @@ export interface RiftCliffObstacle {
 /** Legacy cliff reference list kept for metadata; real collision & 3D terrain use 1:1 SDF NavGrid! */
 export const RIFT_JUNGLE_CLIFFS: RiftCliffObstacle[] = [];
 
-/** All 28 authentic Summoner's Rift stealth brush clusters (pixel-verified 100% walkable!) */
-export const RIFT_BRUSH_SPOTS: { pos: THREE.Vector3; radius: number }[] = RIFT_CALIBRATED_BRUSH_UVS.map(([u, v]) => ({
-  pos: uvToRiftWorld(u, v),
-  radius: 2.55,
+/** All 37 authentic Riot Patch 16.23 Map11 stealth brush clusters (877 official tufts!) */
+export const RIFT_BRUSH_SPOTS: { pos: THREE.Vector3; radius: number }[] = RIFT_OFFICIAL_BRUSH_CLUSTERS.map((c) => ({
+  pos: new THREE.Vector3(c.x, 0, c.z),
+  radius: Math.max(2.6, Math.min(5.8, c.radius)),
 }));
 
 export interface RiftBaseGateSpec {
@@ -349,6 +356,17 @@ function pointToSegDist2D(px: number, pz: number, ax: number, az: number, bx: nu
   return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
 }
 
+/** Returns exact perpendicular distance from (x, z) to a specific lane's centerline polyline */
+export function getDistanceToSpecificLane(lane: LaneId, x: number, z: number): number {
+  let best = Infinity;
+  const pts = BLUE_TO_RED_WAYPOINTS[lane];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const d = pointToSegDist2D(x, z, pts[i].x, pts[i].z, pts[i + 1].x, pts[i + 1].z);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
 /**
  * Returns minimum Euclidean distance from (x, z) to any Top/Mid/Bot minion lane centerline.
  * Used by JungleManager to strictly fence jungle monsters inside the jungle (zero lane intrusion!).
@@ -357,11 +375,8 @@ export function getMinDistanceToMinionLanes(x: number, z: number): number {
   let best = Infinity;
   const lanes: LaneId[] = ['top', 'mid', 'bot'];
   for (let l = 0; l < lanes.length; l++) {
-    const pts = BLUE_TO_RED_WAYPOINTS[lanes[l]];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const d = pointToSegDist2D(x, z, pts[i].x, pts[i].z, pts[i + 1].x, pts[i + 1].z);
-      if (d < best) best = d;
-    }
+    const d = getDistanceToSpecificLane(lanes[l], x, z);
+    if (d < best) best = d;
   }
   return best;
 }
@@ -380,7 +395,7 @@ export function hitsRiftCliff(pos: THREE.Vector3, radius = 0.6): boolean {
   return hitsRiftWall(pos, radius);
 }
 
-export { resolveRiftBlink, sampleRiftSdf, sampleRiftSdfGradient, steerDirectionAroundRiftWalls };
+export { hasRiftLineOfSight, resolveRiftBlink, sampleRiftSdf, sampleRiftSdfGradient, steerDirectionAroundRiftWalls };
 
 export interface RiftJungleCampSpec {
   id: string;
@@ -428,7 +443,7 @@ function makeCamp(
  * dead-center inside Riot's painted jungle alcoves & river pits (verified 100% walkable on 1:1 NavGrid!):
  */
 export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
-  makeCamp('blue_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'blue', [0.253, 0.464], [0.34, 0.44], {
+  makeCamp('blue_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'blue', [0.253, 0.459], [0.34, 0.44], {
     maxHp: 1350, ad: 48, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
     goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 85,
   }),
@@ -436,16 +451,16 @@ export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
     maxHp: 1350, ad: 52, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
     goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 85,
   }),
-  makeCamp('red_red', 'red', '红 Buff · 绯红树怪', 'red', [0.478, 0.272], [0.5, 0.38], {
+  makeCamp('red_red', 'red', '红 Buff · 绯红树怪', 'red', [0.472, 0.259], [0.5, 0.38], {
     maxHp: 1350, ad: 52, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
     goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 85,
   }),
-  makeCamp('red_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'red', [0.745, 0.534], [0.66, 0.56], {
+  makeCamp('red_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'red', [0.753, 0.528], [0.66, 0.56], {
     maxHp: 1350, ad: 48, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
     goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 85,
   }),
   // Classic 4 Minor Camps strictly centered inside Riot's painted jungle alcoves
-  makeCamp('blue_gromp', 'gromp', '魔沼蛙', 'blue', [0.140, 0.438], [0.253, 0.464], {
+  makeCamp('blue_gromp', 'gromp', '魔沼蛙', 'blue', [0.134, 0.428], [0.253, 0.459], {
     maxHp: 980, ad: 38, attackRange: 3.4, attackInterval: 1.45, radius: 0.95, barHeight: 2.35,
     goldReward: 85, xpReward: 110, initialSpawnSec: 5, respawnSec: 70,
   }),
@@ -461,11 +476,11 @@ export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
     maxHp: 1040, ad: 40, attackRange: 2.1, attackInterval: 1.4, radius: 0.95, barHeight: 2.25,
     goldReward: 90, xpReward: 115, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('red_gromp', 'gromp', '魔沼蛙', 'red', [0.858, 0.562], [0.745, 0.534], {
+  makeCamp('red_gromp', 'gromp', '魔沼蛙', 'red', [0.858, 0.562], [0.753, 0.528], {
     maxHp: 980, ad: 38, attackRange: 3.4, attackInterval: 1.45, radius: 0.95, barHeight: 2.35,
     goldReward: 85, xpReward: 110, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('red_wolf', 'wolf', '暗影狼', 'red', [0.750, 0.434], [0.66, 0.44], {
+  makeCamp('red_wolf', 'wolf', '暗影狼', 'red', [0.747, 0.428], [0.66, 0.44], {
     maxHp: 920, ad: 36, attackRange: 2.0, attackInterval: 1.25, radius: 0.9, barHeight: 2.1,
     goldReward: 80, xpReward: 105, initialSpawnSec: 5, respawnSec: 70,
   }),
@@ -473,7 +488,7 @@ export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
     maxHp: 880, ad: 34, attackRange: 2.3, attackInterval: 1.25, radius: 0.85, barHeight: 2.15,
     goldReward: 80, xpReward: 100, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('red_krug', 'krug', '石甲虫', 'red', [0.436, 0.178], [0.478, 0.272], {
+  makeCamp('red_krug', 'krug', '石甲虫', 'red', [0.441, 0.197], [0.472, 0.259], {
     maxHp: 1040, ad: 40, attackRange: 2.1, attackInterval: 1.4, radius: 0.95, barHeight: 2.25,
     goldReward: 90, xpReward: 115, initialSpawnSec: 5, respawnSec: 70,
   }),
@@ -523,13 +538,45 @@ export const RIFT_HONEYFRUIT_SPOTS: { id: string; pos: THREE.Vector3 }[] = RIFT_
   (p) => p.kind === 'honeyfruit',
 ).map((p) => ({ id: p.id, pos: p.pos }));
 
-/** Returns the index [0..27] of the stealth brush containing `pos`, or -1 if outside all brushes */
+let decodedBrushGrid: Uint8Array | null = null;
+
+function ensureBrushGrid(): Uint8Array {
+  if (!decodedBrushGrid) {
+    const bin = atob(RIFT_BRUSH_GRID_ZLIB_B64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    decodedBrushGrid = pako.inflate(bytes);
+  }
+  return decodedBrushGrid;
+}
+
+/**
+ * O(1) pixel-exact stealth brush lookup against all 37 official Riot Map11 brush patches
+ * (matching curved banana bushes, 9u Top/Bot 3-bush strips, and L-shaped tri-bushes!).
+ * Returns cluster index [0..36], or -1 if outside all brushes.
+ */
 export function getRiftBrushIndex(pos: THREE.Vector3): number {
-  for (let i = 0; i < RIFT_BRUSH_SPOTS.length; i++) {
-    const b = RIFT_BRUSH_SPOTS[i];
-    const dx = pos.x - b.pos.x;
-    const dz = pos.z - b.pos.z;
-    if (dx * dx + dz * dz <= b.radius * b.radius) return i;
+  const grid = ensureBrushGrid();
+  const gx = Math.floor(((pos.x + RIFT_HALF) / RIFT_WORLD_SIZE) * RIFT_BRUSH_GRID_SIZE);
+  const gz = Math.floor(((pos.z + RIFT_HALF) / RIFT_WORLD_SIZE) * RIFT_BRUSH_GRID_SIZE);
+  if (gx < 0 || gx >= RIFT_BRUSH_GRID_SIZE || gz < 0 || gz >= RIFT_BRUSH_GRID_SIZE) return -1;
+  const val = grid[gz * RIFT_BRUSH_GRID_SIZE + gx];
+  return val > 0 ? val - 1 : -1;
+}
+
+const ARAM_BRUSH_BANDS: readonly { s: number; t: number }[] = [
+  { s: -11.5, t: -7.1 },
+  { s: -4.0, t: -7.1 },
+  { s: 4.0, t: -7.1 },
+  { s: 11.5, t: -7.1 },
+];
+
+/** Returns Howling Abyss (ARAM) bridge stealth brush index [0..3], or -1 if outside */
+export function getAramBrushIndex(pos: THREE.Vector3): number {
+  const lp = worldToLane(pos.x, pos.z);
+  for (let i = 0; i < ARAM_BRUSH_BANDS.length; i++) {
+    const b = ARAM_BRUSH_BANDS[i];
+    if (Math.abs(lp.s - b.s) <= 2.65 && Math.abs(lp.t - b.t) <= 1.45) return i;
   }
   return -1;
 }

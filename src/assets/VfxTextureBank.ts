@@ -7,6 +7,9 @@ const COMMON_VFX_PATHS = [
   './assets/vfx/common/ring.webp',
   './assets/vfx/common/shockwave.webp',
   './assets/vfx/common/smoke.webp',
+  './assets/vfx/common/hit_phys.webp',
+  './assets/vfx/common/hit_magic.webp',
+  './assets/vfx/common/hit_turret.webp',
   // Official Riot Spell Indicators, Reticles, Recall, Turret Caution & Jungle Pit Sigils
   './assets/vfx/indicators/range_circle.webp',
   './assets/vfx/indicators/line_body.webp',
@@ -30,13 +33,22 @@ const COMMON_VFX_PATHS = [
   './assets/vfx/indicators/blastcone_indicator.webp',
 ];
 
+const SCROLLING_VFX_PATHS = new Set<string>([
+  './assets/vfx/yasuo/windwall_main.webp',
+  './assets/vfx/yasuo/windwall_dust.webp',
+  './assets/vfx/yasuo/wind_swirl.webp',
+  './assets/vfx/yasuo/tornado_blend.webp',
+]);
+
 const HERO_VFX_PATHS: Partial<Record<HeroId, string[]>> = {
   yasuo: [
     './assets/vfx/yasuo/weapon_trail.webp',
     './assets/vfx/yasuo/wind_swirl.webp',
     './assets/vfx/yasuo/tornado_blend.webp',
+    './assets/vfx/yasuo/windwall_main.webp',
     './assets/vfx/yasuo/windwall_dust.webp',
     './assets/vfx/yasuo/windwall_crack.webp',
+    './assets/vfx/yasuo/windwall_block.webp',
     './assets/vfx/yasuo/r_blast.webp',
   ],
   lee_sin: [
@@ -276,8 +288,9 @@ class VfxTextureBankImpl {
         relPath,
         (tex) => {
           tex.colorSpace = THREE.SRGBColorSpace;
-          tex.wrapS = THREE.ClampToEdgeWrapping;
-          tex.wrapT = THREE.ClampToEdgeWrapping;
+          const wrap = SCROLLING_VFX_PATHS.has(relPath) ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+          tex.wrapS = wrap;
+          tex.wrapT = wrap;
           tex.userData = { ...(tex.userData ?? {}), shared: true };
           this.cache.set(relPath, tex);
           this.inflight.delete(relPath);

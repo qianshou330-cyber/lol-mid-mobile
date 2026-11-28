@@ -262,6 +262,9 @@ export class OverheadBarsOverlay {
   private renderStatusChips(hero: HeroEntity): string {
     const chips: string[] = [];
     const stunIco = '<img class="oh-cc-ico" src="./assets/ui/hud/stun.png" alt="" />';
+    if (hero.brushConcealedFromEnemy && hero.team === this.localTeam) {
+      chips.push('<span class="oh-status-chip stealth">草丛隐身</span>');
+    }
     if (hero.isInStasis()) chips.push('<span class="oh-status-chip buff">金身凝滞</span>');
     else if (hero.isAirborne()) chips.push(`<span class="oh-status-chip cc">${stunIco}击飞</span>`);
     else if (hero.isCharmed()) chips.push(`<span class="oh-status-chip cc">${stunIco}魅惑</span>`);

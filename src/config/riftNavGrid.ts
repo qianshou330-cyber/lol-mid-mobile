@@ -297,3 +297,24 @@ export function steerDirectionAroundRiftWalls(
   }
   return { x: sx / len, z: sz / len };
 }
+
+/**
+ * Ray-marches the 1:1 3D-sealed Rift SDF between (ax, az) and (bx, bz).
+ * Returns false if any solid cliff/wall (sdf < -0.15) lies between the two points,
+ * preventing lane minions from aggroing or chasing targets across jungle walls!
+ */
+export function hasRiftLineOfSight(ax: number, az: number, bx: number, bz: number): boolean {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const dist = Math.hypot(dx, dz);
+  if (dist <= 0.8) return true;
+  const steps = Math.max(2, Math.ceil(dist / 0.75));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    if (sampleRiftSdf(ax + dx * t, az + dz * t) < -0.15) {
+      return false;
+    }
+  }
+  return true;
+}
+

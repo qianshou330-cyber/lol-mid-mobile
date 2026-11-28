@@ -8,6 +8,8 @@ interface LiveProjectile {
   spec: ProjectileSpec;
   position: THREE.Vector3;
   prevPosition: THREE.Vector3;
+  startY: number;
+  initialDist: number;
   dirX: number;
   dirZ: number;
   traveled: number;
@@ -15,6 +17,23 @@ interface LiveProjectile {
   hitIds: Set<string>;
   mesh: THREE.Object3D;
   trailTimer: number;
+}
+
+interface LiveWindWall extends WindWallSegment {
+  origin: THREE.Vector3;
+  dirX: number;
+  dirZ: number;
+  width: number;
+  startDist: number;
+  targetDist: number;
+  sweepAge: number;
+  sweepDuration: number;
+  maxDuration: number;
+  frontMat: THREE.MeshBasicMaterial;
+  backMat: THREE.MeshBasicMaterial;
+  glowMat: THREE.MeshBasicMaterial;
+  crackMat: THREE.MeshBasicMaterial;
+  curtainGroup: THREE.Group;
 }
 
 const SHARED_BOLT_PLANE_GEO = new THREE.PlaneGeometry(0.78, 2.35);
@@ -133,48 +152,63 @@ function createProjectileMesh(spec: ProjectileSpec): THREE.Object3D {
 
   switch (spec.shape) {
     case 'tornado': {
-      // Official Yasuo Q3 Tempest Tornado: layered swirling wind cone + outer vortex + ground swirl!
+      // Official 3D Yasuo Q3 Tempest Tornado: inverted helical cone + inner core + swirling gust ring + ground dust!
       const g = new THREE.Group();
       const swirlTex = vfxTextureBank.get('./assets/vfx/yasuo/wind_swirl.webp');
       const blendTex = vfxTextureBank.get('./assets/vfx/yasuo/tornado_blend.webp');
+      const mainTex = vfxTextureBank.get('./assets/vfx/yasuo/windwall_main.webp');
 
+      // Inverted conical vortex funnel (wide top, narrow base)
       const outerCone = new THREE.Mesh(
-        new THREE.ConeGeometry(1.1 * s, 2.9 * s, 14, 1, true),
+        new THREE.CylinderGeometry(1.45 * s, 0.34 * s, 3.25 * s, 18, 1, true),
         new THREE.MeshBasicMaterial({
-          color: 0xbae6fd,
-          map: swirlTex ?? undefined,
+          color: 0xbef2ff,
+          map: mainTex ?? blendTex ?? swirlTex ?? undefined,
           transparent: true,
-          opacity: 0.85,
+          opacity: 0.88,
           blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
           depthWrite: false,
         }),
       );
-      outerCone.rotation.x = Math.PI;
-      outerCone.position.y = 1.45 * s;
+      outerCone.position.y = 1.65 * s;
 
-      const innerCyl = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.65 * s, 0.25 * s, 2.5 * s, 12, 1, true),
+      const innerCore = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.86 * s, 0.22 * s, 2.9 * s, 14, 1, true),
         new THREE.MeshBasicMaterial({
-          color: 0xe0f2fe,
+          color: 0xf0f9ff,
           map: blendTex ?? swirlTex ?? undefined,
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.84,
           blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
           depthWrite: false,
         }),
       );
-      innerCyl.position.y = 1.25 * s;
+      innerCore.position.y = 1.48 * s;
+
+      const midSpiral = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.72 * s, 0.72 * s, 1.55 * s, 16, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0x7dd3fc,
+          map: swirlTex ?? mainTex ?? undefined,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      midSpiral.position.y = 1.85 * s;
 
       const groundVortex = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.8 * s, 2.8 * s),
+        new THREE.PlaneGeometry(3.3 * s, 3.3 * s),
         new THREE.MeshBasicMaterial({
           color: 0x7dd3fc,
           map: swirlTex ?? undefined,
           alphaMap: radialAlpha,
           transparent: true,
-          opacity: 0.82,
+          opacity: 0.86,
           blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
           depthWrite: false,
@@ -183,7 +217,7 @@ function createProjectileMesh(spec: ProjectileSpec): THREE.Object3D {
       groundVortex.rotation.x = -Math.PI / 2;
       groundVortex.position.y = 0.08;
 
-      g.add(outerCone, innerCyl, groundVortex);
+      g.add(outerCone, innerCore, midSpiral, groundVortex);
       return g;
     }
 
@@ -346,13 +380,30 @@ function segmentsIntersect2D(
   const qpz = cz - az;
   const t = cross(qpx, qpz, sX, sZ) / denom;
   const u = cross(qpx, qpz, rX, rZ) / denom;
-  return t >= -0.05 && t <= 1.05 && u >= -0.05 && u <= 1.05;
+  return t >= -0.08 && t <= 1.08 && u >= -0.08 && u <= 1.08;
+}
+
+/** 2D distance from point (px, pz) to line segment [ax, az] - [bx, bz] for thick capsule Wind Wall blocking */
+function distPointToSegment2D(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-6) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
 }
 
 export class ProjectileSystem {
   private readonly scene: THREE.Scene;
   private readonly projectiles: LiveProjectile[] = [];
-  private readonly windWalls: WindWallSegment[] = [];
+  private readonly windWalls: LiveWindWall[] = [];
   private wallSeq = 1;
 
   constructor(scene: THREE.Scene) {
@@ -382,10 +433,17 @@ export class ProjectileSystem {
     mesh.rotation.y = Math.atan2(spec.dirX, spec.dirZ);
     this.scene.add(mesh);
 
+    const initDist =
+      spec.kind === 'homing' && spec.target
+        ? Math.max(0.5, Math.hypot(spec.target.position.x - start.x, spec.target.position.z - start.z))
+        : Math.max(1, spec.maxRange);
+
     this.projectiles.push({
       spec,
       position: start.clone(),
       prevPosition: start.clone(),
+      startY: start.y,
+      initialDist: initDist,
       dirX: spec.dirX,
       dirZ: spec.dirZ,
       traveled: 0,
@@ -397,7 +455,10 @@ export class ProjectileSystem {
   }
 
   /**
-   * Spawns Yasuo's Wind Wall textured with official windwall_dust + glowing ground wind crack!
+   * 1:1 Wild Rift Yasuo W Wind Wall:
+   * - Dual curved 3D CylinderGeometry arc curtains with real scrolling windwall_main & windwall_dust UV flow
+   * - Dark NormalBlending windwall_crack ground fissure + additive cyan energy strip beneath
+   * - Pushes smoothly forward from Yasuo's palm (0.6u -> 3.4u over 0.28s), sweeping incoming projectiles immediately!
    */
   public spawnWindWall(
     team: Team,
@@ -407,87 +468,207 @@ export class ProjectileSystem {
     width: number,
     duration: number,
   ): void {
-    const center = new THREE.Vector3(origin.x + dirX * 2.8, 0, origin.z + dirZ * 2.8);
-    const px = -dirZ;
-    const pz = dirX;
-    const half = width * 0.5;
+    const len = Math.hypot(dirX, dirZ) || 1;
+    const nx = dirX / len;
+    const nz = dirZ / len;
+    const startDist = 0.6;
+    const targetDist = 3.4;
+    const center = new THREE.Vector3(origin.x + nx * startDist, 0, origin.z + nz * startDist);
+    const px = -nz;
+    const pz = nx;
+    const half = width * 0.5 * 0.55;
     const start = new THREE.Vector3(center.x - px * half, 0, center.z - pz * half);
     const end = new THREE.Vector3(center.x + px * half, 0, center.z + pz * half);
 
+    const mainTex = vfxTextureBank.get('./assets/vfx/yasuo/windwall_main.webp');
     const dustTex = vfxTextureBank.get('./assets/vfx/yasuo/windwall_dust.webp');
     const swirlTex = vfxTextureBank.get('./assets/vfx/yasuo/wind_swirl.webp');
     const crackTex = vfxTextureBank.get('./assets/vfx/yasuo/windwall_crack.webp');
+    const glowTex = vfxTextureBank.get('./assets/vfx/common/glow.webp');
     const edgeAlpha = vfxTextureBank.getEdgeFeatherAlphaMap() ?? undefined;
 
     const group = new THREE.Group();
-    const curtainMat = new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
-      map: swirlTex ?? dustTex ?? undefined,
+    const curtainGroup = new THREE.Group();
+
+    // Gentle forward-bowed 3D arc (convex toward +Z cast direction)
+    const arcRadius = Math.max(4.4, width * 1.18);
+    const arcAngle = Math.min(Math.PI * 0.48, width / arcRadius);
+
+    const frontMat = new THREE.MeshBasicMaterial({
+      color: 0xbaf2ff,
+      map: mainTex ?? swirlTex ?? undefined,
       alphaMap: edgeAlpha,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.92,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const curtainFront = new THREE.Mesh(new THREE.PlaneGeometry(width, 2.75), curtainMat);
-    curtainFront.position.set(0, 1.38, 0.08);
+    const frontGeo = new THREE.CylinderGeometry(arcRadius, arcRadius, 2.95, 22, 1, true, -arcAngle * 0.5, arcAngle);
+    const frontArc = new THREE.Mesh(frontGeo, frontMat);
+    frontArc.position.set(0, 1.48, -arcRadius + 0.14);
 
-    const curtainBack = new THREE.Mesh(
-      new THREE.PlaneGeometry(width * 0.98, 2.5),
-      new THREE.MeshBasicMaterial({
-        color: 0xe0f2fe,
-        map: dustTex ?? swirlTex ?? undefined,
-        alphaMap: edgeAlpha,
-        transparent: true,
-        opacity: 0.56,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
+    const backMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f9ff,
+      map: dustTex ?? mainTex ?? undefined,
+      alphaMap: edgeAlpha,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const backGeo = new THREE.CylinderGeometry(
+      arcRadius * 0.96,
+      arcRadius * 0.96,
+      2.65,
+      20,
+      1,
+      true,
+      -arcAngle * 0.48,
+      arcAngle * 0.96,
     );
-    curtainBack.position.set(0, 1.25, -0.08);
+    const backArc = new THREE.Mesh(backGeo, backMat);
+    backArc.position.set(0, 1.35, -arcRadius * 0.96 - 0.08);
 
-    const baseCrack = new THREE.Mesh(
-      new THREE.PlaneGeometry(width * 1.12, 1.45),
+    // Upper crest rim energy ribbon so Wind Wall silhouette pops vividly from isometric MOBA camera!
+    const crestGeo = new THREE.CylinderGeometry(
+      arcRadius + 0.06,
+      arcRadius + 0.06,
+      0.55,
+      20,
+      1,
+      true,
+      -arcAngle * 0.5,
+      arcAngle,
+    );
+    const crestArc = new THREE.Mesh(
+      crestGeo,
       new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
-        map: crackTex ?? undefined,
+        map: swirlTex ?? mainTex ?? undefined,
         alphaMap: edgeAlpha,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.85,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
-    baseCrack.rotation.x = -Math.PI / 2;
-    baseCrack.position.y = 0.07;
+    crestArc.position.set(0, 2.55, -(arcRadius + 0.06) + 0.14);
 
-    group.add(curtainFront, curtainBack, baseCrack);
+    curtainGroup.add(frontArc, backArc, crestArc);
+
+    // Cyan additive floor glow strip beneath the wind fissure
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      map: glowTex ?? undefined,
+      alphaMap: edgeAlpha,
+      transparent: true,
+      opacity: 0.68,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const baseGlow = new THREE.Mesh(new THREE.PlaneGeometry(width * 1.18, 1.95), glowMat);
+    baseGlow.rotation.x = -Math.PI / 2;
+    baseGlow.position.y = 0.055;
+
+    // Dark NormalBlending official ground wind crack fissure (MUST use NormalBlending so dark fissures render crisply!)
+    const crackMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      map: crackTex ?? undefined,
+      alphaMap: edgeAlpha,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.NormalBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const baseCrack = new THREE.Mesh(new THREE.PlaneGeometry(width * 1.14, 1.5), crackMat);
+    baseCrack.rotation.x = -Math.PI / 2;
+    baseCrack.position.y = 0.075;
+
+    group.add(curtainGroup, baseGlow, baseCrack);
     group.position.copy(center);
-    group.rotation.y = Math.atan2(dirX, dirZ);
+    group.rotation.y = Math.atan2(nx, nz);
+    curtainGroup.scale.set(0.55, 0.72, 1);
     this.scene.add(group);
 
     this.windWalls.push({
       id: `ww_${this.wallSeq++}`,
       team,
+      origin: origin.clone(),
+      dirX: nx,
+      dirZ: nz,
+      width,
+      startDist,
+      targetDist,
+      sweepAge: 0,
+      sweepDuration: 0.28,
+      maxDuration: duration,
       center,
       start,
       end,
-      normal: new THREE.Vector3(dirX, 0, dirZ),
+      normal: new THREE.Vector3(nx, 0, nz),
       remaining: duration,
       mesh: group,
+      frontMat,
+      backMat,
+      glowMat,
+      crackMat,
+      curtainGroup,
     });
   }
 
   public update(dt: number, ctx: CombatContext): void {
-    // Update Wind Walls with subtle shimmering wind breath
+    // Scroll shared Wind Wall UV textures smoothly when any wind wall is active
+    if (this.windWalls.length > 0) {
+      const mainTex = vfxTextureBank.get('./assets/vfx/yasuo/windwall_main.webp');
+      const dustTex = vfxTextureBank.get('./assets/vfx/yasuo/windwall_dust.webp');
+      const swirlTex = vfxTextureBank.get('./assets/vfx/yasuo/wind_swirl.webp');
+      if (mainTex) {
+        mainTex.offset.y = (mainTex.offset.y - dt * 1.45) % 1;
+        mainTex.offset.x = (mainTex.offset.x + dt * 0.45) % 1;
+      }
+      if (dustTex) {
+        dustTex.offset.y = (dustTex.offset.y - dt * 2.1) % 1;
+        dustTex.offset.x = (dustTex.offset.x - dt * 0.65) % 1;
+      }
+      if (swirlTex) {
+        swirlTex.offset.x = (swirlTex.offset.x + dt * 1.3) % 1;
+      }
+    }
+
+    // Update Wind Walls: forward push sweep (0.6u -> 3.4u) + shimmering height + fade-out
     for (let i = this.windWalls.length - 1; i >= 0; i--) {
       const w = this.windWalls[i];
       w.remaining -= dt;
-      const pulse = 0.96 + Math.sin(w.remaining * 9) * 0.05;
-      w.mesh.scale.set(1, pulse, 1);
+      w.sweepAge = Math.min(w.sweepDuration, w.sweepAge + dt);
+      const u = Math.min(1, w.sweepAge / Math.max(0.01, w.sweepDuration));
+      const easeOut = 1 - Math.pow(1 - u, 3);
+      const curDist = w.startDist + (w.targetDist - w.startDist) * easeOut;
+      const curWidth = w.width * (0.52 + 0.48 * easeOut);
+
+      w.center.set(w.origin.x + w.dirX * curDist, 0, w.origin.z + w.dirZ * curDist);
+      const px = -w.dirZ;
+      const pz = w.dirX;
+      const half = curWidth * 0.5;
+      w.start.set(w.center.x - px * half, 0, w.center.z - pz * half);
+      w.end.set(w.center.x + px * half, 0, w.center.z + pz * half);
+      w.mesh.position.copy(w.center);
+
+      const pulse = 0.96 + Math.sin(w.remaining * 11) * 0.045;
+      const wScale = 0.52 + 0.48 * easeOut;
+      const hScale = (0.72 + 0.28 * easeOut) * pulse;
+      w.curtainGroup.scale.set(wScale, hScale, 1);
+
+      const fade = w.remaining < 0.45 ? Math.max(0, w.remaining / 0.45) : 1;
+      w.frontMat.opacity = 0.92 * fade;
+      w.backMat.opacity = 0.72 * fade;
+      w.glowMat.opacity = 0.68 * fade;
+      w.crackMat.opacity = 0.92 * fade;
+
       if (w.remaining <= 0) {
         this.removeObj(w.mesh);
         this.windWalls.splice(i, 1);
@@ -515,15 +696,18 @@ export class ProjectileSystem {
             p.dirX = dx / dist;
             p.dirZ = dz / dist;
           }
+          const targetY = 1.15;
           if (dist <= step + tgt.radius * 0.7) {
-            p.position.set(tgt.position.x, p.position.y, tgt.position.z);
-            if (!this.checkWindWallBlock(p, ctx)) {
+            p.position.set(tgt.position.x, targetY, tgt.position.z);
+            if (!(spec.blockedByWindWall !== false && this.checkWindWallBlock(p, ctx))) {
               spec.onHit(tgt, 0);
             }
             expired = true;
           } else {
             p.position.x += p.dirX * step;
             p.position.z += p.dirZ * step;
+            const remFrac = Math.max(0, Math.min(1, (dist - step) / Math.max(0.5, p.initialDist)));
+            p.position.y = targetY + (p.startY - targetY) * remFrac;
           }
         }
       } else if (spec.kind === 'boomerang') {
@@ -560,7 +744,7 @@ export class ProjectileSystem {
         }
       }
 
-      // Yasuo Wind Wall interception check
+      // Yasuo Wind Wall interception check (respects blockedByWindWall !== false for turret shots!)
       if (!expired && spec.blockedByWindWall !== false && this.checkWindWallBlock(p, ctx)) {
         expired = true;
       }
@@ -608,7 +792,7 @@ export class ProjectileSystem {
       p.mesh.position.copy(p.position);
       if (nearCam) {
         if (spec.shape === 'tornado' || spec.shape === 'shuriken' || spec.shape === 'wand') {
-          p.mesh.rotation.y += dt * (spec.shape === 'tornado' ? 11 : 16);
+          p.mesh.rotation.y += dt * (spec.shape === 'tornado' ? 12.5 : 16);
         } else {
           p.mesh.rotation.y = Math.atan2(p.dirX, p.dirZ);
         }
@@ -634,9 +818,10 @@ export class ProjectileSystem {
   }
 
   private checkWindWallBlock(p: LiveProjectile, ctx: CombatContext): boolean {
+    const capsuleHalfThick = Math.max(0.75, p.spec.radius + 0.55);
     for (const wall of this.windWalls) {
       if (wall.team === p.spec.team) continue;
-      if (
+      const crossed =
         segmentsIntersect2D(
           p.prevPosition.x,
           p.prevPosition.z,
@@ -646,12 +831,17 @@ export class ProjectileSystem {
           wall.start.z,
           wall.end.x,
           wall.end.z,
-        )
-      ) {
-        ctx.vfx.spawnBurst(p.position, 0x7dd3fc, 10, 5.5, './assets/vfx/yasuo/wind_swirl.webp');
-        ctx.vfx.spawnRing(p.position, 0.3, 1.8, 0xbae6fd, 0.28, './assets/vfx/yasuo/wind_swirl.webp');
+        ) ||
+        distPointToSegment2D(p.position.x, p.position.z, wall.start.x, wall.start.z, wall.end.x, wall.end.z) <=
+          capsuleHalfThick ||
+        distPointToSegment2D(p.prevPosition.x, p.prevPosition.z, wall.start.x, wall.start.z, wall.end.x, wall.end.z) <=
+          capsuleHalfThick;
+
+      if (crossed) {
+        ctx.vfx.spawnBurst(p.position, 0xbae6fd, 12, 6.2, './assets/vfx/yasuo/windwall_block.webp');
+        ctx.vfx.spawnRing(p.position, 0.35, 2.15, 0x7dd3fc, 0.3, './assets/vfx/yasuo/windwall_block.webp');
         ctx.vfx.spawnPopup(p.position, '风墙格挡!', 'status');
-        ctx.playSfx('skill_wind');
+        ctx.playSfx('skill_wind', undefined, p.position);
         return true;
       }
     }

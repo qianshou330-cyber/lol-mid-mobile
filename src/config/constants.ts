@@ -53,13 +53,21 @@ export const MINION_SPAWN_STAGGER = 0.55; // spacing between individual minions 
 export const TURRET_STATS = {
   maxHp: 3200,
   attackRange: 9.8,
-  attackDamage: 145,
+  attackDamage: 185,
+  armorPenRatio: 0.3, // Authentic LoL/Wild Rift 30% turret armor penetration
   attackInterval: 1.15,
   armor: 45,
   magicResist: 45,
   radius: 1.85,
-  projectileSpeed: 22,
+  projectileSpeed: 23,
 };
+
+/** Authentic Wild Rift tiered turret base damage: Outer T1 = 185, Inner T2 = 215, Inhibitor T3 / Nexus T4 = 245 */
+export function getTurretBaseDamage(tier: number): number {
+  if (tier >= 3) return 245;
+  if (tier === 2) return 215;
+  return TURRET_STATS.attackDamage;
+}
 
 export const MELEE_MINION_STATS = {
   maxHp: 465,
@@ -94,6 +102,103 @@ export const SIEGE_MINION_STATS = {
   xpReward: 93,
   turretDamageMult: 1.35,
 };
+
+export const SUPER_MINION_BASE_STATS = {
+  maxHp: 1380,
+  attackDamage: 74,
+  attackRange: 2.0,
+  attackInterval: 1.0,
+  moveSpeed: 3.65,
+  radius: 0.82,
+  goldReward: 85,
+  xpReward: 110,
+  turretDamageMult: 1.45,
+};
+
+/**
+ * Authentic Wild Rift Siege (Cannon) Minion cadence:
+ *  - 0:00 ~ 1:30 (Waves 1-2): No siege minions yet (early laning phase)
+ *  - 1:30 ~ 7:00 (Wave 3+):   Every 3rd wave spawns a Siege Minion
+ *  - 7:00 ~ 12:00 (Midgame):  Every 2nd wave spawns a Siege Minion
+ *  - 12:00+ (Lategame push):  Every wave spawns a Siege Minion
+ */
+export function shouldWaveSpawnSiege(waveNumber: number, elapsedSec: number): boolean {
+  if (elapsedSec < 85 && waveNumber < 3) return false;
+  if (elapsedSec >= 720) return true;
+  if (elapsedSec >= 420) return waveNumber % 2 === 0;
+  return waveNumber >= 3 && waveNumber % 3 === 0;
+}
+
+/**
+ * Authentic Wild Rift Minion Time-Scaling Curve:
+ *  - 0:00 ~ 2:00: Base stats (tier 0)
+ *  - From 2:00 onward: +1 upgrade tier every 90 seconds (up to 12 tiers) scaling HP, AD & Armor
+ *  - From 10:00 onward: +12% lane march move speed for decisive late-game wave pushing
+ */
+export function getMinionScaledStats(
+  kind: 'melee' | 'caster' | 'siege' | 'super',
+  elapsedSec: number,
+): {
+  maxHp: number;
+  attackDamage: number;
+  armor: number;
+  magicResist: number;
+  moveSpeed: number;
+  attackRange: number;
+  attackInterval: number;
+  radius: number;
+  goldReward: number;
+  xpReward: number;
+  turretDamageMult: number;
+} {
+  const tier = elapsedSec < 120 ? 0 : Math.min(12, Math.floor((elapsedSec - 120) / 90) + 1);
+  const speedMult = elapsedSec >= 600 ? 1.12 : 1.0;
+
+  if (kind === 'super') {
+    const b = SUPER_MINION_BASE_STATS;
+    return {
+      ...b,
+      maxHp: Math.round(b.maxHp + tier * 140),
+      attackDamage: Math.round(b.attackDamage + tier * 8.0),
+      armor: Math.round(35 + tier * 2.5),
+      magicResist: Math.round(25 + tier * 1.5),
+      moveSpeed: Number((b.moveSpeed * speedMult).toFixed(2)),
+    };
+  }
+  if (kind === 'siege') {
+    const b = SIEGE_MINION_STATS;
+    return {
+      ...b,
+      maxHp: Math.round(b.maxHp + tier * 95),
+      attackDamage: Math.round(b.attackDamage + tier * 5.5),
+      armor: Math.round(20 + tier * 2.0),
+      magicResist: Math.round(16 + tier * 1.2),
+      moveSpeed: Number((b.moveSpeed * speedMult).toFixed(2)),
+    };
+  }
+  if (kind === 'caster') {
+    const b = CASTER_MINION_STATS;
+    return {
+      ...b,
+      maxHp: Math.round(b.maxHp + tier * 28),
+      attackDamage: Math.round(b.attackDamage + tier * 4.0),
+      armor: Math.round(6 + tier * 1.0),
+      magicResist: Math.round(8 + tier * 0.8),
+      moveSpeed: Number((b.moveSpeed * speedMult).toFixed(2)),
+      turretDamageMult: 1.0,
+    };
+  }
+  const b = MELEE_MINION_STATS;
+  return {
+    ...b,
+    maxHp: Math.round(b.maxHp + tier * 48),
+    attackDamage: Math.round(b.attackDamage + tier * 2.5),
+    armor: Math.round(12 + tier * 1.5),
+    magicResist: Math.round(8 + tier * 0.8),
+    moveSpeed: Number((b.moveSpeed * speedMult).toFixed(2)),
+    turretDamageMult: 1.0,
+  };
+}
 
 export const RECALL_DURATION = 4.0;
 export const FOUNTAIN_HEAL_RADIUS = 5.4;

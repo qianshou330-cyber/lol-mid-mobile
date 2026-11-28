@@ -129,6 +129,10 @@ export class VFXManager {
     }
   }
 
+  public isTargetAimLineVisible(): boolean {
+    return this.targetAimLine.visible;
+  }
+
   public getPopups(): readonly DamagePopup[] {
     return this.popups;
   }
@@ -251,6 +255,77 @@ export class VFXManager {
         baseScale,
         spin: (Math.random() - 0.5) * 8,
       });
+    }
+  }
+
+  /**
+   * Unified v2.5.0 Wild Rift combat impact bus across all units (melee/ranged AA, crit, physical/magic/true skill,
+   * turret heavy blast, and tower/inhibitor/nexus stone-chip & reinforced-shield sparks).
+   */
+  public spawnCombatImpact(
+    pos: THREE.Vector3,
+    kind:
+      | 'aa_melee'
+      | 'aa_ranged'
+      | 'crit'
+      | 'skill_phys'
+      | 'skill_magic'
+      | 'skill_true'
+      | 'turret_hit'
+      | 'structure_hit'
+      | 'structure_shielded',
+    opts?: { color?: number; targetRadius?: number },
+  ): void {
+    if (this.isCulled(pos)) return;
+    const impactPos = new THREE.Vector3(pos.x, Math.max(0.55, pos.y + 0.55), pos.z);
+    const rad = opts?.targetRadius ?? 0.7;
+
+    switch (kind) {
+      case 'aa_melee': {
+        this.spawnBurst(impactPos, opts?.color ?? 0xfde68a, 6, 4.4, './assets/vfx/common/hit_phys.webp');
+        break;
+      }
+      case 'aa_ranged': {
+        this.spawnBurst(impactPos, opts?.color ?? 0xbae6fd, 6, 4.8, './assets/vfx/common/hit_phys.webp');
+        break;
+      }
+      case 'crit': {
+        this.spawnBurst(impactPos, opts?.color ?? 0xfb923c, 10, 6.2, './assets/vfx/common/hit_phys.webp');
+        this.spawnRing(pos, 0.28, Math.max(1.55, rad * 1.9), 0xfef08a, 0.22, './assets/vfx/common/shockwave.webp');
+        break;
+      }
+      case 'skill_phys': {
+        this.spawnBurst(impactPos, opts?.color ?? 0xfdba74, 7, 5.2, './assets/vfx/common/hit_phys.webp');
+        break;
+      }
+      case 'skill_magic': {
+        this.spawnBurst(impactPos, opts?.color ?? 0x93c5fd, 7, 5.2, './assets/vfx/common/hit_magic.webp');
+        break;
+      }
+      case 'skill_true': {
+        this.spawnBurst(impactPos, opts?.color ?? 0xf8fafc, 8, 5.8, './assets/vfx/common/glow.webp');
+        this.spawnRing(pos, 0.25, Math.max(1.35, rad * 1.6), 0xf8fafc, 0.2, './assets/vfx/common/ring.webp');
+        break;
+      }
+      case 'turret_hit': {
+        const chest = new THREE.Vector3(pos.x, 1.15, pos.z);
+        const col = opts?.color ?? 0xf97316;
+        this.spawnBurst(chest, col, 12, 6.8, './assets/vfx/common/hit_turret.webp');
+        this.spawnRing(pos, 0.35, 2.35, col, 0.3, './assets/vfx/common/hit_turret.webp');
+        break;
+      }
+      case 'structure_hit': {
+        const stonePos = new THREE.Vector3(pos.x, 1.55, pos.z);
+        this.spawnBurst(stonePos, opts?.color ?? 0xfde68a, 9, 5.6, './assets/vfx/common/hit_turret.webp');
+        this.spawnRing(pos, Math.max(0.5, rad * 0.45), Math.max(1.9, rad * 1.15), 0xfef08a, 0.24, './assets/vfx/common/shockwave.webp');
+        break;
+      }
+      case 'structure_shielded': {
+        const shieldPos = new THREE.Vector3(pos.x, 1.65, pos.z);
+        this.spawnBurst(shieldPos, 0x38bdf8, 8, 5.0, './assets/vfx/common/hit_magic.webp');
+        this.spawnRing(pos, Math.max(0.6, rad * 0.55), Math.max(2.35, rad * 1.3), 0x7dd3fc, 0.28, './assets/vfx/common/ring.webp');
+        break;
+      }
     }
   }
 

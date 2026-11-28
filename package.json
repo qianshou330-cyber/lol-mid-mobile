@@ -26,7 +26,8 @@
     "sync-v210-audio": "/usr/bin/python3 scripts/sync-v210-official-wwise-audio.py",
     "sync-v220-audio": "/usr/bin/python3 scripts/sync-v220-micro-audio.py",
     "sync-v230-skins": "python3 scripts/sync-v230-skins.py",
-    "sync-v240-map": "python3 scripts/sync-v240-official-mapgeo.py"
+    "sync-v240-map": "python3 scripts/sync-v240-official-mapgeo.py",
+    "sync-v250-assets": "python3 scripts/sync-v250-official-brushes-and-icons.py"
   },
   "dependencies": {
     "pako": "^2.1.0",

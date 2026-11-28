@@ -9,12 +9,17 @@ import {
   worldToLane,
 } from '../config/constants';
 import {
+  RIFT_OFFICIAL_BRUSH_CLUSTERS,
+  RIFT_OFFICIAL_BRUSH_TUFTS,
+} from '../config/riftBrushData';
+import {
   RIFT_BASE_GATE_SPOTS,
-  RIFT_BRUSH_SPOTS,
   RIFT_FOUNTAINS,
   RIFT_JUNGLE_CAMPS,
   RIFT_NEXUS_POS,
   RIFT_WORLD_SIZE,
+  getAramBrushIndex,
+  getRiftBrushIndex,
   sampleRiftSdf,
   uvToRiftWorld,
 } from '../config/riftMap';
@@ -2144,125 +2149,124 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     group.add(canopyInst);
   }
 
-  // 6. All 28 Interactive Wind-Swaying Official Riot Stealth Brushes — Dual-Biome (12 lush tufts/spot!)
-  //    Land brushes use sunlit vibrant Wild Rift emerald foliage; river brushes use pale seafoam river reeds!
-  const TUFTS_PER_SPOT = 12;
+  // 6. All 877 Official Riot Map11 Brush Tufts across 37 Stealth Patches (1:1 base.mapgeo VertexDeform_inst!)
+  //    Zero fake padInst circles — every tuft seats pixel-exact over the baked brush shadow with GPU wind sway!
   const riverBrushTex = !isInline ? loadMapTex('./assets/world/map/sr_brush_river_reed.webp') : undefined;
-  const lushBrushGeo = createCrossedFoliageCardGeo(1.78, 1.52, 0.16);
+  const lushBrushGeo = createCrossedFoliageCardGeo(2.05, 1.56, 0.16);
+  const brushWindUniform = { value: 0 };
+  const attachBrushWind = (mat: THREE.MeshStandardMaterial) => {
+    mat.customProgramCacheKey = () => 'v250_brush_wind';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uBrushTime = brushWindUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uBrushTime;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            float bwPhase = instanceMatrix[3].x * 0.42 + instanceMatrix[3].z * 0.37;
+            float bwTip = clamp(transformed.y * 0.85, 0.0, 1.35);
+            transformed.x += sin(uBrushTime * 2.1 + bwPhase) * 0.075 * bwTip;
+            transformed.z += cos(uBrushTime * 1.7 + bwPhase * 1.15) * 0.06 * bwTip;
+          #endif`,
+        );
+    };
+  };
 
-  const isSpotRiver = RIFT_BRUSH_SPOTS.map((spot) => (getNavFlagsAtWorld(spot.pos.x, spot.pos.z) & NAV_FLAG_RIVER) !== 0);
-  const landSpotCount = isSpotRiver.filter((r) => !r).length;
-  const riverSpotCount = isSpotRiver.filter((r) => r).length;
+  const clusterIsRiver = RIFT_OFFICIAL_BRUSH_CLUSTERS.map(
+    (cl) => (getNavFlagsAtWorld(cl.x, cl.z) & NAV_FLAG_RIVER) !== 0,
+  );
+  let totalLandTufts = 0;
+  let totalRiverTufts = 0;
+  for (let i = 0; i < RIFT_OFFICIAL_BRUSH_TUFTS.length; i++) {
+    const cid = RIFT_OFFICIAL_BRUSH_TUFTS[i][4];
+    if (clusterIsRiver[cid]) totalRiverTufts++;
+    else totalLandTufts++;
+  }
 
-  const brushInst = new THREE.InstancedMesh(
-    lushBrushGeo,
-    makeMat(0xffffff, {
-      map: brushTex,
-      alphaTest: brushTex ? 0.34 : 0,
+  const landBrushMat = makeMat(0xffffff, {
+    map: brushTex,
+    alphaTest: brushTex ? 0.34 : 0,
+    side: THREE.DoubleSide,
+    roughness: 0.84,
+    metalness: 0.02,
+    emissive: 0x26521b,
+    emissiveIntensity: 0.38,
+  });
+  attachBrushWind(landBrushMat);
+  const brushInst = new THREE.InstancedMesh(lushBrushGeo, landBrushMat, Math.max(1, totalLandTufts));
+  brushInst.receiveShadow = true;
+
+  let riverBrushInst: THREE.InstancedMesh | null = null;
+  if (totalRiverTufts > 0) {
+    const riverBrushMat = makeMat(0xffffff, {
+      map: riverBrushTex ?? brushTex,
+      alphaTest: 0.34,
       side: THREE.DoubleSide,
       roughness: 0.84,
       metalness: 0.02,
-      emissive: 0x26521b,
-      emissiveIntensity: 0.36,
-    }),
-    Math.max(1, landSpotCount * TUFTS_PER_SPOT),
-  );
-  brushInst.receiveShadow = true;
-
-  const riverBrushInst =
-    riverSpotCount > 0
-      ? new THREE.InstancedMesh(
-          lushBrushGeo,
-          makeMat(0xffffff, {
-            map: riverBrushTex ?? brushTex,
-            alphaTest: 0.34,
-            side: THREE.DoubleSide,
-            roughness: 0.84,
-            metalness: 0.02,
-            emissive: 0x205446,
-            emissiveIntensity: 0.38,
-          }),
-          riverSpotCount * TUFTS_PER_SPOT,
-        )
-      : null;
-  if (riverBrushInst) riverBrushInst.receiveShadow = true;
-
-  const padGeo = new THREE.CircleGeometry(2.5, 14);
-  padGeo.rotateX(-Math.PI / 2);
-  const padInst = new THREE.InstancedMesh(
-    padGeo,
-    new THREE.MeshBasicMaterial({
-      color: 0x113014,
-      transparent: true,
-      opacity: 0.32,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-    RIFT_BRUSH_SPOTS.length,
-  );
+      emissive: 0x205446,
+      emissiveIntensity: 0.4,
+    });
+    attachBrushWind(riverBrushMat);
+    riverBrushInst = new THREE.InstancedMesh(lushBrushGeo, riverBrushMat, totalRiverTufts);
+    riverBrushInst.receiveShadow = true;
+  }
 
   const bLandCols = [new THREE.Color(0xf6ffcf), new THREE.Color(0xe0faaa), new THREE.Color(0xecffbe)];
   const bRiverCols = [new THREE.Color(0xebfff7), new THREE.Color(0xd2f8eb), new THREE.Color(0xe0fff3)];
+  const clusterBlades: BrushBladeInstance[][] = RIFT_OFFICIAL_BRUSH_CLUSTERS.map(() => []);
   let bLandIdx = 0;
   let bRiverIdx = 0;
 
-  RIFT_BRUSH_SPOTS.forEach((spot, sIdx) => {
-    const isRiv = isSpotRiver[sIdx];
-    dummy.position.set(spot.pos.x, 0.035, spot.pos.z);
-    dummy.rotation.set(0, sIdx * 0.7, 0);
-    dummy.scale.set(spot.radius / 2.5, 1, spot.radius / 2.5);
+  for (let i = 0; i < RIFT_OFFICIAL_BRUSH_TUFTS.length; i++) {
+    const [tx, tz, tyaw, tsc, cid] = RIFT_OFFICIAL_BRUSH_TUFTS[i];
+    const isRiv = Boolean(clusterIsRiver[cid]);
+    const pos = new THREE.Vector3(tx, 0.02, tz);
+    const scale = new THREE.Vector3(
+      tsc * (0.96 + (i % 3) * 0.07),
+      tsc * (isRiv ? 1.02 : 0.94) + (i % 4) * 0.04,
+      tsc * (0.96 + ((i + 1) % 3) * 0.07),
+    );
+    const rotY = tyaw + ((i * 1.13) % (Math.PI * 2));
+    const baseRotZ = ((i % 5) - 2) * 0.028;
+    const baseRotX = (((i + 2) % 5) - 2) * 0.028;
+    dummy.position.copy(pos);
+    dummy.rotation.set(baseRotX, rotY, baseRotZ);
+    dummy.scale.copy(scale);
     dummy.updateMatrix();
-    padInst.setMatrixAt(sIdx, dummy.matrix);
-
-    const blades: BrushBladeInstance[] = [];
-    for (let i = 0; i < TUFTS_PER_SPOT; i++) {
-      const a = (i / TUFTS_PER_SPOT) * Math.PI * 2;
-      const rf = i < 4 ? 0.24 + (i % 2) * 0.18 : 0.68 + (i % 3) * 0.11;
-      const ox = Math.cos(a + i * 0.37) * (spot.radius * 0.66) * rf;
-      const oz = Math.sin(a + i * 0.49) * (spot.radius * 0.66) * rf;
-      const pos = new THREE.Vector3(spot.pos.x + ox, 0.02, spot.pos.z + oz);
-      const scale = new THREE.Vector3(
-        0.92 + (i % 3) * 0.11,
-        (isRiv ? 0.96 : 0.88) + (i % 4) * 0.08,
-        0.92 + (i % 3) * 0.11,
-      );
-      const rotY = (i * 1.18 + sIdx) % (Math.PI * 2);
-      const baseRotZ = ox * 0.055;
-      const baseRotX = oz * 0.055;
-      dummy.position.copy(pos);
-      dummy.rotation.set(baseRotX, rotY, baseRotZ);
-      dummy.scale.copy(scale);
-      dummy.updateMatrix();
-      if (isRiv && riverBrushInst) {
-        riverBrushInst.setMatrixAt(bRiverIdx, dummy.matrix);
-        riverBrushInst.setColorAt(bRiverIdx, bRiverCols[i % 3]);
-        blades.push({ index: bRiverIdx, pos, scale, rotY, baseRotZ, baseRotX });
-        bRiverIdx++;
-      } else {
-        brushInst.setMatrixAt(bLandIdx, dummy.matrix);
-        brushInst.setColorAt(bLandIdx, bLandCols[i % 3]);
-        blades.push({ index: bLandIdx, pos, scale, rotY, baseRotZ, baseRotX });
-        bLandIdx++;
-      }
+    if (isRiv && riverBrushInst) {
+      riverBrushInst.setMatrixAt(bRiverIdx, dummy.matrix);
+      riverBrushInst.setColorAt(bRiverIdx, bRiverCols[i % 3]);
+      clusterBlades[cid]?.push({ index: bRiverIdx, pos, scale, rotY, baseRotZ, baseRotX });
+      bRiverIdx++;
+    } else {
+      brushInst.setMatrixAt(bLandIdx, dummy.matrix);
+      brushInst.setColorAt(bLandIdx, bLandCols[i % 3]);
+      clusterBlades[cid]?.push({ index: bLandIdx, pos, scale, rotY, baseRotZ, baseRotX });
+      bLandIdx++;
     }
+  }
+
+  RIFT_OFFICIAL_BRUSH_CLUSTERS.forEach((cl, cIdx) => {
     brushClusters.push({
-      worldPos: spot.pos.clone(),
-      radius: spot.radius,
-      blades,
-      phaseOffset: sIdx * 1.1,
+      worldPos: new THREE.Vector3(cl.x, 0, cl.z),
+      radius: cl.radius,
+      blades: clusterBlades[cIdx] ?? [],
+      phaseOffset: cIdx * 0.85,
       rustle: 0,
-      isRiver: isRiv,
+      isRiver: clusterIsRiver[cIdx],
     });
   });
+
   brushInst.instanceMatrix.needsUpdate = true;
   if (brushInst.instanceColor) brushInst.instanceColor.needsUpdate = true;
+  group.add(brushInst);
   if (riverBrushInst) {
     riverBrushInst.instanceMatrix.needsUpdate = true;
     if (riverBrushInst.instanceColor) riverBrushInst.instanceColor.needsUpdate = true;
     group.add(riverBrushInst);
   }
-  padInst.instanceMatrix.needsUpdate = true;
-  group.add(padInst, brushInst);
 
   // 6.4 Wild Rift Roadside Hand-Painted Wildflower Clusters (1 InstancedMesh draw call along grassy margins!)
   const flowerTex = !isInline ? loadMapTex('./assets/world/map/sr_wildflower_decal.webp') : undefined;
@@ -2471,6 +2475,7 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     false,
     [],
     riverBrushInst,
+    brushWindUniform,
   );
 }
 
@@ -2484,6 +2489,7 @@ function buildMapHandle(
   isAram: boolean,
   aramRelicOrbs: THREE.Object3D[] = [],
   riverBrushInst: THREE.InstancedMesh | null = null,
+  brushWindUniform?: { value: number },
 ): BuiltBattlefieldMap {
   const dummy = new THREE.Object3D();
   let elapsed = 0;
@@ -2498,6 +2504,9 @@ function buildMapHandle(
     },
     update: (dt: number, heroPositions: THREE.Vector3[]) => {
       elapsed += dt;
+      if (brushWindUniform) {
+        brushWindUniform.value = elapsed;
+      }
       for (const sh of animatedShaders) {
         sh.uniforms.uTime.value = elapsed;
       }
@@ -2513,41 +2522,39 @@ function buildMapHandle(
       }
 
       brushTick += dt;
-      if (brushTick >= 0.04) {
+      if (brushTick >= 0.045) {
         const stepDt = brushTick;
         brushTick = 0;
+        const occupiedClusters = new Set<number>();
+        for (let h = 0; h < heroPositions.length; h++) {
+          const cid = isAram ? getAramBrushIndex(heroPositions[h]) : getRiftBrushIndex(heroPositions[h]);
+          if (cid >= 0) occupiedClusters.add(cid);
+        }
+
+        let touchedLand = false;
         let touchedRiver = false;
-        for (const cluster of brushClusters) {
-          let occupied = false;
-          for (let h = 0; h < heroPositions.length; h++) {
-            const hp = heroPositions[h];
-            if (isAram) {
-              const lp = worldToLane(hp.x, hp.z);
-              const cp = worldToLane(cluster.worldPos.x, cluster.worldPos.z);
-              if (Math.abs(lp.s - cp.s) <= 2.6 && Math.abs(lp.t - cp.t) <= 1.35) {
-                occupied = true;
-                break;
-              }
-            } else {
-              const dx = hp.x - cluster.worldPos.x;
-              const dz = hp.z - cluster.worldPos.z;
-              if (dx * dx + dz * dz <= cluster.radius * cluster.radius) {
-                occupied = true;
-                break;
-              }
-            }
-          }
+        for (let cIdx = 0; cIdx < brushClusters.length; cIdx++) {
+          const cluster = brushClusters[cIdx];
+          const occupied = occupiedClusters.has(cIdx);
+          const wasActive = cluster.rustle > 0.008;
+          // For Rift (GPU wind shader active), only update CPU matrices for actively rustled or settling clusters!
+          if (!isAram && brushWindUniform && !occupied && !wasActive) continue;
+
           const targetRustle = occupied ? 1 : 0;
           cluster.rustle += (targetRustle - cluster.rustle) * Math.min(1, stepDt * 8);
-          const amp = 0.045 + cluster.rustle * 0.16;
-          const freq = 2.0 + cluster.rustle * 5.0;
+          if (cluster.rustle < 0.008 && !occupied) cluster.rustle = 0;
+
+          const amp = (isAram || !brushWindUniform ? 0.045 : 0) + cluster.rustle * 0.19;
+          const freq = 2.0 + cluster.rustle * 5.5;
           const targetInst = cluster.isRiver && riverBrushInst ? riverBrushInst : brushInst;
           if (cluster.isRiver && riverBrushInst) touchedRiver = true;
+          else touchedLand = true;
+
           for (let i = 0; i < cluster.blades.length; i++) {
             const b = cluster.blades[i];
             dummy.position.copy(b.pos);
             dummy.rotation.set(
-              b.baseRotX + Math.cos(elapsed * (freq * 0.8) + i * 0.4) * (amp * 0.6),
+              b.baseRotX + Math.cos(elapsed * (freq * 0.8) + i * 0.4) * (amp * 0.65),
               b.rotY,
               b.baseRotZ + Math.sin(elapsed * freq + cluster.phaseOffset + i * 0.55) * amp,
             );
@@ -2556,23 +2563,12 @@ function buildMapHandle(
             targetInst.setMatrixAt(b.index, dummy.matrix);
           }
         }
-        brushInst.instanceMatrix.needsUpdate = true;
+        if (touchedLand) brushInst.instanceMatrix.needsUpdate = true;
         if (touchedRiver && riverBrushInst) riverBrushInst.instanceMatrix.needsUpdate = true;
       }
     },
     isInsideBrush: (pos: THREE.Vector3): boolean => {
-      for (const cluster of brushClusters) {
-        if (isAram) {
-          const lp = worldToLane(pos.x, pos.z);
-          const cp = worldToLane(cluster.worldPos.x, cluster.worldPos.z);
-          if (Math.abs(lp.s - cp.s) <= 2.55 && Math.abs(lp.t - cp.t) <= 1.25) return true;
-        } else {
-          const dx = pos.x - cluster.worldPos.x;
-          const dz = pos.z - cluster.worldPos.z;
-          if (dx * dx + dz * dz <= cluster.radius * cluster.radius) return true;
-        }
-      }
-      return false;
+      return isAram ? getAramBrushIndex(pos) >= 0 : getRiftBrushIndex(pos) >= 0;
     },
   };
 }

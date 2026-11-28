@@ -157,12 +157,20 @@ export interface CombatContext {
   getAliveStructures(team: Team): CombatUnit[];
   getJungleMonsters(): CombatUnit[];
   getActivePingOrder(team: Team): ActivePingOrder | null;
+  isUnitVisibleToTeam(unit: CombatUnit, observerTeam: Team): boolean;
   dealDamage(
     attacker: CombatUnit,
     target: CombatUnit,
     rawAmount: number,
     type: DamageType,
-    opts?: { isAutoAttack?: boolean; skillTag?: string; suppressPopup?: boolean },
+    opts?: {
+      isAutoAttack?: boolean;
+      isCrit?: boolean;
+      isTurretShot?: boolean;
+      hasCustomImpactVfx?: boolean;
+      skillTag?: string;
+      suppressPopup?: boolean;
+    },
   ): { dealt: number; killed: boolean };
   spawnProjectile(spec: ProjectileSpec): void;
   getActiveProjectiles(): ActiveProjectileInfo[];

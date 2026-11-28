@@ -26,6 +26,7 @@ export interface TurretVisualHandle {
   isOfficial: boolean;
   /** 0 = intact (Base), 1 = cracked (Stage1), 2 = heavy damage (Stage2), 3 = destroyed (Rubble) */
   setDamageStage: (stage: 0 | 1 | 2 | 3) => void;
+  setHitFlash: (amount: number) => void;
 }
 
 export interface TibbersVisualHandle {
@@ -324,10 +325,15 @@ class WorldModelBankImpl {
       root.add(modelGroup);
 
       const stageNodes: THREE.Group[] = [];
+      const hitMaterials: THREE.MeshStandardMaterial[] = [];
       const templates = [baseTpl, s1Tpl ?? baseTpl, s2Tpl ?? s1Tpl ?? baseTpl, rubbleTpl ?? baseTpl];
       for (let i = 0; i < templates.length; i++) {
         const useAramOverride = aramMap && i < 3 ? aramMap : null;
-        const { group } = instantiateTemplate(templates[i], { overrideMap: useAramOverride });
+        const { group, clonedMaterials } = instantiateTemplate(templates[i], {
+          cloneMaterial: i < 3,
+          overrideMap: useAramOverride,
+        });
+        if (i < 3) hitMaterials.push(...clonedMaterials);
         group.visible = i === 0;
         modelGroup.add(group);
         stageNodes.push(group);
@@ -360,6 +366,8 @@ class WorldModelBankImpl {
       }
       root.add(crystal);
 
+      const hitColor = new THREE.Color(0xfff2cc);
+      const zeroColor = new THREE.Color(0x000000);
       let currentStage = 0;
       return {
         root,
@@ -373,6 +381,13 @@ class WorldModelBankImpl {
           }
           crystal.visible = stage < 3;
         },
+        setHitFlash: (amount: number) => {
+          const active = amount > 0.01;
+          for (const mat of hitMaterials) {
+            mat.emissive.copy(active ? hitColor : zeroColor);
+            mat.emissiveIntensity = amount * 0.72;
+          }
+        },
       };
     }
 
@@ -384,6 +399,7 @@ class WorldModelBankImpl {
       setDamageStage: (stage) => {
         if (stage === 3) proc.root.visible = false;
       },
+      setHitFlash: () => {},
     };
   }
 
@@ -409,6 +425,7 @@ class WorldModelBankImpl {
     intactGroup: THREE.Group;
     destroyedGroup: THREE.Group;
     crystal: THREE.Object3D;
+    setHitFlash: (amount: number) => void;
   } {
     const root = new THREE.Group();
     const intactGroup = new THREE.Group();
@@ -417,17 +434,25 @@ class WorldModelBankImpl {
     root.add(intactGroup, destroyedGroup);
 
     const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
+    const hitMaterials: THREE.MeshStandardMaterial[] = [];
     const tpl = glbTemplateCache.get(`./assets/world/inhibitor_${team}.glb`);
     if (tpl) {
-      const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
+      const { group, clonedMaterials } = instantiateTemplate(tpl, {
+        cloneMaterial: true,
+        castShadow: false,
+        receiveShadow: true,
+      });
+      hitMaterials.push(...clonedMaterials);
       // Official Riot Inhibitor OBJ includes a ~2.0u underground pit shaft; sink shaft cleanly beneath Rift floor
       group.scale.setScalar(1.65);
       group.position.y = -3.16;
       intactGroup.add(group);
     } else {
+      const mat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+      hitMaterials.push(mat);
       const base = new THREE.Mesh(
         new THREE.CylinderGeometry(1.7, 2.0, 1.1, 8),
-        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 }),
+        mat,
       );
       base.position.y = 0.55;
       intactGroup.add(base);
@@ -463,7 +488,21 @@ class WorldModelBankImpl {
       crystal = fallback;
     }
     intactGroup.add(crystal);
-    return { root, intactGroup, destroyedGroup, crystal };
+    const hitColor = new THREE.Color(0xfff6dd);
+    const zeroColor = new THREE.Color(0x000000);
+    return {
+      root,
+      intactGroup,
+      destroyedGroup,
+      crystal,
+      setHitFlash: (amount: number) => {
+        const active = amount > 0.01;
+        for (const mat of hitMaterials) {
+          mat.emissive.copy(active ? hitColor : zeroColor);
+          mat.emissiveIntensity = amount * 0.78;
+        }
+      },
+    };
   }
 
   /** Official Riot 3D Blue/Red Nexus Core with intact crystal crown and official destroyed crater ruins */
@@ -472,6 +511,7 @@ class WorldModelBankImpl {
     intactGroup: THREE.Group;
     destroyedGroup: THREE.Group;
     crystal: THREE.Object3D;
+    setHitFlash: (amount: number) => void;
   } {
     const root = new THREE.Group();
     const intactGroup = new THREE.Group();
@@ -480,17 +520,25 @@ class WorldModelBankImpl {
     root.add(intactGroup, destroyedGroup);
 
     const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
+    const hitMaterials: THREE.MeshStandardMaterial[] = [];
     const tpl = glbTemplateCache.get(`./assets/world/nexus_${team}.glb`);
     if (tpl) {
-      const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
+      const { group, clonedMaterials } = instantiateTemplate(tpl, {
+        cloneMaterial: true,
+        castShadow: false,
+        receiveShadow: true,
+      });
+      hitMaterials.push(...clonedMaterials);
       // Official Riot Nexus OBJ stone ring sits at y=3.5u above a deep underground shaft; seat crown flush on y=0
       group.scale.setScalar(1.65);
       group.position.y = -5.68;
       intactGroup.add(group);
     } else {
+      const mat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 });
+      hitMaterials.push(mat);
       const base = new THREE.Mesh(
         new THREE.CylinderGeometry(2.4, 2.8, 1.5, 8),
-        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 }),
+        mat,
       );
       base.position.y = 0.75;
       intactGroup.add(base);
@@ -527,7 +575,21 @@ class WorldModelBankImpl {
       crystal = fallback;
     }
     intactGroup.add(crystal);
-    return { root, intactGroup, destroyedGroup, crystal };
+    const hitColor = new THREE.Color(0xfff6dd);
+    const zeroColor = new THREE.Color(0x000000);
+    return {
+      root,
+      intactGroup,
+      destroyedGroup,
+      crystal,
+      setHitFlash: (amount: number) => {
+        const active = amount > 0.01;
+        for (const mat of hitMaterials) {
+          mat.emissive.copy(active ? hitColor : zeroColor);
+          mat.emissiveIntensity = amount * 0.78;
+        }
+      },
+    };
   }
 
   /** Official Riot 3D shattering crystal chunk (sruap_ordernexus_crystalpieces) tinted by team */

@@ -80,6 +80,7 @@ async function bootstrap(): Promise<void> {
   const selectLayer = document.getElementById('hero-select-layer')!;
   const loadingOverlay = document.getElementById('loading-overlay')!;
   const loadingBarFill = document.getElementById('loading-bar-fill')!;
+  const loadingPctLabel = document.getElementById('loading-pct-label');
   const loadingDetail = document.getElementById('loading-detail')!;
   const loadingTitle = document.getElementById('loading-title')!;
   const loadingMapIcon = document.getElementById('loading-map-icon') as HTMLImageElement | null;
@@ -241,6 +242,20 @@ async function bootstrap(): Promise<void> {
         world.verifyV230Showcase(mode),
       v240Showcase: (mode: 'mid_reference' | 'hero_run_pose' | 'outer_edge' | 'jungle_dragon') =>
         world.verifyV240Showcase(mode),
+      v250Showcase: (
+        mode:
+          | 'brush_stealth'
+          | 'top_brushes'
+          | 'turret_ring_hidden'
+          | 'turret_ring_dive_and_hit'
+          | 'turret_attacked_hitflash'
+          | 'dead_cooldowns'
+          | 'jungle_no_tether'
+          | 'minion_wall_stress'
+          | 'siege_and_scaling'
+          | 'yasuo_windwall_and_tornado'
+          | 'combat_impacts',
+      ) => world.verifyV250Showcase(mode),
       getHeroAnimDiagnostics: () => world.verifyGetHeroAnimDiagnostics(),
       previewPingWheel: (dir: import('./types/game').PingKind | null, cx?: number, cy?: number) =>
         hudManager.previewPingWheel(dir, cx, cy),
@@ -268,16 +283,9 @@ async function bootstrap(): Promise<void> {
   const updateCardLoadingBars = (pct: number) => {
     const clamped = Math.max(0, Math.min(100, Math.round(pct)));
     loadingBarFill.style.width = `${clamped}%`;
-    const fills = loadingOverlay.querySelectorAll<HTMLElement>('.wr-vs-card-prog-fill');
-    const pcts = loadingOverlay.querySelectorAll<HTMLElement>('.wr-vs-card-pct');
-    fills.forEach((el, idx) => {
-      const isMe = el.dataset.me === '1';
-      // Realistic per-player stagger while keeping local player & 100% completion exact
-      const offset = isMe || clamped >= 100 ? 0 : ((idx * 17) % 19) - 9;
-      const p = clamped >= 100 ? 100 : Math.max(8, Math.min(99, clamped + offset));
-      el.style.width = `${p}%`;
-      if (pcts[idx]) pcts[idx].textContent = `${p}%`;
-    });
+    if (loadingPctLabel) {
+      loadingPctLabel.textContent = `${clamped}%`;
+    }
   };
 
   const renderVsLoadingCards = (payload: HeroSelectStartPayload) => {
@@ -285,9 +293,8 @@ async function bootstrap(): Promise<void> {
     const reds = payload.roster.filter((r) => r.team === 'red');
     const localUid = payload.localPlayerUid ?? payload.roster.find((r) => r.isHuman)?.uid;
     const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/skills/summoner_flash.png';
-    const buildCard = (slot: HeroSelectStartPayload['roster'][number]) => {
+    const buildCard = (slot: HeroSelectStartPayload['roster'][number], slotIdx: number, teamOffset: number) => {
       const cfg = getHeroConfig(slot.heroId);
-      const role = ROLE_META[slot.role];
       const skin = cfg.skins?.find((s) => s.id === slot.skinId);
       const hasAltSkin = Boolean(skin && skin.id !== 'classic');
       const splash =
@@ -295,33 +302,36 @@ async function bootstrap(): Promise<void> {
       const isMe = slot.uid === localUid;
       const ks = KEYSTONE_BY_ID[slot.keystoneId ?? getRecommendedKeystone(slot.heroId)];
       const secIcon = getSummonerIconCandidates(slot.secondarySummoner ?? 'ignite')[0] ?? './assets/ui/skills/summoner_ignite.png';
+      const iconNum = (teamOffset + slotIdx) % 10;
+      const profileIcon = `./assets/ui/profile/icon_0${iconNum}.webp`;
+      const heroTitle = hasAltSkin && skin ? `${skin.name} ${cfg.name}` : cfg.name;
       return `
         <div class="wr-vs-card ${slot.team} ${isMe ? 'human' : ''} ${hasAltSkin ? 'has-skin' : ''}">
           <img class="wr-vs-card-splash" src="${splash}" alt="${cfg.name}" />
           <div class="wr-vs-card-scrim"></div>
-          <span class="wr-vs-role-chip"><img src="${role.iconPath}" alt="${role.label}" /></span>
-          ${hasAltSkin && skin ? `<span class="wr-vs-skin-badge" style="--skin-tint:${skin.badgeColor ?? '#f0b84b'}">${skin.name}</span>` : ''}
-          <div class="wr-vs-card-loadout">
-            <img class="wr-vs-mini-rune" src="${ks.iconPath}" alt="${ks.name}" />
-            <img class="wr-vs-mini-sum" src="${flashIcon}" alt="闪现" />
-            <img class="wr-vs-mini-sum" src="${secIcon}" alt="召唤师技能" />
-          </div>
-          <div class="wr-vs-card-foot">
-            <div class="wr-vs-card-names">
-              <strong>${hasAltSkin && skin ? `${skin.name} · ${cfg.name}` : cfg.name}</strong>
-              <small>${isMe ? `你 · ${role.label}` : slot.displayName}</small>
+          <div class="wr-vs-card-info">
+            <strong class="wr-vs-hero-title">${heroTitle}</strong>
+            <small class="wr-vs-player-name">${slot.displayName}</small>
+            <div class="wr-vs-card-bottom-row">
+              <div class="wr-vs-bottom-spells">
+                <img class="wr-vs-sum-icon" src="${flashIcon}" alt="闪现" />
+                <img class="wr-vs-sum-icon" src="${secIcon}" alt="召唤师技能" />
+              </div>
+              <div class="wr-vs-bottom-avatar">
+                <img class="wr-vs-avatar-img" src="${profileIcon}" alt="" />
+                <img class="wr-vs-avatar-ring" src="./assets/ui/client/summoner_icon_ring.png" alt="" />
+              </div>
+              <div class="wr-vs-bottom-rune">
+                <img class="wr-vs-rune-icon" src="${ks.iconPath}" alt="${ks.name}" />
+              </div>
             </div>
-            <span class="wr-vs-card-pct">12%</span>
-          </div>
-          <div class="wr-vs-card-prog" aria-label="英雄加载进度">
-            <div class="wr-vs-card-prog-fill" data-me="${isMe ? '1' : '0'}" style="width:12%"></div>
           </div>
         </div>`;
     };
-    if (loadingBlueRow) loadingBlueRow.innerHTML = blues.map(buildCard).join('');
-    if (loadingRedRow) loadingRedRow.innerHTML = reds.map(buildCard).join('');
+    if (loadingBlueRow) loadingBlueRow.innerHTML = blues.map((s, i) => buildCard(s, i, 0)).join('');
+    if (loadingRedRow) loadingRedRow.innerHTML = reds.map((s, i) => buildCard(s, i, 5)).join('');
     if (loadingMapIcon) {
-      loadingMapIcon.src = payload.mapTheme === 'mid' ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png';
+      loadingMapIcon.src = './assets/ui/client/pos_pin_me.png';
     }
     if (loadingBgImg) {
       loadingBgImg.src =
@@ -338,7 +348,7 @@ async function bootstrap(): Promise<void> {
   if (new URLSearchParams(window.location.search).get('verify') === '1') {
     const v = (window as unknown as Record<string, Record<string, unknown>>).__RIFT_VERIFY__;
     if (v) {
-      v.previewLoading = (pct = 68, customPayload?: HeroSelectStartPayload) => {
+      v.previewLoading = (pct = 17, customPayload?: HeroSelectStartPayload) => {
         if (customPayload) {
           renderVsLoadingCards(customPayload);
         } else if (lastStartPayload) {
@@ -392,7 +402,7 @@ async function bootstrap(): Promise<void> {
 
     renderVsLoadingCards(payload);
     loadingOverlay.classList.remove('hidden');
-    updateCardLoadingBars(12);
+    updateCardLoadingBars(17);
     loadingDetail.textContent =
       payload.mapTheme === 'mid' ? '正在加载 5V5 召唤师峡谷与双方 10 名英雄...' : '正在加载嚎哭深渊与英雄模型...';
 

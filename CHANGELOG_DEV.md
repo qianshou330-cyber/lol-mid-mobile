@@ -6,6 +6,97 @@
 
 ---
 
+## [v2.5.0] - 2026-11-28
+**主题：10 项全量核心修复与 1:1 官方级体验升级 —— 1:1 对齐手游载入页 + 877 株 Riot 官方 Map11 3D 草丛与双向草丛隐身 + 防御塔范围圈默认隐藏（仅进敌塔显圈）+ 3D 地形融合防小兵穿墙进野区 + 死亡期间技能正常冷却 + 防御塔真视锁敌与真实塔伤 + 炮车出兵节奏与小兵随时间成长 + 移除野怪自动连线 + 58 张官方高清 VFX 替换 1D LUT & 亚索 W 弧形 3D 风墙/3D 旋风重构 + 统一打击反馈总线（英雄/防御塔受击闪白与火花 + 35 英雄专属普攻弹道）**
+
+### 1. 1:1 Wild Rift Loading Screen & Official Summoner Icons
+- **`scripts/sync-v250-official-brushes-and-icons.py` [NEW] & `package.json` (`sync-v250-assets`) & `public/assets/local-manifest.json` (`v2.5.0`, `1,415` 项) & `public/sw.js` (`rift-moba-assets-v17`)**：
+  - 自托管 10 枚 Riot 官方召唤师头像 `public/assets/ui/profile/icon_00.webp` ~ `icon_09.webp`；
+- **`index.html` & `src/main.ts` & `src/styles/main.css`**：
+  - 移除旧版中央 VS 徽章分隔条（`.wr-vs-center-divider`），保留纯净留白间距 + 左侧边缘圆形定位徽标（`.wr-vs-side-badge`）与明亮云雾峡谷底图 `sr_parties_bg.jpg`；
+  - 10 张高瘦英雄原画卡（5 蓝上 + 5 红下，皮肤金框 + 本机玩家卡顶部金色流光与 `#e8d068` 金色玩家名），底部三段式标准信息行 `[双召唤师技能] | [圆形官方头像 + summoner_icon_ring.png] | [无框发光基石符文]`，底部全宽 3px 冰蓝加载条与右缘实时百分比 `#loading-pct-label`（`17% → 100%`）；全量适配 `1280×720`、`852×393`、`667×375`。
+
+### 2. 877 Official Riot Map11 3D Brush Tufts (37 Clusters) & Bidirectional Brush Stealth
+- **`scripts/sync-v250-official-brushes-and-icons.py` & `src/config/riftBrushData.ts` [NEW] & `src/config/riftMap.ts` & `src/assets/BattlefieldMapBuilder.ts`**：
+  - 从 Riot Patch 16.23 `Map11 base.mapgeo` 原始 `sru_brush` 网格逐株提取全部 **877 株官方草丛坐标**并聚类为 **37 处标准峡谷草丛区块**（导出 `RIFT_BRUSH_SPOTS` 与 `160×160` zlib+base64 O(1) 像素精确查询表 `getRiftBrushIndex` + `getAramBrushIndex`）；
+  - 删除程序化深绿脚垫 `padInst`，将全部 877 株官方草丛合批装配至 2 组 `InstancedMesh`（GPU 顶点风动摇曳 + O(1) 英雄进草摇动反馈），100% 精准覆盖地表烘焙阴影，零裸露黑影；
+- **`src/gameplay/GameWorld.ts` & `src/gameplay/HeroEntity.ts` & `src/gameplay/RiftAI.ts` & `src/gameplay/CombatContext.ts` & `src/ui/OverheadBarsOverlay.ts`**：
+  - 建立蓝红对称视野与草丛占用集（`teamVisionCircles` / `teamVisionBrushes` + `isUnitVisibleToTeam`），进草后敌方 AI / 小兵 / 召唤物立即脱战丢失仇恨，己方放眼或同草即刻反隐；
+  - `HeroEntity.updateStealthVisual()` 直接在现有材质上调整 `m.transparent / m.opacity = 0.46`（**严禁 `.clone()` / `needsUpdate = true`，100% 完整保留 v2.4.0 `lmesh` GPU 硬件骨骼蒙皮着色器**），头顶渲染青蓝 `草丛隐身` 状态芯片（`.oh-status-chip.stealth`）。
+
+### 3. Turret Range Ring Visibility (Option A) & True-Sight Turret Combat Rework
+- **`src/gameplay/BattlefieldManager.ts` & `src/gameplay/ProjectileSystem.ts` & `src/gameplay/GameWorld.ts`**：
+  - **防御塔攻击范围圈默认隐藏（`syncRangeRingVisibility`）**：友方防御塔范围圈始终隐藏；敌方防御塔仅在存活本地玩家踏入 `TURRET_STATS.attackRange + localPlayer.radius` 范围内或被该塔锁定时亮起（有小兵抗塔呈琥珀色，锁定玩家/无小兵呈猩红警示），走出范围立即熄灭；
+  - **防御塔索敌与真实伤害全链路修复**：
+    - 索敌半径纳入目标碰撞体积 `u.radius`；
+    - 防御塔具备官方 **True Sight 真视**（无视草丛隐身与隐身技能，进塔必锁）；
+    - 首次锁定越塔英雄时立即将开火前摇压至 `<= 0.22s`，不再发呆；
+    - 修复 `ProjectileSystem.ts` L520 缺失 `blockedByWindWall !== false` 判断导致敌方炮弹被亚索风墙吞掉的缺陷；
+    - 炮弹由塔尖 `y = 5.15` 精确俯冲至目标中心 `y = 1.15`，按一塔/二塔/高地门牙分层基础伤害（`185 / 215 / 245`）+ `30%` 护甲穿透 + 递增连击加成，完整护盾吸收时弹出 `护盾 -xxx` 提示。
+
+### 4. 3D-Mapgeo-Fused Sealed NavGrid, 4-Layer Anti-Wall Minions & Siege/Time-Scaling Curve
+- **`src/config/riftNavData.ts` & `src/config/riftNavGrid.ts` & `src/config/riftMap.ts` & `src/gameplay/BattlefieldManager.ts`**：
+  - 融合 Riot `Map11 base.mapgeo` 3D 岩壁投影与 `r = 0.95u` 草丛内腔雕刻重建 `160×160` 封闭 NavGrid & SDF（`16,013/25,600` 可通行格，封堵全部 3,040 处旧岩壁渗漏点）；新增 `hasRiftLineOfSight()` 与 `getDistanceToSpecificLane()`；
+  - 实装小兵 4 层防穿墙/防进野区护栏：分路脱战牵引阈值（`> 7.4u` 强制折返兵线）、墙体视线遮挡检测（隔墙绝不追击野区目标）、兵线走廊索敌约束（`<= 7.8u`）、墙面切向转向与 `separateMinions(ctx)` 分离推挤后二次合法性回夹；
+- **`src/config/constants.ts` & `src/gameplay/BattlefieldManager.ts`**：
+  - 新增 `shouldWaveSpawnSiege(waveNumber, elapsedSec)`：第 1~2 波无炮车，`1:30–7:00` 每 3 波 1 辆，`7:00–12:00` 每 2 波 1 辆，`12:00+` 每波必出炮车；
+  - 新增 `getMinionScaledStats(kind, elapsedSec)`：从 `2:00` 起每 `90s` 提升 1 阶（最高 12 阶）同步成长血量、攻击与双抗，`10:00+` 全兵线移速 `+12%`。
+
+### 5. Official VFX Replacement (58 Textures), 1:1 Yasuo W Wind Wall + 3D Tornado & Unified Combat Impact Bus
+- **`scripts/sync-v250-official-brushes-and-icons.py` & `public/assets/vfx/*/*.webp` & `src/assets/VfxTextureBank.ts`**：
+  - 全面替换 52 张误抓取的 1D LUT 渐变条纹与 6 张新增通用/风墙贴图（共 58 张官版高清 WebP：`common/hit_{phys,magic,turret}.webp`、`yasuo/windwall_{main,dust,crack,block}.webp` 等，滚动画布贴图启用 `THREE.RepeatWrapping`）；
+- **`src/gameplay/ProjectileSystem.ts` & `src/heroes/skillExecutors.ts`**：
+  - **亚索 W「风之障壁」1:1 重构**：双层曲面 3D `CylinderGeometry` 弧形气墙 + UV 高速向上滚动 `windwall_main.webp / windwall_dust.webp` + `NormalBlending` 地面裂隙 `windwall_crack.webp`（底层辅以青光溢流）+ `0.28s` 由 `0.6u → 3.4u` 向前推展 + 宽胶囊段防漏穿透判定 + 挡弹爆发 `windwall_block.webp` 与 `风墙格挡!` 飘字；同步将亚索 Q3 升级为旋转 3D 锥形龙卷风；
+- **`src/engine/VFXManager.ts` & `src/assets/WorldModelBank.ts` & `src/gameplay/HeroEntity.ts` & `src/gameplay/GameWorld.ts` & `src/heroes/{skillExecutors,executors/*}.ts`**：
+  - 新增统一战斗打击反馈总线 `VFXManager.spawnCombatImpact()`，接入 `GameWorld.dealDamage()`（按物伤/法伤/真伤/暴击/塔伤区分官方火花与冲击波，并对高频 DoT 做 `90ms` 单目标防刷屏节流）；
+  - 为 `TurretEntity`、`CoreStructureEntity`（水晶/高地水晶）与 `HeroEntity` 实装高辨识度受击闪白（`TurretVisualHandle.setHitFlash()` / 英雄 `0.09s` / `0.55` 发光强度）；
+  - 为全部 13 位远程及近战英雄配置专属普攻弹道与命中贴图，彻底清除跨英雄借用 `yasuo/weapon_trail.webp` 与 `yasuo/r_blast.webp`。
+
+### Root-Cause Bug Fixes
+1. **阵亡倒计时期间所有技能、附魔与基石符文冷却完全冻结**：
+   - **Root Cause**：`HeroEntity.update()` 在推进 `cooldowns` / `recasts` / `enchantCooldown` / `electrocuteCd` / `graspCd` 之前先执行了 `if (!this.alive) return;`。
+   - **Fix**：将所有技能与符文/附魔冷却递减移至 `if (!this.alive)` 早退判断之前。
+2. **进入野区靠近野怪时人物与野怪之间自动拉出一根细线**：
+   - **Root Cause**：`GameWorld.ts` 即使未手动锁敌，也把自动普攻候选野怪传入了 `vfx.updateTargetAimLine()`。
+   - **Fix**：仅当玩家显式点选敌方英雄锁敌头像（`lockedTargetUid` 指向敌方英雄）时才绘制锁敌指示线；靠近野怪或小兵绝不拉线。
+3. **小兵被野区边缘英雄拉仇恨后直接穿墙钻进野区**：
+   - **Root Cause**：旧 NavGrid 未与 Map11 3D 岩壁融合，且小兵追击目标未检测墙体视线与偏离兵线距离，`separateMinions()` 相互挤压后未回夹。
+   - **Fix**：3D 岩壁融合 NavGrid + 4 层小兵护栏 + `separateMinions(ctx)` 二次回夹。
+4. **敌方进塔不打或炮弹打到英雄无伤害**：
+   - **Root Cause**：索敌未计入 `u.radius`、缺真视、初始攻速间隔过长、且 `ProjectileSystem.ts` L520 缺少 `blockedByWindWall !== false` 导致炮弹被风墙误挡、且炮弹高度停留在 `y=5.15`。
+   - **Fix**：补齐真视、碰撞体积半径、缩短首枪前摇、放行不可被风墙格挡弹道并启用高空俯冲落点。
+
+### Verification & Test Screenshots (`verify_v250_all10_fixes.mjs`)
+- **Build & Static Audit**：`tsc --noEmit && vite build` 零报错；`DIST_ABS_ASSET_LEAKS: 0`；1D 色彩 LUT 残留 `0`；
+- **Headless Chrome CDP 全 10 项断言 100% PASS（`0` HTTP Error、`0` Console Error）**：
+  - **Item 1（1:1 载入页）**：`1280×720` / `852×393` / `667×375` 三端 `cardCount: 10`、`overlaps: []`、`clipped: []`、`brokenImgs: []`（62 张图全加载）、`profileIconCount: 10`、`ringCount: 10`、`centerDividers: 0`、`pctLabel: "17%"`；
+  - **Item 2（877 株草丛+双向隐身）**：`clusterCount: 37`、`inBrush: true`、`brushConcealedFromEnemy: true`、`visibleToRed: false`、`enemyHiddenInBrush: true`、`enemyRevealedByWard: true`、`stealthChipText: "草丛隐身"`、`hasSkinCompile: true`（GPU 蒙皮零破坏）；
+  - **Item 3 & 6（塔圈隐藏 + 真视塔伤）**：己方/中路塔圈可见数均 `0`；进敌塔瞬间显红圈（`ringVisibleInside: true`）、真视穿透隐身与风墙造成 `151` 真实塔伤并触发英雄受击闪白（`0.09s`），离塔立即灭圈（`ringVisibleAfterLeaving: false`）；
+  - **Item 4（小兵防穿墙压测）**：`peakMinions: 24`、`minSdf: 1.11`、`maxOffLane: 1.43`、`wallViolations: 0`；
+  - **Item 5（死亡冷却）**：阵亡推进 `3.0s` 后 `Q/W/E/R/enchant/electrocute/grasp` 全部精确递减 `3.00s`；
+  - **Item 7（炮车与成长）**：`w1/w2=false`、`w3/w6=true`、`w15=false, w16=true`、`w25/w26=true`；近战兵血量 `465→513→609→801`、10:00+ 移速 `3.4→3.81`（+12%）；
+  - **Item 8（无野怪细线）**：`aimLineNearMonster: false`、`aimLineHeroLocked: true`；
+  - **Item 9（亚索 W 风墙 + 3D 旋风）**：推展 `0.60u → 3.40u`，连挡 3 发技能 `hitsThroughWall: 0`、`hp: 620 → 620`；
+  - **Item 10（统一打击反馈）**：敌方英雄受击闪白 `0.09s`、防御塔受击闪白 `1.0` + 碎石火花与暴击特效全部验证通过。
+
+| 1:1 对齐手游载入页（桌面 `1280×720`：去中线 VS、10 张高清皮肤卡、官方圆形头像+金环、底部冰蓝进度条与 `17%`） | 1:1 对齐手游载入页（手机横屏 `852×393`：全屏零裁剪、零重叠、本机玩家金色高亮名字） |
+| :---: | :---: |
+| ![1比1手游载入页桌面端](./docs/releases/v2.5.0/01_loading_1to1_desktop.jpg) | ![1比1手游载入页手机横屏852](./docs/releases/v2.5.0/02_loading_1to1_mobile_852.jpg) |
+
+| 877 株 Riot 官方 3D 草丛 + 双向草丛隐身实测（亚索半透隐匿 + 头顶青蓝「草丛隐身」芯片，草外盖伦完全无视野） | 上路经典三连官图 3D 草丛实拍（100% 精准覆盖地表阴影、随风自然摇摆，彻底告别黑色空影） |
+| :---: | :---: |
+| ![官方3D草丛与双向草丛隐身实测](./docs/releases/v2.5.0/03_official_brush_stealth_mid.jpg) | ![上路三连官方3D草丛实拍](./docs/releases/v2.5.0/04_top_lane_official_brushes.jpg) |
+
+| 防御塔范围圈智能显现 + 真视锁敌与真实塔伤实测（进敌塔瞬间亮红圈 + 激光锁敌 + 俯冲塔弹 + 151 点真实塔伤与受击闪白） | 野区零自动细线实测（贴近蓝 Buff 苍蓝魔像绝不拉出烦人细线，且周边野区草丛全部换装官方 3D 草丛） |
+| :---: | :---: |
+| ![敌方防御塔进圈显红圈与真实塔伤](./docs/releases/v2.5.0/05_turret_dive_ring_and_damage.jpg) | ![野区贴近蓝Buff零自动细线](./docs/releases/v2.5.0/06_jungle_zero_tether.jpg) |
+
+| 亚索 W「风之障壁」1:1 重构 + Q3 3D 龙卷风（曲面流动风幕 + 地面裂隙 + 向前推展 + 连挡 3 发技能「风墙格挡!」） | 统一战斗打击反馈总线实测（暴击 123!! 斩击星芒 + 法伤/真伤官方火花 + 英雄受击瞬间高亮闪白） |
+| :---: | :---: |
+| ![亚索W曲面3D风墙格挡与3D龙卷风](./docs/releases/v2.5.0/07_yasuo_windwall_3d_tornado.jpg) | ![统一战斗打击反馈与英雄受击闪白](./docs/releases/v2.5.0/08_unified_combat_impacts.jpg) |
+
+---
+
 ## [v2.4.0] - 2026-11-28
 **主题：P0 紧急修复局内英雄仅阴影动本体僵直 Bug + 真·Riot Patch 16.23 官方 3D 召唤师峡谷全图 `Map11 base.mapgeo`（87 张官方手绘区块贴图 · 17 视锥分块 · 6 张 RGBA WebP 图集）实装 + 1:1 对齐参考图手机横屏极简 HUD + 官方方格被动/符文/装备/Buff 图标栏**
 

@@ -25,12 +25,15 @@ import {
   SUMMONER_SMITE_RANGE,
   TURRET_BACKDOOR_DR,
   TURRET_PLATE_GOLD,
+  TURRET_STATS,
   WARD_COOLDOWN_SEC,
   WARD_PLACE_RANGE,
+  getMinionScaledStats,
   getRespawnDuration,
   getSmiteHeroDamage,
   getSmiteMonsterDamage,
   laneToWorld,
+  shouldWaveSpawnSiege,
   worldToLane,
   xpForNextLevel,
 } from '../config/constants';
@@ -47,6 +50,8 @@ import {
   RIFT_LANE_CLASH_CENTER,
   RIFT_PLANT_SPOTS,
   clampToRiftArena,
+  getAramBrushIndex,
+  getDistanceToSpecificLane,
   getMinDistanceToMinionLanes,
   getRiftBrushIndex,
   getRiftHeroSpawn,
@@ -248,6 +253,9 @@ export class GameWorld implements CombatContext {
   private pingSeq = 1;
   private activeTeamPing: Record<Team, ActivePingOrder | null> = { blue: null, red: null };
   private cachedVisionCircles: MinimapVisionCircle[] = [];
+  private readonly teamVisionCircles: Record<Team, MinimapVisionCircle[]> = { blue: [], red: [] };
+  private readonly teamVisionBrushes: Record<Team, Set<number>> = { blue: new Set(), red: new Set() };
+  private readonly lastImpactVfxAt = new Map<string, number>();
 
   // Dual-perspective & Multiplayer (Offline / Host / Guest) state
   public netRole: 'offline' | 'host' | 'guest' = 'offline';
@@ -1877,124 +1885,176 @@ export class GameWorld implements CombatContext {
     }
   }
 
-  /** Computes Wild Rift Fog of War, Brush Stealth hiding, Scuttle Shrine speed, & Baron minion empower for localTeam */
+  /** Computes symmetric Blue & Red Fog of War, Brush Stealth concealment (Rift 37 patches + ARAM 4), & Baron empower */
   private updateFogAndVision(): void {
-    const vc = this.cachedVisionCircles;
-    vc.length = 0;
+    const blueVc = this.teamVisionCircles.blue;
+    const redVc = this.teamVisionCircles.red;
+    blueVc.length = 0;
+    redVc.length = 0;
+    const blueBrushes = this.teamVisionBrushes.blue;
+    const redBrushes = this.teamVisionBrushes.red;
+    blueBrushes.clear();
+    redBrushes.clear();
 
-    if (this.currentTheme !== 'mid') {
-      for (const h of this.heroes) h.fogHidden = false;
-      if (this.battlefield) {
-        for (const m of this.battlefield.minions) {
-          m.fogHidden = false;
-          m.baronEmpowered = false;
-        }
-      }
-      return;
-    }
-
-    const viewerTeam = this.localTeam;
-    const viewerBrushSet = new Set<number>();
+    const isRift = this.currentTheme === 'mid';
     const baronHeroesBlue: HeroEntity[] = [];
     const baronHeroesRed: HeroEntity[] = [];
 
     for (let i = 0; i < this.heroes.length; i++) {
       const h = this.heroes[i];
       if (!h.alive) continue;
-      if (h.baronBuffTimer > 0) {
+      if (isRift && h.baronBuffTimer > 0) {
         if (h.team === 'blue') baronHeroesBlue.push(h);
         else baronHeroesRed.push(h);
       }
-      if (this.jungle.isPointInAlliedShrine(h.team, h.position)) {
+      if (isRift && this.jungle.isPointInAlliedShrine(h.team, h.position)) {
         h.shrineSpeedTimer = Math.max(h.shrineSpeedTimer, 1.5);
       }
-      if (h.team === viewerTeam) {
-        vc.push({ x: h.position.x, z: h.position.z, radius: HERO_VISION_RADIUS });
-        if (h.inBrushIndex >= 0) viewerBrushSet.add(h.inBrushIndex);
-      }
+      const vc = h.team === 'blue' ? blueVc : redVc;
+      const bSet = h.team === 'blue' ? blueBrushes : redBrushes;
+      vc.push({ x: h.position.x, z: h.position.z, radius: HERO_VISION_RADIUS });
+      const bIdx = isRift ? getRiftBrushIndex(h.position) : getAramBrushIndex(h.position);
+      if (bIdx >= 0) bSet.add(bIdx);
     }
 
     if (this.battlefield) {
       for (const s of this.battlefield.getAllStructures()) {
-        if (s.alive && s.team === viewerTeam) {
-          vc.push({ x: s.position.x, z: s.position.z, radius: STRUCTURE_VISION_RADIUS });
-        }
+        if (!s.alive) continue;
+        const vc = s.team === 'blue' ? blueVc : redVc;
+        vc.push({ x: s.position.x, z: s.position.z, radius: STRUCTURE_VISION_RADIUS });
       }
       for (const m of this.battlefield.minions) {
         if (!m.alive) continue;
-        if (m.team === viewerTeam) {
-          vc.push({ x: m.position.x, z: m.position.z, radius: MINION_VISION_RADIUS });
-        }
-        const baronList = m.team === 'blue' ? baronHeroesBlue : baronHeroesRed;
-        let emp = false;
-        for (let k = 0; k < baronList.length; k++) {
-          if (baronList[k].position.distanceTo(m.position) <= 13.5) {
-            emp = true;
-            break;
+        const vc = m.team === 'blue' ? blueVc : redVc;
+        const bSet = m.team === 'blue' ? blueBrushes : redBrushes;
+        vc.push({ x: m.position.x, z: m.position.z, radius: MINION_VISION_RADIUS });
+        const bIdx = isRift ? getRiftBrushIndex(m.position) : getAramBrushIndex(m.position);
+        if (bIdx >= 0) bSet.add(bIdx);
+
+        if (isRift) {
+          const baronList = m.team === 'blue' ? baronHeroesBlue : baronHeroesRed;
+          let emp = false;
+          for (let k = 0; k < baronList.length; k++) {
+            if (baronList[k].position.distanceTo(m.position) <= 13.5) {
+              emp = true;
+              break;
+            }
           }
+          m.baronEmpowered = emp;
+        } else {
+          m.baronEmpowered = false;
         }
-        m.baronEmpowered = emp;
+      }
+      for (const sm of this.battlefield.summons) {
+        if (!sm.alive) continue;
+        const vc = sm.team === 'blue' ? blueVc : redVc;
+        const bSet = sm.team === 'blue' ? blueBrushes : redBrushes;
+        vc.push({ x: sm.position.x, z: sm.position.z, radius: MINION_VISION_RADIUS });
+        const bIdx = isRift ? getRiftBrushIndex(sm.position) : getAramBrushIndex(sm.position);
+        if (bIdx >= 0) bSet.add(bIdx);
       }
     }
 
-    // Add placed viewerTeam Stealth Wards & Scuttle Shrines (+ detect warded brushes!)
-    this.jungle.collectTeamVisionCircles(viewerTeam, vc);
+    if (isRift) {
+      this.jungle.collectTeamVisionCircles('blue', blueVc);
+      this.jungle.collectTeamVisionCircles('red', redVc);
+      for (const w of this.jungle.wards) {
+        const bIdx = getRiftBrushIndex(w.position);
+        if (bIdx >= 0) {
+          (w.team === 'blue' ? blueBrushes : redBrushes).add(bIdx);
+        }
+      }
+    }
+
     for (let i = 0; i < this.tempVisionReveals.length; i++) {
       const vr = this.tempVisionReveals[i];
-      if (vr.team === viewerTeam) {
-        vc.push({ x: vr.x, z: vr.z, radius: vr.radius });
-      }
-    }
-    for (const w of this.jungle.wards) {
-      if (w.team !== viewerTeam) continue;
-      const bIdx = getRiftBrushIndex(w.position);
-      if (bIdx >= 0) viewerBrushSet.add(bIdx);
+      const vc = vr.team === 'blue' ? blueVc : redVc;
+      const bSet = vr.team === 'blue' ? blueBrushes : redBrushes;
+      vc.push({ x: vr.x, z: vr.z, radius: vr.radius });
+      const vrPos = new THREE.Vector3(vr.x, 0, vr.z);
+      const bIdx = isRift ? getRiftBrushIndex(vrPos) : getAramBrushIndex(vrPos);
+      if (bIdx >= 0) bSet.add(bIdx);
     }
 
-    const inViewerVision = (x: number, z: number): boolean => {
+    // Mirror localTeam vision circles into cachedVisionCircles for minimap Fog of War rendering
+    const viewerTeam = this.localTeam;
+    const localSrc = this.teamVisionCircles[viewerTeam];
+    this.cachedVisionCircles.length = 0;
+    if (isRift) {
+      for (let i = 0; i < localSrc.length; i++) {
+        this.cachedVisionCircles.push(localSrc[i]);
+      }
+    }
+
+    // Update symmetric brush concealment flags & local viewer Fog-of-War hiding
+    for (let i = 0; i < this.heroes.length; i++) {
+      const h = this.heroes[i];
+      const enemyTeam: Team = h.team === 'blue' ? 'red' : 'blue';
+      h.brushConcealedFromEnemy = h.alive && h.inBrushIndex >= 0 && !this.isUnitVisibleToTeam(h, enemyTeam);
+
+      if (h.team === viewerTeam) {
+        h.fogHidden = false;
+      } else if (!h.alive) {
+        h.fogHidden = true;
+      } else {
+        h.fogHidden = !this.isUnitVisibleToTeam(h, viewerTeam);
+      }
+    }
+
+    if (this.battlefield) {
+      for (const m of this.battlefield.minions) {
+        if (m.team === viewerTeam || !isRift) {
+          m.fogHidden = false;
+        } else {
+          m.fogHidden = !this.isUnitVisibleToTeam(m, viewerTeam);
+        }
+      }
+    }
+  }
+
+  /** Symmetric Blue/Red visibility query (Vision Circles + Brush Stealth + Turret True Sight + 1.5s Attack Reveal) */
+  public isUnitVisibleToTeam(unit: CombatUnit, observerTeam: Team): boolean {
+    if (!unit.alive) return false;
+    if (unit.team === observerTeam || unit.isNeutral) return true;
+
+    const inTurretTrueSight = (): boolean => {
+      if (!this.battlefield) return false;
+      for (let i = 0; i < this.battlefield.turrets.length; i++) {
+        const t = this.battlefield.turrets[i];
+        if (!t.alive || t.team !== observerTeam) continue;
+        if (unit.position.distanceTo(t.position) <= TURRET_STATS.attackRange + unit.radius) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const inVisionCircle = (): boolean => {
+      const vc = this.teamVisionCircles[observerTeam];
       for (let i = 0; i < vc.length; i++) {
         const c = vc[i];
-        const dx = x - c.x;
-        const dz = z - c.z;
+        const dx = unit.position.x - c.x;
+        const dz = unit.position.z - c.z;
         if (dx * dx + dz * dz <= c.radius * c.radius) return true;
       }
       return false;
     };
 
-    // Hide enemy heroes outside viewerTeam vision OR concealed inside an unwarded stealth brush!
-    for (let i = 0; i < this.heroes.length; i++) {
-      const h = this.heroes[i];
-      if (h.team === viewerTeam) {
-        h.fogHidden = false;
-        continue;
+    if (unit instanceof HeroEntity) {
+      if (unit.isStealthed()) {
+        return inTurretTrueSight();
       }
-      if (!h.alive) {
-        h.fogHidden = true;
-        continue;
+      if (unit.brushRevealTimer > 0) return true;
+      if (inTurretTrueSight()) return true;
+      if (this.currentTheme === 'mid' && !inVisionCircle()) return false;
+      if (unit.inBrushIndex >= 0 && !this.teamVisionBrushes[observerTeam].has(unit.inBrushIndex)) {
+        return false;
       }
-      if (h.brushRevealTimer > 0) {
-        h.fogHidden = false;
-        continue;
-      }
-      const spottedByCircle = inViewerVision(h.position.x, h.position.z);
-      if (!spottedByCircle) {
-        h.fogHidden = true;
-      } else if (h.inBrushIndex >= 0 && !viewerBrushSet.has(h.inBrushIndex)) {
-        h.fogHidden = true;
-      } else {
-        h.fogHidden = false;
-      }
+      return true;
     }
 
-    if (this.battlefield) {
-      for (const m of this.battlefield.minions) {
-        if (m.team === viewerTeam) {
-          m.fogHidden = false;
-        } else {
-          m.fogHidden = !inViewerVision(m.position.x, m.position.z);
-        }
-      }
-    }
+    if (this.currentTheme !== 'mid') return true;
+    return inVisionCircle();
   }
 
   public update(rawDt: number): void {
@@ -2199,7 +2259,7 @@ export class GameWorld implements CombatContext {
       }
 
       this.jungle.update(dt, this.elapsedSec, this);
-      this.battlefield.update(dt, this);
+      this.battlefield.update(dt, this, this.elapsedSec);
       this.updateFountainLasers(dt);
       if (this.currentTheme === 'aram') {
         this.updateAramHealthRelics(dt);
@@ -2218,15 +2278,23 @@ export class GameWorld implements CombatContext {
       this.updatePersistentZonesAndChannels(dt);
       this.updateLaneGuidance(dt);
 
-      const locked = this.findSmartTarget(
-        this.playerHero,
-        Math.max(this.playerHero.getEffectiveAttackRange() + 3.5, 9),
-        this.holdingAutoAttack ? this.holdingAttackMode : 'hero',
-      );
+      const explicitHeroLock = this.lockedTargetUid
+        ? this.heroes.find((h) => h.uid === this.lockedTargetUid && h.alive && !h.fogHidden && !h.isStealthed()) ?? null
+        : null;
+      const locked =
+        explicitHeroLock ??
+        this.findSmartTarget(
+          this.playerHero,
+          Math.max(this.playerHero.getEffectiveAttackRange() + 3.5, 9),
+          this.holdingAutoAttack ? this.holdingAttackMode : 'hero',
+        );
+      // v2.5.0 Item #8: NEVER draw an unsolicited tether line when passing neutral jungle monsters or lane minions!
+      // Only show the orange aim tether line when the player has explicitly portrait-locked an enemy champion.
+      const showTetherLine = Boolean(explicitHeroLock && locked === explicitHeroLock && this.playerHero.alive);
       this.vfx.setTargetLockRing(
         locked ? locked.position : null,
         locked?.radius ?? 0.8,
-        locked && this.playerHero.alive ? this.playerHero.position : null,
+        showTetherLine ? this.playerHero.position : null,
       );
 
       if (this.activeAimSlot || this.activeSummonerSlot) {
@@ -2855,7 +2923,14 @@ export class GameWorld implements CombatContext {
     target: CombatUnit,
     rawAmount: number,
     type: DamageType,
-    opts?: { isAutoAttack?: boolean; skillTag?: string; suppressPopup?: boolean },
+    opts?: {
+      isAutoAttack?: boolean;
+      isCrit?: boolean;
+      isTurretShot?: boolean;
+      hasCustomImpactVfx?: boolean;
+      skillTag?: string;
+      suppressPopup?: boolean;
+    },
   ): { dealt: number; killed: boolean } {
     if (!target.alive || target.isUntargetable() || !Number.isFinite(rawAmount) || rawAmount <= 0) {
       return { dealt: 0, killed: false };
@@ -2881,17 +2956,24 @@ export class GameWorld implements CombatContext {
       return { dealt: 0, killed: false };
     }
 
+    const isTurretDmg = Boolean(opts?.isTurretShot || attacker.kind === 'turret');
     let mult = 1;
     const armorPen = attacker instanceof HeroEntity ? attacker.getArmorPen() : 0;
     const magicPen = attacker instanceof HeroEntity ? attacker.getMagicPen() : 0;
-    if (type === 'physical') mult = 100 / (100 + Math.max(0, target.armor - armorPen));
-    else if (type === 'magic') mult = 100 / (100 + Math.max(0, target.magicResist - magicPen));
+    if (type === 'physical') {
+      const effArmor = isTurretDmg
+        ? Math.max(0, target.armor * (1 - TURRET_STATS.armorPenRatio))
+        : Math.max(0, target.armor - armorPen);
+      mult = 100 / (100 + effArmor);
+    } else if (type === 'magic') {
+      mult = 100 / (100 + Math.max(0, target.magicResist - magicPen));
+    }
 
     // Wild Rift Critical Strike roll on hero auto-attacks against non-structures!
-    let isAutoCrit = false;
+    let isAutoCrit = Boolean(opts?.isCrit);
     if (opts?.isAutoAttack && attacker instanceof HeroEntity && !isStructureKind(target.kind)) {
       const critChance = attacker.getCritChance();
-      if (critChance > 0 && Math.random() < critChance) {
+      if (!isAutoCrit && critChance > 0 && Math.random() < critChance) {
         isAutoCrit = true;
         rawAmount *= attacker.getCritDamageMultiplier();
         if (attacker === this.playerHero || this.isNearCamera(target.position, 32)) {
@@ -2905,7 +2987,8 @@ export class GameWorld implements CombatContext {
     }
 
     // Wild Rift Backdoor Protection: 66% damage reduction when attacking structure without nearby minions!
-    if (isStructureKind(target.kind) && this.battlefield?.hasBackdoorProtection(target)) {
+    const hasBackdoorDr = isStructureKind(target.kind) && Boolean(this.battlefield?.hasBackdoorProtection(target));
+    if (hasBackdoorDr) {
       mult *= 1 - TURRET_BACKDOOR_DR;
       if (
         (target instanceof TurretEntity || target instanceof CoreStructureEntity) &&
@@ -3003,6 +3086,7 @@ export class GameWorld implements CombatContext {
       target.marks.zed_r.data.accum += finalDmg;
     }
 
+    let absorbedByShield = 0;
     if (target instanceof HeroEntity) {
       target.cancelRecall();
       if (attacker instanceof HeroEntity && attacker.team !== target.team) {
@@ -3034,7 +3118,11 @@ export class GameWorld implements CombatContext {
           this.vfx.spawnPopup(target.position, `法力屏障 +${barrier}`, 'status');
         }
       }
+      const preShield = finalDmg;
       finalDmg = target.absorbShield(finalDmg);
+      absorbedByShield = Math.max(0, preShield - finalDmg);
+    } else if (target instanceof TurretEntity || target instanceof CoreStructureEntity) {
+      target.triggerHitFlash();
     } else if (target instanceof MinionEntity) {
       target.triggerHitFlash();
     } else if (target instanceof JungleMonsterEntity) {
@@ -3186,8 +3274,54 @@ export class GameWorld implements CombatContext {
     }
 
     target.hp = Math.max(0, target.hp - finalDmg);
-    if (finalDmg > 0 && target instanceof HeroEntity && this.isNearCamera(target.position, 42)) {
+    if ((finalDmg > 0 || absorbedByShield > 0) && target instanceof HeroEntity && this.isNearCamera(target.position, 42)) {
       target.triggerHitFlash();
+    }
+
+    // v2.5.0 Item #10: Unified Combat Impact Feedback Bus (Heroes / Turrets / Structures / All 35 Hero Skills)
+    if ((finalDmg > 0 || absorbedByShield > 0) && this.isNearCamera(target.position, 42)) {
+      const nowMs = performance.now();
+      const lastMs = this.lastImpactVfxAt.get(target.uid) ?? 0;
+      if (isTurretDmg) {
+        this.lastImpactVfxAt.set(target.uid, nowMs);
+        this.vfx.spawnCombatImpact(target.position, 'turret_hit', {
+          color: attacker.team === 'blue' ? 0x38bdf8 : 0xff453a,
+          targetRadius: target.radius,
+        });
+        this.playSfx('skill_impact', undefined, target.position);
+      } else if (isStructureKind(target.kind)) {
+        if (nowMs - lastMs >= 75 || attacker.kind === 'hero') {
+          this.lastImpactVfxAt.set(target.uid, nowMs);
+          this.vfx.spawnCombatImpact(target.position, hasBackdoorDr ? 'structure_shielded' : 'structure_hit', {
+            targetRadius: target.radius,
+          });
+          if (attacker.kind === 'hero') {
+            this.playSfx('skill_impact', undefined, target.position);
+          }
+        }
+      } else if (opts?.isAutoAttack) {
+        if (isAutoCrit) {
+          this.lastImpactVfxAt.set(target.uid, nowMs);
+          this.vfx.spawnCombatImpact(target.position, 'crit', { targetRadius: target.radius });
+        } else if (attacker instanceof HeroEntity && nowMs - lastMs >= 75) {
+          this.lastImpactVfxAt.set(target.uid, nowMs);
+          this.vfx.spawnCombatImpact(
+            target.position,
+            attacker.config.stats.isRanged ? 'aa_ranged' : 'aa_melee',
+            {
+              color: attacker.config.stats.projectileColor ?? (attacker.config.stats.isRanged ? 0xbae6fd : 0xfde68a),
+              targetRadius: target.radius,
+            },
+          );
+        }
+      } else if (!opts?.hasCustomImpactVfx && attacker.kind === 'hero' && nowMs - lastMs >= 90) {
+        this.lastImpactVfxAt.set(target.uid, nowMs);
+        const impactKind = type === 'true' ? 'skill_true' : type === 'magic' ? 'skill_magic' : 'skill_phys';
+        this.vfx.spawnCombatImpact(target.position, impactKind, { targetRadius: target.radius });
+        if (!opts?.suppressPopup) {
+          this.playSfx('skill_impact', undefined, target.position);
+        }
+      }
     }
 
     // Elder Dragon Aspect of the Dragon: Golden Burn + 15% HP Threshold Execute Beam!
@@ -3239,11 +3373,15 @@ export class GameWorld implements CombatContext {
       }
     }
 
-    if (!opts?.suppressPopup && finalDmg > 0) {
-      const isHeavyCrit =
-        isAutoCrit || finalDmg >= 150 || (type === 'true' && finalDmg >= 85) || opts?.skillTag === 'R' || opts?.skillTag === 'Q';
-      const label = isAutoCrit ? `暴击 ${finalDmg}!` : `${finalDmg}`;
-      this.vfx.spawnPopup(target.position, label, isAutoCrit ? 'gold' : type, isAutoCrit || (isHeavyCrit && finalDmg >= 90));
+    if (!opts?.suppressPopup) {
+      if (finalDmg > 0) {
+        const isHeavyCrit =
+          isAutoCrit || finalDmg >= 150 || (type === 'true' && finalDmg >= 85) || opts?.skillTag === 'R' || opts?.skillTag === 'Q';
+        const label = isAutoCrit ? `暴击 ${finalDmg}!` : `${finalDmg}`;
+        this.vfx.spawnPopup(target.position, label, isAutoCrit ? 'gold' : type, isAutoCrit || (isHeavyCrit && finalDmg >= 90));
+      } else if (absorbedByShield > 0 && this.isNearCamera(target.position, 40)) {
+        this.vfx.spawnPopup(target.position, `护盾 -${absorbedByShield}`, 'status');
+      }
     }
 
     let killed = false;
@@ -5305,7 +5443,7 @@ export class GameWorld implements CombatContext {
       for (const t of this.battlefield.turrets) {
         const near = this.isNearCamera(t.position, 36);
         t.root.visible = near;
-        t.rangeRing.visible = t.alive && near;
+        t.syncRangeRingVisibility(this.playerHero, this, near);
       }
       for (const c of this.battlefield.coreStructures) {
         c.root.visible = this.isNearCamera(c.position, 36);
@@ -5797,6 +5935,550 @@ export class GameWorld implements CombatContext {
     return { ok: true, mode, ...this.verifyPeekUv(0.64, 0.67) };
   }
 
+  public verifyV250Showcase(
+    mode:
+      | 'brush_stealth'
+      | 'top_brushes'
+      | 'turret_ring_hidden'
+      | 'turret_ring_dive_and_hit'
+      | 'turret_attacked_hitflash'
+      | 'dead_cooldowns'
+      | 'jungle_no_tether'
+      | 'minion_wall_stress'
+      | 'siege_and_scaling'
+      | 'yasuo_windwall_and_tornado'
+      | 'combat_impacts',
+  ): Record<string, unknown> {
+    const p = this.playerHero;
+    if (!p || !this.battlefield) return { ok: false, reason: 'no_world' };
+    this.laneGuideActive = false;
+    this.disposeLaneGuidanceVisual();
+    this.setPlayerMove(0, 0);
+    this.lockedTargetUid = null;
+    this.holdingAutoAttack = false;
+
+    if (mode === 'brush_stealth') {
+      // Cluster 13: Mid-North River Banana Brush (-13.56, -11.61)
+      p.alive = true;
+      p.hp = p.maxHp;
+      p.brushRevealTimer = 0;
+      p.position.set(-13.56, 0, -11.61);
+      p.root.position.copy(p.position);
+      // Keep all red heroes / minions outside this brush so player is genuinely concealed!
+      for (const h of this.heroes) {
+        if (h.team !== p.team) {
+          h.position.set(16.0, 0, -16.0);
+          h.root.position.copy(h.position);
+        }
+      }
+      const nearRed = this.heroes.find((h) => h.team !== p.team && h.alive);
+      if (nearRed) {
+        // Place red champion right outside the banana brush (within vision circle but outside brush!)
+        nearRed.position.set(-7.5, 0, -5.5);
+        nearRed.root.position.copy(nearRed.position);
+        nearRed.addStatus({ id: 'verify_hold', type: 'root', duration: 2.0, value: 1 });
+      }
+      for (const m of this.battlefield.minions) {
+        if (m.team !== p.team && m.position.distanceTo(p.position) < 12) {
+          m.position.set(25, 0, -25);
+        }
+      }
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(p.position, 0.016, true);
+      this.update(0.016);
+      this.update(0.016);
+      let modelOpacity = 1;
+      p.root.traverse((c) => {
+        const m = (c as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (m && typeof m.opacity === 'number' && m.opacity < modelOpacity) {
+          modelOpacity = m.opacity;
+        }
+      });
+      // Also test enemy hero hiding inside unwarded brush & ward revealing them
+      let enemyHiddenInBrush = false;
+      let enemyRevealedByWard = false;
+      if (nearRed) {
+        const savedPos = nearRed.position.clone();
+        nearRed.position.set(14.03, 0, 9.91); // South Mid Banana Brush (cluster 23)
+        nearRed.root.position.copy(nearRed.position);
+        nearRed.brushRevealTimer = 0;
+        this.update(0.016);
+        enemyHiddenInBrush = !this.isUnitVisibleToTeam(nearRed, p.team) && nearRed.fogHidden;
+        this.jungle.placeWard(p.uid, p.team, nearRed.position.clone());
+        this.update(0.016);
+        enemyRevealedByWard = this.isUnitVisibleToTeam(nearRed, p.team) && !nearRed.fogHidden;
+        // Restore nearRed outside player's brush for clean screenshot
+        nearRed.position.copy(savedPos);
+        nearRed.root.position.copy(savedPos);
+        this.update(0.016);
+      }
+      this.renderEngine.followTarget(p.position, 0.016, true);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+      return {
+        ok: true,
+        mode,
+        clusterCount: RIFT_BRUSH_SPOTS.length,
+        inBrush: p.inBrush,
+        inBrushIndex: p.inBrushIndex,
+        brushConcealedFromEnemy: p.brushConcealedFromEnemy,
+        visibleToRed: this.isUnitVisibleToTeam(p, 'red'),
+        modelOpacity: Number(modelOpacity.toFixed(2)),
+        enemyHiddenInBrush,
+        enemyRevealedByWard,
+        animDiag: this.verifyGetHeroAnimDiagnostics(),
+      };
+    }
+
+    if (mode === 'top_brushes') {
+      // Peek Top-Lane 3-Bush outer wall strip (-65.4, -64.4)
+      const pt = this.verifyPeekUv(0.09, 0.10);
+      return { ok: true, mode, ...pt, clusterCount: RIFT_BRUSH_SPOTS.length };
+    }
+
+    if (mode === 'turret_ring_hidden') {
+      // Place player right under own Blue Mid T1 turret -> ALL rings MUST be hidden (0 visible)!
+      const blueT1 = this.battlefield.turrets.find((t) => t.uid === 'blue_mid_t1') ?? this.battlefield.turrets[0];
+      p.alive = true;
+      p.hp = p.maxHp;
+      p.position.set(blueT1.position.x + 2.5, 0, blueT1.position.z - 2.5);
+      p.root.position.copy(p.position);
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(p.position, 0.016, true);
+      this.update(0.016);
+      const blueRingsAtOwn = this.battlefield.turrets.filter((t) => t.team === p.team && t.rangeRing.visible).length;
+      const redRingsAtOwn = this.battlefield.turrets.filter((t) => t.team !== p.team && t.rangeRing.visible).length;
+
+      // Also check middle of midlane (outside enemy turret range) -> still 0 visible!
+      p.position.set(0, 0, 0);
+      p.root.position.copy(p.position);
+      this.renderEngine.followTarget(p.position, 0.016, true);
+      this.update(0.016);
+      const totalRingsAtMid = this.battlefield.turrets.filter((t) => t.rangeRing.visible).length;
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+      return {
+        ok: true,
+        mode,
+        blueRingsAtOwn,
+        redRingsAtOwn,
+        totalRingsAtMid,
+      };
+    }
+
+    if (mode === 'turret_ring_dive_and_hit') {
+      const redT1 =
+        this.battlefield.turrets.find((t) => t.uid === 'red_mid_t1' && t.alive) ??
+        this.battlefield.turrets.find((t) => t.team !== p.team && t.alive);
+      if (!redT1) return { ok: false, reason: 'no_enemy_turret' };
+      // Clear allied minions near redT1 so redT1 locks straight onto player!
+      for (const m of this.battlefield.minions) {
+        if (m.team === p.team && m.position.distanceTo(redT1.position) < 18) {
+          m.alive = false;
+        }
+      }
+      // Clear any enemy heroes near redT1 so damage comes purely from turret
+      for (const h of this.heroes) {
+        if (h.team !== p.team) {
+          h.position.set(60, 0, -60);
+          h.root.position.copy(h.position);
+        }
+      }
+      p.alive = true;
+      p.hp = p.maxHp;
+      p.shield = 0;
+      p.statuses = [];
+      redT1.currentTarget = null;
+      redT1.attackCooldown = 0.9;
+      // Place player inside redT1 attack range (dist ~ 6.4u <= 8.8 + 0.72) AND even test stealth + Wind Wall!
+      p.position.set(redT1.position.x - 4.5, 0, redT1.position.z + 4.5);
+      p.root.position.copy(p.position);
+      p.addStatus({ id: 'test_stealth', type: 'stealth', duration: 0.6, value: 1 });
+      // Spawn a friendly Yasuo Wind Wall right between player and redT1 -> turret MUST pierce Wind Wall!
+      const toTurretX = redT1.position.x - p.position.x;
+      const toTurretZ = redT1.position.z - p.position.z;
+      const toLen = Math.hypot(toTurretX, toTurretZ) || 1;
+      this.spawnWindWall(p.team, p.position, toTurretX / toLen, toTurretZ / toLen, 5.2, 3.0);
+
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(redT1.position, 0.016, true);
+      const hpBefore = p.hp;
+      this.update(0.016);
+      const ringVisibleInside = redT1.rangeRing.visible;
+      const lockedThroughStealth = redT1.currentTarget === p;
+      const shortenedWindup = redT1.attackCooldown <= 0.25;
+
+      // Step 0.75s so cannonball fires, dives y: 5.15 -> 1.15, pierces Wind Wall, and hits player!
+      let maxHitFlashObserved = 0;
+      for (let i = 0; i < 25; i++) {
+        this.update(0.03);
+        maxHitFlashObserved = Math.max(maxHitFlashObserved, p.getHitFlashTimer());
+      }
+      const hpAfter = p.hp;
+      const dmgDealt = Math.round(hpBefore - hpAfter);
+
+      // Verify leaving turret range immediately hides ring!
+      const divePos = p.position.clone();
+      p.position.set(redT1.position.x - 14.0, 0, redT1.position.z + 14.0);
+      p.root.position.copy(p.position);
+      this.update(0.016);
+      const ringVisibleAfterLeaving = redT1.rangeRing.visible;
+
+      // Restore dive pose with a fresh turret shot in flight + crimson ring glowing for crisp screenshot!
+      p.position.copy(divePos);
+      p.root.position.copy(divePos);
+      p.statuses = [];
+      redT1.attackCooldown = 0.05;
+      this.projectiles.clearAll();
+      this.renderEngine.followTarget(
+        new THREE.Vector3((p.position.x + redT1.position.x) * 0.5, 0, (p.position.z + redT1.position.z) * 0.5),
+        0.016,
+        true,
+      );
+      this.update(0.04);
+      this.update(0.04);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+
+      return {
+        ok: true,
+        mode,
+        ringVisibleInside,
+        lockedThroughStealth,
+        shortenedWindup,
+        hpBefore: Math.round(hpBefore),
+        hpAfter: Math.round(hpAfter),
+        dmgDealt,
+        maxHitFlashObserved: Number(maxHitFlashObserved.toFixed(3)),
+        ringVisibleAfterLeaving,
+      };
+    }
+
+    if (mode === 'turret_attacked_hitflash') {
+      const redT1 =
+        this.battlefield.turrets.find((t) => t.uid === 'red_mid_t1' && t.alive) ??
+        this.battlefield.turrets.find((t) => t.team !== p.team && t.alive);
+      if (!redT1) return { ok: false, reason: 'no_enemy_turret' };
+      p.alive = true;
+      p.hp = p.maxHp;
+      p.position.set(redT1.position.x - 3.6, 0, redT1.position.z + 3.6);
+      p.root.position.copy(p.position);
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(redT1.position, 0.016, true);
+      const hpBefore = redT1.hp;
+      this.dealDamage(p, redT1, 140, 'physical', { isAutoAttack: true });
+      const hitFlash = redT1.getHitFlash();
+      const hpAfter = redT1.hp;
+      this.update(0.016);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+      return {
+        ok: true,
+        mode,
+        turretHitFlash: Number(hitFlash.toFixed(2)),
+        turretDmgDealt: Math.round(hpBefore - hpAfter),
+      };
+    }
+
+    if (mode === 'dead_cooldowns') {
+      p.alive = true;
+      p.hp = p.maxHp;
+      p.cooldowns.Q = 12;
+      p.cooldowns.W = 14;
+      p.cooldowns.E = 10;
+      p.cooldowns.R = 45;
+      p.enchantCooldown = 30;
+      p.electrocuteCd = 16;
+      p.graspCd = 4;
+      const before = {
+        Q: p.cooldowns.Q,
+        W: p.cooldowns.W,
+        E: p.cooldowns.E,
+        R: p.cooldowns.R,
+        enchant: p.enchantCooldown,
+        electrocute: p.electrocuteCd,
+        grasp: p.graspCd,
+      };
+      // Kill player cleanly and advance 3.0s while dead
+      p.triggerDeath(12);
+      for (let i = 0; i < 60; i++) {
+        this.update(0.05);
+      }
+      const after = {
+        Q: Number(p.cooldowns.Q.toFixed(2)),
+        W: Number(p.cooldowns.W.toFixed(2)),
+        E: Number(p.cooldowns.E.toFixed(2)),
+        R: Number(p.cooldowns.R.toFixed(2)),
+        enchant: Number(p.enchantCooldown.toFixed(2)),
+        electrocute: Number(p.electrocuteCd.toFixed(2)),
+        grasp: Number(p.graspCd.toFixed(2)),
+      };
+      const stillDead = !p.alive;
+      // Respawn player cleanly for subsequent checks
+      p.respawnAtFountain(p.spawnPoint);
+      this.update(0.016);
+      return {
+        ok: true,
+        mode,
+        stillDead,
+        before,
+        after,
+        deltas: {
+          Q: Number((before.Q - after.Q).toFixed(2)),
+          W: Number((before.W - after.W).toFixed(2)),
+          E: Number((before.E - after.E).toFixed(2)),
+          R: Number((before.R - after.R).toFixed(2)),
+          enchant: Number((before.enchant - after.enchant).toFixed(2)),
+          electrocute: Number((before.electrocute - after.electrocute).toFixed(2)),
+          grasp: Number((before.grasp - after.grasp).toFixed(2)),
+        },
+      };
+    }
+
+    if (mode === 'jungle_no_tether') {
+      // Place player 4.0u away from Blue Buff without manual hero portrait-lock!
+      const blueBuff = this.jungle.monsters.find((m) => m.spec.id === 'blue_blue') ?? this.jungle.monsters[0];
+      p.alive = true;
+      p.hp = p.maxHp;
+      this.lockedTargetUid = null;
+      this.holdingAutoAttack = false;
+      if (blueBuff) {
+        blueBuff.alive = true;
+        blueBuff.hp = blueBuff.maxHp;
+        p.position.set(blueBuff.position.x + 3.2, 0, blueBuff.position.z + 2.4);
+        clampToRiftArena(p.position, p.radius, p.team);
+        p.root.position.copy(p.position);
+      }
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(p.position, 0.016, true);
+      this.update(0.016);
+      const aimLineNearMonster = this.vfx.isTargetAimLineVisible();
+
+      // Now explicitly portrait-lock an enemy hero nearby -> tether line MUST turn ON!
+      const foe = this.heroes.find((h) => h.team !== p.team && h.alive);
+      let aimLineHeroLocked = false;
+      if (foe) {
+        const saved = foe.position.clone();
+        foe.position.set(p.position.x + 4.5, 0, p.position.z);
+        clampToRiftArena(foe.position, foe.radius, foe.team);
+        foe.root.position.copy(foe.position);
+        foe.fogHidden = false;
+        this.lockedTargetUid = foe.uid;
+        this.update(0.016);
+        aimLineHeroLocked = this.vfx.isTargetAimLineVisible();
+        this.lockedTargetUid = null;
+        foe.position.copy(saved);
+        foe.root.position.copy(saved);
+        this.update(0.016);
+      }
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+      return { ok: true, mode, aimLineNearMonster, aimLineHeroLocked };
+    }
+
+    if (mode === 'minion_wall_stress') {
+      // Place enemy provocation heroes behind jungle walls near lanes, force multiple waves, simulate 8.0s!
+      const redHeroes = this.heroes.filter((h) => h.team === 'red');
+      if (redHeroes[0]) redHeroes[0].position.set(-22, 0, 5); // Behind blue mid-raptor wall
+      if (redHeroes[1]) redHeroes[1].position.set(-48, 0, -28); // Behind top-blue jungle wall
+      if (redHeroes[2]) redHeroes[2].position.set(22, 0, 48); // Behind bot-dragon jungle wall
+      for (const h of redHeroes) {
+        h.root.position.copy(h.position);
+        h.addStatus({ id: 'wall_bait_root', type: 'root', duration: 9.0, value: 1 });
+      }
+
+      let minSdf = Infinity;
+      let maxOffLane = 0;
+      let wallViolations = 0;
+      let peakMinions = 0;
+      for (let step = 0; step < 160; step++) {
+        this.update(0.05);
+        peakMinions = Math.max(peakMinions, this.battlefield.minions.length);
+        for (const m of this.battlefield.minions) {
+          if (!m.alive) continue;
+          const sdf = sampleRiftSdf(m.position.x, m.position.z);
+          const off = getDistanceToSpecificLane(m.lane, m.position.x, m.position.z);
+          if (sdf < minSdf) minSdf = sdf;
+          if (off > maxOffLane) maxOffLane = off;
+          if (sdf < 0.25 || off > 8.4) wallViolations++;
+        }
+      }
+      // Frame a live mid-lane minion wave for screenshot
+      const midM = this.battlefield.minions.find((m) => m.alive && m.lane === 'mid') ?? this.battlefield.minions[0];
+      if (midM) {
+        this.renderEngine.clearCameraPeek();
+        this.renderEngine.followTarget(midM.position, 0.016, true);
+        this.renderEngine.render();
+      }
+      return {
+        ok: true,
+        mode,
+        peakMinions,
+        aliveMinions: this.battlefield.minions.filter((m) => m.alive).length,
+        minSdf: Number((Number.isFinite(minSdf) ? minSdf : 1).toFixed(2)),
+        maxOffLane: Number(maxOffLane.toFixed(2)),
+        wallViolations,
+      };
+    }
+
+    if (mode === 'siege_and_scaling') {
+      return {
+        ok: true,
+        mode,
+        siegeSchedule: {
+          w1_30s: shouldWaveSpawnSiege(1, 30),
+          w2_60s: shouldWaveSpawnSiege(2, 60),
+          w3_90s: shouldWaveSpawnSiege(3, 90),
+          w4_120s: shouldWaveSpawnSiege(4, 120),
+          w6_180s: shouldWaveSpawnSiege(6, 180),
+          w15_450s: shouldWaveSpawnSiege(15, 450),
+          w16_480s: shouldWaveSpawnSiege(16, 480),
+          w25_750s: shouldWaveSpawnSiege(25, 750),
+          w26_780s: shouldWaveSpawnSiege(26, 780),
+        },
+        scalingCurve: {
+          melee_30s: getMinionScaledStats('melee', 30),
+          melee_120s: getMinionScaledStats('melee', 120),
+          melee_300s: getMinionScaledStats('melee', 300),
+          melee_720s: getMinionScaledStats('melee', 720),
+          caster_30s: getMinionScaledStats('caster', 30),
+          caster_720s: getMinionScaledStats('caster', 720),
+          siege_90s: getMinionScaledStats('siege', 90),
+          siege_720s: getMinionScaledStats('siege', 720),
+        },
+      };
+    }
+
+    if (mode === 'yasuo_windwall_and_tornado') {
+      this.projectiles.clearAll();
+      p.alive = true;
+      p.hp = p.maxHp;
+      p.shield = 0;
+      p.position.set(-2.2, 0, 2.2);
+      p.root.position.copy(p.position);
+      const dirX = Math.SQRT1_2;
+      const dirZ = -Math.SQRT1_2;
+      p.facingYaw = Math.atan2(dirX, dirZ);
+      p.root.rotation.y = p.facingYaw;
+
+      const foe = this.heroes.find((h) => h.team !== p.team && h.alive);
+      if (foe) {
+        foe.position.set(6.4, 0, -6.4);
+        foe.root.position.copy(foe.position);
+        foe.addStatus({ id: 'ww_test_stun', type: 'stun', duration: 3.0, value: 1 });
+      }
+      // Clear minions near mid so they don't interfere with HP measurement
+      for (const m of this.battlefield.minions) {
+        if (m.position.distanceTo(p.position) < 16) m.alive = false;
+      }
+
+      // Cast Yasuo W Wind Wall
+      this.spawnWindWall(p.team, p.position, dirX, dirZ, 5.4, 3.75);
+      const walls = this.projectiles.getWindWalls();
+      const distAtCast = walls.length > 0 ? walls[walls.length - 1].center.distanceTo(p.position) : 0;
+
+      // Advance 0.30s so Wind Wall pushes forward (0.6u -> 3.4u)
+      for (let i = 0; i < 10; i++) this.update(0.03);
+      const distAfterSweep = walls.length > 0 ? walls[walls.length - 1].center.distanceTo(p.position) : 0;
+
+      // Fire 3 enemy linear skillshots straight at Yasuo across the Wind Wall!
+      const hpBefore = p.hp;
+      let hitsThroughWall = 0;
+      const shooter = foe ?? p;
+      const enemyTeam: Team = p.team === 'blue' ? 'red' : 'blue';
+      for (let k = -1; k <= 1; k++) {
+        this.spawnProjectile({
+          team: enemyTeam,
+          owner: shooter,
+          origin: new THREE.Vector3(5.6 + k * 0.5, 1.0, -5.6 + k * 0.5),
+          dirX: -dirX,
+          dirZ: -dirZ,
+          speed: 22,
+          maxRange: 18,
+          radius: 0.55,
+          color: 0xf43f5e,
+          kind: 'linear',
+          shape: 'bolt',
+          scale: 1.1,
+          vfxTex: './assets/vfx/lux/q_trail.webp',
+          onHit: (victim) => {
+            if (victim === p) {
+              hitsThroughWall++;
+              this.dealDamage(shooter, victim, 180, 'magic', { skillTag: 'test_proj' });
+            }
+          },
+        });
+      }
+      for (let i = 0; i < 16; i++) this.update(0.03);
+      const hpAfter = p.hp;
+
+      // Now spawn Yasuo 3D Q3 Tornado & fresh mid-air block burst right in view for the showcase screenshot!
+      this.spawnProjectile({
+        team: p.team,
+        owner: p,
+        origin: p.position.clone().add(new THREE.Vector3(dirX * 1.1, 0.05, dirZ * 1.1)),
+        dirX,
+        dirZ,
+        speed: 14,
+        maxRange: 13.5,
+        radius: 1.45,
+        color: 0x7dd3fc,
+        kind: 'linear',
+        maxHits: 12,
+        shape: 'tornado',
+        scale: 1.35,
+        vfxTex: './assets/vfx/yasuo/wind_swirl.webp',
+        onHit: () => {},
+      });
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(new THREE.Vector3(0.5, 0, -0.5), 0.016, true);
+      this.update(0.05);
+      this.update(0.05);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+
+      return {
+        ok: true,
+        mode,
+        windWallCount: this.projectiles.getWindWalls().length,
+        distAtCast: Number(distAtCast.toFixed(2)),
+        distAfterSweep: Number(distAfterSweep.toFixed(2)),
+        hitsThroughWall,
+        hpBefore: Math.round(hpBefore),
+        hpAfter: Math.round(hpAfter),
+        zeroDamageBlocked: hitsThroughWall === 0 && hpAfter === hpBefore,
+      };
+    }
+
+    // combat_impacts: stage crit AA + physical/magic/true skill impact + hero hitFlash verification!
+    const foe = this.heroes.find((h) => h.team !== p.team && h.alive);
+    p.alive = true;
+    p.hp = p.maxHp;
+    p.position.set(-2.0, 0, 2.0);
+    p.root.position.copy(p.position);
+    let enemyHitFlash = 0;
+    if (foe) {
+      foe.alive = true;
+      foe.hp = foe.maxHp;
+      foe.position.set(1.6, 0, -1.6);
+      foe.root.position.copy(foe.position);
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(new THREE.Vector3(0, 0, 0), 0.016, true);
+      this.dealDamage(p, foe, 165, 'physical', { isAutoAttack: true, isCrit: true });
+      enemyHitFlash = foe.getHitFlashTimer();
+      this.vfx.spawnCombatImpact(foe.position, 'skill_magic', { targetRadius: foe.radius });
+      this.vfx.spawnCombatImpact(foe.position, 'skill_true', { targetRadius: foe.radius });
+      this.update(0.016);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+    }
+    return {
+      ok: true,
+      mode,
+      enemyHitFlash: Number(enemyHitFlash.toFixed(3)),
+    };
+  }
+
   public pushHudSnapshot(): void {
     if (!this.playerHero) return;
     this.callbacks.onHudUpdate(this.buildHudSnapshot());
@@ -5820,6 +6502,11 @@ export class GameWorld implements CombatContext {
     this.pingRipples.length = 0;
     this.activeTeamPing = { blue: null, red: null };
     this.cachedVisionCircles.length = 0;
+    this.teamVisionCircles.blue.length = 0;
+    this.teamVisionCircles.red.length = 0;
+    this.teamVisionBrushes.blue.clear();
+    this.teamVisionBrushes.red.clear();
+    this.lastImpactVfxAt.clear();
     this.remoteHoldAttack.clear();
     this.remoteMoveTargets.clear();
     this.remoteLockTargets.clear();

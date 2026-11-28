@@ -2,23 +2,26 @@ import * as THREE from 'three';
 import {
   BLUE_MINION_SPAWN,
   BLUE_TURRET_POS,
-  CASTER_MINION_STATS,
   FIRST_WAVE_DELAY,
   INHIBITOR_RESPAWN_SEC,
   LANE_DIR,
   LANE_PERP,
-  MELEE_MINION_STATS,
   MINION_SPAWN_STAGGER,
   RED_MINION_SPAWN,
   RED_TURRET_POS,
-  SIEGE_MINION_STATS,
   TURRET_PLATING_END_SEC,
   TURRET_STATS,
   WAVE_INTERVAL,
+  getMinionScaledStats,
+  getTurretBaseDamage,
+  shouldWaveSpawnSiege,
 } from '../config/constants';
 import {
   RIFT_STRUCTURES,
+  getDistanceToSpecificLane,
   getRiftLaneWaypoints,
+  hasRiftLineOfSight,
+  steerDirectionAroundRiftWalls,
   type RiftStructureSpec,
 } from '../config/riftMap';
 import { disposeObject3D } from '../assets/ModelLoader';
@@ -33,18 +36,6 @@ import {
 import type { CombatUnit, StatusEffect, Team, UnitKind } from '../types/combat';
 import type { LaneId, MapTheme } from '../types/game';
 import { isStructureKind, type CombatContext, type LuxZoneInstance, type ZedShadowInstance } from './CombatContext';
-
-const SUPER_MINION_STATS = {
-  maxHp: 1380,
-  attackDamage: 74,
-  attackRange: 2.0,
-  attackInterval: 1.0,
-  moveSpeed: 3.65,
-  radius: 0.82,
-  goldReward: 85,
-  xpReward: 110,
-  turretDamageMult: 1.45,
-};
 
 const MAX_MINIONS_PER_LANE_TEAM = 10;
 
@@ -192,6 +183,7 @@ export class TurretEntity extends BaseNpcUnit {
   private readonly laserLine: THREE.Line;
   private readonly laserGeo: THREE.BufferGeometry;
   private damageStage: 0 | 1 | 2 | 3 = 0;
+  private hitFlash = 0;
 
   public currentTarget: CombatUnit | null = null;
   public heroAggroOverride: CombatUnit | null = null;
@@ -226,17 +218,19 @@ export class TurretEntity extends BaseNpcUnit {
 
     const turretCautionTex = vfxTextureBank.get('./assets/vfx/indicators/turret_caution.webp');
     this.rangeMat = new THREE.MeshBasicMaterial({
-      color: spec.team === 'blue' ? 0x34d399 : 0xf59e0b,
+      color: 0xf59e0b,
       map: turretCautionTex ?? undefined,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: spec.team === 'blue' ? 0.26 : 0.44,
+      opacity: 0.56,
       depthWrite: false,
     });
     const rangeDiam = TURRET_STATS.attackRange * 2.02;
     this.rangeRing = new THREE.Mesh(new THREE.PlaneGeometry(rangeDiam, rangeDiam), this.rangeMat);
     this.rangeRing.rotation.x = -Math.PI / 2;
     this.rangeRing.position.set(spec.pos.x, 0.06, spec.pos.z);
+    // v2.5.0 Option A: Turret rings hidden by default (allied always hidden; enemy shown only when player enters range!)
+    this.rangeRing.visible = false;
     scene.add(this.rangeRing);
 
     this.laserGeo = new THREE.BufferGeometry().setFromPoints([
@@ -249,6 +243,47 @@ export class TurretEntity extends BaseNpcUnit {
     );
     this.laserLine.visible = false;
     scene.add(this.laserLine);
+  }
+
+  public triggerHitFlash(): void {
+    this.hitFlash = 1.0;
+    this.visual.setHitFlash(1.0);
+  }
+
+  public getHitFlash(): number {
+    return this.hitFlash;
+  }
+
+  public syncRangeRingVisibility(localPlayer: CombatUnit | null, ctx: CombatContext, nearCam: boolean): void {
+    if (!this.alive || !nearCam || !localPlayer || !localPlayer.alive || this.team === localPlayer.team) {
+      this.rangeRing.visible = false;
+      return;
+    }
+    const distPlayer = localPlayer.position.distanceTo(this.position);
+    const inRange = distPlayer <= TURRET_STATS.attackRange + localPlayer.radius;
+    const isTargetingPlayer = this.currentTarget === localPlayer;
+    if (!inRange && !isTargetingPlayer) {
+      this.rangeRing.visible = false;
+      return;
+    }
+    this.rangeRing.visible = true;
+    const hasTankMinion =
+      !isTargetingPlayer &&
+      ctx
+        .getEnemyUnits(this.team)
+        .some(
+          (u) =>
+            u.alive &&
+            (u.kind === 'minion' || u.kind === 'summon') &&
+            u.position.distanceTo(this.position) <= TURRET_STATS.attackRange + u.radius,
+        );
+    if (isTargetingPlayer || !hasTankMinion) {
+      this.rangeMat.color.setHex(0xef4444);
+      this.rangeMat.opacity = 0.74;
+    } else {
+      this.rangeMat.color.setHex(0xf59e0b);
+      this.rangeMat.opacity = 0.56;
+    }
   }
 
   public syncDamageVisual(ctx?: CombatContext): void {
@@ -274,11 +309,13 @@ export class TurretEntity extends BaseNpcUnit {
 
   public forceHeroAggro(attacker: CombatUnit, ctx: CombatContext): void {
     if (!this.alive || attacker.team === this.team) return;
-    if (attacker.position.distanceTo(this.position) <= TURRET_STATS.attackRange + 0.5) {
+    if (attacker.position.distanceTo(this.position) <= TURRET_STATS.attackRange + attacker.radius + 0.35) {
       if (this.currentTarget !== attacker) {
         this.heroAggroOverride = attacker;
         this.currentTarget = attacker;
         this.consecutiveHeroHits = 0;
+        // Immediate tower retaliation windup when enemy dives / damages ally under turret
+        this.attackCooldown = Math.min(this.attackCooldown, 0.22);
         const localPlayer = ctx.getLocalPlayerHero();
         if (localPlayer && attacker.uid === localPlayer.uid && ctx.isNearCamera(this.position)) {
           ctx.playSfx('turret_lock', undefined, this.position);
@@ -296,22 +333,27 @@ export class TurretEntity extends BaseNpcUnit {
     const nearCam = ctx.isNearCamera(this.position, 31);
     this.root.visible = nearCam;
 
+    if (this.hitFlash > 0) {
+      this.hitFlash = Math.max(0, this.hitFlash - dt * 9.5);
+      this.visual.setHitFlash(this.hitFlash);
+    }
+
     if (!this.alive) {
       this.rangeRing.visible = false;
       this.laserLine.visible = false;
       return;
     }
 
-    this.rangeRing.visible = nearCam;
     if (nearCam) this.crystal.rotation.y += dt * 1.6;
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
 
+    // Turret True Sight: stealthed champions stay targeted; include target radius to match ground range ring 1:1
     if (
       this.currentTarget &&
       (!this.currentTarget.alive ||
         this.currentTarget.isUntargetable() ||
-        this.currentTarget.isStealthed() ||
-        this.currentTarget.position.distanceTo(this.position) > TURRET_STATS.attackRange + 0.5)
+        this.currentTarget.position.distanceTo(this.position) >
+          TURRET_STATS.attackRange + this.currentTarget.radius + 0.35)
     ) {
       this.currentTarget = null;
       this.heroAggroOverride = null;
@@ -320,25 +362,19 @@ export class TurretEntity extends BaseNpcUnit {
 
     const localPlayer = ctx.getLocalPlayerHero();
     if (!this.currentTarget) {
-      this.currentTarget = this.acquireTarget(ctx);
-      if (localPlayer && this.currentTarget?.uid === localPlayer.uid && nearCam) {
-        ctx.playSfx('turret_lock', undefined, this.position);
+      const acquired = this.acquireTarget(ctx);
+      if (acquired) {
+        this.currentTarget = acquired;
+        if (acquired.kind === 'hero') {
+          this.attackCooldown = Math.min(this.attackCooldown, 0.22);
+        }
+        if (localPlayer && acquired.uid === localPlayer.uid && nearCam) {
+          ctx.playSfx('turret_lock', undefined, this.position);
+        }
       }
     }
 
-    if (nearCam && localPlayer && this.team !== localPlayer.team && localPlayer.alive) {
-      const distPlayer = localPlayer.position.distanceTo(this.position);
-      if (this.currentTarget === localPlayer) {
-        this.rangeMat.color.setHex(0xef4444);
-        this.rangeMat.opacity = 0.72;
-      } else if (distPlayer <= TURRET_STATS.attackRange + 1.8) {
-        this.rangeMat.color.setHex(0xf97316);
-        this.rangeMat.opacity = 0.48;
-      } else {
-        this.rangeMat.color.setHex(0xf59e0b);
-        this.rangeMat.opacity = 0.24;
-      }
-    }
+    this.syncRangeRingVisibility(localPlayer, ctx, nearCam);
 
     if (this.currentTarget) {
       if (nearCam) {
@@ -354,9 +390,10 @@ export class TurretEntity extends BaseNpcUnit {
       if (this.attackCooldown <= 0) {
         this.attackCooldown = TURRET_STATS.attackInterval;
         const target = this.currentTarget;
+        const baseDmg = getTurretBaseDamage(this.tier);
         const heatMult = target.kind === 'hero' ? Math.min(2.2, 1 + this.consecutiveHeroHits * 0.4) : 1;
         if (target.kind === 'hero') this.consecutiveHeroHits += 1;
-        const dmg = Math.round(TURRET_STATS.attackDamage * heatMult);
+        const dmg = Math.round(baseDmg * heatMult);
 
         if (nearCam) {
           ctx.playSfx('turret_shot', undefined, this.position);
@@ -376,15 +413,12 @@ export class TurretEntity extends BaseNpcUnit {
             shape: 'orb',
             scale: 1.45,
             onHit: (victim) => {
-              ctx.dealDamage(this, victim, dmg, 'physical');
-              if (ctx.isNearCamera(victim.position)) {
-                ctx.vfx.spawnBurst(victim.position, this.team === 'blue' ? 0x38bdf8 : 0xef4444, 6, 5);
-              }
+              ctx.dealDamage(this, victim, dmg, 'physical', { isTurretShot: true });
             },
           });
         } else {
           // Fast off-screen resolution (identical DPS, zero off-screen projectile mesh overhead!)
-          ctx.dealDamage(this, target, dmg, 'physical', { suppressPopup: true });
+          ctx.dealDamage(this, target, dmg, 'physical', { suppressPopup: true, isTurretShot: true });
         }
       }
     } else {
@@ -397,12 +431,12 @@ export class TurretEntity extends BaseNpcUnit {
     let best: CombatUnit | null = null;
     let bestRank = 99;
     let bestDist = Infinity;
-    const maxR = TURRET_STATS.attackRange;
     for (let i = 0; i < enemies.length; i++) {
       const u = enemies[i];
-      if (!u.alive || isStructureKind(u.kind) || u.kind === 'monster' || u.isUntargetable() || u.isStealthed()) continue;
+      // Turret True Sight: intentionally ignores isStealthed() and brush concealment!
+      if (!u.alive || isStructureKind(u.kind) || u.kind === 'monster' || u.isUntargetable()) continue;
       const d = u.position.distanceTo(this.position);
-      if (d > maxR) continue;
+      if (d > TURRET_STATS.attackRange + u.radius) continue;
       const r = u.kind === 'summon' ? 0 : u.kind === 'minion' ? 1 : 2;
       if (r < bestRank || (r === bestRank && d < bestDist)) {
         bestRank = r;
@@ -431,6 +465,8 @@ export class CoreStructureEntity extends BaseNpcUnit {
   private readonly intactGroup: THREE.Group;
   private readonly destroyedGroup: THREE.Group;
   private readonly shieldRing: THREE.Mesh;
+  private readonly setHitFlashFn: (amount: number) => void;
+  private hitFlash = 0;
   public respawnTimer = 0;
   public justRespawned = false;
   public backdoorPopupCooldown = 0;
@@ -464,6 +500,7 @@ export class CoreStructureEntity extends BaseNpcUnit {
     this.crystal = vis.crystal;
     this.intactGroup = vis.intactGroup;
     this.destroyedGroup = vis.destroyedGroup;
+    this.setHitFlashFn = vis.setHitFlash;
     scene.add(this.root);
 
     const inhibTex = vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
@@ -483,6 +520,15 @@ export class CoreStructureEntity extends BaseNpcUnit {
     this.shieldRing.rotation.x = -Math.PI / 2;
     this.shieldRing.position.set(spec.pos.x, 0.08, spec.pos.z);
     scene.add(this.shieldRing);
+  }
+
+  public triggerHitFlash(): void {
+    this.hitFlash = 1.0;
+    this.setHitFlashFn(1.0);
+  }
+
+  public getHitFlash(): number {
+    return this.hitFlash;
   }
 
   /** Starts violent pre-explosion Nexus shaking right before shattering into official Destroyed.obj ruins */
@@ -532,6 +578,10 @@ export class CoreStructureEntity extends BaseNpcUnit {
     this.justRespawned = false;
     if (this.backdoorPopupCooldown > 0) {
       this.backdoorPopupCooldown = Math.max(0, this.backdoorPopupCooldown - dt);
+    }
+    if (this.hitFlash > 0) {
+      this.hitFlash = Math.max(0, this.hitFlash - dt * 9.5);
+      this.setHitFlashFn(this.hitFlash);
     }
 
     if (!this.alive && this.kind === 'inhibitor' && this.respawnTimer > 0) {
@@ -592,6 +642,7 @@ export class MinionEntity extends BaseNpcUnit {
   private readonly attackDamage: number;
   private readonly attackInterval: number;
   private readonly moveSpeed: number;
+  private readonly turretDamageMult: number;
   private readonly waypoints: readonly THREE.Vector3[] | null;
   private waypointIdx = 0;
   private attackCooldown = 0;
@@ -615,15 +666,9 @@ export class MinionEntity extends BaseNpcUnit {
     minionKind: MinionKind,
     pos: THREE.Vector3,
     waypoints: readonly THREE.Vector3[] | null,
+    elapsedSec = 0,
   ) {
-    const cfg =
-      minionKind === 'super'
-        ? SUPER_MINION_STATS
-        : minionKind === 'siege'
-          ? SIEGE_MINION_STATS
-          : minionKind === 'caster'
-            ? CASTER_MINION_STATS
-            : MELEE_MINION_STATS;
+    const cfg = getMinionScaledStats(minionKind, elapsedSec);
     const visual = worldModelBank.createMinionVisual(team, minionKind);
     super({
       uid,
@@ -640,7 +685,7 @@ export class MinionEntity extends BaseNpcUnit {
       radius: cfg.radius,
       barHeight: minionKind === 'super' ? 2.2 : minionKind === 'siege' ? 1.92 : 1.55,
       maxHp: cfg.maxHp,
-      armor: minionKind === 'super' ? 35 : minionKind === 'siege' ? 20 : minionKind === 'caster' ? 6 : 12,
+      armor: cfg.armor,
       magicResist: minionKind === 'super' ? 25 : minionKind === 'siege' ? 16 : 8,
       pos,
       root: visual.root,
@@ -655,6 +700,7 @@ export class MinionEntity extends BaseNpcUnit {
     this.attackDamage = cfg.attackDamage;
     this.attackInterval = cfg.attackInterval;
     this.moveSpeed = cfg.moveSpeed;
+    this.turretDamageMult = cfg.turretDamageMult;
     this.waypoints = waypoints;
     this.waypointIdx = waypoints && waypoints.length > 1 ? 1 : 0;
   }
@@ -671,6 +717,7 @@ export class MinionEntity extends BaseNpcUnit {
 
   public update(dt: number, ctx: CombatContext): void {
     if (!this.alive) return;
+    const isRift = ctx.getTheme() === 'mid';
     const nearCam = !this.fogHidden && ctx.isNearCamera(this.position, 28);
     this.root.visible = nearCam;
 
@@ -678,7 +725,12 @@ export class MinionEntity extends BaseNpcUnit {
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     if (this.aggroOverrideTimer > 0) {
       this.aggroOverrideTimer -= dt;
-      if (this.aggroOverrideTimer <= 0 || !this.aggroOverrideTarget?.alive || this.aggroOverrideTarget.isStealthed()) {
+      if (
+        this.aggroOverrideTimer <= 0 ||
+        !this.aggroOverrideTarget?.alive ||
+        this.aggroOverrideTarget.isStealthed() ||
+        !ctx.isUnitVisibleToTeam(this.aggroOverrideTarget, this.team)
+      ) {
         this.aggroOverrideTarget = null;
         this.aggroOverrideTimer = 0;
       }
@@ -705,35 +757,66 @@ export class MinionEntity extends BaseNpcUnit {
       }
     }
 
-    // Zero-allocation scan over cached enemy unit list (prioritizing hero-aggro override -> minions -> summons -> structures -> heroes)
+    // 4-Layer Minion Anti-Wall / Anti-Jungle Defense:
+    // Layer 1: If minion drifted > 7.4u away from its own lane corridor, drop target and leash straight back to lane!
+    const selfOffLane = isRift ? getDistanceToSpecificLane(this.lane, this.position.x, this.position.z) : 0;
+    const mustLeashBack = isRift && selfOffLane > 7.4;
+
+    // Zero-allocation scan over enemy unit list (LOS + lane-corridor leash + symmetric brush stealth!)
     let target: CombatUnit | null = null;
-    if (
-      this.aggroOverrideTarget &&
-      this.aggroOverrideTarget.alive &&
-      !this.aggroOverrideTarget.isStealthed() &&
-      !this.aggroOverrideTarget.isUntargetable() &&
-      this.aggroOverrideTarget.position.distanceTo(this.position) <= 9.5
-    ) {
-      target = this.aggroOverrideTarget;
-    } else {
-      const enemies = ctx.getEnemyUnits(this.team);
-      let bestScore = Infinity;
-      for (let i = 0; i < enemies.length; i++) {
-        const u = enemies[i];
-        if (!u.alive || u.kind === 'monster' || u.isUntargetable() || u.isStealthed()) continue;
-        if (isStructureKind(u.kind) && ctx.isStructureInvulnerable(u)) continue;
-        const dx = u.position.x - this.position.x;
-        const dz = u.position.z - this.position.z;
-        const distSq = dx * dx + dz * dz;
-        const aggroR = isStructureKind(u.kind) ? 13.5 : 9.2;
-        if (distSq > aggroR * aggroR) continue;
-        const dist = Math.sqrt(distSq);
-        const prio =
-          u.kind === 'minion' ? 0 : u.kind === 'summon' ? 1 : isStructureKind(u.kind) ? 2.2 : 3.4;
-        const score = dist + prio * 1.4;
-        if (score < bestScore) {
-          bestScore = score;
-          target = u;
+    if (!mustLeashBack) {
+      if (
+        this.aggroOverrideTarget &&
+        this.aggroOverrideTarget.alive &&
+        !this.aggroOverrideTarget.isStealthed() &&
+        !this.aggroOverrideTarget.isUntargetable() &&
+        ctx.isUnitVisibleToTeam(this.aggroOverrideTarget, this.team) &&
+        this.aggroOverrideTarget.position.distanceTo(this.position) <= 9.5 &&
+        (!isRift ||
+          (getDistanceToSpecificLane(this.lane, this.aggroOverrideTarget.position.x, this.aggroOverrideTarget.position.z) <= 7.8 &&
+            hasRiftLineOfSight(
+              this.position.x,
+              this.position.z,
+              this.aggroOverrideTarget.position.x,
+              this.aggroOverrideTarget.position.z,
+            )))
+      ) {
+        target = this.aggroOverrideTarget;
+      } else {
+        const enemies = ctx.getEnemyUnits(this.team);
+        let bestScore = Infinity;
+        for (let i = 0; i < enemies.length; i++) {
+          const u = enemies[i];
+          if (
+            !u.alive ||
+            u.kind === 'monster' ||
+            u.isUntargetable() ||
+            u.isStealthed() ||
+            !ctx.isUnitVisibleToTeam(u, this.team)
+          ) {
+            continue;
+          }
+          if (isStructureKind(u.kind) && ctx.isStructureInvulnerable(u)) continue;
+          const dx = u.position.x - this.position.x;
+          const dz = u.position.z - this.position.z;
+          const distSq = dx * dx + dz * dz;
+          const aggroR = isStructureKind(u.kind) ? 13.5 : 9.2;
+          if (distSq > aggroR * aggroR) continue;
+          // Layer 2 & 3: Never aggro through 3D walls or chase heroes into jungle!
+          if (isRift) {
+            if (u.kind !== 'minion' && !isStructureKind(u.kind)) {
+              if (getDistanceToSpecificLane(this.lane, u.position.x, u.position.z) > 7.8) continue;
+            }
+            if (!hasRiftLineOfSight(this.position.x, this.position.z, u.position.x, u.position.z)) continue;
+          }
+          const dist = Math.sqrt(distSq);
+          const prio =
+            u.kind === 'minion' ? 0 : u.kind === 'summon' ? 1 : isStructureKind(u.kind) ? 2.2 : 3.4;
+          const score = dist + prio * 1.4;
+          if (score < bestScore) {
+            bestScore = score;
+            target = u;
+          }
         }
       }
     }
@@ -750,13 +833,8 @@ export class MinionEntity extends BaseNpcUnit {
           this.attackCooldown = this.attackInterval;
           this.attackAnim = 1.0;
           const isStruct = isStructureKind(target.kind);
-          const baseDmg =
-            this.minionKind === 'super' && isStruct
-              ? this.attackDamage * SUPER_MINION_STATS.turretDamageMult
-              : this.minionKind === 'siege' && isStruct
-                ? this.attackDamage * SIEGE_MINION_STATS.turretDamageMult
-                : this.attackDamage;
-          const dmg = this.baronEmpowered ? Math.round(baseDmg * 1.45) : baseDmg;
+          const baseDmg = isStruct ? this.attackDamage * this.turretDamageMult : this.attackDamage;
+          const dmg = this.baronEmpowered ? Math.round(baseDmg * 1.45) : Math.round(baseDmg);
 
           if (this.minionKind === 'siege' && nearCam) {
             ctx.spawnProjectile({
@@ -806,9 +884,16 @@ export class MinionEntity extends BaseNpcUnit {
       } else if (!this.isRooted()) {
         const len = Math.max(0.01, Math.hypot(dx, dz));
         const spd = this.moveSpeed * this.getMoveSpeedMultiplier();
-        this.position.x += (dx / len) * spd * dt;
-        this.position.z += (dz / len) * spd * dt;
-        ctx.clampToArena(this.position, this.radius);
+        let mvX = dx / len;
+        let mvZ = dz / len;
+        if (isRift) {
+          const steered = steerDirectionAroundRiftWalls(this.position, mvX, mvZ, this.team);
+          mvX = steered.x;
+          mvZ = steered.z;
+        }
+        this.position.x += mvX * spd * dt;
+        this.position.z += mvZ * spd * dt;
+        ctx.clampToArena(this.position, this.radius, this.team);
         isMoving = true;
       }
     } else if (!this.isRooted()) {
@@ -818,16 +903,23 @@ export class MinionEntity extends BaseNpcUnit {
         const dx = wp.x - this.position.x;
         const dz = wp.z - this.position.z;
         const len = Math.max(0.01, Math.hypot(dx, dz));
-        this.position.x += (dx / len) * spd * dt;
-        this.position.z += (dz / len) * spd * dt;
-        this.facingYaw = Math.atan2(dx, dz);
+        let mvX = dx / len;
+        let mvZ = dz / len;
+        if (isRift) {
+          const steered = steerDirectionAroundRiftWalls(this.position, mvX, mvZ, this.team);
+          mvX = steered.x;
+          mvZ = steered.z;
+        }
+        this.position.x += mvX * spd * dt;
+        this.position.z += mvZ * spd * dt;
+        this.facingYaw = Math.atan2(mvX, mvZ);
       } else {
         const dirSign = this.team === 'blue' ? 1 : -1;
         this.position.x += LANE_DIR.x * dirSign * spd * dt;
         this.position.z += LANE_DIR.z * dirSign * spd * dt;
         this.facingYaw = Math.atan2(LANE_DIR.x * dirSign, LANE_DIR.z * dirSign);
       }
-      ctx.clampToArena(this.position, this.radius);
+      ctx.clampToArena(this.position, this.radius, this.team);
       isMoving = true;
     }
 
@@ -915,7 +1007,14 @@ export class TibbersEntity extends BaseNpcUnit {
 
     const enemies = ctx
       .getEnemyUnits(this.team)
-      .filter((u) => u.alive && !u.isUntargetable() && !u.isStealthed() && !(isStructureKind(u.kind) && ctx.isStructureInvulnerable(u)))
+      .filter(
+        (u) =>
+          u.alive &&
+          !u.isUntargetable() &&
+          !u.isStealthed() &&
+          ctx.isUnitVisibleToTeam(u, this.team) &&
+          !(isStructureKind(u.kind) && ctx.isStructureInvulnerable(u)),
+      )
       .sort((a, b) => {
         const ap = a.kind === 'hero' ? -6 : 0;
         const bp = b.kind === 'hero' ? -6 : 0;
@@ -985,6 +1084,7 @@ export class BattlefieldManager {
 
   private nextWaveTimer = FIRST_WAVE_DELAY + 1.0;
   private waveNumber = 0;
+  private elapsedSec = 0;
   private spawnQueue: PendingMinionSpawn[] = [];
   private unitSeq = 1;
 
@@ -1325,7 +1425,8 @@ export class BattlefieldManager {
     return true;
   }
 
-  public update(dt: number, ctx: CombatContext): void {
+  public update(dt: number, ctx: CombatContext, matchElapsedSec?: number): void {
+    this.elapsedSec = matchElapsedSec !== undefined ? matchElapsedSec : this.elapsedSec + dt;
     // 30-second 3-lane minion wave scheduler
     this.nextWaveTimer -= dt;
     if (this.nextWaveTimer <= 0) {
@@ -1366,6 +1467,7 @@ export class BattlefieldManager {
             0,
             p0.z + perpZ * item.lateralOffset,
           );
+          ctx.clampToArena(spawnPos, 0.65, item.team);
         }
 
         const m = new MinionEntity(
@@ -1375,6 +1477,7 @@ export class BattlefieldManager {
           item.minionKind,
           spawnPos,
           waypoints,
+          this.elapsedSec,
         );
         this.scene.add(m.root);
         this.minions.push(m);
@@ -1400,7 +1503,7 @@ export class BattlefieldManager {
       }
       m.update(dt, ctx);
     }
-    this.separateMinions();
+    this.separateMinions(ctx);
 
     // Summons (Tibbers)
     for (let i = this.summons.length - 1; i >= 0; i--) {
@@ -1442,7 +1545,7 @@ export class BattlefieldManager {
 
   private enqueueWave(): void {
     this.waveNumber++;
-    const hasSiege = this.waveNumber % 3 === 0;
+    const hasSiege = shouldWaveSpawnSiege(this.waveNumber, this.elapsedSec);
     const lanes: LaneId[] = this.theme === 'aram' ? ['mid'] : ['top', 'mid', 'bot'];
     // Balanced wave size for smooth 3-lane 60fps: 2 melee + 2 caster + siege/super (3+3 in ARAM)
     const meleeCount = this.theme === 'aram' ? 3 : 2;
@@ -1495,10 +1598,12 @@ export class BattlefieldManager {
     }
   }
 
-  private separateMinions(): void {
+  /** Layer 4 anti-wall defense: after crowd separation, re-clamp every displaced minion against 3D walls! */
+  private separateMinions(ctx: CombatContext): void {
     const n = this.minions.length;
     for (let i = 0; i < n; i++) {
       const a = this.minions[i];
+      let aMoved = false;
       for (let j = i + 1; j < n; j++) {
         const b = this.minions[j];
         if (a.lane !== b.lane) continue;
@@ -1515,7 +1620,12 @@ export class BattlefieldManager {
           a.position.z -= nz * push;
           b.position.x += nx * push;
           b.position.z += nz * push;
+          aMoved = true;
+          ctx.clampToArena(b.position, b.radius, b.team);
         }
+      }
+      if (aMoved) {
+        ctx.clampToArena(a.position, a.radius, a.team);
       }
     }
   }

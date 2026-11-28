@@ -299,7 +299,7 @@ export function execLeona(
       ctx.vfx.spawnGroundDecal(pos, 4.2, 0xfacc15, 1.15, './assets/vfx/leona/r_outer.webp', { spinSpeed: 1.8 });
       ctx.vfx.spawnGroundDecal(pos, 2.5, 0xfef08a, 1.15, './assets/vfx/leona/r_inner.webp', { spinSpeed: -2.2 });
       ctx.vfx.spawnRing(pos, 0.5, 4.2, 0xfacc15, 0.65, './assets/vfx/leona/solar_wave.webp');
-      ctx.vfx.spawnBurst(pos, 0xfde047, 24, 8.5, './assets/vfx/yasuo/weapon_trail.webp');
+      ctx.vfx.spawnBurst(pos, 0xfde047, 24, 8.5, './assets/vfx/leona/solar_wave.webp');
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (!e.alive || isStructureKind(e.kind)) continue;
         const dist = e.position.distanceTo(pos);

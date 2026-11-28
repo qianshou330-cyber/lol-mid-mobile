@@ -11,7 +11,7 @@ import {
   xpForNextLevel,
 } from '../config/constants';
 import { getItemSellRefund, ITEM_BY_ID, resolveItemPurchase } from '../config/items';
-import { getRiftBrushIndex } from '../config/riftMap';
+import { getAramBrushIndex, getRiftBrushIndex } from '../config/riftMap';
 import { AnimationController } from '../engine/AnimationController';
 import { disposeObject3D, type LoadedHeroModel } from '../assets/ModelLoader';
 import { vfxTextureBank } from '../assets/VfxTextureBank';
@@ -251,6 +251,8 @@ export class HeroEntity implements CombatUnit {
   public inBrush = false;
   public inBrushIndex = -1;
   public brushRevealTimer = 0;
+  /** True when inside a stealth brush with zero enemy vision (triggers translucent model & overhead stealth pill) */
+  public brushConcealedFromEnemy = false;
   /** Controlled by GameWorld Fog of War pass for enemy heroes */
   public fogHidden = false;
   private dashState: DashState | null = null;
@@ -432,11 +434,15 @@ export class HeroEntity implements CombatUnit {
   }
 
   public triggerHitFlash(): void {
-    this.hitFlashTimer = 0.065;
+    this.hitFlashTimer = 0.09;
     for (let i = 0; i < this.heroMats.length; i++) {
-      this.heroMats[i].emissive.setHex(0xd89238);
-      this.heroMats[i].emissiveIntensity = 0.28;
+      this.heroMats[i].emissive.setHex(0xfff2cc);
+      this.heroMats[i].emissiveIntensity = 0.55;
     }
+  }
+
+  public getHitFlashTimer(): number {
+    return this.hitFlashTimer;
   }
 
   private tickHitFlash(dt: number): void {
@@ -451,13 +457,13 @@ export class HeroEntity implements CombatUnit {
     }
     if (this.hitFlashTimer <= 0) return;
     this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
-    const t = this.hitFlashTimer / 0.065;
+    const t = this.hitFlashTimer / 0.09;
     for (let i = 0; i < this.heroMats.length; i++) {
       if (t <= 0.01) {
         this.heroMats[i].emissive.setHex(0x162230);
         this.heroMats[i].emissiveIntensity = 0.14;
       } else {
-        this.heroMats[i].emissiveIntensity = 0.14 + t * 0.14;
+        this.heroMats[i].emissiveIntensity = 0.14 + t * 0.41;
       }
     }
   }
@@ -1195,69 +1201,11 @@ export class HeroEntity implements CombatUnit {
 
     const ownFountain = ctx.getFountainPosition(this.team);
 
-    if (!this.alive) {
-      this.respawnTimer -= dt;
-      if (nearCam) this.animator?.update(dt);
-      if (this.respawnTimer <= 0) {
-        this.respawnAtFountain(this.spawnPoint);
-        if (ctx.isNearCamera(this.position)) {
-          ctx.vfx.spawnRing(this.position, 0.5, 3.2, 0x38bdf8, 0.5);
-        }
-      }
-      return;
-    }
-
-    if (this.homeguardTimer > 0) this.homeguardTimer = Math.max(0, this.homeguardTimer - dt);
-    if (this.redBuffTimer > 0) this.redBuffTimer = Math.max(0, this.redBuffTimer - dt);
-    if (this.blueBuffTimer > 0) this.blueBuffTimer = Math.max(0, this.blueBuffTimer - dt);
-    if (this.baronBuffTimer > 0) this.baronBuffTimer = Math.max(0, this.baronBuffTimer - dt);
-    if (this.heraldEyeTimer > 0) this.heraldEyeTimer = Math.max(0, this.heraldEyeTimer - dt);
-    if (this.elderBuffTimer > 0) this.elderBuffTimer = Math.max(0, this.elderBuffTimer - dt);
+    // v2.5.0: Skill cooldowns, recasts, active enchant & keystone rune cooldowns ALWAYS tick while dead!
     if (this.enchantCooldown > 0) this.enchantCooldown = Math.max(0, this.enchantCooldown - dt);
-    if (this.castWindupTimer > 0) {
-      this.castWindupTimer = Math.max(0, this.castWindupTimer - dt);
-      if (this.castWindupTimer <= 0) this.castWindupLabel = '';
-    }
-    if (this.stasisTimer > 0) {
-      this.stasisTimer = Math.max(0, this.stasisTimer - dt);
-      if (this.stasisTimer <= 0) {
-        this.clearStasisVisual();
-      }
-    }
-    if (this.shrineSpeedTimer > 0) this.shrineSpeedTimer = Math.max(0, this.shrineSpeedTimer - dt);
-    if (this.brushRevealTimer > 0) this.brushRevealTimer = Math.max(0, this.brushRevealTimer - dt);
-    if (this.conquerorTimer > 0) {
-      this.conquerorTimer = Math.max(0, this.conquerorTimer - dt);
-      if (this.conquerorTimer <= 0) this.conquerorStacks = 0;
-    }
     if (this.electrocuteCd > 0) this.electrocuteCd = Math.max(0, this.electrocuteCd - dt);
-    if (this.electrocuteWindow > 0) {
-      this.electrocuteWindow = Math.max(0, this.electrocuteWindow - dt);
-      if (this.electrocuteWindow <= 0) {
-        this.electrocuteHits = 0;
-        this.electrocuteTargetUid = '';
-      }
-    }
-    if (this.lethalTimer > 0) {
-      this.lethalTimer = Math.max(0, this.lethalTimer - dt);
-      if (this.lethalTimer <= 0) this.lethalStacks = 0;
-    }
     if (this.graspCd > 0) this.graspCd = Math.max(0, this.graspCd - dt);
-
-    // Update stealth brush index on Summoner's Rift
-    if (ctx.getTheme() === 'mid') {
-      this.inBrushIndex = getRiftBrushIndex(this.position);
-      this.inBrush = this.inBrushIndex >= 0;
-    } else {
-      this.inBrushIndex = -1;
-      this.inBrush = false;
-    }
-
-    this.timeSinceHeroDamage += dt;
-    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
-
-    // Cooldowns & Recasts (Blue Buff grants +18% faster cooldown recovery!)
-    const cdrStep = this.blueBuffTimer > 0 ? dt * 1.18 : dt;
+    const cdrStep = this.alive && this.blueBuffTimer > 0 ? dt * 1.18 : dt;
     for (const slot of ['Q', 'W', 'E', 'R'] as SkillSlot[]) {
       if (this.cooldowns[slot] > 0) {
         this.cooldowns[slot] = Math.max(0, this.cooldowns[slot] - cdrStep);
@@ -1278,6 +1226,67 @@ export class HeroEntity implements CombatUnit {
         }
       }
     }
+
+    if (!this.alive) {
+      this.inBrush = false;
+      this.inBrushIndex = -1;
+      this.brushConcealedFromEnemy = false;
+      this.respawnTimer -= dt;
+      if (nearCam) this.animator?.update(dt);
+      if (this.respawnTimer <= 0) {
+        this.respawnAtFountain(this.spawnPoint);
+        if (ctx.isNearCamera(this.position)) {
+          ctx.vfx.spawnRing(this.position, 0.5, 3.2, 0x38bdf8, 0.5);
+        }
+      }
+      return;
+    }
+
+    if (this.homeguardTimer > 0) this.homeguardTimer = Math.max(0, this.homeguardTimer - dt);
+    if (this.redBuffTimer > 0) this.redBuffTimer = Math.max(0, this.redBuffTimer - dt);
+    if (this.blueBuffTimer > 0) this.blueBuffTimer = Math.max(0, this.blueBuffTimer - dt);
+    if (this.baronBuffTimer > 0) this.baronBuffTimer = Math.max(0, this.baronBuffTimer - dt);
+    if (this.heraldEyeTimer > 0) this.heraldEyeTimer = Math.max(0, this.heraldEyeTimer - dt);
+    if (this.elderBuffTimer > 0) this.elderBuffTimer = Math.max(0, this.elderBuffTimer - dt);
+    if (this.castWindupTimer > 0) {
+      this.castWindupTimer = Math.max(0, this.castWindupTimer - dt);
+      if (this.castWindupTimer <= 0) this.castWindupLabel = '';
+    }
+    if (this.stasisTimer > 0) {
+      this.stasisTimer = Math.max(0, this.stasisTimer - dt);
+      if (this.stasisTimer <= 0) {
+        this.clearStasisVisual();
+      }
+    }
+    if (this.shrineSpeedTimer > 0) this.shrineSpeedTimer = Math.max(0, this.shrineSpeedTimer - dt);
+    if (this.brushRevealTimer > 0) this.brushRevealTimer = Math.max(0, this.brushRevealTimer - dt);
+    if (this.conquerorTimer > 0) {
+      this.conquerorTimer = Math.max(0, this.conquerorTimer - dt);
+      if (this.conquerorTimer <= 0) this.conquerorStacks = 0;
+    }
+    if (this.electrocuteWindow > 0) {
+      this.electrocuteWindow = Math.max(0, this.electrocuteWindow - dt);
+      if (this.electrocuteWindow <= 0) {
+        this.electrocuteHits = 0;
+        this.electrocuteTargetUid = '';
+      }
+    }
+    if (this.lethalTimer > 0) {
+      this.lethalTimer = Math.max(0, this.lethalTimer - dt);
+      if (this.lethalTimer <= 0) this.lethalStacks = 0;
+    }
+
+    // Update O(1) stealth brush index on Summoner's Rift (37 official patches) & Howling Abyss (4 bridge patches)
+    if (ctx.getTheme() === 'mid') {
+      this.inBrushIndex = getRiftBrushIndex(this.position);
+      this.inBrush = this.inBrushIndex >= 0;
+    } else {
+      this.inBrushIndex = getAramBrushIndex(this.position);
+      this.inBrush = this.inBrushIndex >= 0;
+    }
+
+    this.timeSinceHeroDamage += dt;
+    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
 
     // Resource regen (+12/s from Blue Buff), Garen passive regen, & Red Buff out-of-combat regen
     const st = this.config.stats;
@@ -1867,7 +1876,7 @@ export class HeroEntity implements CombatUnit {
     if (!this.model) return;
     const stealthed = this.isStealthed();
     const untarget = this.isUntargetable() && !this.isInStasis();
-    const desiredOpacity = untarget ? 0.15 : stealthed ? 0.35 : this.inBrush ? 0.68 : 1.0;
+    const desiredOpacity = untarget ? 0.15 : stealthed ? 0.35 : this.brushConcealedFromEnemy ? 0.46 : this.inBrush ? 0.72 : 1.0;
 
     this.model.root.traverse((c) => {
       const m = (c as THREE.Mesh).material;

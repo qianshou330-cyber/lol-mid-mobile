@@ -178,7 +178,7 @@ export class RiftAIController {
       ai.summonerCooldowns.D <= 0
     ) {
       const nearbyHostile = ctx.getEnemyHero(ai.team, ai.position);
-      if (nearbyHostile && nearbyHostile.position.distanceTo(ai.position) < 11) {
+      if (nearbyHostile && ctx.isUnitVisibleToTeam(nearbyHostile, ai.team) && nearbyHostile.position.distanceTo(ai.position) < 11) {
         this.castAiHeal(ai, ctx);
       }
     }
@@ -242,7 +242,13 @@ export class RiftAIController {
       const ownNexusPos = RIFT_NEXUS_POS[ai.team];
       const enemyNearBase = ctx
         .getEnemyUnits(ai.team)
-        .find((u) => u.alive && (u.kind === 'hero' || u.kind === 'minion') && u.position.distanceTo(ownNexusPos) <= 18);
+        .find(
+          (u) =>
+            u.alive &&
+            (u.kind === 'hero' || u.kind === 'minion') &&
+            ctx.isUnitVisibleToTeam(u, ai.team) &&
+            u.position.distanceTo(ownNexusPos) <= 18,
+        );
       if (enemyNearBase && ai.position.distanceTo(ownNexusPos) <= 54) {
         this.engageTarget(ai, enemyNearBase, ctx, enemyNearBase.kind === 'hero');
         return;
@@ -274,7 +280,13 @@ export class RiftAIController {
             .find((m) => m.alive && Math.hypot(m.position.x - ping.x, m.position.z - ping.z) <= 12);
           const rallyEnemy = ctx
             .getTeamHeroes(enemyTeam)
-            .find((h) => h.alive && !h.isStealthed() && Math.hypot(h.position.x - ping.x, h.position.z - ping.z) <= 14);
+            .find(
+              (h) =>
+                h.alive &&
+                !h.isStealthed() &&
+                ctx.isUnitVisibleToTeam(h, ai.team) &&
+                Math.hypot(h.position.x - ping.x, h.position.z - ping.z) <= 14,
+            );
           if (rallyEnemy && rallyEnemy.position.distanceTo(ai.position) <= 14) {
             this.engageTarget(ai, rallyEnemy, ctx, true);
             return;
@@ -324,7 +336,7 @@ export class RiftAIController {
 
     for (let i = 0; i < enemies.length; i++) {
       const u = enemies[i];
-      if (!u.alive || u.isUntargetable() || u.isStealthed()) continue;
+      if (!u.alive || u.isUntargetable() || u.isStealthed() || !ctx.isUnitVisibleToTeam(u, ai.team)) continue;
       if (u.kind === 'monster' && ai.role !== 'roam') continue;
       if (isStructureKind(u.kind) && ctx.isStructureInvulnerable(u)) continue;
 
@@ -479,7 +491,7 @@ export class RiftAIController {
   }
 
   private pickBestRoamLane(ai: HeroEntity, ctx: CombatContext, enemyTeam: Team): LaneId {
-    const enemyHeroes = ctx.getTeamHeroes(enemyTeam).filter((h) => h.alive);
+    const enemyHeroes = ctx.getTeamHeroes(enemyTeam).filter((h) => h.alive && ctx.isUnitVisibleToTeam(h, ai.team));
     let bestLane: LaneId = 'mid';
     let bestScore = -Infinity;
     for (const lane of LANES) {
