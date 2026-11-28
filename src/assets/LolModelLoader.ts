@@ -330,6 +330,34 @@ export class LolSkeletalDriver {
     return this.bones.length;
   }
 
+  public getCurrentClipName(): string | null {
+    return this.currentClip?.name ?? null;
+  }
+
+  public getAnimTime(): number {
+    return this.animTime;
+  }
+
+  public getClipDuration(clipName?: string): number {
+    const c = clipName ? this.clips.find((x) => x.name === clipName) : this.currentClip;
+    return c?.durationSec ?? 0;
+  }
+
+  public hasClip(clipName: string): boolean {
+    return this.clips.some((c) => c.name === clipName);
+  }
+
+  /** Lightweight deterministic checksum of active bone matrices (used to verify live GPU skeletal motion). */
+  public getBoneMatrixChecksum(): number {
+    let acc = 0;
+    const d = this.boneTexData;
+    const n = Math.min(d.length, this.bones.length * 16);
+    for (let i = 0; i < n; i += 4) {
+      acc += d[i] * 1.37 + d[i + 1] * 2.11 + d[i + 2] * 0.73;
+    }
+    return Number(acc.toFixed(4));
+  }
+
   public playClip(clipName: string, loop = true, speed = 1, onComplete?: () => void): boolean {
     const clip = this.clips.find((c) => c.name === clipName);
     if (!clip) return false;
@@ -965,3 +993,53 @@ export async function loadLolModelFromSources(
 
   return null;
 }
+
+export interface LolSkinnedTemplate {
+  meshBuf: ArrayBuffer;
+  animBuf: ArrayBuffer | null;
+  tex: THREE.Texture | null;
+  sourceBase: string;
+}
+
+export interface InstantiatedLolSkinned {
+  root: THREE.Group;
+  driver: LolSkeletalDriver;
+  setHitFlash: (amount: number) => void;
+}
+
+/** Preloads raw .lmesh + .lanim + .png once so multiple jungle camps share zero-redownload templates. */
+export async function preloadLolSkinnedTemplate(
+  meshUrl: string,
+  animUrl: string,
+  texUrl: string,
+): Promise<LolSkinnedTemplate | null> {
+  const [meshBuf, animBuf, tex] = await Promise.all([
+    fetchBinaryWithTimeout(meshUrl, 4500),
+    fetchBinaryWithTimeout(animUrl, 5500),
+    loadTextureSafe(texUrl),
+  ]);
+  if (!meshBuf || meshBuf.byteLength < 16) return null;
+  return { meshBuf, animBuf, tex, sourceBase: meshUrl };
+}
+
+/** Instantiates a fresh GPU-skinned monster with its own LolSkeletalDriver & safe emissive hit-flash. */
+export function instantiateLolSkinnedTemplate(
+  tpl: LolSkinnedTemplate,
+  targetHeight: number,
+  yawOffset = 0,
+): InstantiatedLolSkinned | null {
+  const res = buildFromParsedBuffers(tpl.meshBuf, tpl.animBuf, tpl.tex, targetHeight, yawOffset, tpl.sourceBase);
+  if (!res) return null;
+  const mat = res.driver.mesh.material as THREE.MeshStandardMaterial;
+  const hitColor = new THREE.Color(0xfff0cc);
+  const zeroColor = new THREE.Color(0x000000);
+  return {
+    root: res.root,
+    driver: res.driver,
+    setHitFlash: (amount: number) => {
+      mat.emissive.copy(amount > 0.01 ? hitColor : zeroColor);
+      mat.emissiveIntensity = amount * 0.48;
+    },
+  };
+}
+

@@ -33,8 +33,8 @@ export class RenderEngine {
     this.scene.background = new THREE.Color(0x16292d);
     this.scene.fog = new THREE.FogExp2(0x16292d, 0.0062);
 
-    const w = Math.max(container.clientWidth, window.innerWidth, 1);
-    const h = Math.max(container.clientHeight, window.innerHeight, 1);
+    const w = Math.max(container.clientWidth || window.innerWidth, 1);
+    const h = Math.max(container.clientHeight || window.innerHeight, 1);
     this.camera = new THREE.PerspectiveCamera(42, w / h, 0.8, 160);
     this.camera.position.copy(this.cameraTarget).add(this.cameraOffset);
     this.camera.lookAt(this.cameraTarget);
@@ -85,7 +85,9 @@ export class RenderEngine {
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
-    window.addEventListener('resize', this.handleResize);
+    window.addEventListener('resize', this.handleResize, { passive: true });
+    window.addEventListener('orientationchange', this.onOrientationChange, { passive: true });
+    window.visualViewport?.addEventListener('resize', this.handleResize, { passive: true });
   }
 
   public setThemeAtmosphere(theme: MapTheme): void {
@@ -335,9 +337,21 @@ export class RenderEngine {
     this.renderer.render(this.scene, this.camera);
   }
 
+  private orientTimers: number[] = [];
+  private readonly onOrientationChange = (): void => {
+    this.handleResize();
+    for (const t of this.orientTimers) window.clearTimeout(t);
+    this.orientTimers = [
+      window.setTimeout(this.handleResize, 120),
+      window.setTimeout(this.handleResize, 350),
+    ];
+  };
+
   public handleResize = (): void => {
-    const w = Math.max(this.container.clientWidth, window.innerWidth, 1);
-    const h = Math.max(this.container.clientHeight, window.innerHeight, 1);
+    const cw = this.container.clientWidth;
+    const ch = this.container.clientHeight;
+    const w = Math.max(cw > 0 ? cw : window.innerWidth, 1);
+    const h = Math.max(ch > 0 ? ch : window.innerHeight, 1);
     this.camera.aspect = w / h;
     this.camera.fov = w / h < 1.3 ? 48 : 41;
     this.camera.updateProjectionMatrix();
@@ -347,6 +361,10 @@ export class RenderEngine {
   public dispose(): void {
     this.resizeObserver.disconnect();
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.onOrientationChange);
+    window.visualViewport?.removeEventListener('resize', this.handleResize);
+    for (const t of this.orientTimers) window.clearTimeout(t);
+    this.orientTimers = [];
     this.renderer.dispose();
   }
 }

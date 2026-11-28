@@ -195,6 +195,7 @@ export interface ScoreboardEntry {
   turretDamage: number;
   alive: boolean;
   ownedItemIds: string[];
+  secondarySummoner?: SummonerSpellId;
   mvpBadge?: 'MVP' | 'SVP';
   scoreRating?: number;
 }

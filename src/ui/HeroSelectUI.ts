@@ -16,10 +16,14 @@ import {
 import { AI_BOT_NAMES, ROLE_META } from '../config/riftMap';
 import { KEYSTONE_LIST, getRecommendedKeystone } from '../config/keystones';
 import {
+  addFriendToProfile,
+  claimWelcomeGift,
   loadPlayerProfile,
+  updateOnlineStatus,
   updatePlayerNickname,
   updatePlayerSettings,
   type LobbyBgThemeId,
+  type OnlineStatusId,
 } from '../config/playerProfile';
 import {
   CHROMA_SKIN_DIAMOND_COST,
@@ -53,6 +57,19 @@ import type {
   TeamRosterSlot,
 } from '../types/game';
 import { ChampionStage3D } from './ChampionStage3D';
+import {
+  RECOMMENDED_SUMMONERS_POOL,
+  WR_ROLE_BLUE_ICON_PATH,
+  WR_ROLE_ICON_PATH,
+  WR_ROLE_LABEL_CN,
+  WR_SLEEPING_PORO_SVG,
+  buildAddFriendsModalHtml,
+  buildFriendsDrawerHtml as buildWr27FriendsDrawerHtml,
+  buildRolePreferenceModalHtml,
+  buildRoomCodeNumpadModalHtml,
+  buildRoomCodeQrDropdownHtml,
+  buildWelcomeGiftBannerHtml,
+} from './WildRiftClientModals';
 
 export interface HeroSelectStartPayload {
   playerHeroId: HeroId;
@@ -69,7 +86,16 @@ export interface HeroSelectStartPayload {
   roomCode?: string;
 }
 
-type ClientPhase = 'home' | 'room' | 'matching' | 'match_found' | 'role_select' | 'draft' | 'online_room' | 'online_draft';
+type ClientPhase =
+  | 'home'
+  | 'mode_select'
+  | 'room'
+  | 'matching'
+  | 'match_found'
+  | 'role_select'
+  | 'draft'
+  | 'online_room'
+  | 'online_draft';
 type HomeDrawer =
   | 'none'
   | 'mode'
@@ -314,6 +340,40 @@ export class HeroSelectUI {
   private skinDraftNoticeOk = false;
   private onlinePreviewSkinId: string | null = null;
 
+  // v2.7.0 1:1 Wild Rift 21-Screen UI state
+  private welcomeBannerOpen = false;
+  private friendsDrawerOpen = false;
+  private statusMenuOpen = false;
+  private editingCustomStatus = false;
+  private friendsFilterTab: 'all' | 'recent' = 'all';
+  private addFriendsModalOpen = false;
+  private addFriendsTab: 'recommend' | 'invite' = 'recommend';
+  private addFriendsSearch = '';
+  private addFriendsFeedback = '';
+  private addFriendsPageOffset = 0;
+
+  private modeSelectTab: 'main' | 'adventure' | 'custom' = 'main';
+  private modeSelectSub: 'pvp' | 'ranked' | 'legendary' = 'pvp';
+
+  private rolePrefModalOpen = false;
+  private rolePrefOrder: RoleSlotId[] = ['top', 'mid', 'bot_adc', 'bot_sup', 'roam'];
+  private rolePrefAny = false;
+  private rolePrefSelectedIdx: number | null = null;
+
+  private partyQrOpen = false;
+  private partyQrPublic = true;
+  private partyQrCode = String(Math.floor(100000 + Math.random() * 900000));
+  private partyQrCopied = false;
+  private numpadModalOpen = false;
+  private numpadDigits = '';
+  private numpadStatus = '';
+  private partyFriendSearch = '';
+
+  private draftSearchOpen = false;
+  private draftSearchQuery = '';
+  private draftFilterRecommended = false;
+  private draftSkillPopoverOpen = false;
+
   constructor(
     container: HTMLElement,
     initialQuality: QualityLevel,
@@ -322,7 +382,12 @@ export class HeroSelectUI {
     this.container = container;
     this.quality = initialQuality;
     this.onEnterRift = onEnterRift;
-    this.lobbyBgTheme = loadPlayerProfile().settings.lobbyBgTheme ?? 'coven_all';
+    const initProf = loadPlayerProfile();
+    this.lobbyBgTheme = initProf.settings.lobbyBgTheme ?? 'coven_all';
+    const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const isVerify = urlParams?.get('verify') === '1';
+    const hasRoomParam = Boolean(urlParams?.get('room'));
+    this.welcomeBannerOpen = !initProf.welcomeClaimed && !isVerify && !hasRoomParam;
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         const vid = this.activeLobbyVideo;
@@ -980,6 +1045,101 @@ export class HeroSelectUI {
     });
   }
 
+  public verifyJumpToScreen(screenId: string): boolean {
+    this.clearTimers();
+    this.stage3d.unmount();
+    this.container.classList.remove('hidden');
+    this.bgPickerOpen = false;
+    this.homeDrawer = 'none';
+    this.welcomeBannerOpen = false;
+    this.friendsDrawerOpen = false;
+    this.statusMenuOpen = false;
+    this.editingCustomStatus = false;
+    this.addFriendsModalOpen = false;
+    this.rolePrefModalOpen = false;
+    this.partyQrOpen = false;
+    this.numpadModalOpen = false;
+    this.draftShow3dModal = false;
+    this.draftSearchOpen = false;
+
+    if (screenId === 'welcome') {
+      this.phase = 'home';
+      this.welcomeBannerOpen = true;
+    } else if (screenId === 'home') {
+      this.phase = 'home';
+    } else if (screenId === 'home_friends_status') {
+      this.phase = 'home';
+      this.friendsDrawerOpen = true;
+      this.statusMenuOpen = true;
+    } else if (screenId === 'add_friends') {
+      this.phase = 'home';
+      this.addFriendsModalOpen = true;
+      this.addFriendsTab = 'recommend';
+    } else if (screenId === 'mode_select') {
+      this.phase = 'mode_select';
+      this.modeSelectTab = 'main';
+      this.modeSelectSub = 'pvp';
+    } else if (screenId === 'role_preference') {
+      this.phase = 'room';
+      this.mapTheme = 'mid';
+      this.rolePrefModalOpen = true;
+    } else if (screenId === 'party_qr') {
+      this.phase = 'room';
+      this.mapTheme = 'mid';
+      this.partyQrOpen = true;
+    } else if (screenId === 'room_numpad') {
+      this.phase = 'room';
+      this.mapTheme = 'mid';
+      this.numpadModalOpen = true;
+      this.numpadDigits = '262173';
+    } else if (screenId === 'queueing') {
+      this.phase = 'matching';
+      this.mapTheme = 'mid';
+      this.queueElapsedSec = 4;
+      this.queueReadySlots = 2;
+    } else if (screenId === 'match_found') {
+      this.phase = 'match_found';
+      this.mapTheme = 'mid';
+      this.matchFoundReadyCount = 3;
+      this.matchFoundCountdown = 9;
+    } else if (screenId === 'role_reveal') {
+      this.phase = 'role_select';
+      this.mapTheme = 'mid';
+      this.playerRole = 'top';
+      this.roleCountdownSec = 8;
+      this.rebuildRoster();
+    } else if (screenId === 'draft_empty') {
+      this.phase = 'draft';
+      this.mapTheme = 'mid';
+      this.playerRole = 'top';
+      this.draftFilterRole = 'all';
+      this.draftPlayerPicked = false;
+      this.draftPlayerLocked = false;
+      this.draftStage = 'picking';
+      this.draftTimerSec = 51;
+      this.rebuildRoster();
+      const blues = this.roster.filter((r) => r.team === 'blue');
+      this.draftRevealedUids = new Set(blues.filter((b) => !b.isHuman).map((b) => b.uid));
+    } else if (screenId === 'draft_picked') {
+      this.phase = 'draft';
+      this.mapTheme = 'mid';
+      this.playerRole = 'top';
+      this.playerHeroId = 'garen';
+      this.draftFilterRole = 'top';
+      this.draftPlayerPicked = true;
+      this.draftPlayerLocked = false;
+      this.draftStage = 'picking';
+      this.draftTimerSec = 43;
+      this.rebuildRoster();
+      const blues = this.roster.filter((r) => r.team === 'blue');
+      this.draftRevealedUids = new Set(blues.filter((b) => !b.isHuman).map((b) => b.uid));
+    } else {
+      return false;
+    }
+    this.render();
+    return true;
+  }
+
   private render(): void {
     this.container.dataset.phase = this.phase;
     const needsStage3d =
@@ -994,6 +1154,8 @@ export class HeroSelectUI {
     }
     if (this.phase === 'home') {
       this.renderHomeLobby();
+    } else if (this.phase === 'mode_select') {
+      this.renderModeSelectScreen();
     } else if (this.phase === 'online_room') {
       this.renderOnlineRoom();
     } else if (this.phase === 'online_draft') {
@@ -1007,18 +1169,343 @@ export class HeroSelectUI {
     }
   }
 
+  private getRecommendedBatch() {
+    const out = [];
+    for (let i = 0; i < 6; i++) {
+      out.push(RECOMMENDED_SUMMONERS_POOL[(this.addFriendsPageOffset + i) % RECOMMENDED_SUMMONERS_POOL.length]);
+    }
+    return out;
+  }
+
+  private bindWr27Overlays(): void {
+    // 1. Welcome Gift Banner (IMG_9433)
+    this.container.querySelector('#btn-wr27-claim-welcome')?.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playSfx('lockin_click');
+      claimWelcomeGift();
+      this.welcomeBannerOpen = false;
+      this.render();
+    });
+
+    // 2. Friends Slide-Over Drawer + Gold Status Popover (IMG_9441)
+    const closeFriendsDrawer = () => {
+      this.friendsDrawerOpen = false;
+      this.statusMenuOpen = false;
+      this.editingCustomStatus = false;
+      this.render();
+    };
+    this.container.querySelector('#wr27-friends-scrim')?.addEventListener('click', closeFriendsDrawer);
+    this.container.querySelector('#btn-wr27-close-friends')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_cancel');
+      closeFriendsDrawer();
+    });
+    this.container.querySelector('#btn-wr27-toggle-status')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audioManager.playSfx('ui_click');
+      this.statusMenuOpen = !this.statusMenuOpen;
+      this.editingCustomStatus = false;
+      this.render();
+    });
+    this.container.querySelectorAll<HTMLElement>('[data-online-status]').forEach((row) => {
+      row.addEventListener('click', (e) => {
+        const target = e.target as HTMLElement;
+        if (target.closest('input') || target.closest('#btn-wr27-save-custom-status')) return;
+        const nextStatus = row.dataset.onlineStatus as OnlineStatusId;
+        audioManager.playSfx('ui_click');
+        if (nextStatus === 'custom') {
+          updateOnlineStatus('custom');
+          this.editingCustomStatus = true;
+          this.render();
+          this.container.querySelector<HTMLInputElement>('#wr27-custom-status-input')?.focus();
+          return;
+        }
+        updateOnlineStatus(nextStatus);
+        this.editingCustomStatus = false;
+        this.statusMenuOpen = false;
+        this.render();
+      });
+    });
+    this.container.querySelector('#btn-wr27-save-custom-status')?.addEventListener('click', () => {
+      const inp = this.container.querySelector<HTMLInputElement>('#wr27-custom-status-input');
+      updateOnlineStatus('custom', inp?.value ?? '');
+      audioManager.playSfx('lockin_click');
+      this.editingCustomStatus = false;
+      this.statusMenuOpen = false;
+      this.render();
+    });
+    this.container.querySelectorAll<HTMLButtonElement>('[data-fd-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.friendsFilterTab = (btn.dataset.fdTab as 'all' | 'recent') ?? 'all';
+        audioManager.playSfx('ui_click');
+        this.render();
+      });
+    });
+    const openAddFriends = () => {
+      audioManager.playSfx('ui_click');
+      this.friendsDrawerOpen = false;
+      this.statusMenuOpen = false;
+      this.addFriendsModalOpen = true;
+      this.addFriendsFeedback = '';
+      this.render();
+    };
+    this.container.querySelector('#btn-wr27-open-add-friends')?.addEventListener('click', openAddFriends);
+    this.container.querySelector('#btn-wr27-fd-add-top')?.addEventListener('click', openAddFriends);
+    this.container.querySelectorAll<HTMLButtonElement>('[data-invite-friend]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audioManager.playSfx('play_click');
+        this.friendsDrawerOpen = false;
+        this.phase = 'room';
+        this.partyQrOpen = true;
+        this.render();
+      });
+    });
+
+    // 3. Add Friends 2-Pane Modal (IMG_9440)
+    const closeAddFriends = () => {
+      this.addFriendsModalOpen = false;
+      this.addFriendsFeedback = '';
+      this.render();
+    };
+    this.container.querySelector('#btn-wr27-af-close')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_cancel');
+      closeAddFriends();
+    });
+    this.container.querySelector('#wr27-add-friends-modal')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeAddFriends();
+    });
+    this.container.querySelectorAll<HTMLButtonElement>('[data-af-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.addFriendsTab = (btn.dataset.afTab as 'recommend' | 'invite') ?? 'recommend';
+        this.addFriendsFeedback = '';
+        audioManager.playSfx('ui_click');
+        this.render();
+      });
+    });
+    const riotInp = this.container.querySelector<HTMLInputElement>('#wr27-af-riot-input');
+    riotInp?.addEventListener('input', () => {
+      this.addFriendsSearch = riotInp.value;
+    });
+    this.container.querySelector('#btn-wr27-af-add-by-id')?.addEventListener('click', () => {
+      const raw = (this.container.querySelector<HTMLInputElement>('#wr27-af-riot-input')?.value ?? '').trim();
+      if (!raw) {
+        this.addFriendsFeedback = '请输入对方的 Riot ID（例如：疾风剑客#3094）';
+        this.render();
+        return;
+      }
+      const [namePart, tagPart] = raw.split('#');
+      const name = (namePart || raw).slice(0, 14);
+      const tag = (tagPart || String(Math.floor(1000 + Math.random() * 8999))).slice(0, 5);
+      const res = addFriendToProfile({
+        id: `riot_${name}_${tag}`,
+        name,
+        tag,
+        avatarIdx: Math.floor(Math.random() * 10),
+        status: 'online',
+        rank: '黄金 III',
+      });
+      this.addFriendsSearch = '';
+      this.addFriendsFeedback = res.added ? `已添加好友 ${name}#${tag}！` : `${name}#${tag} 已在你的好友列表中`;
+      audioManager.playSfx(res.added ? 'lockin_click' : 'ui_click');
+      this.render();
+    });
+    this.container.querySelector('#btn-wr27-af-copy-id')?.addEventListener('click', () => {
+      const prof = loadPlayerProfile();
+      const idStr = `${prof.nickname}#${prof.riotTag}`;
+      if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(idStr).catch(() => {});
+      this.addFriendsFeedback = `已复制我的 Riot ID：${idStr}`;
+      audioManager.playSfx('ui_click');
+      this.render();
+    });
+    this.container.querySelector('#btn-wr27-af-refresh')?.addEventListener('click', () => {
+      this.addFriendsPageOffset = (this.addFriendsPageOffset + 3) % RECOMMENDED_SUMMONERS_POOL.length;
+      this.addFriendsFeedback = '已刷新推荐召唤师列表';
+      audioManager.playSfx('ui_click');
+      this.render();
+    });
+    this.container.querySelector('#btn-wr27-af-tags')?.addEventListener('click', () => {
+      this.addFriendsFeedback = '当前标签：5V5 峡谷 · 欢迎组队开黑';
+      audioManager.playSfx('ui_click');
+      this.render();
+    });
+    this.container.querySelectorAll<HTMLButtonElement>('[data-add-rec-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const rec = RECOMMENDED_SUMMONERS_POOL.find((r) => r.id === btn.dataset.addRecId);
+        if (!rec) return;
+        addFriendToProfile({
+          id: rec.id,
+          name: rec.name,
+          tag: rec.tag,
+          avatarIdx: rec.avatarIdx,
+          status: 'online',
+          rank: rec.rank,
+        });
+        this.addFriendsFeedback = `已成功添加 ${rec.name} 为好友！`;
+        audioManager.playSfx('lockin_click');
+        this.render();
+      });
+    });
+    this.container.querySelector('#btn-wr27-af-create-p2p')?.addEventListener('click', () => {
+      audioManager.playSfx('play_click');
+      this.addFriendsModalOpen = false;
+      this.onlineError = '';
+      this.onlineConnecting = true;
+      this.homeDrawer = 'friends';
+      this.render();
+      void roomClient.createRoom(this.friendCreateMode).catch((err) => {
+        this.onlineConnecting = false;
+        this.onlineError = err instanceof Error ? err.message : String(err);
+        this.render();
+      });
+    });
+    this.container.querySelector('#btn-wr27-af-enter-code')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_click');
+      this.addFriendsModalOpen = false;
+      this.numpadDigits = '';
+      this.numpadStatus = '';
+      this.numpadModalOpen = true;
+      this.render();
+    });
+
+    // 4. 3-Tier Role Preference Modal (IMG_9443)
+    const closeRolePref = () => {
+      this.rolePrefModalOpen = false;
+      this.rolePrefSelectedIdx = null;
+      this.render();
+    };
+    this.container.querySelector('#btn-wr27-rp-close')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_cancel');
+      closeRolePref();
+    });
+    this.container.querySelector('#wr27-role-pref-modal')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeRolePref();
+    });
+    this.container.querySelectorAll<HTMLButtonElement>('[data-rp-idx]').forEach((card) => {
+      card.addEventListener('click', () => {
+        const idx = Number(card.dataset.rpIdx);
+        if (!Number.isFinite(idx)) return;
+        audioManager.playSfx('ui_click');
+        if (this.rolePrefSelectedIdx === null) {
+          this.rolePrefSelectedIdx = idx;
+        } else if (this.rolePrefSelectedIdx === idx) {
+          this.rolePrefSelectedIdx = null;
+        } else {
+          const next = [...this.rolePrefOrder];
+          const tmp = next[this.rolePrefSelectedIdx];
+          next[this.rolePrefSelectedIdx] = next[idx];
+          next[idx] = tmp;
+          this.rolePrefOrder = next;
+          this.rolePrefSelectedIdx = null;
+          audioManager.playSfx('role_primary');
+        }
+        this.render();
+      });
+    });
+    this.container.querySelector<HTMLInputElement>('#wr27-rp-any-input')?.addEventListener('change', (e) => {
+      this.rolePrefAny = (e.target as HTMLInputElement).checked;
+      audioManager.playSfx('ui_click');
+    });
+    this.container.querySelector('#btn-wr27-rp-save')?.addEventListener('click', () => {
+      this.selectPlayerRole(this.rolePrefOrder[0], false);
+      this.preferredSecondaryRole = this.rolePrefOrder[1];
+      audioManager.playSfx('lockin_click');
+      closeRolePref();
+    });
+
+    // 5. Party Room QR Dropdown (IMG_9445)
+    this.container.querySelector('#btn-wr27-qr-close')?.addEventListener('click', () => {
+      this.partyQrOpen = false;
+      audioManager.playSfx('ui_cancel');
+      this.render();
+    });
+    this.container.querySelector('#btn-wr27-qr-public-toggle')?.addEventListener('click', () => {
+      this.partyQrPublic = !this.partyQrPublic;
+      audioManager.playSfx('ui_click');
+      this.render();
+    });
+    this.container.querySelector('#btn-wr27-open-numpad')?.addEventListener('click', () => {
+      this.partyQrOpen = false;
+      this.numpadDigits = '';
+      this.numpadStatus = '';
+      this.numpadModalOpen = true;
+      audioManager.playSfx('ui_click');
+      this.render();
+    });
+    this.container.querySelector('#btn-wr27-copy-qr-link')?.addEventListener('click', () => {
+      const activeCode = this.onlineState?.roomCode ?? this.partyQrCode;
+      const url = buildInviteLink(activeCode);
+      if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(url).catch(() => {});
+      this.partyQrCopied = true;
+      audioManager.playSfx('lockin_click');
+      this.render();
+      window.setTimeout(() => {
+        this.partyQrCopied = false;
+      }, 2000);
+    });
+
+    // 6. 3x4 Touch Numeric Keypad Modal (IMG_9446)
+    const closeNumpad = () => {
+      this.numpadModalOpen = false;
+      this.numpadStatus = '';
+      this.render();
+    };
+    this.container.querySelector('#btn-wr27-numpad-close')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_cancel');
+      closeNumpad();
+    });
+    this.container.querySelector('#wr27-numpad-modal')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeNumpad();
+    });
+    this.container.querySelectorAll<HTMLButtonElement>('[data-np-digit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.numpadDigits.length >= 6) return;
+        this.numpadDigits += btn.dataset.npDigit ?? '';
+        this.numpadStatus = '';
+        audioManager.playSfx('ui_click');
+        this.render();
+      });
+    });
+    this.container.querySelector('#btn-wr27-np-back')?.addEventListener('click', () => {
+      if (this.numpadDigits.length > 0) {
+        this.numpadDigits = this.numpadDigits.slice(0, -1);
+        this.numpadStatus = '';
+        audioManager.playSfx('ui_click');
+        this.render();
+      }
+    });
+    this.container.querySelector('#btn-wr27-np-confirm')?.addEventListener('click', () => {
+      const code = normalizeRoomCode6(this.numpadDigits);
+      if (code.length !== 6) {
+        this.numpadStatus = '请输入完整的 6 位数字房间代码';
+        audioManager.playSfx('ui_cancel');
+        this.render();
+        return;
+      }
+      audioManager.playSfx('play_click');
+      this.numpadStatus = `正在直连房间 ${formatRoomCode6(code)}...`;
+      this.render();
+      void roomClient
+        .joinRoom(code)
+        .then(() => {
+          this.numpadModalOpen = false;
+          this.numpadStatus = '';
+        })
+        .catch((err) => {
+          this.numpadStatus = err instanceof Error ? err.message : '连接房间失败，请核对 6 位房号';
+          this.render();
+        });
+    });
+  }
+
   /* ============================================================================
-   * 1. 1:1 OFFICIAL WILD RIFT CN HOME LOBBY + 2021 COVEN ANIMATED VIDEO STAGE
+   * 1. 1:1 OFFICIAL WILD RIFT HOME LOBBY (IMG_9433 / IMG_9441 / IMG_9440)
+   *    + 2021 COVEN ANIMATED VIDEO WALLPAPERS + YELLOW ESSENCE CDK
    * ============================================================================ */
   private renderHomeLobby(): void {
     this.releaseLobbyVideo();
     const playerProf = loadPlayerProfile();
-    const totalGames = playerProf.history.length;
-    const wins = playerProf.history.filter((h) => h.won).length;
-    const playerLevel = 4 + Math.min(95, wins);
-    const blueMotes = 468 + wins * 120;
-    const xpPct = Math.min(100, 34 + (totalGames % 5) * 15);
-    const missionPct = Math.min(100, 42 + Math.min(58, totalGames * 19));
+    const playerLevel = playerProf.level;
+    const blueMotes = playerProf.blueMotes;
+    const xpPct = Number((playerProf.xp + 0.08).toFixed(2));
     const isFullRift = this.mapTheme === 'mid';
     const bgTheme = getLobbyBgThemeMeta(this.lobbyBgTheme);
     const isLiveVideo = Boolean(bgTheme.videoPath);
@@ -1029,6 +1516,12 @@ export class HeroSelectUI {
       tag: '系统',
       text: '已加入综合频道',
     };
+    const statusDotCls =
+      playerProf.onlineStatus === 'away'
+        ? 'away'
+        : playerProf.onlineStatus === 'party'
+          ? 'party'
+          : 'online';
 
     const quickFriends: { id: HeroId; avatar: string; name: string; status: 'online' | 'ingame' }[] = [
       { id: 'yasuo', avatar: './assets/ui/champions/yasuo.png', name: '疾风剑豪', status: 'online' },
@@ -1038,7 +1531,7 @@ export class HeroSelectUI {
     ];
 
     this.container.innerHTML = `
-      <div class="wr-home-root client-home-1to1 wr-cn-lobby ${isLiveVideo ? 'has-live-video' : ''}">
+      <div class="wr-home-root client-home-1to1 wr-cn-lobby wr27-home-root ${isLiveVideo ? 'has-live-video' : ''}">
         <!-- 官方 2021 魔女动态视频全屏背景舞台（海报秒出垫底，零黑屏） -->
         <div class="wr-home-stage">
           <img
@@ -1067,29 +1560,30 @@ export class HeroSelectUI {
           <div class="wr-home-vignette wr-cn-vignette"></div>
         </div>
 
-        <!-- 1:1 顶部导航栏：左上头像等级经验 + 中央晶石点券 + 右上五图标与信号电量 -->
-        <header class="wr-cn-topbar">
-          <div class="wr-cn-topbar-hairline" aria-hidden="true"></div>
-
-          <div class="wr-cn-profile-cluster">
+        <!-- 1:1 IMG_9441 顶部通透栏：左上头像/菱形等级/经验% + 中央晶石与黄色精粹 + 右上社交/状态图标 -->
+        <header class="wr-cn-topbar wr27-home-topbar">
+          <div class="wr-cn-profile-cluster wr27-profile-cluster">
             <button id="btn-edit-nickname" type="button" class="wr-cn-avatar-btn" title="点击修改召唤师昵称">
               <span class="wr-cn-avatar-ring-outer">
                 <span class="wr-cn-avatar-ring-inner">
                   <img class="wr-cn-avatar-img" src="./assets/ui/lobby/summoner_icon.jpg" alt="召唤师头像" />
                 </span>
               </span>
-              <span class="wr-cn-lvl-badge">${playerLevel}</span>
+              <span class="wr-cn-lvl-badge wr27-diamond-lvl">${playerLevel}</span>
             </button>
 
             <div class="wr-cn-profile-right">
               <div class="wr-cn-profile-top-row">
                 <button id="btn-edit-nickname-text" type="button" class="wr-cn-nick-btn" title="点击修改召唤师昵称">${playerProf.nickname}</button>
-                <div class="wr-cn-xp-bar" title="召唤师经验进度">
-                  <span class="wr-cn-xp-fill" style="width:${xpPct}%"></span>
-                </div>
+                <span class="wr27-home-st-dot ${statusDotCls}" title="当前在线状态"></span>
               </div>
-              <div class="wr-cn-sub-icons">
-                <button id="btn-open-profile-card" type="button" class="wr-cn-mini-icon-btn ${this.homeDrawer === 'history' ? 'active' : ''}" title="个人档案与历史战绩" aria-label="个人档案">
+              <div class="wr27-xp-meta-row">
+                <span class="wr27-riot-crest" title="召唤师档案">✦</span>
+                <div class="wr-cn-xp-bar wr27-xp-bar" title="召唤师经验进度">
+                  <span class="wr-cn-xp-fill" style="width:${Math.min(100, xpPct)}%"></span>
+                </div>
+                <span class="wr27-xp-pct">${xpPct.toFixed(2)}%</span>
+                <button id="btn-open-profile-card" type="button" class="wr-cn-mini-icon-btn ${this.homeDrawer === 'history' ? 'active' : ''}" title="历史战绩" aria-label="历史战绩">
                   ${SVG_CN_PROFILE_CARD}
                 </button>
                 <button id="btn-toggle-bg-picker" type="button" class="wr-cn-mini-icon-btn ${this.bgPickerOpen ? 'active' : ''}" title="切换大厅官方动态背景（魔女2021）" aria-label="切换动态背景">
@@ -1121,13 +1615,13 @@ export class HeroSelectUI {
               ${SVG_CN_MAIL}
               <i class="wr-cn-gold-dot"></i>
             </button>
-            <button id="btn-open-notices" type="button" class="wr-cn-top-icon ${this.homeDrawer === 'events' ? 'active' : ''}" title="活动公告" aria-label="活动公告">
+            <button id="btn-open-notices" type="button" class="wr-cn-top-icon ${this.homeDrawer === 'events' ? 'active' : ''}" title="欢迎礼与活动公告" aria-label="活动公告">
               ${SVG_CN_CLIPBOARD}
             </button>
             <button id="btn-open-chat" type="button" class="wr-cn-top-icon ${this.homeDrawer === 'chat' ? 'active' : ''}" title="综合频道聊天" aria-label="聊天">
               ${SVG_CN_CHAT}
             </button>
-            <button id="btn-open-friends" type="button" class="wr-cn-top-icon ${this.homeDrawer === 'friends' ? 'active' : ''}" title="好友联机开黑" aria-label="好友">
+            <button id="btn-open-friends" type="button" class="wr-cn-top-icon ${this.friendsDrawerOpen || this.homeDrawer === 'friends' ? 'active' : ''}" title="好友列表与状态" aria-label="好友">
               ${SVG_CN_FRIENDS}
             </button>
             <span class="wr-cn-top-divider" aria-hidden="true"></span>
@@ -1168,48 +1662,31 @@ export class HeroSelectUI {
             : ''
         }
 
-        <!-- 1:1 左侧三联活动/奖励/任务卡组 -->
-        <aside class="wr-cn-left-stack" aria-label="活动与任务快捷入口">
-          <button id="btn-left-events" type="button" class="wr-cn-event-card" title="查看进行中的活动">
-            <span class="wr-cn-event-crest">${SVG_CN_EVENT_CHEST}</span>
-            <span class="wr-cn-event-row">
-              <strong class="wr-cn-event-num">8</strong>
-              <span class="wr-cn-event-sep"></span>
-              <span class="wr-cn-event-label">活动进行中</span>
-            </span>
+        <!-- 1:1 IMG_9441 左侧卡组：1 方主推皮肤卡 + 2 并排小卡（峡谷通行证 / 精粹CDK）+ 1 宽青蓝活动条 -->
+        <aside class="wr27-left-promo-stack" aria-label="活动与福利快捷入口">
+          <button id="btn-left-featured-skin" type="button" class="wr27-promo-featured" title="进入皮肤商城试穿 3D 史诗皮肤">
+            <img src="./assets/ui/splash/yasuo.jpg" alt="源计划 亚索" />
+            <span class="wr27-promo-featured-label">源计划 · 亚索</span>
           </button>
-          <button id="btn-left-rewards" type="button" class="wr-cn-reward-row" title="查看等级奖励">
-            <span class="wr-cn-reward-av">
-              <img src="./assets/ui/champions/ashe.png" alt="艾希" />
-            </span>
-            <span class="wr-cn-reward-txt">
-              <em>奖励</em>
-              <b>等级5</b>
-            </span>
-          </button>
-          <button id="btn-left-missions" type="button" class="wr-cn-mission-row" title="查看每日任务进度">
-            <span class="wr-cn-mission-ico">${SVG_CN_MISSION_JAR}</span>
-            <span class="wr-cn-mission-txt">
-              <b>任务</b>
-              <span class="wr-cn-mission-bar"><i style="width:${missionPct}%"></i></span>
-            </span>
+          <div class="wr27-promo-mini-pair">
+            <button id="btn-left-pass" type="button" class="wr27-promo-mini pass" title="查看欢迎礼与峡谷通行证">
+              <span class="wr27-promo-mini-ico">❖</span>
+              <b>峡谷通行证</b>
+            </button>
+            <button id="btn-left-cdk" type="button" class="wr27-promo-mini cdk" title="CDK 兑换黄色精粹">
+              <span class="wr27-promo-mini-ico">${SVG_CN_YELLOW_DIAMOND}</span>
+              <b>精粹CDK</b>
+            </button>
+          </div>
+          <button id="btn-left-events" type="button" class="wr27-promo-wide-event" title="查看精彩活动">
+            <span class="wr27-promo-wide-ico">${SVG_CN_EVENT_CHEST}</span>
+            <b>活动</b>
           </button>
         </aside>
 
-        <!-- 1:1 右侧微社区/首充 + 纵向好友头像快捷栏 -->
-        <aside class="wr-cn-right-stack" aria-label="社区福利与好友快捷列">
-          <div class="wr-cn-promo-row">
-            <button id="btn-right-community" type="button" class="wr-cn-promo-btn" title="微社区与活动">
-              <span class="wr-cn-promo-ico">${SVG_CN_COMMUNITY}</span>
-              <span>微社区</span>
-            </button>
-            <button id="btn-right-topup" type="button" class="wr-cn-promo-btn" title="通过 CDK 兑换黄色精粹">
-              <span class="wr-cn-promo-ico">${SVG_CN_TOPUP}</span>
-              <span>精粹CDK</span>
-            </button>
-          </div>
-
-          <button id="btn-right-friends-rail" type="button" class="wr-cn-friends-rail" title="点击打开好友联机开黑">
+        <!-- 右侧微社区 / 好友头像快捷栏（与右侧好友抽屉无缝衔接） -->
+        <aside class="wr-cn-right-stack wr27-right-rail-wrap" aria-label="好友快捷列">
+          <button id="btn-right-friends-rail" type="button" class="wr-cn-friends-rail" title="展开好友列表与在线状态">
             <span class="wr-cn-rail-arrow" aria-hidden="true"></span>
             ${quickFriends
               .map(
@@ -1223,9 +1700,9 @@ export class HeroSelectUI {
           </button>
         </aside>
 
-        <!-- 1:1 左下角招募图标 + 综合频道聊天条 -->
-        <div class="wr-cn-chat-strip">
-          <button id="btn-chat-recruit" type="button" class="wr-cn-recruit-btn" title="招募好友开黑" aria-label="招募好友">
+        <!-- 左下极简招募 + 聊天条 -->
+        <div class="wr-cn-chat-strip wr27-chat-strip">
+          <button id="btn-chat-recruit" type="button" class="wr-cn-recruit-btn" title="好友 P2P 6位房号开黑" aria-label="好友联机">
             ${SVG_CN_RECRUIT_FLAG}
           </button>
           <button id="btn-bottom-chat" type="button" class="wr-cn-chat-bar" title="点击打开综合频道聊天">
@@ -1234,50 +1711,54 @@ export class HeroSelectUI {
           </button>
         </div>
 
-        <!-- 1:1 右下角快速开始(人机入门)胶囊 + 标志性超大圆环「开始」球 -->
-        <div class="wr-cn-play-cluster">
-          <button id="btn-quick-start-ai" type="button" class="wr-cn-quick-pill" title="一键快速开始人机(入门)对战">
-            <span class="wr-cn-robot-badge">${SVG_CN_ROBOT}</span>
-            <strong>快速开始</strong>
-            <small>人机(入门)</small>
-          </button>
-          <button id="btn-home-play" type="button" class="wr-cn-start-orb" title="进入房间选择模式或组队开始">
-            <span class="wr-cn-start-outer-ring" aria-hidden="true"></span>
-            <span class="wr-cn-start-inner-sphere">
-              <span class="wr-cn-start-sheen" aria-hidden="true"></span>
-              <strong>开始</strong>
-            </span>
-          </button>
-        </div>
-
-        <!-- 1:1 底部 6 项导航栏（顺序严格一致：商城 | 藏品 | 备战 | 排行 | 背包 | 任务） -->
-        <footer class="wr-cn-bottombar">
-          <nav class="wr-cn-bottom-nav" aria-label="大厅底部导航">
-            <button id="btn-open-store" type="button" class="wr-cn-nav-tab ${this.homeDrawer === 'store' ? 'active' : ''}">
-              <span class="wr-cn-store-ico">${SVG_CN_STORE_COINS}</span>
+        <!-- 1:1 IMG_9441 底部悬浮透明暗渐层 + 6 枚金线分隔淡金线性图标 + 右下蓝金「开始」大圆钮 -->
+        <footer class="wr27-home-bottom-float">
+          <nav class="wr27-bottom-icon-nav" aria-label="大厅底部导航">
+            <button id="btn-open-store" type="button" class="wr27-bnav-btn ${this.homeDrawer === 'store' ? 'active' : ''}" title="商城">
+              ${SVG_CN_STORE_COINS}
               <span>商城</span>
             </button>
-            <span class="wr-cn-nav-sep" aria-hidden="true"></span>
-            <button id="btn-open-champions" type="button" class="wr-cn-nav-tab has-dot ${this.homeDrawer === 'champions' ? 'active' : ''}">
-              <span class="wr-cn-tab-text">藏品<i class="wr-cn-gold-dot"></i></span>
+            <i class="wr27-bnav-sep"></i>
+            <button id="btn-open-events-nav" type="button" class="wr27-bnav-btn has-dot ${this.homeDrawer === 'events' ? 'active' : ''}" title="活动与欢迎礼">
+              <svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="3" width="14" height="16" rx="1.5"/><path d="M11 7l1.3 2.6 2.9.4-2.1 2 .5 2.9L11 13.5 8.4 14.9l.5-2.9-2.1-2 2.9-.4L11 7z" fill="currentColor" stroke="none"/></svg>
+              <span>活动</span>
             </button>
-            <span class="wr-cn-nav-sep" aria-hidden="true"></span>
-            <button id="btn-open-armory" type="button" class="wr-cn-nav-tab ${this.homeDrawer === 'armory' ? 'active' : ''}">
-              <span class="wr-cn-tab-text">备战</span>
+            <i class="wr27-bnav-sep"></i>
+            <button id="btn-open-champions" type="button" class="wr27-bnav-btn ${this.homeDrawer === 'champions' ? 'active' : ''}" title="藏品（35英雄 3D 展示）">
+              <svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4h12v10l-6 4-6-4V4z"/><path d="M9 8h4v4l-2 1.5L9 12V8z" fill="currentColor" stroke="none"/></svg>
+              <span>藏品</span>
             </button>
-            <span class="wr-cn-nav-sep" aria-hidden="true"></span>
-            <button id="btn-open-history" type="button" class="wr-cn-nav-tab ${this.homeDrawer === 'history' ? 'active' : ''}">
-              <span class="wr-cn-tab-text">排行</span>
+            <i class="wr27-bnav-sep"></i>
+            <button id="btn-open-armory" type="button" class="wr27-bnav-btn has-dot ${this.homeDrawer === 'armory' ? 'active' : ''}" title="备战（装备与符文）">
+              <svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M11 3v14M7 7l4-4 4 4M8 14h6M9.5 17h3"/></svg>
+              <span>备战</span>
             </button>
-            <span class="wr-cn-nav-sep" aria-hidden="true"></span>
-            <button id="btn-open-backpack" type="button" class="wr-cn-nav-tab ${this.homeDrawer === 'backpack' ? 'active' : ''}">
-              <span class="wr-cn-tab-text">背包</span>
+            <i class="wr27-bnav-sep"></i>
+            <button id="btn-open-history" type="button" class="wr27-bnav-btn ${this.homeDrawer === 'history' ? 'active' : ''}" title="排行与历史战绩">
+              <svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 18V9h4v9M9 18V5h4v13M14 18v-7h4v7"/></svg>
+              <span>排行</span>
             </button>
-            <span class="wr-cn-nav-sep" aria-hidden="true"></span>
-            <button id="btn-open-missions" type="button" class="wr-cn-nav-tab ${this.homeDrawer === 'missions' ? 'active' : ''}">
-              <span class="wr-cn-tab-text">任务</span>
+            <i class="wr27-bnav-sep"></i>
+            <button id="btn-open-missions" type="button" class="wr27-bnav-btn ${this.homeDrawer === 'missions' ? 'active' : ''}" title="每日任务">
+              <svg viewBox="0 0 22 22" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><polygon points="11,3 18,7 16,17 11,19 6,17 4,7"/><circle cx="11" cy="11" r="2.2" fill="currentColor" stroke="none"/></svg>
+              <span>任务</span>
             </button>
           </nav>
+
+          <div class="wr-cn-play-cluster wr27-play-cluster">
+            <button id="btn-quick-start-ai" type="button" class="wr-cn-quick-pill" title="一键快速开始人机(入门)对战">
+              <span class="wr-cn-robot-badge">${SVG_CN_ROBOT}</span>
+              <strong>快速开始</strong>
+              <small>人机(入门)</small>
+            </button>
+            <button id="btn-home-play" type="button" class="wr-cn-start-orb" title="进入全屏模式选择">
+              <span class="wr-cn-start-outer-ring" aria-hidden="true"></span>
+              <span class="wr-cn-start-inner-sphere">
+                <span class="wr-cn-start-sheen" aria-hidden="true"></span>
+                <strong>开始</strong>
+              </span>
+            </button>
+          </div>
         </footer>
 
         ${this.homeDrawer === 'mode' ? this.buildModeModalHtml() : ''}
@@ -1294,6 +1775,30 @@ export class HeroSelectUI {
         ${this.homeDrawer === 'store' ? this.buildStoreDrawerHtml() : ''}
         ${this.homeDrawer === 'cdk' ? this.buildCdkDrawerHtml() : ''}
         ${this.homeDrawer === 'chat' ? this.buildChatDrawerHtml() : ''}
+
+        ${
+          this.friendsDrawerOpen
+            ? buildWr27FriendsDrawerHtml({
+                profile: playerProf,
+                statusMenuOpen: this.statusMenuOpen,
+                editingCustomStatus: this.editingCustomStatus,
+                filterTab: this.friendsFilterTab,
+              })
+            : ''
+        }
+        ${
+          this.addFriendsModalOpen
+            ? buildAddFriendsModalHtml({
+                profile: playerProf,
+                tab: this.addFriendsTab,
+                recommended: this.getRecommendedBatch(),
+                searchQuery: this.addFriendsSearch,
+                feedbackText: this.addFriendsFeedback,
+              })
+            : ''
+        }
+        ${this.numpadModalOpen ? buildRoomCodeNumpadModalHtml(this.numpadDigits, this.numpadStatus) : ''}
+        ${this.welcomeBannerOpen ? buildWelcomeGiftBannerHtml() : ''}
       </div>
     `;
 
@@ -1316,7 +1821,6 @@ export class HeroSelectUI {
       void bgVideo.play().catch(() => {});
     }
 
-    // Unlock official Home Lobby ambient BGM + retry live video play on first user touch
     const ensureLobbyBgm = () => {
       audioManager.unlock();
       if (this.phase === 'home') {
@@ -1332,6 +1836,8 @@ export class HeroSelectUI {
       ensureLobbyBgm();
       audioManager.playSfx('ui_click');
       this.bgPickerOpen = false;
+      this.friendsDrawerOpen = false;
+      this.statusMenuOpen = false;
       if (drawer === 'friends') this.onlineError = '';
       if (drawer === 'store') this.storeFeedback = '';
       if (drawer === 'cdk') this.cdkFeedback = '';
@@ -1339,7 +1845,19 @@ export class HeroSelectUI {
       this.render();
     };
 
-    // Top-left Profile & Background Theme Picker
+    const toggleWr27Friends = () => {
+      ensureLobbyBgm();
+      audioManager.playSfx('ui_click');
+      this.bgPickerOpen = false;
+      this.homeDrawer = 'none';
+      this.friendsDrawerOpen = !this.friendsDrawerOpen;
+      if (!this.friendsDrawerOpen) {
+        this.statusMenuOpen = false;
+        this.editingCustomStatus = false;
+      }
+      this.render();
+    };
+
     this.container.querySelector('#btn-edit-nickname')?.addEventListener('click', () => toggleDrawer('nickname'));
     this.container.querySelector('#btn-edit-nickname-text')?.addEventListener('click', () => toggleDrawer('nickname'));
     this.container.querySelector('#btn-open-profile-card')?.addEventListener('click', () => toggleDrawer('history'));
@@ -1348,6 +1866,7 @@ export class HeroSelectUI {
       ensureLobbyBgm();
       audioManager.playSfx('ui_click');
       this.homeDrawer = 'none';
+      this.friendsDrawerOpen = false;
       this.bgPickerOpen = !this.bgPickerOpen;
       this.render();
     });
@@ -1365,7 +1884,7 @@ export class HeroSelectUI {
       });
     });
 
-    // Top-center & Top-right 5 Icons
+    // Top-center & Top-right icons
     this.container.querySelector('#btn-top-plus')?.addEventListener('click', () => toggleDrawer('cdk'));
     this.container.querySelector('.wr-yellow-diamond-item')?.addEventListener('click', (ev) => {
       if ((ev.target as HTMLElement).closest('#btn-top-plus')) return;
@@ -1373,37 +1892,45 @@ export class HeroSelectUI {
     });
     this.container.querySelector('#btn-open-settings')?.addEventListener('click', () => toggleDrawer('settings'));
     this.container.querySelector('#btn-open-mail')?.addEventListener('click', () => toggleDrawer('mail'));
-    this.container.querySelector('#btn-open-notices')?.addEventListener('click', () => toggleDrawer('events'));
+    this.container.querySelector('#btn-open-notices')?.addEventListener('click', () => {
+      ensureLobbyBgm();
+      audioManager.playSfx('ui_click');
+      this.welcomeBannerOpen = true;
+      this.render();
+    });
     this.container.querySelector('#btn-open-chat')?.addEventListener('click', () => toggleDrawer('chat'));
-    this.container.querySelector('#btn-open-friends')?.addEventListener('click', () => toggleDrawer('friends'));
+    this.container.querySelector('#btn-open-friends')?.addEventListener('click', toggleWr27Friends);
 
-    // Left 3-tier Stack
+    // Left 1:1 IMG_9441 promo stack
+    this.container.querySelector('#btn-left-featured-skin')?.addEventListener('click', () => toggleDrawer('store'));
+    this.container.querySelector('#btn-left-pass')?.addEventListener('click', () => {
+      ensureLobbyBgm();
+      audioManager.playSfx('ui_click');
+      this.welcomeBannerOpen = true;
+      this.render();
+    });
+    this.container.querySelector('#btn-left-cdk')?.addEventListener('click', () => toggleDrawer('cdk'));
     this.container.querySelector('#btn-left-events')?.addEventListener('click', () => toggleDrawer('events'));
-    this.container.querySelector('#btn-left-rewards')?.addEventListener('click', () => toggleDrawer('events'));
-    this.container.querySelector('#btn-left-missions')?.addEventListener('click', () => toggleDrawer('missions'));
 
-    // Right Promo + Friends Quick Rail
-    this.container.querySelector('#btn-right-community')?.addEventListener('click', () => toggleDrawer('events'));
-    this.container.querySelector('#btn-right-topup')?.addEventListener('click', () => toggleDrawer('cdk'));
-    this.container.querySelector('#btn-right-friends-rail')?.addEventListener('click', () => toggleDrawer('friends'));
-
-    // Bottom-Left Recruit + Chat Strip
+    // Right friends rail + bottom-left recruit/chat
+    this.container.querySelector('#btn-right-friends-rail')?.addEventListener('click', toggleWr27Friends);
     this.container.querySelector('#btn-chat-recruit')?.addEventListener('click', () => toggleDrawer('friends'));
     this.container.querySelector('#btn-bottom-chat')?.addEventListener('click', () => toggleDrawer('chat'));
 
-    // Bottom 6 Navigation Tabs
+    // Bottom 6 icons
     this.container.querySelector('#btn-open-store')?.addEventListener('click', () => toggleDrawer('store'));
+    this.container.querySelector('#btn-open-events-nav')?.addEventListener('click', () => toggleDrawer('events'));
     this.container.querySelector('#btn-open-champions')?.addEventListener('click', () => toggleDrawer('champions'));
     this.container.querySelector('#btn-open-armory')?.addEventListener('click', () => toggleDrawer('armory'));
     this.container.querySelector('#btn-open-history')?.addEventListener('click', () => toggleDrawer('history'));
-    this.container.querySelector('#btn-open-backpack')?.addEventListener('click', () => toggleDrawer('backpack'));
     this.container.querySelector('#btn-open-missions')?.addEventListener('click', () => toggleDrawer('missions'));
 
-    // Bottom-Right Quick Start AI & Primary Circular Play Orb
+    // Bottom-Right Quick Start AI & Primary Circular Play Orb -> IMG_9448 Full-Screen Mode Select!
     this.container.querySelector('#btn-quick-start-ai')?.addEventListener('click', () => {
       ensureLobbyBgm();
       this.bgPickerOpen = false;
       this.homeDrawer = 'none';
+      this.friendsDrawerOpen = false;
       this.mapTheme = 'mid';
       this.rebuildRoster();
       this.startMatchmaking();
@@ -1414,13 +1941,209 @@ export class HeroSelectUI {
       audioManager.playSfx('play_click');
       this.bgPickerOpen = false;
       this.homeDrawer = 'none';
-      this.phase = 'room';
-      this.rebuildRoster();
+      this.friendsDrawerOpen = false;
+      this.phase = 'mode_select';
       this.render();
     });
 
-    // Bind active drawer inner events (including live 3D gallery stage, settings, chat & backpack)
     this.bindHomeDrawerEvents();
+    this.bindWr27Overlays();
+  }
+
+  /* ============================================================================
+   * 1B. 1:1 FULL-SCREEN MODE SELECT SCREEN (IMG_9448.PNG)
+   *     Targon Aurora backdrop + Left 3 Mode Nodes + Center Compass + Bottom 3 Tabs
+   * ============================================================================ */
+  private renderModeSelectScreen(): void {
+    const prof = loadPlayerProfile();
+    const gamesPlayed = prof.history.length;
+    const isMain = this.modeSelectTab === 'main';
+    const isAdv = this.modeSelectTab === 'adventure';
+    const isCustom = this.modeSelectTab === 'custom';
+
+    const titleText = isMain
+      ? this.modeSelectSub === 'ranked'
+        ? '排位对战'
+        : this.modeSelectSub === 'legendary'
+          ? '传奇排位'
+          : '玩家 VS 玩家'
+      : isAdv
+        ? '极地大乱斗'
+        : '好友联机 · 自订房间';
+
+    const descText = isMain
+      ? '再进行两场对战可获得 <b>英雄分数保护卡</b> <span class="wr27-q-badge sm">?</span>'
+      : isAdv
+        ? '嚎哭深渊单路极速团战，出门即刻展开 5V5 高频对拼'
+        : '零中继 WebRTC P2P <b>6 位数字房号</b> + 实时扫码开黑（缺人自动补 AI）';
+
+    const centerEmblem = isAdv ? './assets/ui/lobby/map_ha.png' : './assets/ui/lobby/map_sr.png';
+    const ticks = Array.from({ length: 72 }, (_, i) => {
+      const a = (i * 5 * Math.PI) / 180;
+      const x1 = 100 + Math.cos(a) * 86;
+      const y1 = 100 + Math.sin(a) * 86;
+      const x2 = 100 + Math.cos(a) * 92;
+      const y2 = 100 + Math.sin(a) * 92;
+      return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" />`;
+    }).join('');
+
+    this.container.innerHTML = `
+      <div class="wr27-mode-root">
+        <div class="wr27-mode-bg" aria-hidden="true">
+          <img src="${isAdv ? './assets/ui/client/aram_parties_bg.jpg' : './assets/ui/client/sr_parties_bg.jpg'}" alt="" />
+          <div class="wr27-mode-aurora"></div>
+        </div>
+
+        <header class="wr27-mode-topbar">
+          <button id="btn-wr27-mode-back" type="button" class="wr27-mode-back-btn">
+            <span class="wr27-back-tri">◁</span>
+            <strong>选择模式</strong>
+            <span class="wr27-q-badge">?</span>
+          </button>
+          <button id="btn-wr27-mode-info" type="button" class="wr27-rp-info-btn" title="模式与赛季说明">i</button>
+        </header>
+
+        <main class="wr27-mode-stage">
+          <!-- 左侧 3 枚纵列模式圆节点 -->
+          <aside class="wr27-mode-left-nodes">
+            ${
+              isMain
+                ? `
+                  <button type="button" class="wr27-mnode locked ${this.modeSelectSub === 'legendary' ? 'active' : ''}" data-msub="legendary">
+                    <span class="wr27-mnode-circle">⚔</span>
+                    <span class="wr27-mnode-txt"><b>传奇排位 🔒</b><small>于大师 III 解锁</small></span>
+                  </button>
+                  <button type="button" class="wr27-mnode ${this.modeSelectSub === 'ranked' ? 'active' : ''}" data-msub="ranked">
+                    <span class="wr27-mnode-circle">♛</span>
+                    <span class="wr27-mnode-txt"><b>排位对战</b><small>召唤师峡谷 5V5</small></span>
+                  </button>
+                  <button type="button" class="wr27-mnode ${this.modeSelectSub === 'pvp' ? 'active' : ''}" data-msub="pvp">
+                    <span class="wr27-mnode-circle blue-glow"><img src="./assets/ui/lobby/map_sr.png" alt="" /></span>
+                    <span class="wr27-mnode-txt"><b>玩家 VS 玩家</b><small>经典 5V5 匹配</small></span>
+                  </button>`
+                : isAdv
+                  ? `
+                  <button type="button" class="wr27-mnode active" data-msub="pvp">
+                    <span class="wr27-mnode-circle blue-glow"><img src="./assets/ui/lobby/map_ha.png" alt="" /></span>
+                    <span class="wr27-mnode-txt"><b>极地大乱斗</b><small>嚎哭深渊单路团战</small></span>
+                  </button>`
+                  : `
+                  <button type="button" class="wr27-mnode active" id="btn-wr27-mode-create-p2p">
+                    <span class="wr27-mnode-circle blue-glow">✚</span>
+                    <span class="wr27-mnode-txt"><b>创建好友房间</b><small>生成 6 位数字房号与二维码</small></span>
+                  </button>
+                  <button type="button" class="wr27-mnode" id="btn-wr27-mode-join-p2p">
+                    <span class="wr27-mnode-circle">⌨</span>
+                    <span class="wr27-mnode-txt"><b>输入房号加入</b><small>3×4 触控键盘秒进房</small></span>
+                  </button>`
+            }
+          </aside>
+
+          <!-- 中央巨型双金弧刻度罗盘 + 点击直接进入房间 -->
+          <section class="wr27-mode-center">
+            <h1 class="wr27-mode-heading">${titleText}</h1>
+            <button id="btn-wr27-enter-mode-compass" type="button" class="wr27-mode-compass-btn" title="点击进入${titleText}">
+              <svg class="wr27-compass-svg" viewBox="0 0 200 200" aria-hidden="true">
+                <g class="wr27-compass-ticks">${ticks}</g>
+                <path class="wr27-compass-gold-arc" d="M 38 42 A 84 84 0 0 0 38 158" />
+                <path class="wr27-compass-gold-arc" d="M 162 42 A 84 84 0 0 1 162 158" />
+              </svg>
+              <div class="wr27-compass-inner">
+                <div class="wr27-compass-shield">
+                  <img src="${centerEmblem}" alt="${titleText}" />
+                </div>
+                <span class="wr27-compass-go">点击进入房间</span>
+              </div>
+            </button>
+            <div class="wr27-mode-caption">${descText}</div>
+          </section>
+
+          <!-- 右侧悬浮赛季奖励里程碑卡 -->
+          <aside class="wr27-mode-right-card">
+            <div class="wr27-milestone-top">
+              <img class="wr27-milestone-crest" src="./assets/ui/lobby/emblem_emerald.png" alt="" />
+              <span>再进行 ${Math.max(1, 2 - (gamesPlayed % 2))} 场游戏</span>
+            </div>
+            <div class="wr27-milestone-bot">
+              <img src="./assets/ui/champions/garen.png" alt="盖伦" />
+              <b>${prof.champScores['garen'] ?? 0}/9,066</b>
+            </div>
+          </aside>
+        </main>
+
+        <!-- 底部通栏 3 大分类 Tab -->
+        <footer class="wr27-mode-bottom-tabs">
+          <button type="button" class="wr27-mtab ${isMain ? 'active' : ''}" data-mtab="main">主要模式：S23</button>
+          <i class="wr27-mtab-sep"></i>
+          <button type="button" class="wr27-mtab ${isAdv ? 'active' : ''}" data-mtab="adventure">冒险模式</button>
+          <i class="wr27-mtab-sep"></i>
+          <button type="button" class="wr27-mtab ${isCustom ? 'active' : ''}" data-mtab="custom">自订</button>
+        </footer>
+
+        ${this.numpadModalOpen ? buildRoomCodeNumpadModalHtml(this.numpadDigits, this.numpadStatus) : ''}
+      </div>
+    `;
+
+    this.container.querySelector('#btn-wr27-mode-back')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_cancel');
+      this.phase = 'home';
+      this.render();
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-mtab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.modeSelectTab = (btn.dataset.mtab as 'main' | 'adventure' | 'custom') ?? 'main';
+        audioManager.playSfx('ui_click');
+        this.render();
+      });
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-msub]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sub = btn.dataset.msub as 'pvp' | 'ranked' | 'legendary';
+        if (sub === 'legendary') {
+          audioManager.playSfx('ui_cancel');
+          return;
+        }
+        this.modeSelectSub = sub;
+        audioManager.playSfx('ui_click');
+        this.render();
+      });
+    });
+
+    const launchSelectedMode = () => {
+      audioManager.playSfx('play_click');
+      if (this.modeSelectTab === 'custom') {
+        this.onlineError = '';
+        this.onlineConnecting = true;
+        this.phase = 'home';
+        this.homeDrawer = 'friends';
+        this.render();
+        void roomClient.createRoom('custom_5v5').catch((err) => {
+          this.onlineConnecting = false;
+          this.onlineError = err instanceof Error ? err.message : String(err);
+          this.render();
+        });
+        return;
+      }
+      this.mapTheme = this.modeSelectTab === 'adventure' ? 'aram' : 'mid';
+      this.phase = 'room';
+      this.partyQrOpen = false;
+      this.rebuildRoster();
+      this.render();
+    };
+
+    this.container.querySelector('#btn-wr27-enter-mode-compass')?.addEventListener('click', launchSelectedMode);
+    this.container.querySelector('#btn-wr27-mode-create-p2p')?.addEventListener('click', launchSelectedMode);
+    this.container.querySelector('#btn-wr27-mode-join-p2p')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_click');
+      this.numpadDigits = '';
+      this.numpadStatus = '';
+      this.numpadModalOpen = true;
+      this.render();
+    });
+
+    this.bindWr27Overlays();
   }
 
   private buildModeModalHtml(): string {
@@ -2639,6 +3362,7 @@ export class HeroSelectUI {
               </div>
               <button id="btn-copy-code" type="button" class="wr-arch-copy-btn" title="复制 6 位数字房号">复制房号</button>
               <button id="btn-copy-invite" type="button" class="wr-arch-copy-btn secondary" title="复制一键直连邀请链接">复制链接</button>
+              <button id="btn-online-qr-toggle" type="button" class="wr-arch-copy-btn secondary ${this.partyQrOpen ? 'active' : ''}" title="显示房间扫码二维码">⊞ 扫码</button>
             </div>
             ${
               isHost
@@ -2698,14 +3422,33 @@ export class HeroSelectUI {
             }
           </div>
         </aside>
+        ${
+          this.partyQrOpen
+            ? buildRoomCodeQrDropdownHtml({
+                roomCode: st.roomCode,
+                isPublic: this.partyQrPublic,
+                inviteUrl: buildInviteLink(st.roomCode),
+                copiedHint: this.partyQrCopied,
+              })
+            : ''
+        }
+        ${this.numpadModalOpen ? buildRoomCodeNumpadModalHtml(this.numpadDigits, this.numpadStatus) : ''}
       </div>`;
 
     this.container.querySelector('#btn-leave-online-room')?.addEventListener('click', () => {
+      this.partyQrOpen = false;
       roomClient.disconnect(true);
       this.onlineState = null;
       this.phase = 'home';
       this.render();
     });
+
+    this.container.querySelector('#btn-online-qr-toggle')?.addEventListener('click', () => {
+      this.partyQrOpen = !this.partyQrOpen;
+      audioManager.playSfx('ui_click');
+      this.render();
+    });
+    this.bindWr27Overlays();
 
     this.container.querySelector('#btn-copy-code')?.addEventListener('click', () => {
       void navigator.clipboard?.writeText(st.roomCode).catch(() => {});
@@ -3147,8 +3890,7 @@ export class HeroSelectUI {
   }
 
   /* ============================================================================
-   * 2. 1:1 OFFICIAL LOL PARTY ROOM + ANIMATED QUEUE + MATCH FOUND RING OVERLAY
-   *    (Strictly NO hero pre-selection here — only Summoner Avatar + Preferred Role!)
+   * 2. 1:1 WILD RIFT PARTY ROOM + QUEUEING + MATCH FOUND (IMG_9445 / 9449 / 9443 / 9446 / 9450)
    * ============================================================================ */
   private renderPartyRoom(): void {
     const isFullRift = this.mapTheme === 'mid';
@@ -3156,7 +3898,6 @@ export class HeroSelectUI {
     const isMatchFound = this.phase === 'match_found';
     const playerProf = loadPlayerProfile();
     const prefMeta = ROLE_META[this.playerRole];
-    const secMeta = ROLE_META[this.preferredSecondaryRole];
 
     const seats = isFullRift
       ? [
@@ -3171,178 +3912,308 @@ export class HeroSelectUI {
     const mm = String(Math.floor(this.queueElapsedSec / 60)).padStart(2, '0');
     const ss = String(this.queueElapsedSec % 60).padStart(2, '0');
     const totalPlayers = isFullRift ? 10 : 2;
-    const foundSoFar = Math.min(totalPlayers - 1, this.queueReadySlots * 2);
+    const activeCode = this.onlineState?.roomCode ?? this.partyQrCode;
+    const filteredFriends = playerProf.friendsList.filter((f) =>
+      !this.partyFriendSearch.trim()
+        ? true
+        : f.name.toLowerCase().includes(this.partyFriendSearch.trim().toLowerCase()),
+    );
 
     this.container.innerHTML = `
-      <div class="wr-room-root wr-coop-1to1 client-party-1to1 ${isMatching ? 'is-matching' : ''}">
+      <div class="wr-room-root wr-coop-1to1 client-party-1to1 wr27-party-root ${isMatching ? 'is-matching' : ''}">
         <div class="wr-room-bg">
           <img src="${isFullRift ? './assets/ui/client/sr_parties_bg.jpg' : './assets/ui/client/aram_parties_bg.jpg'}" alt="" />
           <video class="wr-room-magic-vid" src="${isMatching ? './assets/video/queue_loop.mp4' : './assets/video/party_status_loop.mp4'}" autoplay loop muted playsinline></video>
           <div class="wr-room-scrim light"></div>
         </div>
 
-        <!-- 1:1 co-op-mode.png 顶部居中悬浮弧形模式栏 -->
-        <header class="wr-coop-top-bar">
-          <div class="wr-arched-header-tab">
-            <button id="btn-back-home" type="button" class="wr-arch-icon-btn" title="返回主大厅">
-              <img src="./assets/ui/lobby/back.png" alt="主大厅" />
-            </button>
-            <div class="wr-arch-title-stack">
-              <strong>${isFullRift ? '5V5 经典匹配' : '极地大乱斗'}</strong>
-              <small>${isFullRift ? '召唤师峡谷' : '嚎哭深渊'}</small>
+        <div class="wr27-party-left-stage">
+          <!-- 顶部居中蓝色弧形主标题栏（空闲态 IMG_9445 / 匹配中亮蓝计时器 IMG_9449）+ 右侧开放组队与二维码按钮 -->
+          <header class="wr27-party-topbar">
+            <div class="wr27-party-top-left">
+              ${
+                isMatching
+                  ? `<span class="wr27-queue-warn-tip">‹ 热门位置可能需要较长的匹配时间</span>`
+                  : `<div class="wr-inline-mode-tabs wr27-party-mode-pills" id="map-theme-group">
+                       <button type="button" class="wr-flat-tab select-pill ${isFullRift ? 'active' : ''}" data-theme="mid">5V5 峡谷</button>
+                       <button type="button" class="wr-flat-tab select-pill ${!isFullRift ? 'active' : ''}" data-theme="aram">大乱斗</button>
+                     </div>`
+              }
             </div>
-            <button id="btn-toggle-map-quick" type="button" class="wr-arch-icon-btn close" title="${isFullRift ? '切换至大乱斗' : '切换至 5V5 峡谷'}">
-              <img src="${isFullRift ? './assets/ui/lobby/map_ha.png' : './assets/ui/lobby/map_sr.png'}" alt="切模式" />
-            </button>
-          </div>
 
-          <div class="wr-coop-top-right">
-            <div class="wr-inline-mode-tabs" id="map-theme-group">
-              <button type="button" class="wr-flat-tab select-pill ${isFullRift ? 'active' : ''}" data-theme="mid">5V5 峡谷</button>
-              <button type="button" class="wr-flat-tab select-pill ${!isFullRift ? 'active' : ''}" data-theme="aram">大乱斗</button>
-            </div>
-            <div class="wr-quality-tabs" id="init-quality-group">
-              <button type="button" class="select-pill ${this.quality === 'low' ? 'active' : ''}" data-q="low">低</button>
-              <button type="button" class="select-pill ${this.quality === 'medium' ? 'active' : ''}" data-q="medium">中</button>
-              <button type="button" class="select-pill ${this.quality === 'high' ? 'active' : ''}" data-q="high">高</button>
-            </div>
-          </div>
-        </header>
+            <div class="wr27-party-arch-cluster">
+              <div class="wr27-party-arch ${isMatching ? 'queueing' : ''}">
+                <button id="btn-back-home" type="button" class="wr27-arch-home-btn" title="返回主大厅" aria-label="返回主大厅">
+                  <svg viewBox="0 0 22 22" width="16" height="16" fill="currentColor"><path d="M11 3L3 10h2.5v8h4.2v-5h2.6v5h4.2v-8H19L11 3z"/></svg>
+                </button>
+                <div class="wr27-arch-center">
+                  ${
+                    isMatching
+                      ? `<strong id="wr-queue-timer" class="wr27-arch-timer">${mm}:${ss}</strong>
+                         <small id="wr-queue-found-sub">预计等候21秒</small>`
+                      : `<strong>${isFullRift ? '玩家 VS 玩家' : '极地大乱斗'}</strong>
+                         <small>${isFullRift ? '召唤师峡谷' : '嚎哭深渊'}</small>`
+                  }
+                </div>
+                <button id="btn-party-exit" type="button" class="wr27-arch-close-btn" title="${isMatching ? '取消匹配' : '返回模式选择'}" aria-label="返回">✕</button>
+              </div>
 
-        <!-- 1:1 co-op-mode.png 五幅顶部垂挂纹章旗帜（己方实体深蓝金尾挂旗 + 4 席极细半透线框挂旗） -->
-        <main class="wr-coop-stage">
-          <div class="wr-hang-pennants ${isFullRift ? 'five' : 'solo'}">
-            ${seats
-              .map((s) => {
-                const isReady = s.isMe || (isMatching && s.order < this.queueReadySlots) || isMatchFound;
-                if (s.isMe) {
-                  return `
-                    <div class="wr-hang-banner me ready" data-seat-order="0">
-                      <div class="wr-hang-ribbon-body">
-                        <img class="wr-hang-captain-crest" src="./assets/ui/lobby/crown.png" alt="房主" />
-                        <div class="wr-hang-avatar-wrap">
-                          <img class="wr-hang-avatar-photo" src="./assets/ui/lobby/summoner_icon.jpg" alt="${s.name}" />
-                          <img class="wr-hang-avatar-ring" src="./assets/ui/client/banner_ring_main.png" alt="" />
+              <div class="wr27-arch-side-icons">
+                <button id="btn-party-open-team" type="button" class="wr27-arch-mini-ico ${this.partyQrPublic ? 'active' : ''}" title="开放组队 / 创建实时 P2P 好友房">
+                  <svg viewBox="0 0 22 22" width="16" height="16" fill="currentColor"><path d="M11 3l6 5v3l-6-4.5L5 11V8l6-5zm0 6l6 5v3l-6-4.5L5 17v-3l6-5z"/></svg>
+                </button>
+                <button id="btn-party-qr-toggle" type="button" class="wr27-arch-mini-ico ${this.partyQrOpen ? 'active' : ''}" title="房间代码与扫码二维码">
+                  <svg viewBox="0 0 22 22" width="16" height="16" fill="currentColor"><path d="M3 3h6v6H3V3zm2 2v2h2V5H5zm8-2h6v6h-6V3zm2 2v2h2V5h-2zM3 13h6v6H3v-6zm2 2v2h2v-2H5zm8-2h2v2h-2v-2zm2 2h2v2h-2v-2zm2-2h2v2h-2v-2zm-4 4h2v2h-2v-2zm4 0h2v2h-2v-2z"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="wr27-party-top-right">
+              <div class="wr-quality-tabs" id="init-quality-group">
+                <button type="button" class="select-pill ${this.quality === 'low' ? 'active' : ''}" data-q="low">低</button>
+                <button type="button" class="select-pill ${this.quality === 'medium' ? 'active' : ''}" data-q="medium">中</button>
+                <button type="button" class="select-pill ${this.quality === 'high' ? 'active' : ''}" data-q="high">高</button>
+              </div>
+            </div>
+          </header>
+
+          <!-- 1:1 IMG_9445 / 9449 五幅垂挂旗帜（中旗深蓝金双V尾 + 底圆分路徽章，余4席半透线框匹配中蓝雾升腾） -->
+          <main class="wr-coop-stage wr27-party-stage">
+            <div class="wr-hang-pennants wr27-pennants ${isFullRift ? 'five' : 'solo'}">
+              ${seats
+                .map((s) => {
+                  const isReady = s.isMe || (isMatching && s.order < this.queueReadySlots) || isMatchFound;
+                  if (s.isMe) {
+                    return `
+                      <div class="wr-hang-banner me ready wr27-banner-me" data-seat-order="0">
+                        <div class="wr-hang-ribbon-body">
+                          <div class="wr27-banner-crest-orn">✦</div>
+                          <div class="wr-hang-avatar-wrap">
+                            <img class="wr-hang-avatar-photo" src="./assets/ui/lobby/summoner_icon.jpg" alt="${s.name}" />
+                            <img class="wr-hang-avatar-ring" src="./assets/ui/client/banner_ring_main.png" alt="" />
+                          </div>
+                          <strong class="wr-hang-name">${s.name}</strong>
+                          <button id="btn-banner-role-chip" type="button" class="wr27-banner-role-badge" title="点击设置位置偏好（当前：${prefMeta.label}）">
+                            <img src="${WR_ROLE_ICON_PATH[this.playerRole]}" alt="${prefMeta.label}" />
+                          </button>
                         </div>
-                        <strong class="wr-hang-name">${s.name}</strong>
-                        <span class="wr-hang-sub">${isFullRift ? `${prefMeta.label} · 璀璨翡翠 II` : '极地大乱斗 · 璀璨翡翠 II'}</span>
+                        <div class="wr-hang-vtail" aria-hidden="true"></div>
+                      </div>`;
+                  }
+                  return `
+                    <div class="wr-hang-banner ghost wr27-banner-ghost ${isReady ? 'joined' : ''} ${isMatching ? 'blue-wisp' : ''}" data-seat-order="${s.order}">
+                      <div class="wr-hang-ghost-inner">
+                        ${
+                          isReady
+                            ? `<div class="wr-hang-avatar-wrap sm">
+                                 <img class="wr-hang-avatar-photo" src="./assets/ui/client/player_joined.png" alt="${s.name}" />
+                                 <img class="wr-hang-avatar-ring" src="./assets/ui/client/summoner_icon_ring.png" alt="" />
+                               </div>
+                               <strong class="wr-hang-name ghost-name">${s.name}</strong>`
+                            : ''
+                        }
                       </div>
-                      <div class="wr-hang-vtail" aria-hidden="true"></div>
                     </div>`;
-                }
-                return `
-                  <div class="wr-hang-banner ghost ${isReady ? 'joined' : ''}" data-seat-order="${s.order}">
-                    <div class="wr-hang-ghost-inner">
-                      ${
-                        isReady
-                          ? `<div class="wr-hang-avatar-wrap sm">
-                               <img class="wr-hang-avatar-photo" src="./assets/ui/client/player_joined.png" alt="${s.name}" />
-                               <img class="wr-hang-avatar-ring" src="./assets/ui/client/summoner_icon_ring.png" alt="" />
-                             </div>
-                             <strong class="wr-hang-name ghost-name">${s.name}</strong>
-                             <span class="wr-hang-sub">已就位</span>`
-                          : `<span class="wr-hang-ghost-empty-dot"></span>`
-                      }
-                    </div>
-                  </div>`;
-              })
-              .join('')}
-          </div>
-        </main>
+                })
+                .join('')}
+            </div>
 
-        <!-- 1:1 co-op-mode.png 底部极简栏：左下细线信息 | 右下圆盘分路偏好 + 贴边锐利 FIND MATCH -->
-        <footer class="wr-coop-bottom-dock">
-          <div class="wr-coop-bottom-left">
-            <span class="wr-bottom-hint-box">
-              ${isFullRift ? `偏好分路：<b>${prefMeta.label}</b> / ${secMeta.label} · 匹配成功后进入 BP 选人` : '嚎哭深渊 · 匹配成功后进入极地选人'}
-            </span>
-          </div>
-
-          <div class="wr-coop-bottom-right">
-            ${
-              isFullRift && !isMatching
-                ? `
-                  <div class="wr-party-role-dock ${this.partyRoleTrayOpen ? 'open' : ''}">
-                    ${
-                      this.partyRoleTrayOpen
-                        ? `<div class="wr-party-role-popover" title="点击切换本局首选分路">
-                             ${ALL_ROLES.map((r) => {
-                               const m = ROLE_META[r];
-                               const act = r === this.playerRole;
-                               return `<button type="button" class="wr-pref-role-btn ${act ? 'active' : ''}" data-pref-role="${r}" title="首选：${m.label}"><img src="${act ? m.activeIconPath : m.iconPath}" alt="${m.short}" /><span>${m.short}</span></button>`;
-                             }).join('')}
-                           </div>`
-                        : ''
-                    }
-                    <button id="btn-toggle-party-role" type="button" class="wr-role-medallion-btn" title="点击切换偏好分路（当前：${prefMeta.label}）">
-                      <img class="wr-role-med-ico" src="${prefMeta.activeIconPath}" alt="${prefMeta.label}" />
-                      <span class="wr-role-med-swap">⇄</span>
-                    </button>
-                  </div>`
-                : ''
-            }
             ${
               isMatching
-                ? `
-                  <div class="wr-coop-queue-bar" role="status" aria-live="polite">
-                    <img class="wr-queue-spinner-sm" src="./assets/ui/lobby/spinner_large.png" alt="" />
-                    <div class="wr-coop-queue-txt">
-                      <div class="wr-coop-queue-top">
-                        <strong>寻找对局中</strong>
-                        <span id="wr-queue-timer">${mm}:${ss}</span>
-                      </div>
-                      <small id="wr-queue-found-sub">已匹配 ${foundSoFar}/${totalPlayers} 名召唤师</small>
-                    </div>
-                    <button id="btn-cancel-queue" type="button" class="wr-cancel-flat-btn" title="取消匹配">✕</button>
-                  </div>`
-                : `
-                  <button id="btn-find-match" type="button" class="wr-flush-cta-btn find-match">
-                    <strong>寻找对局</strong>
-                    <small>FIND MATCH</small>
-                  </button>`
+                ? `<div class="wr27-queue-reward-pill">
+                     <span>🏆 0/100</span>
+                     <img src="./assets/ui/champions/lux.png" alt="" />
+                   </div>`
+                : ''
+            }
+          </main>
+
+          <!-- 底部左侧聊天/麦克风/扬声器 + 右侧位置偏好/招募/设置三方钮 -->
+          <footer class="wr27-party-bottom-bar">
+            <div class="wr27-party-comms">
+              <div class="wr27-party-sys-line"><span>${playerProf.nickname}</span>：成功进入房间</div>
+              <div class="wr27-party-comms-row">
+                <button type="button" class="wr27-comm-btn" id="btn-party-chat-ico" title="房间频道">💬</button>
+                <span class="wr27-comm-sep"></span>
+                <button type="button" class="wr27-comm-btn mic" title="语音（BETA）"><em>BETA</em>🎙</button>
+                <span class="wr27-comm-sep"></span>
+                <button type="button" class="wr27-comm-btn spk" title="扬声器">🔊</button>
+              </div>
+            </div>
+
+            <div class="wr27-party-tools">
+              ${
+                isFullRift
+                  ? `<button id="btn-open-role-pref" type="button" class="wr27-ptool-btn" title="设定位置偏好（当前：${prefMeta.label}）">
+                       <img src="${WR_ROLE_ICON_PATH[this.playerRole]}" alt="${prefMeta.label}" />
+                     </button>`
+                  : ''
+              }
+              <button id="btn-party-recruit" type="button" class="wr27-ptool-btn" title="输入好友 6 位房号加入 P2P 开黑">⌨</button>
+              <button id="btn-party-add-friends" type="button" class="wr27-ptool-btn" title="招募与新增好友">＋</button>
+              <button id="btn-party-edit-p2p" type="button" class="wr27-ptool-btn" title="创建实时 WebRTC P2P 好友房">✎</button>
+            </div>
+          </footer>
+        </div>
+
+        <!-- 1:1 IMG_9445 / 9449 右侧常驻 24% 宽好友侧栏 + 贴边全宽「开始匹配 / 取消」CTA -->
+        <aside class="wr27-party-friends-sidebar">
+          <div class="wr27-pfs-head">
+            <span class="wr27-pfs-filter">⊞ 全部</span>
+            <span class="wr27-pfs-caret">▾</span>
+          </div>
+          <div class="wr27-pfs-search">
+            <input id="wr27-pfs-search-input" type="text" value="${this.partyFriendSearch}" placeholder="全部(${filteredFriends.length}/${playerProf.friendsList.length})" />
+            <span>🔍</span>
+          </div>
+          <div class="wr27-pfs-body">
+            ${
+              filteredFriends.length === 0
+                ? `<div class="wr27-pfs-empty">
+                     ${WR_SLEEPING_PORO_SVG}
+                     <p>邀请好友一起赢得胜利！</p>
+                   </div>`
+                : `<div class="wr27-pfs-list">
+                     ${filteredFriends
+                       .map(
+                         (f) => `
+                       <div class="wr27-pfs-item">
+                         <img src="./assets/ui/profile/icon_0${f.avatarIdx % 10}.webp" alt="" />
+                         <div><b>${f.name}</b><small>${f.rank}</small></div>
+                         <button type="button" class="wr27-pfs-inv" data-pfs-inv="${f.id}">+</button>
+                       </div>`,
+                       )
+                       .join('')}
+                   </div>`
             }
           </div>
-        </footer>
+          <div class="wr27-pfs-cta-wrap">
+            ${
+              isMatching
+                ? `<button id="btn-cancel-queue" type="button" class="wr27-party-cta cancel">取消</button>`
+                : `<button id="btn-find-match" type="button" class="wr27-party-cta start">开始匹配</button>`
+            }
+          </div>
+        </aside>
 
+        ${
+          this.partyQrOpen
+            ? buildRoomCodeQrDropdownHtml({
+                roomCode: activeCode,
+                isPublic: this.partyQrPublic,
+                inviteUrl: buildInviteLink(activeCode),
+                copiedHint: this.partyQrCopied,
+              })
+            : ''
+        }
+        ${
+          this.rolePrefModalOpen
+            ? buildRolePreferenceModalHtml({
+                order: this.rolePrefOrder,
+                anyRole: this.rolePrefAny,
+                selectedIdx: this.rolePrefSelectedIdx,
+              })
+            : ''
+        }
+        ${this.numpadModalOpen ? buildRoomCodeNumpadModalHtml(this.numpadDigits, this.numpadStatus) : ''}
+        ${
+          this.addFriendsModalOpen
+            ? buildAddFriendsModalHtml({
+                profile: playerProf,
+                tab: this.addFriendsTab,
+                recommended: this.getRecommendedBatch(),
+                searchQuery: this.addFriendsSearch,
+                feedbackText: this.addFriendsFeedback,
+              })
+            : ''
+        }
         ${isMatchFound ? this.buildMatchFoundOverlayHtml(totalPlayers) : ''}
       </div>
     `;
 
     this.container.querySelector('#btn-back-home')?.addEventListener('click', () => {
       this.clearTimers();
-      this.partyRoleTrayOpen = false;
+      this.partyQrOpen = false;
+      this.rolePrefModalOpen = false;
       this.phase = 'home';
       audioManager.playSfx('ui_cancel');
       this.render();
     });
 
-    this.container.querySelector('#btn-toggle-map-quick')?.addEventListener('click', () => {
-      if (this.phase === 'matching') this.clearTimers();
-      this.mapTheme = isFullRift ? 'aram' : 'mid';
-      this.phase = 'room';
-      audioManager.playSfx('ui_click');
-      this.rebuildRoster();
+    this.container.querySelector('#btn-party-exit')?.addEventListener('click', () => {
+      this.clearTimers();
+      this.partyQrOpen = false;
+      audioManager.playSfx('ui_cancel');
+      if (isMatching) {
+        this.phase = 'room';
+      } else {
+        this.phase = 'mode_select';
+      }
       this.render();
     });
 
-    this.container.querySelector('#btn-toggle-party-role')?.addEventListener('click', () => {
-      this.partyRoleTrayOpen = !this.partyRoleTrayOpen;
+    this.container.querySelector('#btn-party-qr-toggle')?.addEventListener('click', () => {
+      this.partyQrOpen = !this.partyQrOpen;
       audioManager.playSfx('ui_click');
       this.render();
     });
 
-    this.container.querySelectorAll<HTMLButtonElement>('[data-pref-role]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (isMatching) return;
-        const r = btn.dataset.prefRole as RoleSlotId;
-        if (r !== this.playerRole) {
-          this.preferredSecondaryRole = this.playerRole;
-          this.selectPlayerRole(r, false);
-          audioManager.playSfx('role_primary');
-        }
-        this.partyRoleTrayOpen = false;
+    const createLiveP2pRoom = () => {
+      audioManager.playSfx('play_click');
+      this.partyQrOpen = false;
+      this.onlineError = '';
+      this.onlineConnecting = true;
+      this.phase = 'home';
+      this.homeDrawer = 'friends';
+      this.render();
+      void roomClient.createRoom(isFullRift ? 'coop_5v5' : 'aram_duel').catch((err) => {
+        this.onlineConnecting = false;
+        this.onlineError = err instanceof Error ? err.message : String(err);
         this.render();
       });
+    };
+    this.container.querySelector('#btn-party-open-team')?.addEventListener('click', () => {
+      this.partyQrPublic = !this.partyQrPublic;
+      audioManager.playSfx('ui_click');
+      this.render();
+    });
+    this.container.querySelector('#btn-party-edit-p2p')?.addEventListener('click', createLiveP2pRoom);
+
+    const openRolePref = () => {
+      if (isMatching || !isFullRift) return;
+      this.partyQrOpen = false;
+      // Sync order so current playerRole is slot 0
+      const others = ALL_ROLES.filter((r) => r !== this.playerRole && r !== this.preferredSecondaryRole);
+      this.rolePrefOrder = [this.playerRole, this.preferredSecondaryRole, ...others].slice(0, 5);
+      this.rolePrefSelectedIdx = null;
+      this.rolePrefModalOpen = true;
+      audioManager.playSfx('ui_click');
+      this.render();
+    };
+    this.container.querySelector('#btn-open-role-pref')?.addEventListener('click', openRolePref);
+    this.container.querySelector('#btn-banner-role-chip')?.addEventListener('click', openRolePref);
+
+    this.container.querySelector('#btn-party-recruit')?.addEventListener('click', () => {
+      this.partyQrOpen = false;
+      this.numpadDigits = '';
+      this.numpadStatus = '';
+      this.numpadModalOpen = true;
+      audioManager.playSfx('ui_click');
+      this.render();
+    });
+
+    this.container.querySelector('#btn-party-add-friends')?.addEventListener('click', () => {
+      this.partyQrOpen = false;
+      this.addFriendsModalOpen = true;
+      this.addFriendsTab = 'recommend';
+      this.addFriendsFeedback = '';
+      audioManager.playSfx('ui_click');
+      this.render();
+    });
+
+    const pfsSearch = this.container.querySelector<HTMLInputElement>('#wr27-pfs-search-input');
+    pfsSearch?.addEventListener('input', () => {
+      this.partyFriendSearch = pfsSearch.value;
     });
 
     this.container.querySelectorAll('#map-theme-group .select-pill').forEach((el) => {
@@ -3365,7 +4236,8 @@ export class HeroSelectUI {
     });
 
     this.container.querySelector('#btn-find-match')?.addEventListener('click', () => {
-      this.partyRoleTrayOpen = false;
+      this.partyQrOpen = false;
+      this.rolePrefModalOpen = false;
       this.startMatchmaking();
     });
 
@@ -3386,6 +4258,8 @@ export class HeroSelectUI {
       audioManager.playSfx('ui_cancel');
       this.render();
     });
+
+    this.bindWr27Overlays();
   }
 
   private buildMatchFoundOverlayHtml(totalPlayers: number): string {
@@ -3397,10 +4271,24 @@ export class HeroSelectUI {
       : './assets/ui/client/aram_ready_check_bg.png';
     const modeIcon = isFullRift ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png';
 
+    // 96-tick outer dashed calibration ring matching IMG_9450.PNG
+    const ticks96 = Array.from({ length: 96 }, (_, i) => {
+      const a = (i * 3.75 * Math.PI) / 180;
+      const x1 = 120 + Math.cos(a) * 112;
+      const y1 = 120 + Math.sin(a) * 112;
+      const x2 = 120 + Math.cos(a) * 118;
+      const y2 = 120 + Math.sin(a) * 118;
+      return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" />`;
+    }).join('');
+
     return `
-      <div class="wr-match-found-overlay" role="dialog" aria-label="匹配成功">
-        <div class="wr-mf-portal-shell">
-          <div class="wr-mf-portal">
+      <div class="wr-match-found-overlay wr27-mf-overlay" role="dialog" aria-label="进入对战">
+        <div class="wr-mf-portal-shell wr27-mf-shell">
+          <svg class="wr27-mf-outer-ticks" viewBox="0 0 240 240" aria-hidden="true">
+            <g class="wr27-mf-tick-g">${ticks96}</g>
+            <circle cx="120" cy="120" r="106" fill="none" stroke="rgba(200,170,110,0.42)" stroke-width="0.9" />
+          </svg>
+          <div class="wr-mf-portal wr27-mf-portal">
             <span class="wr-mf-gold-outer" aria-hidden="true"></span>
             <img class="wr-mf-portal-art" src="${portalArt}" alt="" />
             <span class="wr-mf-cyan-mist" aria-hidden="true"></span>
@@ -3412,13 +4300,13 @@ export class HeroSelectUI {
             </svg>
             <div class="wr-mf-core">
               <img class="wr-mf-map-icon" src="${modeIcon}" alt="" />
-              <h2>找到对局</h2>
-              <span class="wr-mf-mode-sub">${isFullRift ? '5V5 经典匹配' : '极地大乱斗'} · <b id="wr-mf-sec">${this.matchFoundCountdown}s</b></span>
-              <span id="wr-mf-count" class="wr-mf-count">已确认：${this.matchFoundReadyCount}/${totalPlayers}</span>
+              <h2>进入对战</h2>
+              <span class="wr-mf-mode-sub">${isFullRift ? '召唤师峡谷 · 玩家 vs 玩家 · 5V5' : '嚎哭深渊 · 极地大乱斗'}</span>
+              <span id="wr-mf-count" class="wr-mf-count">已接受：${this.matchFoundReadyCount}/${totalPlayers}</span>
+              <span id="wr-mf-sec" class="sr-only">${this.matchFoundCountdown}s</span>
             </div>
-            <!-- 1:1 match-found.png 精准嵌入圆形底缘缺口的切角接受按钮 -->
-            <button id="btn-accept-match" type="button" class="wr-mf-notch-accept">
-              <img class="wr-mf-btn-bg" src="./assets/ui/client/btn_find_match.png" alt="" />
+            <!-- 1:1 IMG_9450 紧嵌圆环底缘缺口的蓝金切角「接受」按钮 -->
+            <button id="btn-accept-match" type="button" class="wr-mf-notch-accept wr27-mf-accept">
               <strong>接受</strong>
             </button>
           </div>
@@ -3429,126 +4317,101 @@ export class HeroSelectUI {
   }
 
   /* ============================================================================
-   * 3. POST-MATCH-FOUND 5-POSITION ROLE SELECTION (Interactive Official Rift Map!)
+   * 3. 1:1 85% FULL-SCREEN 3D RIFT ROLE REVEAL (IMG_9451.PNG)
    * ============================================================================ */
   private renderRoleSelectScreen(): void {
     const activeMeta = ROLE_META[this.playerRole];
-    const blues = this.roster.filter((r) => r.team === 'blue');
-    const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/skills/summoner_flash.png';
-    const activeRecAvatars = activeMeta.recommendedHeroes
-      .slice(0, 4)
-      .map((hid) => {
-        const hc = getHeroConfig(hid);
-        return `<img src="${getHeroAvatarCandidates(hc)[0] ?? hc.avatarPath}" alt="${hc.name}" title="${hc.name}" />`;
-      })
-      .join('');
+    const roleTitle = WR_ROLE_LABEL_CN[this.playerRole]?.title ?? activeMeta.label;
+    const isRightCallout = this.playerRole === 'bot_adc' || this.playerRole === 'bot_sup';
+
+    // 5 clean laser paths radiating from Blue Nexus (29, 77) to all 5 lane anchors in IMG_9451 viewBox
+    const laserPaths: Record<RoleSlotId, string> = {
+      top: '29,77 32,29',
+      roam: '29,77 39,46',
+      mid: '29,77 50,48',
+      bot_adc: '29,77 69,75',
+      bot_sup: '29,77 61,75',
+    };
+    const pinAnchors: Record<RoleSlotId, [number, number]> = {
+      top: [33, 27],
+      roam: [39, 44],
+      mid: [49, 49],
+      bot_sup: [63, 71],
+      bot_adc: [71, 71],
+    };
 
     this.container.innerHTML = `
-      <div class="wr-role-root wr-role-1to1">
+      <div class="wr-role-root wr-role-1to1 wr27-role-reveal-root">
         <div class="wr-role-ambient-bg" aria-hidden="true"></div>
         <div class="wr-timer-track thin">
           <div id="wr-role-timer-fill" class="wr-timer-fill" style="width:${(this.roleCountdownSec / 15) * 100}%"></div>
         </div>
 
-        <header class="wr-cs-header">
-          <div class="wr-cs-head-left">
-            <span class="wr-cs-room-tag">5V5 召唤师峡谷 · 分路落位</span>
-          </div>
-          <div class="wr-cs-title-center">
-            <span class="wr-gold-elbow left"></span>
-            <div class="wr-cs-title-stack">
-              <h1>选择本局分路</h1>
-              <span id="wr-role-sec" class="wr-cs-big-timer">${this.roleCountdownSec}</span>
-            </div>
-            <span class="wr-gold-elbow right"></span>
-          </div>
-          <div class="wr-cs-head-right" aria-hidden="true"></div>
+        <header class="wr27-role-top-minimal">
+          <span class="wr27-role-subtitle">准备开战</span>
+          <strong id="wr-role-sec" class="wr27-role-big-sec">${this.roleCountdownSec}</strong>
         </header>
 
-        <div class="wr-role-body-1to1 wr-role-centered">
-          <!-- 正中央：唯一居中融合的官方召唤师峡谷战术地图 + 发光进军轨迹 + 5 枚悬浮位置徽章 -->
-          <section class="wr-role-map-stage">
-            <div class="wr-role-map-medallion">
-              <img class="wr-role-map-img" src="./assets/ui/client/pos_map_south.png" alt="召唤师峡谷分路图" />
-              <svg class="wr-role-map-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <polyline class="wr-role-path-glow" points="${ROLE_MAP_PATHS[this.playerRole]}" style="stroke:${activeMeta.badgeColor}" />
-                <polyline class="wr-role-path-core" points="${ROLE_MAP_PATHS[this.playerRole]}" />
-              </svg>
+        <main class="wr27-role-map-fullscreen">
+          <div class="wr27-role-map-box">
+            <img class="wr27-role-map-img" src="./assets/ui/client/pos_map_south.png" alt="召唤师峡谷分路落位" />
+
+            <!-- 蓝方水晶发射的 5 条进军激光束（玩家分路为耀眼金光，队友为冰青荧光） -->
+            <svg class="wr27-role-lasers" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <circle class="wr27-nexus-glow" cx="29" cy="77" r="4.2" />
               ${ALL_ROLES.map((r) => {
-                const m = ROLE_META[r];
-                const isSel = r === this.playerRole;
-                const [ax, ay] = ROLE_ISO_ANCHORS[r];
+                const isMe = r === this.playerRole;
                 return `
-                  <button
-                    type="button"
-                    class="wr-map-role-pin ${isSel ? 'active' : ''}"
-                    data-pick-role="${r}"
-                    style="left:${ax * 100}%; top:${ay * 100}%; --role-color:${m.badgeColor}"
-                    title="选择【${m.label}】"
-                  >
-                    <img src="${isSel ? m.activeIconPath : m.iconPath}" alt="${m.label}" />
-                    <span>${m.short}</span>
-                  </button>`;
+                  <polyline class="wr27-laser-outer ${isMe ? 'me' : 'ally'}" points="${laserPaths[r]}" />
+                  <polyline class="wr27-laser-core ${isMe ? 'me' : 'ally'}" points="${laserPaths[r]}" />`;
               }).join('')}
-            </div>
-          </section>
+            </svg>
 
-          <!-- 底部居中：1:1 紧凑 5 路横向切换条 + 推荐英雄与我方分配 + 官方切角确认按钮 -->
-          <section class="wr-role-bottom-dock">
-            <div class="wr-role-strip-5" role="radiogroup" aria-label="分路选择">
-              ${ALL_ROLES.map((r) => {
-                const m = ROLE_META[r];
-                const isSel = r === this.playerRole;
-                const secSumIcon =
-                  getSummonerIconCandidates(m.defaultSummoner)[0] ?? './assets/ui/skills/summoner_ignite.png';
-                return `
-                  <button type="button" class="wr-role-tab ${isSel ? 'active' : ''}" data-pick-role="${r}" style="--role-color:${m.badgeColor}">
-                    <span class="wr-role-row-icon">
-                      <img src="${isSel ? m.activeIconPath : m.iconPath}" alt="${m.label}" />
-                    </span>
-                    <strong class="wr-role-tab-name">${m.label}</strong>
-                    <span class="wr-role-sum-icons" title="推荐召唤师技能">
-                      <img src="${flashIcon}" alt="闪现" />
-                      <img src="${secSumIcon}" alt="" />
-                    </span>
-                  </button>`;
-              }).join('')}
+            <!-- 大小龙坑全息徽章 + 垂直光柱 -->
+            <div class="wr27-pit-holo baron" style="left:45%;top:36%" aria-hidden="true">
+              <i class="wr27-pit-beam purple"></i>
+              <img src="./assets/ui/buffs/baron.png" alt="纳什男爵" />
+            </div>
+            <div class="wr27-pit-holo dragon" style="left:58%;top:59%" aria-hidden="true">
+              <i class="wr27-pit-beam cyan"></i>
+              <img src="./assets/ui/buffs/dragon.png" alt="元素亚龙" />
             </div>
 
-            <div class="wr-role-meta-confirm-bar">
-              <div class="wr-role-active-meta">
-                <img class="wr-role-active-ico" src="${activeMeta.activeIconPath}" alt="${activeMeta.label}" />
-                <div class="wr-role-active-copy">
-                  <b>${activeMeta.fullName}</b>
-                  <small>${activeMeta.desc}</small>
-                </div>
-                <div class="wr-role-rec-avatars" title="推荐英雄">${activeRecAvatars}</div>
-              </div>
+            <!-- 5 枚可点击水滴形分路图钉（选中分路高亮放大并展开「你的位置」半透横标） -->
+            ${ALL_ROLES.map((r) => {
+              const m = ROLE_META[r];
+              const isSel = r === this.playerRole;
+              const [px, py] = pinAnchors[r];
+              return `
+                <button
+                  type="button"
+                  class="wr27-teardrop-pin ${isSel ? 'active' : ''}"
+                  data-pick-role="${r}"
+                  style="left:${px}%;top:${py}%"
+                  title="点击切换至【${m.label}】"
+                >
+                  <span class="wr27-pin-disc">
+                    <img src="${WR_ROLE_ICON_PATH[r]}" alt="${m.label}" />
+                  </span>
+                  <span class="wr27-pin-tip"></span>
+                  ${
+                    isSel
+                      ? `<span class="wr27-pin-callout ${isRightCallout ? 'flip-left' : ''}">
+                           <strong>${roleTitle}</strong>
+                           <i></i>
+                           <small>你的位置</small>
+                         </span>`
+                      : ''
+                  }
+                </button>`;
+            }).join('')}
+          </div>
+        </main>
 
-              <div class="wr-role-ally-strip">
-                <span class="wr-role-ally-lbl">我方分配</span>
-                <div class="wr-role-ally-items">
-                  ${blues
-                    .map((slot) => {
-                      const m = ROLE_META[slot.role];
-                      return `
-                        <span class="wr-role-ally-tag ${slot.isHuman ? 'me' : ''}">
-                          <img src="${slot.isHuman ? m.activeIconPath : m.iconPath}" alt="" />
-                          <b>${slot.isHuman ? '你' : slot.displayName.slice(0, 4)}</b>
-                        </span>`;
-                    })
-                    .join('')}
-                </div>
-              </div>
-
-              <div class="wr-role-confirm-dock">
-                <button id="btn-confirm-role" type="button" class="official-lockin-btn role-confirm">
-                  <img class="lockin-bg-img" src="./assets/ui/client/btn_lockin.png" alt="" />
-                  <span>确认 ${activeMeta.label} · 进入选人</span>
-                </button>
-              </div>
-            </div>
-          </section>
+        <!-- 极简右下确认入口（零底部厚栏，点击任意水滴图钉即可无缝换路） -->
+        <div class="wr27-role-corner-confirm">
+          <span class="wr27-role-tip-inline">点击地图分路徽章可切换位置</span>
+          <button id="btn-confirm-role" type="button" class="wr27-gold-sharp-btn confirm-role">进入选人 · ${roleTitle}</button>
         </div>
       </div>
     `;
@@ -3569,7 +4432,8 @@ export class HeroSelectUI {
   }
 
   /* ============================================================================
-   * 4. 1:1 OFFICIAL WILD RIFT CHAMPION SELECT (select-your-champion.png)
+   * 4. 1:1 WILD RIFT CHAMPION SELECT (IMG_9453.PNG & IMG_9455.PNG)
+   *    Left 5 Ally Slots w/ Bottom Circular Role Badge | Center Icon Filters + 5-Col Grid + Winged Lock-In | Right 3+2 Skill Orbs
    * ============================================================================ */
   private renderDraftScreen(): void {
     const hero = this.draftPlayerPicked ? getHeroConfig(this.playerHeroId) : null;
@@ -3582,11 +4446,24 @@ export class HeroSelectUI {
     const isFinalizing = this.draftStage === 'finalizing';
     const maxSec = isFinalizing ? 5 : 35;
     const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/skills/summoner_flash.png';
+    const activeKeystone = KEYSTONE_LIST.find((k) => k.id === this.playerKeystone) ?? KEYSTONE_LIST[0];
+    const mySecSumIcon =
+      getSummonerIconCandidates(this.secondarySummoner)[0] ?? './assets/ui/skills/summoner_ignite.png';
 
-    const visibleHeroes =
+    let visibleHeroes =
       !isFullRift || this.draftFilterRole === 'all'
         ? HERO_LIST
         : HERO_LIST.filter((h) => getWildRiftProfile(h.id).primaryPosition === this.draftFilterRole);
+    if (this.draftFilterRecommended && isFullRift) {
+      const recs = visibleHeroes.filter((h) => recommendedSet.has(h.id));
+      if (recs.length > 0) visibleHeroes = recs;
+    }
+    if (this.draftSearchQuery.trim()) {
+      const q = this.draftSearchQuery.trim().toLowerCase();
+      visibleHeroes = HERO_LIST.filter(
+        (h) => h.name.toLowerCase().includes(q) || h.title.toLowerCase().includes(q) || h.id.toLowerCase().includes(q),
+      );
+    }
 
     const renderAllySlot = (slot: TeamRosterSlot) => {
       const roleInfo = ROLE_META[slot.role];
@@ -3595,36 +4472,26 @@ export class HeroSelectUI {
       const isPicking =
         !locked && (slot.uid === this.draftActiveUid || (slot.isHuman && this.draftStage === 'picking'));
       const hCfg = revealed ? getHeroConfig(slot.heroId) : null;
-      const avatarSrc = hCfg
-        ? (getHeroAvatarCandidates(hCfg)[0] ?? hCfg.avatarPath)
-        : './assets/ui/client/player_empty.png';
+      const avatarSrc = hCfg ? (getHeroAvatarCandidates(hCfg)[0] ?? hCfg.avatarPath) : WR_ROLE_ICON_PATH[slot.role];
       const secIcon =
         getSummonerIconCandidates(slot.secondarySummoner ?? 'ignite')[0] ?? './assets/ui/skills/summoner_ignite.png';
       return `
-        <div class="wr-cs-ally-row blue ${slot.isHuman ? 'human active' : ''} ${!revealed ? 'empty-pick' : ''} ${isPicking ? 'picking-now' : ''} ${locked ? 'locked-in' : ''}">
-          <div class="wr-cs-sum-stack">
+        <div class="wr27-cs-slot ${slot.isHuman ? 'human' : ''} ${!revealed ? 'empty' : ''} ${isPicking ? 'picking' : ''} ${locked ? 'locked' : ''}">
+          <span class="wr27-cs-slot-bar" aria-hidden="true"></span>
+          <div class="wr27-cs-slot-sums">
             <img src="${secIcon}" alt="" />
             <img src="${flashIcon}" alt="闪现" />
           </div>
-          <div class="wr-cs-av-circle">
-            <img class="wr-cs-av-img ${!revealed ? 'placeholder' : ''}" src="${avatarSrc}" alt="${hCfg?.name ?? '待选'}" />
-            <img class="wr-cs-av-ring" src="./assets/ui/client/summoner_icon_ring.png" alt="" />
-            ${isPicking ? `<img class="wr-cs-av-spin" src="./assets/ui/client/slot_spinner_gold.png" alt="" />` : ''}
+          <div class="wr27-cs-slot-av-wrap">
+            <img class="wr27-cs-slot-av ${!revealed ? 'role-placeholder' : ''}" src="${avatarSrc}" alt="${hCfg?.name ?? roleInfo.short}" />
+            <span class="wr27-cs-slot-role-dot" title="${roleInfo.label}">
+              <img src="${WR_ROLE_ICON_PATH[slot.role]}" alt="${roleInfo.short}" />
+            </span>
           </div>
-          <div class="wr-cs-ally-meta">
-            <b>${hCfg ? `${hCfg.name}${locked ? ' ✓' : ''}` : slot.isHuman ? '正在选人...' : isPicking ? '正在选人...' : '等待中...'}</b>
-            <small>${slot.isHuman ? `你 · ${roleInfo.label}` : `${slot.displayName} · ${roleInfo.short}`}</small>
+          <div class="wr27-cs-slot-txt">
+            <strong>${hCfg ? hCfg.name : roleInfo.short}</strong>
+            <small>${slot.displayName}</small>
           </div>
-        </div>`;
-    };
-
-    const renderEnemyChip = (slot: TeamRosterSlot) => {
-      const revealed = this.draftRevealedUids.has(slot.uid);
-      const hCfg = revealed ? getHeroConfig(slot.heroId) : null;
-      const av = hCfg ? (getHeroAvatarCandidates(hCfg)[0] ?? hCfg.avatarPath) : './assets/ui/client/player_empty.png';
-      return `
-        <div class="wr-cs-enemy-pip ${revealed ? 'picked' : ''}" title="${hCfg ? `敌方：${hCfg.name}` : '敌方待选'}">
-          <img src="${av}" alt="${hCfg?.name ?? '?'}" />
         </div>`;
     };
 
@@ -3633,17 +4500,17 @@ export class HeroSelectUI {
       ? inspectKey === 'P'
         ? `[被动] ${hero.passive.name}`
         : `[${inspectKey}] ${hero.skills[inspectKey].name}`
-      : `选择 ${activeRoleMeta.label} 英雄`;
+      : '';
     const inspectDesc = hero
       ? inspectKey === 'P'
         ? hero.passive.desc
         : hero.skills[inspectKey].detailDesc || hero.skills[inspectKey].shortDesc
-      : '从中间 35 英雄方格列表点击预选英雄，即可试听国服语音、查看被动/QWER 技能与 3D 官模。';
+      : '';
 
-    const headerTitle = isFinalizing ? '最终整备!' : '选择你的英雄!';
+    const headerTitle = isFinalizing ? '最终整备！' : '选择你的英雄！';
 
     this.container.innerHTML = `
-      <div class="wr-cs-root">
+      <div class="wr-cs-root wr27-draft-root">
         <div class="wr-cs-bg" aria-hidden="true">
           <img src="${isFullRift ? './assets/ui/client/sr_parties_bg.jpg' : './assets/ui/client/aram_parties_bg.jpg'}" alt="" />
           <div class="wr-cs-bg-scrim"></div>
@@ -3652,117 +4519,127 @@ export class HeroSelectUI {
           <div id="wr-draft-timer-fill" class="wr-timer-fill" style="width:${(this.draftTimerSec / maxSec) * 100}%"></div>
         </div>
 
-        <!-- 1:1 select-your-champion.png 顶部无框金线标题与倒计时 -->
-        <header class="wr-cs-header">
-          <div class="wr-cs-head-left">
-            <span class="wr-cs-room-tag">${isFullRift ? `${activeRoleMeta.label} · 召唤师峡谷` : '嚎哭深渊 · 极地大乱斗'}</span>
+        <!-- 1:1 IMG_9453 / 9455 极简顶部标题 + 大号倒计时 -->
+        <header class="wr27-draft-header">
+          <div class="wr27-dh-left">
+            <button id="btn-back-lobby" type="button" class="wr27-dh-back" title="${isFullRift ? '重选分路' : '返回房间'}">‹ ${isFullRift ? '分路' : '房间'}</button>
           </div>
-          <div class="wr-cs-title-center">
-            <span class="wr-gold-elbow left"></span>
-            <div class="wr-cs-title-stack">
-              <h1>${headerTitle}</h1>
-              <span id="wr-draft-sec" class="wr-cs-big-timer ${isFinalizing ? 'final' : ''}">${this.draftTimerSec}</span>
+          <div class="wr27-dh-center">
+            <h1>${headerTitle}</h1>
+            <span id="wr-draft-sec" class="wr27-dh-timer ${isFinalizing ? 'final' : ''}">${this.draftTimerSec}</span>
+          </div>
+          <div class="wr27-dh-right">
+            <div class="wr27-enemy-mini-dots" title="敌方阵容">
+              ${reds
+                .map((slot) => {
+                  const rev = this.draftRevealedUids.has(slot.uid);
+                  const hc = rev ? getHeroConfig(slot.heroId) : null;
+                  return `<span class="wr27-edot ${rev ? 'picked' : ''}">${hc ? `<img src="${hc.avatarPath}" alt="${hc.name}" />` : '?'}</span>`;
+                })
+                .join('')}
             </div>
-            <span class="wr-gold-elbow right"></span>
-          </div>
-          <div class="wr-cs-head-right">
-            ${hero ? `<button id="btn-draft-toggle-3d" type="button" class="wr-ghost-link ${this.draftShow3dModal ? 'active' : ''}">3D 展示</button>` : ''}
-            <button id="btn-back-lobby" type="button" class="wr-ghost-link">${isFullRift ? '↩ 重选分路' : '↩ 返回房间'}</button>
           </div>
         </header>
 
-        <!-- 1:1 select-your-champion.png 三栏布局：左我方5人 / 中罗盘方格网格+切角锁定 / 右技能详情与符文 -->
-        <div class="wr-cs-body draft-body ${isFullRift ? 'five-v-five' : 'one-v-one'}">
-          <aside class="wr-cs-left-col draft-team-col blue">
-            <div class="wr-cs-ally-list">${blues.map(renderAllySlot).join('')}</div>
+        <!-- 1:1 IMG_9453 / 9455 主三栏：左 5 友军槽 / 中 5 列方格+纯图标筛选+宽翼锁定 / 右 3+2 圆形技能球 -->
+        <div class="wr27-draft-main">
+          <aside class="wr27-draft-left">
+            <div class="wr27-ally-slots-list">${blues.map(renderAllySlot).join('')}</div>
+            <div class="wr27-comp-badge"><span class="wr27-comp-dot"></span>绝佳的队伍组成</div>
           </aside>
 
-          <main class="wr-cs-center-col draft-center-col">
-            <img class="wr-cs-compass-ring" src="./assets/ui/client/ring_splash_dashed.png" alt="" aria-hidden="true" />
-            ${
-              isFullRift
-                ? `
-              <div class="wr-draft-filter-bar wr-cs-filter-icons" role="tablist" aria-label="按分路筛选英雄">
-                <button type="button" class="wr-filter-chip ${this.draftFilterRole === 'all' ? 'active' : ''}" data-filter="all" title="全部英雄 (${HERO_LIST.length})">
-                  <img src="./assets/ui/lobby/pos_fill.png" alt="全部" />
-                  <span>全部<em>${HERO_LIST.length}</em></span>
-                </button>
-                ${ALL_ROLES.map((r) => {
-                  const m = ROLE_META[r];
-                  const active = this.draftFilterRole === r;
-                  const cnt = HERO_LIST.filter((h) => getWildRiftProfile(h.id).primaryPosition === r).length;
-                  return `
-                    <button type="button" class="wr-filter-chip ${active ? 'active' : ''}" data-filter="${r}" title="${m.label} (${cnt})">
-                      <img src="${active ? m.activeIconPath : m.iconPath}" alt="${m.label}" />
-                      <span>${m.short}<em>${cnt}</em></span>
-                    </button>`;
-                }).join('')}
-              </div>`
-                : ''
-            }
-
-            <div class="hero-grid draft-grid wr-cs-square-grid ${this.draftPlayerLocked ? 'locked-grid' : ''}" id="hero-grid"></div>
-
-            <div class="wr-cs-lock-dock">
-              <button id="btn-enter-rift" type="button" class="official-lockin-btn ${!this.draftPlayerPicked ? 'disabled' : isFinalizing ? 'finalizing' : ''}" ${!this.draftPlayerPicked ? 'disabled' : ''}>
-                <img class="lockin-bg-img" src="${!this.draftPlayerPicked ? './assets/ui/client/btn_lockin_disable.png' : './assets/ui/client/btn_lockin.png'}" alt="" />
-                <span>${!this.draftPlayerPicked ? '请先选英雄' : isFinalizing ? `立即出发 (${this.draftTimerSec}s)` : `锁定 ${hero!.name}`}</span>
+          <main class="wr27-draft-center">
+            <div class="wr27-draft-filter-strip" role="tablist" aria-label="筛选英雄">
+              <button type="button" class="wr27-df-ico ${this.draftFilterRole === 'all' && !this.draftFilterRecommended ? 'active' : ''}" data-filter="all" title="全部英雄">
+                <svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor"><rect x="2" y="2" width="4" height="4"/><rect x="8" y="2" width="4" height="4"/><rect x="14" y="2" width="4" height="4"/><rect x="2" y="8" width="4" height="4"/><rect x="8" y="8" width="4" height="4"/><rect x="14" y="8" width="4" height="4"/><rect x="2" y="14" width="4" height="4"/><rect x="8" y="14" width="4" height="4"/><rect x="14" y="14" width="4" height="4"/></svg>
               </button>
+              <button type="button" class="wr27-df-ico ${this.draftFilterRecommended ? 'active' : ''}" id="btn-draft-filter-rec" title="本路推荐英雄">👍</button>
+              ${(['top', 'roam', 'mid', 'bot_adc', 'bot_sup'] as RoleSlotId[])
+                .map((r) => {
+                  const m = ROLE_META[r];
+                  const act = this.draftFilterRole === r && !this.draftFilterRecommended;
+                  return `<button type="button" class="wr27-df-ico ${act ? 'active' : ''}" data-filter="${r}" title="${m.label}"><img src="${act ? WR_ROLE_BLUE_ICON_PATH[r] : WR_ROLE_ICON_PATH[r]}" alt="${m.short}" /></button>`;
+                })
+                .join('')}
+              <button type="button" class="wr27-df-ico ${this.draftSearchOpen ? 'active' : ''}" id="btn-draft-search-toggle" title="搜索英雄">🔍</button>
+              ${
+                this.draftSearchOpen
+                  ? `<input id="wr27-draft-search-input" class="wr27-draft-search-input" type="text" value="${this.draftSearchQuery}" placeholder="搜索英雄名..." />`
+                  : ''
+              }
             </div>
+
+            <div class="hero-grid draft-grid wr27-draft-grid ${this.draftPlayerLocked ? 'locked-grid' : ''}" id="hero-grid"></div>
           </main>
 
-          <aside class="wr-cs-right-col draft-team-col red">
-            <div class="wr-cs-enemy-strip">
-              <span class="wr-cs-enemy-label">敌方 (${reds.length})</span>
-              <div class="wr-cs-enemy-pips">${reds.map(renderEnemyChip).join('')}</div>
-            </div>
-
-            <div class="wr-cs-hero-panel">
-              <div class="wr-cs-hero-head">
-                <img class="wr-cs-hero-role-ico" src="${activeRoleMeta.activeIconPath}" alt="" />
-                <h2>${hero ? hero.name : '请选择英雄'}</h2>
-                <small>${hero ? `${hero.title} · ${hero.role}` : activeRoleMeta.label}</small>
-              </div>
-              <div class="wr-cs-gold-rule"></div>
-              <div class="wr-cs-skill-orbs" id="detail-skills-list"></div>
-              <div class="wr-cs-skill-copy">
-                <h3>${inspectTitle}</h3>
-                <p>${inspectDesc}</p>
-              </div>
-              ${hero ? this.buildSkinStripHtml(hero, this.playerSkinId, 'draft-skin') : ''}
-              ${hero ? this.buildSkinUnlockBarHtml(hero, this.playerSkinId, 'draft') : ''}
-            </div>
-
-            <div class="wr-cs-loadout-bar draft-bottom-bar">
-              <div class="keystone-icon-picker" id="keystone-select" title="4 大官方基石符文">
-                ${KEYSTONE_LIST.map(
-                  (k) => `
-                  <button type="button" class="rune-chip ${k.id === this.playerKeystone ? 'active' : ''}" data-rune="${k.id}" title="${k.name}：${k.desc}">
-                    <img src="${k.iconPath}" alt="${k.name}" />
-                  </button>`,
-                ).join('')}
-              </div>
-              <div class="summoner-picker" title="召唤师技能（闪现 + 引燃/治疗/惩戒）">
-                <span class="sum-chip fixed" title="闪现 (F)">
-                  <img id="pick-flash-img" alt="闪现" />
-                </span>
-                <button type="button" class="sum-chip ${this.secondarySummoner === 'ignite' ? 'active' : ''}" data-sum="ignite" title="引燃">
-                  <img id="pick-ignite-img" alt="引燃" />
-                </button>
-                <button type="button" class="sum-chip ${this.secondarySummoner === 'heal' ? 'active' : ''}" data-sum="heal" title="治疗">
-                  <img id="pick-heal-img" alt="治疗" />
-                </button>
-                ${
-                  isFullRift
-                    ? `<button type="button" class="sum-chip ${this.secondarySummoner === 'smite' ? 'active' : ''}" data-sum="smite" title="惩戒">
-                        <img id="pick-smite-img" alt="惩戒" />
-                      </button>`
-                    : ''
-                }
-              </div>
-            </div>
+          <aside class="wr27-draft-right ${hero ? 'has-hero' : 'empty'}">
+            ${
+              hero
+                ? `
+                  <div class="wr27-dr-hero-head">
+                    <img class="wr27-dr-role-ico" src="${WR_ROLE_ICON_PATH[this.playerRole]}" alt="" />
+                    <h2>${hero.name}</h2>
+                  </div>
+                  <div class="wr27-dr-gold-line"></div>
+                  <div class="wr27-dr-skill-matrix" id="detail-skills-list"></div>
+                  ${
+                    this.draftSkillPopoverOpen
+                      ? `<div class="wr27-dr-skill-detail">
+                           <strong>${inspectTitle}</strong>
+                           <p>${inspectDesc}</p>
+                         </div>`
+                      : `<p class="wr27-dr-skill-hint">点按技能图标查看详情 · ${hero.title}</p>`
+                  }
+                  <div class="wr27-dr-skins-compact">
+                    ${this.buildSkinStripHtml(hero, this.playerSkinId, 'draft-skin')}
+                    ${this.buildSkinUnlockBarHtml(hero, this.playerSkinId, 'draft')}
+                  </div>`
+                : `<div class="wr27-dr-empty-hint">
+                     <img src="${WR_ROLE_ICON_PATH[this.playerRole]}" alt="" />
+                     <span>请选择你的 ${activeRoleMeta.label} 英雄</span>
+                   </div>`
+            }
           </aside>
         </div>
+
+        <!-- 1:1 IMG_9453 / 9455 底部对称工具栏 + 中央宽翼切角「锁定」按钮 -->
+        <footer class="wr27-draft-bottom-bar">
+          <div class="wr27-db-left">
+            <button type="button" class="wr27-db-ico" title="表情">☺</button>
+            <span class="wr27-db-sep"></span>
+            <button type="button" class="wr27-db-ico" title="分路位置">📍</button>
+            <span class="wr27-db-sep"></span>
+            <button type="button" class="wr27-db-ico" title="队伍聊天">💬</button>
+            <span class="wr27-db-sep"></span>
+            <button type="button" class="wr27-db-ico mic" title="队内语音"><em>BETA</em>🎙</button>
+            <span class="wr27-db-sep"></span>
+            <button type="button" class="wr27-db-ico" title="声音">🔊</button>
+          </div>
+
+          <div class="wr27-db-center">
+            <button id="btn-enter-rift" type="button" class="wr27-winged-lock-btn ${!this.draftPlayerPicked ? 'disabled' : isFinalizing ? 'finalizing' : 'ready'}" ${!this.draftPlayerPicked ? 'disabled' : ''}>
+              <span class="wr27-lock-wing left" aria-hidden="true"></span>
+              <span class="wr27-lock-core">${!this.draftPlayerPicked ? '锁定' : isFinalizing ? `出发 (${this.draftTimerSec}s)` : '锁定'}</span>
+              <span class="wr27-lock-wing right" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <div class="wr27-db-right">
+            <button id="btn-draft-toggle-3d" type="button" class="wr27-db-round-btn ${this.draftShow3dModal ? 'active' : ''}" title="3D 模型与皮肤预览" ${!hero ? 'disabled' : ''}>▲</button>
+            <button id="btn-draft-cycle-rune" type="button" class="wr27-db-round-btn rune" title="点击切换基石符文（当前：${activeKeystone.name}）">
+              <img src="${activeKeystone.iconPath}" alt="${activeKeystone.name}" />
+            </button>
+            <div class="wr27-db-summoners">
+              <button id="btn-draft-cycle-sum" type="button" class="wr27-db-sum-btn" title="点击切换召唤师技能（引燃/治疗/惩戒）">
+                <img id="pick-sec-sum-img" src="${mySecSumIcon}" alt="召唤师技能" />
+              </button>
+              <span class="wr27-db-sum-btn fixed" title="闪现">
+                <img id="pick-flash-img" src="${flashIcon}" alt="闪现" />
+              </span>
+            </div>
+          </div>
+        </footer>
+
         ${
           this.draftShow3dModal && hero
             ? `<div class="wr-modal-backdrop" id="draft-3d-backdrop">
@@ -3796,41 +4673,60 @@ export class HeroSelectUI {
       });
     }
 
-    // Bind Summoner Spell icons
-    bindImageWithFallback(this.container.querySelector('#pick-flash-img') as HTMLImageElement, getSummonerIconCandidates('flash'));
-    bindImageWithFallback(this.container.querySelector('#pick-ignite-img') as HTMLImageElement, getSummonerIconCandidates('ignite'));
-    bindImageWithFallback(this.container.querySelector('#pick-heal-img') as HTMLImageElement, getSummonerIconCandidates('heal'));
-    const smiteImg = this.container.querySelector<HTMLImageElement>('#pick-smite-img');
-    if (smiteImg) bindImageWithFallback(smiteImg, getSummonerIconCandidates('smite'));
-
-    this.container.querySelectorAll<HTMLButtonElement>('.sum-chip[data-sum]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.secondarySummoner = btn.dataset.sum as SecondarySummonerId;
-        this.summonerManuallyPicked = true;
-        audioManager.playSfx('ui_click');
-        this.rebuildRoster();
-        this.render();
-      });
+    // Bind bottom-right keystone & secondary summoner cyclers
+    this.container.querySelector('#btn-draft-cycle-rune')?.addEventListener('click', () => {
+      const idx = KEYSTONE_LIST.findIndex((k) => k.id === this.playerKeystone);
+      this.playerKeystone = KEYSTONE_LIST[(idx + 1) % KEYSTONE_LIST.length].id;
+      audioManager.playSfx('ui_click');
+      this.rebuildRoster();
+      this.render();
+    });
+    this.container.querySelector('#btn-draft-cycle-sum')?.addEventListener('click', () => {
+      const pool: SecondarySummonerId[] = isFullRift ? ['ignite', 'heal', 'smite'] : ['ignite', 'heal'];
+      const idx = pool.indexOf(this.secondarySummoner);
+      this.secondarySummoner = pool[(idx + 1) % pool.length];
+      this.summonerManuallyPicked = true;
+      audioManager.playSfx('ui_click');
+      this.rebuildRoster();
+      this.render();
     });
 
-    this.container.querySelectorAll<HTMLButtonElement>('.rune-chip[data-rune]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.playerKeystone = btn.dataset.rune as KeystoneId;
-        audioManager.playSfx('ui_click');
-        this.rebuildRoster();
-        this.render();
-      });
-    });
-
-    this.container.querySelectorAll<HTMLButtonElement>('.wr-filter-chip[data-filter]').forEach((btn) => {
+    // Role filters + recommended + live search
+    this.container.querySelectorAll<HTMLButtonElement>('.wr27-df-ico[data-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.draftFilterRole = btn.dataset.filter as 'all' | RoleSlotId;
+        this.draftFilterRecommended = false;
+        this.draftSearchQuery = '';
         audioManager.playSfx('ui_click');
         this.render();
       });
     });
+    this.container.querySelector('#btn-draft-filter-rec')?.addEventListener('click', () => {
+      this.draftFilterRecommended = !this.draftFilterRecommended;
+      audioManager.playSfx('ui_click');
+      this.render();
+    });
+    this.container.querySelector('#btn-draft-search-toggle')?.addEventListener('click', () => {
+      this.draftSearchOpen = !this.draftSearchOpen;
+      if (!this.draftSearchOpen) this.draftSearchQuery = '';
+      audioManager.playSfx('ui_click');
+      this.render();
+      if (this.draftSearchOpen) {
+        this.container.querySelector<HTMLInputElement>('#wr27-draft-search-input')?.focus();
+      }
+    });
+    const draftSearchInp = this.container.querySelector<HTMLInputElement>('#wr27-draft-search-input');
+    draftSearchInp?.addEventListener('input', () => {
+      this.draftSearchQuery = draftSearchInp.value;
+      this.render();
+      const refocused = this.container.querySelector<HTMLInputElement>('#wr27-draft-search-input');
+      if (refocused) {
+        refocused.focus();
+        refocused.setSelectionRange(refocused.value.length, refocused.value.length);
+      }
+    });
 
-    // Bind 1:1 Wild Rift Square Champion Avatar Grid
+    // Bind 5-column square hero grid (IMG_9453 / 9455)
     const grid = this.container.querySelector('#hero-grid')!;
     const allyHeroSet = new Set(
       blues.filter((b) => !b.isHuman && this.draftRevealedUids.has(b.uid)).map((b) => b.heroId),
@@ -3840,13 +4736,14 @@ export class HeroSelectUI {
     for (const h of visibleHeroes) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'hero-card wr-cs-tile';
+      btn.className = 'hero-card wr-cs-tile wr27-cs-tile';
       btn.dataset.heroId = h.id;
       const isMine = this.draftPlayerPicked && h.id === this.playerHeroId;
       if (isMine) btn.classList.add('selected-player');
       else if (allyHeroSet.has(h.id)) btn.classList.add('selected-ally');
       else if (enemyHeroSet.has(h.id)) btn.classList.add('selected-enemy');
-      if (isFullRift && recommendedSet.has(h.id)) btn.classList.add('lane-rec');
+      const isRec = isFullRift && recommendedSet.has(h.id);
+      if (isRec) btn.classList.add('lane-rec');
 
       const frame = document.createElement('div');
       frame.className = 'wr-cs-tile-frame';
@@ -3857,10 +4754,15 @@ export class HeroSelectUI {
       bindImageWithFallback(img, getHeroAvatarCandidates(h));
       frame.appendChild(img);
 
-      if (h.skins && h.skins.length > 1) {
+      if (isRec) {
+        const recTag = document.createElement('span');
+        recTag.className = 'wr27-rec-thumb';
+        recTag.textContent = '👍';
+        frame.appendChild(recTag);
+      } else if (h.skins && h.skins.length > 1) {
         const sp = document.createElement('em');
-        sp.className = 'wr-skin-count-pip';
-        sp.textContent = `${h.skins.length - 1}皮`;
+        sp.className = 'wr27-free-pip';
+        sp.textContent = `${h.skins.length}`;
         frame.appendChild(sp);
       }
 
@@ -3882,6 +4784,7 @@ export class HeroSelectUI {
         this.draftPlayerPicked = true;
         this.playerHeroId = h.id;
         this.draftInspectSkill = 'P';
+        this.draftSkillPopoverOpen = false;
         this.playerSkinId = 'classic';
         this.skinDraftNotice = '';
         this.playerKeystone = getRecommendedKeystone(h.id);
@@ -3897,14 +4800,14 @@ export class HeroSelectUI {
       grid.appendChild(btn);
     }
 
-    // Bind right-side circular Passive + QWER skill orbs (1:1 select-your-champion.png)
-    const skillsList = this.container.querySelector('#detail-skills-list')!;
-    if (hero) {
+    // Bind right-side 3+2 circular skill orbs (IMG_9455)
+    const skillsList = this.container.querySelector('#detail-skills-list');
+    if (hero && skillsList) {
       const slots: Array<'P' | SkillSlot> = ['P', 'Q', 'W', 'E', 'R'];
       for (const sl of slots) {
         const orb = document.createElement('button');
         orb.type = 'button';
-        orb.className = `wr-cs-skill-orb ${this.draftInspectSkill === sl ? 'active' : ''}`;
+        orb.className = `wr27-skill-orb ${this.draftSkillPopoverOpen && this.draftInspectSkill === sl ? 'active' : ''}`;
         const icon = document.createElement('img');
         if (sl === 'P') {
           icon.src = `./assets/ui/passives/${hero.id}_passive.png`;
@@ -3916,11 +4819,10 @@ export class HeroSelectUI {
           orb.title = `[${sl}] ${sk.name}`;
           bindImageWithFallback(icon, getSkillIconCandidates(hero, sl));
         }
-        const key = document.createElement('span');
-        key.textContent = sl;
-        orb.append(icon, key);
+        orb.appendChild(icon);
         orb.addEventListener('click', () => {
           this.draftInspectSkill = sl;
+          this.draftSkillPopoverOpen = true;
           audioManager.playSfx('ui_click');
           this.render();
         });
@@ -3929,6 +4831,7 @@ export class HeroSelectUI {
     }
 
     this.container.querySelector('#btn-draft-toggle-3d')?.addEventListener('click', () => {
+      if (!hero) return;
       this.draftShow3dModal = !this.draftShow3dModal;
       audioManager.playSfx('ui_click');
       this.render();

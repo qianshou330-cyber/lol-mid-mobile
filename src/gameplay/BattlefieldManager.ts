@@ -246,6 +246,7 @@ export class TurretEntity extends BaseNpcUnit {
   }
 
   public triggerHitFlash(): void {
+    if (!this.root.visible) return;
     this.hitFlash = 1.0;
     this.visual.setHitFlash(1.0);
   }
@@ -523,6 +524,7 @@ export class CoreStructureEntity extends BaseNpcUnit {
   }
 
   public triggerHitFlash(): void {
+    if (!this.root.visible) return;
     this.hitFlash = 1.0;
     this.setHitFlashFn(1.0);
   }
@@ -706,8 +708,13 @@ export class MinionEntity extends BaseNpcUnit {
   }
 
   public triggerHitFlash(): void {
+    if (!this.root.visible) return;
     this.hitFlash = 1.0;
     this.visual.setHitFlash(1.0);
+  }
+
+  public getHitFlash(): number {
+    return this.hitFlash;
   }
 
   public setChampionAggro(attacker: CombatUnit): void {
@@ -736,8 +743,9 @@ export class MinionEntity extends BaseNpcUnit {
       }
     }
     if (this.hitFlash > 0) {
-      this.hitFlash = Math.max(0, this.hitFlash - dt * 5.5);
-      if (nearCam) this.visual.setHitFlash(this.hitFlash);
+      this.hitFlash = Math.max(0, this.hitFlash - dt * 6.5);
+      // Always write back decay (even if minion just left camera frustum) so emissive NEVER stays stuck white!
+      this.visual.setHitFlash(this.hitFlash);
     }
     if (this.attackAnim > 0) {
       this.attackAnim = Math.max(0, this.attackAnim - dt * 4.5);

@@ -139,6 +139,7 @@ export interface NetUnitCompact {
 export type NetWorldEvent =
   | { kind: 'announce'; text: string; tone: 'gold' | 'blue' | 'red'; iconPath?: string }
   | { kind: 'sfx'; sfx: string; x?: number; z?: number }
+  | { kind: 'monster_sfx'; campKind: string; event: string; x?: number; z?: number }
   | { kind: 'vo_ban'; heroId: HeroId; x?: number; z?: number }
   | { kind: 'ring'; x: number; z: number; r0: number; r1: number; color: number; dur: number }
   | { kind: 'popup'; x: number; z: number; text: string; style: 'physical' | 'magic' | 'true' | 'heal' | 'gold' | 'status' }

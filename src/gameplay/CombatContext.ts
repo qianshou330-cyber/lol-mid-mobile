@@ -197,6 +197,11 @@ export interface CombatContext {
   setAudioOrigin(pos: THREE.Vector3 | null): void;
   setActiveSkillCastAudio(info: { heroId: string; slot: 'Q' | 'W' | 'E' | 'R'; consumed: boolean } | null): void;
   playSfx(sfx: SfxName, customKey?: string, worldPos?: THREE.Vector3): void;
+  playMonsterSfx(
+    campKind: import('../types/game').JungleCampKind,
+    event: import('../assets/AudioManager').MonsterSfxEvent,
+    worldPos?: THREE.Vector3,
+  ): boolean;
   playHeroSkillSfx(
     heroId: string,
     slot: 'Q' | 'W' | 'E' | 'R',

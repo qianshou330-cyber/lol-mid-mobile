@@ -183,12 +183,14 @@ def main():
                 if abs(cx) > 79.8 or abs(cz) > 79.8:
                     continue
 
-                is_outer_abyss = ymin <= -2.4 and (abs(cx) > 54.0 or abs(cz) > 54.0)
                 in_base = (math.hypot(cx + 73.0, cz - 73.0) < 42.0) or (math.hypot(cx - 73.0, cz + 73.0) < 42.0)
                 in_river_band = abs(cx - cz) < 26.0 and not in_base
-                lo_y = 1.32 if in_base else (0.56 if in_river_band else 0.84)
+                in_outer_parapet = (not in_base) and (abs(cx) > 66.0 or abs(cz) > 66.0 or (cx + cz) > 118.0 or (cx + cz) < -118.0)
+                # Note: Do NOT rasterize deep canyon background planes (y <= -2.4, e.g. SR_Tile_3_3 y=-37u valley bed
+                # extending underneath playable Bot Lane!); real 3D stone parapets (y >= 0.50) already seal the lane rim!
+                lo_y = 1.32 if in_base else (0.56 if in_river_band else (0.50 if in_outer_parapet else 0.84))
                 hi_y = 6.20 if in_base else 4.80
-                if not is_outer_abyss and (ymax < lo_y or ymin > hi_y):
+                if ymax < lo_y or ymin > hi_y:
                     continue
 
                 denom = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2)
@@ -218,15 +220,15 @@ def main():
                         if w2 < -1e-4:
                             continue
                         py = w0 * y0 + w1 * y1 + w2 * y2
-                        if (lo_y <= py <= hi_y) or (is_outer_abyss and py <= -2.4):
+                        if lo_y <= py <= hi_y:
                             super_wall[row + c] = 1
 
-    # Also seal the extreme top-left & bot-right triangular abyss corners outside the painted stone cliff rim!
+    # Also seal the extreme top-left & bot-right triangular abyss corners strictly outside the painted stone cliff rim!
     for r in range(SUPER_N):
         wz = (r + 0.5) / SUPER_N * 160.0 - 80.0
         for c in range(SUPER_N):
             wx = (c + 0.5) / SUPER_N * 160.0 - 80.0
-            if (wx + wz < -134.0) or (wx + wz > 134.0):
+            if (wx + wz < -134.0) or (wx + wz > 127.5) or (wz > 74.2 and wx > -18.0) or (wx > 74.6 and wz > -18.0):
                 super_wall[r * SUPER_N + c] = 1
 
     # Carve exact Base Energy Gate doorways, fountains, camps & brushes on 320x320 BEFORE downsampling
@@ -583,6 +585,20 @@ def main():
     print(f"  ✓ Blue gate cells: {sum(1 for f in new_flags if f & FLAG_GATE_BLUE)}, Red gate cells: {sum(1 for f in new_flags if f & FLAG_GATE_RED)}")
     print(f"  ✓ All 4 Base Energy Gates verified anchored wall-to-wall with 0 shift!")
     print(f"  ✓ Min SDF across all 17 jungle camps: {camp_min_sdf:.2f}")
+
+    # Assert ALL 37 official brush cluster centers are 100% walkable (fixes v2.6.1 Bot Brush #32 air-wall!)
+    btxt = open(os.path.join(ROOT, "src", "config", "riftBrushData.ts"), encoding="utf-8").read()
+    brush_clusters = [
+        (float(bx), float(bz))
+        for bx, bz in re.findall(r"\{[^}]*x:\s*(-?[0-9.]+)[^}]*z:\s*(-?[0-9.]+)[^}]*\}", btxt)
+    ]
+    blocked_brushes = [
+        (idx, bx, bz, sample_sdf(bx, bz))
+        for idx, (bx, bz) in enumerate(brush_clusters)
+        if new_flags[max(0, min(GRID_N - 1, int(bz + 80.0))) * GRID_N + max(0, min(GRID_N - 1, int(bx + 80.0)))] & FLAG_WALL
+    ]
+    print(f"  ✓ Official brush clusters walkable: {len(brush_clusters) - len(blocked_brushes)}/{len(brush_clusters)}")
+    assert len(blocked_brushes) == 0, f"Blocked brush cluster centers: {blocked_brushes}"
 
     assert len(final_comps_072) == 1, f"Walkable Rift STILL fragmented into {len(final_comps_072)} components!"
     assert len(small_islands) == 0, f"Floating specks remain: {small_islands}"

@@ -16,6 +16,7 @@ import { HeroSelectUI, type HeroSelectStartPayload } from './ui/HeroSelectUI';
 import { HUDManager } from './ui/HUDManager';
 import { OrientationGuard } from './ui/OrientationGuard';
 import { OverheadBarsOverlay } from './ui/OverheadBarsOverlay';
+import { buildVsLoadingRouteMapHtml } from './ui/WildRiftClientModals';
 import type { QualityLevel } from './types/game';
 
 function initOfficialUiSpriteVars(): void {
@@ -195,6 +196,7 @@ async function bootstrap(): Promise<void> {
             world.getAllUnits(),
             world.vfx.getPopups(),
             world.playerHero.getAttackDamage(),
+            world.isPlayerInFountain(),
           );
         }
       },
@@ -205,6 +207,11 @@ async function bootstrap(): Promise<void> {
       peekUv: (u: number, v: number) => world.verifyPeekUv(u, v),
       clearPeek: () => world.verifyClearPeek(),
       getJungleAudit: () => world.verifyGetJungleAudit(),
+      killMonster: (campId: string) => world.verifyKillMonster(campId),
+      spawnAlliedHerald: () => world.verifySpawnAlliedHerald(),
+      getAlliedHeraldsAudit: () => world.verifyGetAlliedHeraldsAudit(),
+      getMinionFlashAudit: () => world.verifyGetMinionFlashAudit(),
+      getOverheadViewport: () => overheadOverlay.getViewportSize(),
       simulateCampAggro: (campId: string) => world.verifySimulateCampAggro(campId),
       advanceJungleTime: (sec: number) => world.verifyAdvanceJungleTime(sec),
       getAudioDiagnostics: () => audioManager.getDiagnostics(),
@@ -214,6 +221,13 @@ async function bootstrap(): Promise<void> {
           audioManager.playSfx(name, undefined, gainScale, pan),
         playSfxPanned: (name: import('./assets/AudioManager').SfxName, pan: number, gainScale = 1.0) =>
           audioManager.playSfx(name, undefined, gainScale, pan),
+        playMonsterSfx: (
+          kind: import('./types/game').JungleCampKind,
+          event: import('./assets/AudioManager').MonsterSfxEvent,
+          gainScale = 1.0,
+          pan = 0,
+        ) => audioManager.playMonsterSfx(kind, event, gainScale, pan),
+        preloadMonsterAudio: () => audioManager.preloadMonsterAudio(),
         playChooseVo: (heroId: import('./types/hero').HeroId) => audioManager.playChampionChooseVo(getHeroConfig(heroId)),
         playBanVo: (heroId: import('./types/hero').HeroId) => audioManager.playChampionBanVo(getHeroConfig(heroId)),
         playHeroSig: (heroId: import('./types/hero').HeroId) => audioManager.playHeroSignatureSfx(heroId),
@@ -301,15 +315,85 @@ async function bootstrap(): Promise<void> {
     onPingMs: (ms) => world.setNetPingMs(ms),
   });
 
+  const loadingTipBanner = document.getElementById('loading-tip-banner');
+  const loadingRouteMapHost = document.getElementById('loading-route-map-host');
+  const btnLoadingRouteMap = document.getElementById('btn-loading-route-map');
+  const btnLoadingFlipCards = document.getElementById('btn-loading-flip-cards');
+  const btnLoadingCheer = document.getElementById('btn-loading-cheer');
+
+  const LOADING_TIPS = [
+    '装备和增幅效果提供的伤害增幅与减免同样会影响真实伤害。',
+    '单人路英雄前期较不易被干扰，通常前往大龙坑附近的单人线发育。',
+    '插眼点亮河道草丛与龙坑视野，能第一时间掌控元素亚龙与峡谷先锋。',
+    '回城泉水后点击左上角展开的推荐装备卡，单指即可秒买核心成装！',
+  ];
+  let loadingRouteMapOpen = false;
+  let loadingCardsFlipped = false;
+  let lastLoadingPayload: HeroSelectStartPayload | null = null;
+
+  const syncLoadingRouteMap = () => {
+    if (!loadingRouteMapHost) return;
+    if (!loadingRouteMapOpen || !lastLoadingPayload) {
+      loadingRouteMapHost.classList.add('hidden');
+      loadingRouteMapHost.innerHTML = '';
+      btnLoadingRouteMap?.classList.remove('active');
+      return;
+    }
+    const localUid = lastLoadingPayload.localPlayerUid ?? lastLoadingPayload.roster.find((r) => r.isHuman)?.uid;
+    const localSlot = lastLoadingPayload.roster.find((r) => r.uid === localUid) ?? lastLoadingPayload.roster[0];
+    loadingRouteMapHost.innerHTML = buildVsLoadingRouteMapHtml({
+      playerRole: localSlot?.role ?? lastLoadingPayload.playerRole,
+      playerHeroId: localSlot?.heroId ?? lastLoadingPayload.playerHeroId,
+      team: localSlot?.team ?? 'blue',
+    });
+    loadingRouteMapHost.classList.remove('hidden');
+    btnLoadingRouteMap?.classList.add('active');
+  };
+
+  btnLoadingRouteMap?.addEventListener('click', () => {
+    loadingRouteMapOpen = !loadingRouteMapOpen;
+    audioManager.playSfx('ui_click');
+    syncLoadingRouteMap();
+  });
+  loadingRouteMapHost?.addEventListener('click', (e) => {
+    if (e.target === loadingRouteMapHost) {
+      loadingRouteMapOpen = false;
+      syncLoadingRouteMap();
+    }
+  });
+  btnLoadingFlipCards?.addEventListener('click', () => {
+    loadingCardsFlipped = !loadingCardsFlipped;
+    audioManager.playSfx('ui_click');
+    btnLoadingFlipCards.classList.toggle('active', loadingCardsFlipped);
+    loadingOverlay.classList.toggle('wr27-cards-flipped', loadingCardsFlipped);
+  });
+  btnLoadingCheer?.addEventListener('click', () => {
+    audioManager.playSfx('ui_click');
+    if (loadingTipBanner) {
+      loadingTipBanner.textContent = '✨ 已向全队发送开局加油问候！准备征服召唤师峡谷！';
+    }
+  });
+
   const updateCardLoadingBars = (pct: number) => {
     const clamped = Math.max(0, Math.min(100, Math.round(pct)));
     loadingBarFill.style.width = `${clamped}%`;
     if (loadingPctLabel) {
       loadingPctLabel.textContent = `${clamped}%`;
     }
+    const localPctEl = loadingOverlay.querySelector<HTMLElement>('.wr27-vs-local-pct');
+    if (localPctEl) {
+      localPctEl.textContent = `${clamped}%`;
+    }
   };
 
   const renderVsLoadingCards = (payload: HeroSelectStartPayload) => {
+    lastLoadingPayload = payload;
+    loadingRouteMapOpen = false;
+    loadingCardsFlipped = false;
+    loadingOverlay.classList.remove('wr27-cards-flipped');
+    btnLoadingFlipCards?.classList.remove('active');
+    syncLoadingRouteMap();
+
     const blues = payload.roster.filter((r) => r.team === 'blue');
     const reds = payload.roster.filter((r) => r.team === 'red');
     const localUid = payload.localPlayerUid ?? payload.roster.find((r) => r.isHuman)?.uid;
@@ -325,22 +409,31 @@ async function bootstrap(): Promise<void> {
       const secIcon = getSummonerIconCandidates(slot.secondarySummoner ?? 'ignite')[0] ?? './assets/ui/skills/summoner_ignite.png';
       const iconNum = (teamOffset + slotIdx) % 10;
       const profileIcon = `./assets/ui/profile/icon_0${iconNum}.webp`;
-      const heroTitle = hasAltSkin && skin ? `${skin.name} ${cfg.name}` : cfg.name;
+      const heroTitle = hasAltSkin && skin ? `${skin.name} ${cfg.name}` : `${cfg.title} ${cfg.name}`;
+      const roleLabel = ROLE_META[slot.role]?.label ?? '中路';
       return `
-        <div class="wr-vs-card ${slot.team} ${isMe ? 'human' : ''} ${hasAltSkin ? 'has-skin' : ''}">
+        <div class="wr-vs-card wr27-vs-card ${slot.team} ${isMe ? 'human' : ''} ${hasAltSkin ? 'has-skin' : ''}">
+          ${isMe ? '<div class="wr27-vs-local-crown" aria-hidden="true"><span>✦</span></div>' : ''}
           <img class="wr-vs-card-splash" src="${splash}" alt="${cfg.name}" />
           <div class="wr-vs-card-scrim"></div>
+          <div class="wr27-vs-flip-back">
+            <span class="wr27-vs-flip-role">${roleLabel}</span>
+            <strong>${cfg.name}</strong>
+            <small>${ks.name}</small>
+            <p>${cfg.role} · 胜率 54%</p>
+          </div>
           <div class="wr-vs-card-info">
             <strong class="wr-vs-hero-title">${heroTitle}</strong>
-            <small class="wr-vs-player-name">${slot.displayName}</small>
+            <small class="wr-vs-player-name ${isMe ? 'gold' : ''}">${slot.displayName}</small>
             <div class="wr-vs-card-bottom-row">
               <div class="wr-vs-bottom-spells">
-                <img class="wr-vs-sum-icon" src="${flashIcon}" alt="闪现" />
                 <img class="wr-vs-sum-icon" src="${secIcon}" alt="召唤师技能" />
+                <img class="wr-vs-sum-icon" src="${flashIcon}" alt="闪现" />
               </div>
               <div class="wr-vs-bottom-avatar">
                 <img class="wr-vs-avatar-img" src="${profileIcon}" alt="" />
                 <img class="wr-vs-avatar-ring" src="./assets/ui/client/summoner_icon_ring.png" alt="" />
+                ${isMe ? '<span class="wr27-vs-local-pct">61%</span>' : ''}
               </div>
               <div class="wr-vs-bottom-rune">
                 <img class="wr-vs-rune-icon" src="${ks.iconPath}" alt="${ks.name}" />
@@ -351,6 +444,9 @@ async function bootstrap(): Promise<void> {
     };
     if (loadingBlueRow) loadingBlueRow.innerHTML = blues.map((s, i) => buildCard(s, i, 0)).join('');
     if (loadingRedRow) loadingRedRow.innerHTML = reds.map((s, i) => buildCard(s, i, 5)).join('');
+    if (loadingTipBanner) {
+      loadingTipBanner.textContent = LOADING_TIPS[Math.floor(Math.random() * LOADING_TIPS.length)];
+    }
     if (loadingMapIcon) {
       loadingMapIcon.src = './assets/ui/client/pos_pin_me.png';
     }
@@ -371,33 +467,33 @@ async function bootstrap(): Promise<void> {
   if (new URLSearchParams(window.location.search).get('verify') === '1') {
     const v = (window as unknown as Record<string, Record<string, unknown>>).__RIFT_VERIFY__;
     if (v) {
-      v.previewLoading = (pct = 17, customPayload?: HeroSelectStartPayload) => {
+      v.previewLoading = (pct = 61, customPayload?: HeroSelectStartPayload) => {
         if (customPayload) {
           renderVsLoadingCards(customPayload);
         } else if (lastStartPayload) {
           renderVsLoadingCards(lastStartPayload);
         } else {
           renderVsLoadingCards({
-            playerHeroId: 'zed',
+            playerHeroId: 'garen',
             enemyHeroId: 'yasuo',
-            playerSkinId: 'zed_shockblade',
-            playerLane: 'mid',
-            playerRole: 'mid',
+            playerSkinId: 'classic',
+            playerLane: 'top',
+            playerRole: 'top',
             secondarySummoner: 'ignite',
             mapTheme: 'mid',
             quality: 'high',
             localPlayerUid: 'hero_blue_0',
             roster: [
-              { uid: 'hero_blue_1', team: 'blue', lane: 'top', role: 'top', heroId: 'malphite', skinId: 'malphite_shamrock', isHuman: false, displayName: '上路石像', secondarySummoner: 'ignite', keystoneId: 'grasp' },
+              { uid: 'hero_blue_0', team: 'blue', lane: 'top', role: 'top', heroId: 'garen', isHuman: true, displayName: '峡谷召唤师', secondarySummoner: 'ignite', keystoneId: 'conqueror' },
               { uid: 'hero_blue_2', team: 'blue', lane: 'mid', role: 'roam', heroId: 'lee_sin', isHuman: false, displayName: '盲僧控龙', secondarySummoner: 'smite', keystoneId: 'conqueror' },
-              { uid: 'hero_blue_0', team: 'blue', lane: 'mid', role: 'mid', heroId: 'zed', skinId: 'zed_shockblade', isHuman: true, displayName: '峡谷召唤师', secondarySummoner: 'ignite', keystoneId: 'electrocute' },
-              { uid: 'hero_blue_3', team: 'blue', lane: 'bot', role: 'bot_adc', heroId: 'vayne', skinId: 'vayne_vindicator', isHuman: false, displayName: '暗夜圣银', secondarySummoner: 'heal', keystoneId: 'lethal_tempo' },
-              { uid: 'hero_blue_4', team: 'blue', lane: 'bot', role: 'bot_sup', heroId: 'blitzcrank', skinId: 'blitz_molten', isHuman: false, displayName: '蒸汽神钩', secondarySummoner: 'heal', keystoneId: 'grasp' },
-              { uid: 'hero_red_1', team: 'red', lane: 'top', role: 'top', heroId: 'garen', skinId: 'garen_noble', isHuman: false, displayName: '皇家近卫', secondarySummoner: 'ignite', keystoneId: 'conqueror' },
+              { uid: 'hero_blue_1', team: 'blue', lane: 'mid', role: 'mid', heroId: 'ahri', isHuman: false, displayName: '九尾星狐', secondarySummoner: 'ignite', keystoneId: 'electrocute' },
+              { uid: 'hero_blue_3', team: 'blue', lane: 'bot', role: 'bot_adc', heroId: 'jinx', isHuman: false, displayName: '暴走萝莉', secondarySummoner: 'heal', keystoneId: 'lethal_tempo' },
+              { uid: 'hero_blue_4', team: 'blue', lane: 'bot', role: 'bot_sup', heroId: 'lux', isHuman: false, displayName: '光辉星语', secondarySummoner: 'heal', keystoneId: 'electrocute' },
+              { uid: 'hero_red_1', team: 'red', lane: 'top', role: 'top', heroId: 'darius', isHuman: false, displayName: '诺克萨斯', secondarySummoner: 'ignite', keystoneId: 'conqueror' },
               { uid: 'hero_red_2', team: 'red', lane: 'mid', role: 'roam', heroId: 'khazix', isHuman: false, displayName: '虚空潜行', secondarySummoner: 'smite', keystoneId: 'electrocute' },
               { uid: 'hero_red_0', team: 'red', lane: 'mid', role: 'mid', heroId: 'yasuo', skinId: 'project', isHuman: false, displayName: '疾风剑豪', secondarySummoner: 'ignite', keystoneId: 'lethal_tempo' },
-              { uid: 'hero_red_3', team: 'red', lane: 'bot', role: 'bot_adc', heroId: 'ashe', skinId: 'ashe_freljord', isHuman: false, displayName: '寒冰女王', secondarySummoner: 'heal', keystoneId: 'lethal_tempo' },
-              { uid: 'hero_red_4', team: 'red', lane: 'bot', role: 'bot_sup', heroId: 'lux', skinId: 'lux_spellthief', isHuman: false, displayName: '光辉制裁', secondarySummoner: 'heal', keystoneId: 'electrocute' },
+              { uid: 'hero_red_3', team: 'red', lane: 'bot', role: 'bot_adc', heroId: 'ezreal', isHuman: false, displayName: '探险家', secondarySummoner: 'heal', keystoneId: 'lethal_tempo' },
+              { uid: 'hero_red_4', team: 'red', lane: 'bot', role: 'bot_sup', heroId: 'blitzcrank', isHuman: false, displayName: '蒸汽铁拳', secondarySummoner: 'heal', keystoneId: 'grasp' },
             ],
           });
         }
@@ -405,9 +501,23 @@ async function bootstrap(): Promise<void> {
         updateCardLoadingBars(pct);
         loadingDetail.textContent = `正在同步双方 10 名英雄 3D 官模与皮肤 (${pct}%)`;
       };
+      v.toggleLoadingRouteMap = (open?: boolean) => {
+        loadingRouteMapOpen = typeof open === 'boolean' ? open : !loadingRouteMapOpen;
+        syncLoadingRouteMap();
+        return loadingRouteMapOpen;
+      };
       v.hideLoading = () => {
+        loadingRouteMapOpen = false;
+        syncLoadingRouteMap();
         loadingOverlay.classList.add('hidden');
       };
+      v.jumpClientScreen = (screenId: string) => {
+        loadingOverlay.classList.add('hidden');
+        hudManager.hide();
+        return heroSelect.verifyJumpToScreen(screenId);
+      };
+      v.previewEogStage = (stage: 'crest' | 'levelup' | 'scoreboard', winner: 'blue' | 'red' = 'blue') =>
+        hudManager.verifyPreviewEogStage(stage, winner);
       v.getLobbyVideoState = () => heroSelect.getLobbyVideoState();
       v.setLobbyBgTheme = (id: import('./config/playerProfile').LobbyBgThemeId) => heroSelect.setLobbyBgTheme(id);
       v.openLobbyDrawer = (d: 'cdk' | 'store' | 'champions' | 'none') => heroSelect.openDrawer(d);
@@ -422,6 +532,7 @@ async function bootstrap(): Promise<void> {
             world.getAllUnits(),
             world.vfx.getPopups(),
             world.playerHero.getAttackDamage(),
+            world.isPlayerInFountain(),
           );
         }
       };
@@ -576,6 +687,7 @@ async function bootstrap(): Promise<void> {
           world.getAllUnits(),
           world.vfx.getPopups(),
           world.playerHero.getAttackDamage(),
+          world.isPlayerInFountain(),
         );
       }
     }

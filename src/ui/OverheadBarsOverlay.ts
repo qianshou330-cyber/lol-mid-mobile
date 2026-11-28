@@ -10,14 +10,19 @@ interface UnitBarElements {
   levelEl?: HTMLElement;
   statusRow?: HTMLElement;
   trackEl?: HTMLElement;
+  hpNumEl?: HTMLElement;
+  stealthEyeEl?: HTMLElement;
   // Dirty-checking cache (zero DOM/layout thrashing!)
   lastVisible: boolean;
   lastTransform: string;
   lastHpKey: number;
+  lastHpNum: number;
   lastShieldKey: string;
   lastResKey: number;
   lastResClass: string;
   lastLevel: number;
+  lastInFountain: boolean;
+  lastStealthed: boolean;
   lastStatusHtml: string;
   lastExecutable: boolean;
 }
@@ -28,6 +33,10 @@ interface PopupElCache {
   lastAlpha: string;
   lastTransform: string;
 }
+
+const SVG_FOUNTAIN_CART = `<svg viewBox="0 0 20 20" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M2.5 3.5h2.2l1.8 7.6a1.4 1.4 0 0 0 1.36 1.1h6.8a1.4 1.4 0 0 0 1.34-1L17.4 6H6.1l-.35-1.5H18.4l-1.5 6.9A2.6 2.6 0 0 1 14.36 13.4H7.6a2.6 2.6 0 0 1-2.53-2L3.55 5H2.5V3.5zm5.2 11.4a1.45 1.45 0 1 1 0 2.9 1.45 1.45 0 0 1 0-2.9zm6.6 0a1.45 1.45 0 1 1 0 2.9 1.45 1.45 0 0 1 0-2.9z"/></svg>`;
+const SVG_BRUSH_EYE = `<svg viewBox="0 0 24 16" width="16" height="11" fill="none" aria-hidden="true"><path d="M12 2.2C6.8 2.2 2.7 5.5 1.3 8c1.4 2.5 5.5 5.8 10.7 5.8S21.3 10.5 22.7 8C21.3 5.5 17.2 2.2 12 2.2Z" stroke="#67e8f9" stroke-width="1.8" fill="rgba(10, 48, 66, 0.72)"/><circle cx="12" cy="8" r="2.7" fill="#67e8f9"/></svg>`;
+const SVG_TURRET_SHIELD = `<svg viewBox="0 0 16 18" width="11" height="12" fill="none" aria-hidden="true"><path d="M8 1.2 14 3.5v4.8c0 3.7-2.5 6.8-6 8.3-3.5-1.5-6-4.6-6-8.3V3.5L8 1.2Z" fill="#0ea5e9" stroke="#f0d998" stroke-width="1.3"/></svg>`;
 
 /**
  * Projects 3D world unit positions & floating damage numbers onto a GPU-composited
@@ -42,11 +51,25 @@ export class OverheadBarsOverlay {
   private readonly seenUids = new Set<string>();
   private readonly seenPopups = new Set<number>();
 
-  private viewW = window.innerWidth;
-  private viewH = window.innerHeight;
-  private readonly onResize = () => {
-    this.viewW = window.innerWidth;
-    this.viewH = window.innerHeight;
+  private viewW = 1;
+  private viewH = 1;
+  private readonly resizeObserver: ResizeObserver;
+  private orientTimers: number[] = [];
+
+  private readonly syncViewportSize = () => {
+    const lw = this.layer.clientWidth;
+    const lh = this.layer.clientHeight;
+    this.viewW = Math.max(1, lw > 0 ? lw : window.innerWidth);
+    this.viewH = Math.max(1, lh > 0 ? lh : window.innerHeight);
+  };
+
+  private readonly onOrientationChange = () => {
+    this.syncViewportSize();
+    for (const t of this.orientTimers) window.clearTimeout(t);
+    this.orientTimers = [
+      window.setTimeout(this.syncViewportSize, 120),
+      window.setTimeout(this.syncViewportSize, 350),
+    ];
   };
 
   private localTeam: 'blue' | 'red' = 'blue';
@@ -54,7 +77,26 @@ export class OverheadBarsOverlay {
 
   constructor(layer: HTMLElement) {
     this.layer = layer;
-    window.addEventListener('resize', this.onResize, { passive: true });
+    this.syncViewportSize();
+    this.resizeObserver = new ResizeObserver(this.syncViewportSize);
+    this.resizeObserver.observe(this.layer);
+    window.addEventListener('resize', this.syncViewportSize, { passive: true });
+    window.addEventListener('orientationchange', this.onOrientationChange, { passive: true });
+    window.visualViewport?.addEventListener('resize', this.syncViewportSize, { passive: true });
+  }
+
+  public getViewportSize(): { width: number; height: number } {
+    return { width: this.viewW, height: this.viewH };
+  }
+
+  public dispose(): void {
+    this.resizeObserver.disconnect();
+    window.removeEventListener('resize', this.syncViewportSize);
+    window.removeEventListener('orientationchange', this.onOrientationChange);
+    window.visualViewport?.removeEventListener('resize', this.syncViewportSize);
+    for (const t of this.orientTimers) window.clearTimeout(t);
+    this.orientTimers = [];
+    this.clear();
   }
 
   public setLocalViewer(team: 'blue' | 'red', playerUid: string): void {
@@ -70,7 +112,15 @@ export class OverheadBarsOverlay {
     units: readonly CombatUnit[],
     popups: readonly DamagePopup[],
     playerAd: number,
+    localPlayerInFountain = false,
   ): void {
+    // O(1) mobile iOS Safari portrait->landscape guard: if camera aspect ever diverges from cached overlay size, re-sync immediately!
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const overlayAspect = this.viewW / Math.max(1, this.viewH);
+      if (Math.abs(camera.aspect - overlayAspect) > 0.025) {
+        this.syncViewportSize();
+      }
+    }
     const w = this.viewW;
     const h = this.viewH;
     const seenUids = this.seenUids;
@@ -156,9 +206,25 @@ export class OverheadBarsOverlay {
       }
 
       if (unit instanceof HeroEntity) {
-        if (entry.levelEl && unit.level !== entry.lastLevel) {
+        const isSelf = unit.uid === this.localPlayerUid;
+        const showFountainCart = isSelf && localPlayerInFountain;
+        if (entry.levelEl && (unit.level !== entry.lastLevel || showFountainCart !== entry.lastInFountain)) {
           entry.lastLevel = unit.level;
-          entry.levelEl.textContent = String(unit.level);
+          entry.lastInFountain = showFountainCart;
+          if (showFountainCart) {
+            entry.levelEl.innerHTML = SVG_FOUNTAIN_CART;
+            entry.levelEl.classList.add('fountain-cart');
+          } else {
+            entry.levelEl.textContent = String(unit.level);
+            entry.levelEl.classList.remove('fountain-cart');
+          }
+        }
+        if (entry.stealthEyeEl) {
+          const isStealthVis = Boolean(unit.brushConcealedFromEnemy && unit.team === this.localTeam);
+          if (isStealthVis !== entry.lastStealthed) {
+            entry.lastStealthed = isStealthVis;
+            entry.stealthEyeEl.style.display = isStealthVis ? 'flex' : 'none';
+          }
         }
         if (entry.resFill) {
           const resCls = `oh-res-fill ${unit.config.stats.resourceType}`;
@@ -179,6 +245,14 @@ export class OverheadBarsOverlay {
           if (html !== entry.lastStatusHtml) {
             entry.lastStatusHtml = html;
             entry.statusRow.innerHTML = html;
+          }
+        }
+      } else if (unit.kind === 'turret' || unit.kind === 'inhibitor' || unit.kind === 'nexus') {
+        if (entry.hpNumEl) {
+          const hpInt = Math.max(0, Math.ceil(unit.hp));
+          if (hpInt !== entry.lastHpNum) {
+            entry.lastHpNum = hpInt;
+            entry.hpNumEl.textContent = String(hpInt);
           }
         }
       } else if (unit.kind === 'minion' && entry.trackEl) {
@@ -262,9 +336,6 @@ export class OverheadBarsOverlay {
   private renderStatusChips(hero: HeroEntity): string {
     const chips: string[] = [];
     const stunIco = '<img class="oh-cc-ico" src="./assets/ui/hud/stun.png" alt="" />';
-    if (hero.brushConcealedFromEnemy && hero.team === this.localTeam) {
-      chips.push('<span class="oh-status-chip stealth">草丛隐身</span>');
-    }
     if (hero.isInStasis()) chips.push('<span class="oh-status-chip buff">金身凝滞</span>');
     else if (hero.isAirborne()) chips.push(`<span class="oh-status-chip cc">${stunIco}击飞</span>`);
     else if (hero.isCharmed()) chips.push(`<span class="oh-status-chip cc">${stunIco}魅惑</span>`);
@@ -315,10 +386,13 @@ export class OverheadBarsOverlay {
       lastVisible: true,
       lastTransform: '',
       lastHpKey: -1,
+      lastHpNum: -1,
       lastShieldKey: 'none',
       lastResKey: -1,
       lastResClass: '',
       lastLevel: -1,
+      lastInFountain: false,
+      lastStealthed: false,
       lastStatusHtml: '',
       lastExecutable: false,
     };
@@ -370,19 +444,31 @@ export class OverheadBarsOverlay {
       resFill.className = `oh-res-fill ${unit.config.stats.resourceType}`;
       resTrack.appendChild(resFill);
 
-      wrap.append(levelBg, frameBg, levelEl, hpTrack, resTrack);
-      root.append(statusRow, nameTag, wrap);
+      const stealthEyeEl = document.createElement('div');
+      stealthEyeEl.className = 'oh-brush-eye';
+      stealthEyeEl.innerHTML = SVG_BRUSH_EYE;
+      stealthEyeEl.style.display = 'none';
 
-      return { ...baseCache, root, hpFill, shieldFill, resFill, levelEl, statusRow };
+      wrap.append(levelBg, frameBg, levelEl, hpTrack, resTrack);
+      root.append(statusRow, nameTag, wrap, stealthEyeEl);
+
+      return { ...baseCache, root, hpFill, shieldFill, resFill, levelEl, statusRow, stealthEyeEl };
     }
 
     if (unit.kind === 'turret' || unit.kind === 'inhibitor' || unit.kind === 'nexus') {
-      const nameTag = document.createElement('div');
-      nameTag.className = `oh-name-tag turret ${isEnemy ? 'enemy' : 'ally'}`;
-      nameTag.textContent = unit.name;
+      const hpNumEl = document.createElement('div');
+      hpNumEl.className = `oh-turret-hpnum ${isEnemy ? 'enemy' : 'ally'}`;
+      hpNumEl.textContent = String(Math.ceil(unit.hp));
 
       const wrap = document.createElement('div');
       wrap.className = unit.kind === 'nexus' ? 'oh-turret-wrap nexus' : 'oh-turret-wrap';
+
+      if (unit.kind === 'turret') {
+        const shieldBadge = document.createElement('span');
+        shieldBadge.className = 'oh-turret-shield-ico';
+        shieldBadge.innerHTML = SVG_TURRET_SHIELD;
+        wrap.append(shieldBadge);
+      }
 
       const frameBg = document.createElement('img');
       frameBg.className = 'oh-frame-img';
@@ -402,8 +488,8 @@ export class OverheadBarsOverlay {
       }
 
       wrap.append(frameBg, track);
-      root.append(nameTag, wrap);
-      return { ...baseCache, root, hpFill, trackEl: track };
+      root.append(hpNumEl, wrap);
+      return { ...baseCache, root, hpFill, trackEl: track, hpNumEl };
     }
 
     if (unit.kind === 'monster') {

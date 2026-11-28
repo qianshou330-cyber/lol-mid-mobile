@@ -98,6 +98,16 @@ export type AnnouncerKey =
   | 'defeat';
 
 export type HeroCombatVoKind = 'move' | 'attack' | 'ult' | 'death';
+export type MonsterSfxEvent =
+  | 'attack'
+  | 'aggro'
+  | 'death'
+  | 'spawn'
+  | 'charge'
+  | 'hit'
+  | 'spell'
+  | 'dash'
+  | 'spit';
 
 const PRELOAD_SFX_KEYS: SfxName[] = [
   'ui_click',
@@ -234,6 +244,10 @@ export interface AudioDiagnostics {
   lastAnnouncerKey: AnnouncerKey | null;
   lastHeroSkillKey: string | null;
   lastHeroCombatVoKey: string | null;
+  cachedMonsterSfxCount: number;
+  lastMonsterSfxKey: string | null;
+  monsterSfxPlayedCount: number;
+  monsterSfxFallbackCount: number;
 }
 
 class AudioManagerImpl {
@@ -260,6 +274,9 @@ class AudioManagerImpl {
   // v2.1.0: Per-champion Q/W/E/R skill SFX + Official zh_CN Announcer caches & FIFO queue
   private skillBufferCache = new Map<string, AudioBuffer | null>();
   private skillLoading = new Map<string, Promise<AudioBuffer | null>>();
+  // v2.7.0: Per-species Riot Wwise Jungle Monster SFX cache (10 species, 40 tracks)
+  private monsterBufferCache = new Map<string, AudioBuffer | null>();
+  private monsterLoading = new Map<string, Promise<AudioBuffer | null>>();
   private announcerBufferCache = new Map<AnnouncerKey, AudioBuffer | null>();
   private announcerLoading = new Map<AnnouncerKey, Promise<AudioBuffer | null>>();
   private announcerQueue: AnnouncerKey[] = [];
@@ -296,6 +313,9 @@ class AudioManagerImpl {
   private lastAnnouncerKey: AnnouncerKey | null = null;
   private lastHeroSkillKey: string | null = null;
   private lastHeroCombatVoKey: string | null = null;
+  private lastMonsterSfxKey: string | null = null;
+  private monsterSfxPlayedCount = 0;
+  private monsterSfxFallbackCount = 0;
   private muteListeners = new Set<(muted: boolean) => void>();
 
   constructor() {
@@ -730,6 +750,132 @@ class AudioManagerImpl {
     }
     this.playSfx(fallbackSfx, undefined, clampedScale, clampedPan);
     return false;
+  }
+
+  /** Preloads core genuine Riot Wwise jungle monster SFX tracks at match start for instant playback */
+  public preloadMonsterAudio(): void {
+    const ctx = this.ensureAudioGraph();
+    if (!ctx) return;
+    const keys = [
+      'blue_attack', 'blue_aggro', 'blue_death', 'blue_spawn',
+      'red_attack', 'red_aggro', 'red_death', 'red_spawn',
+      'gromp_attack', 'gromp_aggro', 'gromp_death', 'gromp_spit',
+      'wolf_attack', 'wolf_aggro', 'wolf_death',
+      'raptor_attack', 'raptor_aggro', 'raptor_death',
+      'krug_attack', 'krug_aggro', 'krug_death',
+      'crab_attack', 'crab_aggro', 'crab_death', 'crab_dash',
+      'dragon_attack', 'dragon_aggro', 'dragon_death', 'dragon_spawn', 'dragon_spell',
+      'herald_attack', 'herald_aggro', 'herald_death', 'herald_spawn', 'herald_charge', 'herald_hit',
+      'baron_attack', 'baron_aggro', 'baron_death', 'baron_spawn',
+    ];
+    for (const k of keys) {
+      void this.loadMonsterBuffer(ctx, k);
+    }
+  }
+
+  private async loadMonsterBuffer(ctx: AudioContext, key: string): Promise<AudioBuffer | null> {
+    if (this.monsterBufferCache.has(key)) {
+      return this.monsterBufferCache.get(key) ?? null;
+    }
+    const existing = this.monsterLoading.get(key);
+    if (existing) return existing;
+
+    const url = `./assets/audio/monsters/${key}.mp3`;
+    const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+    if (!isDev && isLocalManifestLoaded() && !hasLocalAsset(url)) {
+      this.monsterBufferCache.set(key, null);
+      return null;
+    }
+
+    const promise = (async (): Promise<AudioBuffer | null> => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) {
+          this.monsterBufferCache.set(key, null);
+          return null;
+        }
+        const ct = res.headers.get('content-type') ?? '';
+        if (ct.includes('text/html')) {
+          this.monsterBufferCache.set(key, null);
+          return null;
+        }
+        const ab = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(ab);
+        this.monsterBufferCache.set(key, decoded);
+        return decoded;
+      } catch {
+        this.monsterBufferCache.set(key, null);
+        return null;
+      }
+    })().finally(() => {
+      this.monsterLoading.delete(key);
+    });
+
+    this.monsterLoading.set(key, promise);
+    return promise;
+  }
+
+  /**
+   * Plays genuine per-species Riot Wwise jungle monster SFX (`./assets/audio/monsters/<kind>_<event>.mp3`)
+   * with spatial stereo pan, distance attenuation, and anti-spam throttling (ZERO oscillator placeholders!).
+   */
+  public playMonsterSfx(
+    campKind: string,
+    event: MonsterSfxEvent,
+    gainScale = 1.0,
+    pan = 0,
+  ): boolean {
+    if (this.muted || this.pageHidden || this.sfxVolume <= 0.01 || gainScale <= 0.02) return false;
+    const key = `${campKind}_${event}`;
+    const throttleKey = `monster:${key}`;
+    const minInterval = event === 'attack' || event === 'spit' ? 220 : event === 'aggro' ? 1200 : 350;
+    const nowMs = performance.now();
+    const prevMs = this.lastPlayedMs.get(throttleKey) ?? -9999;
+    if (nowMs - prevMs < minInterval) {
+      this.throttledCount++;
+      return false;
+    }
+
+    const clampedScale = Math.max(0.05, Math.min(1.15, gainScale));
+    const clampedPan = Math.max(-0.85, Math.min(0.85, Number.isFinite(pan) ? pan : 0));
+    this.lastPlayedMs.set(throttleKey, nowMs);
+    this.lastStereoPan = Number(clampedPan.toFixed(3));
+
+    this.unlock();
+    const ctx = this.ctx;
+    if (!ctx || !this.sfxGain) return false;
+
+    const gainBoost = event === 'spawn' || event === 'death' || event === 'hit' || event === 'charge' ? 0.94 : 0.84;
+    const cached = this.monsterBufferCache.get(key);
+    if (cached) {
+      this.lastMonsterSfxKey = key;
+      this.lastSfxKey = `monster:${key}`;
+      this.monsterSfxPlayedCount++;
+      this.playSfxBuffer(ctx, cached, gainBoost * clampedScale, clampedPan);
+      return true;
+    }
+
+    // Async decode & play immediately on cold miss (no oscillator placeholder!)
+    void this.loadMonsterBuffer(ctx, key).then((buf) => {
+      if (buf && !this.muted && !this.pageHidden && this.ctx && this.sfxGain) {
+        this.lastMonsterSfxKey = key;
+        this.lastSfxKey = `monster:${key}`;
+        this.monsterSfxPlayedCount++;
+        this.playSfxBuffer(this.ctx, buf, gainBoost * clampedScale, clampedPan);
+      } else if (!buf) {
+        // Fallback only to species attack if e.g. minor camp lacks dedicated spawn track
+        const altKey = `${campKind}_attack`;
+        const altBuf = this.monsterBufferCache.get(altKey);
+        if (altBuf && !this.muted && !this.pageHidden && this.ctx && this.sfxGain) {
+          this.lastMonsterSfxKey = altKey;
+          this.monsterSfxPlayedCount++;
+          this.playSfxBuffer(this.ctx, altBuf, 0.72 * clampedScale, clampedPan);
+        } else {
+          this.monsterSfxFallbackCount++;
+        }
+      }
+    });
+    return true;
   }
 
   /**
@@ -1485,6 +1631,10 @@ class AudioManagerImpl {
     for (const v of this.announcerBufferCache.values()) {
       if (v) cachedAnnouncerCount++;
     }
+    let cachedMonsterSfxCount = 0;
+    for (const v of this.monsterBufferCache.values()) {
+      if (v) cachedMonsterSfxCount++;
+    }
     return {
       ctxState: this.ctx?.state ?? 'none',
       muted: this.muted,
@@ -1511,6 +1661,10 @@ class AudioManagerImpl {
       lastAnnouncerKey: this.lastAnnouncerKey,
       lastHeroSkillKey: this.lastHeroSkillKey,
       lastHeroCombatVoKey: this.lastHeroCombatVoKey,
+      cachedMonsterSfxCount,
+      lastMonsterSfxKey: this.lastMonsterSfxKey,
+      monsterSfxPlayedCount: this.monsterSfxPlayedCount,
+      monsterSfxFallbackCount: this.monsterSfxFallbackCount,
     };
   }
 }

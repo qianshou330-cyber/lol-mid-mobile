@@ -309,8 +309,9 @@ function createOfficialMapgeoFloorGeometry(): THREE.BufferGeometry {
 
     const d = sampleRiftSdf(wx, wz);
     const maxAbs = Math.max(Math.abs(wx), Math.abs(wz));
-    // Mark outer-rim non-walkable cells tightly so outer abyss cliffs in base.mapgeo drop cleanly with zero floor corner peek
-    if (d < -1.0 && maxAbs > 67.0) {
+    // Mark only true outer-abyss vertices far beyond the stone parapet cliff rim (d < -4.2 & maxAbs > 74.5)
+    // so solid y=0 terrain always backs the Bot/Top outer walls and alcoves with zero #162533 void cracks!
+    if (d < -4.2 && maxAbs > 74.5) {
       outsideAbyss[i] = 1;
     }
 

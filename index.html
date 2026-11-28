@@ -54,26 +54,35 @@
     <!-- 匹配大厅 & 5V5 分路选人界面 -->
     <div id="hero-select-layer"></div>
 
-    <!-- 1:1 Wild Rift 对阵加载屏（无中间 VS 栏，顶部清透原画 + 底部 3 区信息 + 底边通栏极细总进度条） -->
+    <!-- 1:1 IMG_9461 / IMG_9462 Wild Rift 对阵加载屏 + 路线地图浮层 + 翻卡按钮 + 底部通栏进度条 -->
     <div id="loading-overlay" class="loading-overlay hidden">
       <img id="loading-bg-img" class="wr-loading-bg-img" src="./assets/ui/client/sr_parties_bg.jpg" alt="" />
       <div class="wr-loading-bg-scrim"></div>
       <div class="wr-vs-loading-shell">
         <div id="loading-blue-row" class="wr-vs-team-row blue"></div>
-        <div class="wr-vs-mid-gap">
-          <div class="wr-vs-side-badge" title="阵营站位提示" aria-hidden="true">
-            <img src="./assets/ui/client/pos_pin_me.png" id="loading-map-icon" alt="" />
+        <div class="wr-vs-mid-gap wr27-vs-mid-gap">
+          <button id="btn-loading-route-map" class="wr27-vs-side-btn left" type="button" title="查看路线地图">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C8.7 2 6 4.7 6 8c0 4.2 6 11 6 11s6-6.8 6-11c0-3.3-2.7-6-6-6z"/><circle cx="12" cy="8" r="2"/><path d="M5 20h14" stroke-linecap="round"/></svg>
+          </button>
+          <div id="loading-tip-banner" class="wr27-vs-tip-bar">
+            装备和增幅效果提供的伤害增幅与减免同样会影响真实伤害。
           </div>
+          <div class="wr27-vs-right-btns">
+            <button id="btn-loading-flip-cards" class="wr27-vs-side-btn" type="button" title="翻转英雄卡片查看定位与符文">⇄</button>
+            <button id="btn-loading-cheer" class="wr27-vs-side-btn" type="button" title="向队友发送加油问候">▤</button>
+          </div>
+          <img src="./assets/ui/client/pos_pin_me.png" id="loading-map-icon" class="sr-only" alt="" />
           <span id="loading-title" class="sr-only">召唤师峡谷 · 5V5</span>
           <span id="loading-detail" class="sr-only loading-detail">正在召唤英雄进入峡谷...</span>
         </div>
         <div id="loading-red-row" class="wr-vs-team-row red"></div>
       </div>
+      <div id="loading-route-map-host" class="wr27-rm-host hidden"></div>
       <div class="wr-loading-bottom-bar">
         <div class="wr-loading-bottom-track">
-          <div id="loading-bar-fill" class="wr-loading-bottom-fill" style="width: 17%"></div>
+          <div id="loading-bar-fill" class="wr-loading-bottom-fill" style="width: 61%"></div>
         </div>
-        <span id="loading-pct-label" class="wr-loading-pct-label">17%</span>
+        <span id="loading-pct-label" class="wr-loading-pct-label">61%</span>
       </div>
     </div>
 

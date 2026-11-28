@@ -53,18 +53,57 @@ export interface RedeemedCdkRecord {
   redeemedAt: number;
 }
 
+export type OnlineStatusId = 'party' | 'online' | 'away' | 'custom';
+
+export interface SavedFriendRecord {
+  id: string;
+  name: string;
+  tag: string;
+  avatarIdx: number;
+  status: 'online' | 'ingame' | 'offline';
+  rank: string;
+}
+
+export interface MatchProgressionResult {
+  prevLevel: number;
+  newLevel: number;
+  leveledUp: boolean;
+  xpBefore: number;
+  xpAfter: number;
+  xpGained: number;
+  xpPct: number;
+  heroId: HeroId;
+  champScoreBefore: number;
+  champScoreGained: number;
+  blueMotesBefore: number;
+  blueMotesGained: number;
+  riftPathBefore: number;
+  riftPathAfter: number;
+}
+
 export interface PlayerProfile {
   clientId: string;
   nickname: string;
+  riotTag: string;
   settings: PlayerSettings;
   history: MatchHistoryRecord[];
   customRelayUrl: string;
-  /** Yellow Diamonds (黄钻) earned via CDK redemption, used to permanently unlock chroma & epic skins */
+  /** Yellow Diamonds (黄钻/黄色精粹) earned via CDK redemption, used to permanently unlock chroma & epic skins */
   yellowDiamonds: number;
   /** Permanently unlocked skins in `${heroId}:${skinId}` format (classic skins are always unlocked by default) */
   unlockedSkins: string[];
   /** Redeemed CDK records (normalized uppercase without dashes) to strictly prevent duplicate claims */
   redeemedCdks: RedeemedCdkRecord[];
+  /** v2.7.0 1:1 Wild Rift progression & social state */
+  welcomeClaimed: boolean;
+  onlineStatus: OnlineStatusId;
+  customStatusText: string;
+  level: number;
+  xp: number; // 0..99 (100 XP per level)
+  blueMotes: number;
+  riftPathProgress: number; // 0..100
+  champScores: Record<string, number>;
+  friendsList: SavedFriendRecord[];
 }
 
 const STORAGE_KEY = 'lol_mid_mobile_profile_v2';
@@ -94,9 +133,11 @@ function defaultProfile(): PlayerProfile {
   const randomName =
     DEFAULT_NICKNAMES[Math.floor(Math.random() * DEFAULT_NICKNAMES.length)] +
     String(Math.floor(10 + Math.random() * 89));
+  const tagNum = String(Math.floor(1000 + Math.random() * 8999));
   return {
     clientId: generateClientId(),
     nickname: randomName,
+    riotTag: tagNum,
     settings: {
       joystickMode: 'dynamic',
       joystickSensitivity: 1.0,
@@ -113,6 +154,15 @@ function defaultProfile(): PlayerProfile {
     yellowDiamonds: 0,
     unlockedSkins: [],
     redeemedCdks: [],
+    welcomeClaimed: false,
+    onlineStatus: 'online',
+    customStatusText: '开黑缺一，秒拉上车',
+    level: 1,
+    xp: 18,
+    blueMotes: 546,
+    riftPathProgress: 28,
+    champScores: {},
+    friendsList: [],
   };
 }
 
@@ -198,6 +248,10 @@ export function loadPlayerProfile(): PlayerProfile {
         typeof parsed.nickname === 'string' && parsed.nickname.trim().length > 0
           ? parsed.nickname.trim().slice(0, 14)
           : fallback.nickname,
+      riotTag:
+        typeof parsed.riotTag === 'string' && /^\d{3,5}$/.test(parsed.riotTag.trim())
+          ? parsed.riotTag.trim()
+          : fallback.riotTag,
       settings: {
         ...fallback.settings,
         ...(parsed.settings ?? {}),
@@ -218,6 +272,44 @@ export function loadPlayerProfile(): PlayerProfile {
               typeof r.code === 'string' &&
               typeof r.diamonds === 'number' &&
               typeof r.redeemedAt === 'number',
+          )
+        : [],
+      welcomeClaimed: Boolean(parsed.welcomeClaimed),
+      onlineStatus:
+        parsed.onlineStatus === 'party' ||
+        parsed.onlineStatus === 'online' ||
+        parsed.onlineStatus === 'away' ||
+        parsed.onlineStatus === 'custom'
+          ? parsed.onlineStatus
+          : 'online',
+      customStatusText:
+        typeof parsed.customStatusText === 'string' && parsed.customStatusText.trim().length > 0
+          ? parsed.customStatusText.trim().slice(0, 24)
+          : fallback.customStatusText,
+      level:
+        typeof parsed.level === 'number' && Number.isFinite(parsed.level) && parsed.level >= 1
+          ? Math.floor(parsed.level)
+          : 1,
+      xp:
+        typeof parsed.xp === 'number' && Number.isFinite(parsed.xp) && parsed.xp >= 0
+          ? Math.floor(parsed.xp) % 100
+          : 18,
+      blueMotes:
+        typeof parsed.blueMotes === 'number' && Number.isFinite(parsed.blueMotes) && parsed.blueMotes >= 0
+          ? Math.floor(parsed.blueMotes)
+          : 546,
+      riftPathProgress:
+        typeof parsed.riftPathProgress === 'number' && Number.isFinite(parsed.riftPathProgress)
+          ? Math.max(0, Math.min(100, Math.floor(parsed.riftPathProgress)))
+          : 28,
+      champScores:
+        parsed.champScores && typeof parsed.champScores === 'object'
+          ? { ...(parsed.champScores as Record<string, number>) }
+          : {},
+      friendsList: Array.isArray(parsed.friendsList)
+        ? parsed.friendsList.filter(
+            (f): f is SavedFriendRecord =>
+              Boolean(f) && typeof f.id === 'string' && typeof f.name === 'string' && typeof f.tag === 'string',
           )
         : [],
     };
@@ -307,4 +399,84 @@ export function spendYellowDiamondsAndUnlockSkin(
   savePlayerProfile(prof);
   return { ok: true, profile: prof };
 }
+
+export function claimWelcomeGift(): PlayerProfile {
+  const prof = loadPlayerProfile();
+  if (!prof.welcomeClaimed) {
+    prof.welcomeClaimed = true;
+    prof.blueMotes += 150;
+    savePlayerProfile(prof);
+  }
+  return prof;
+}
+
+export function updateOnlineStatus(status: OnlineStatusId, customText?: string): PlayerProfile {
+  const prof = loadPlayerProfile();
+  prof.onlineStatus = status;
+  if (typeof customText === 'string' && customText.trim().length > 0) {
+    prof.customStatusText = customText.trim().replace(/[<>]/g, '').slice(0, 24);
+  }
+  savePlayerProfile(prof);
+  return prof;
+}
+
+export function addFriendToProfile(friend: SavedFriendRecord): { added: boolean; profile: PlayerProfile } {
+  const prof = loadPlayerProfile();
+  if (prof.friendsList.some((f) => f.id === friend.id || (f.name === friend.name && f.tag === friend.tag))) {
+    return { added: false, profile: prof };
+  }
+  prof.friendsList = [friend, ...prof.friendsList].slice(0, 40);
+  savePlayerProfile(prof);
+  return { added: true, profile: prof };
+}
+
+export function applyMatchProgression(
+  won: boolean,
+  heroId: HeroId,
+  kills: number,
+  assists: number,
+): MatchProgressionResult {
+  const prof = loadPlayerProfile();
+  const prevLevel = prof.level;
+  const xpBefore = prof.xp;
+  // Tuned so first victory (e.g. Lv.1 18 XP + 93 XP = 111 -> Lv.2) reliably triggers the authentic IMG_9471 Level Up screen!
+  const xpGained = (won ? 88 : 48) + Math.min(25, kills * 2 + assists);
+  const totalXp = xpBefore + xpGained;
+  const levelsGained = Math.floor(totalXp / 100);
+  const newLevel = prevLevel + levelsGained;
+  const xpAfter = totalXp % 100;
+  const leveledUp = newLevel > prevLevel;
+
+  const champScoreBefore = prof.champScores[heroId] ?? 120;
+  const champScoreGained = (won ? 28 : 14) + Math.min(22, kills * 2 + assists);
+  const blueMotesBefore = prof.blueMotes;
+  const blueMotesGained = (won ? 26 : 16) + (leveledUp ? 50 : 0);
+  const riftPathBefore = prof.riftPathProgress;
+  const riftPathAfter = Math.min(100, riftPathBefore + (won ? 18 : 10));
+
+  prof.level = newLevel;
+  prof.xp = xpAfter;
+  prof.blueMotes = blueMotesBefore + blueMotesGained;
+  prof.riftPathProgress = riftPathAfter;
+  prof.champScores[heroId] = champScoreBefore + champScoreGained;
+  savePlayerProfile(prof);
+
+  return {
+    prevLevel,
+    newLevel,
+    leveledUp,
+    xpBefore,
+    xpAfter,
+    xpGained,
+    xpPct: Number((xpAfter + 0.08).toFixed(2)),
+    heroId,
+    champScoreBefore,
+    champScoreGained,
+    blueMotesBefore,
+    blueMotesGained,
+    riftPathBefore,
+    riftPathAfter,
+  };
+}
+
 

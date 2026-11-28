@@ -21,9 +21,11 @@ import {
 import { LANE_LABELS, ROLE_META } from '../config/riftMap';
 import {
   appendMatchHistory,
+  applyMatchProgression,
   loadPlayerProfile,
   updatePlayerSettings,
   type HudLayoutMode,
+  type MatchProgressionResult,
   type PlayerSettings,
 } from '../config/playerProfile';
 import { getHeroConfig } from '../heroes/heroRegistry';
@@ -36,11 +38,13 @@ import type {
   MapTheme,
   PingKind,
   QualityLevel,
+  RoleSlotId,
   ScoreboardEntry,
   SummonerSlot,
 } from '../types/game';
 import type { HeroId, SkillSlot } from '../types/hero';
 import { MinimapOverlay } from './MinimapOverlay';
+import { WR_BLUE_MOTE_SVG, WR_ROLE_ICON_PATH } from './WildRiftClientModals';
 
 export interface HudCallbacks {
   onQualityCycle: (next: QualityLevel) => void;
@@ -246,10 +250,19 @@ export class HUDManager {
       btnEl: HTMLButtonElement;
       imgEl: HTMLImageElement;
       nameEl: HTMLElement;
+      statsEl: HTMLElement;
       costEl: HTMLElement;
       itemRef: ItemConfig;
     }
   >();
+
+  // v2.7.0 3-Stage EOG & Mobile HUD state
+  private elSideMuteBtn: HTMLButtonElement | null = null;
+  private pendingProgression: MatchProgressionResult | null = null;
+  private pendingProgressionConsumed = false;
+  private eogViewMode: 'items' | 'stats' = 'items';
+  private eogLikes = new Map<string, number>();
+  private eogLikedSet = new Set<string>();
 
   private readonly portraitLockPool = new Map<
     string,
@@ -354,73 +367,181 @@ export class HUDManager {
 
   public showNexusAnimatedCrest(
     winner: Team,
-    theme: MapTheme,
+    _theme: MapTheme,
     localTeam: Team,
     onContinue: () => void,
+    forcedProgression?: MatchProgressionResult,
   ): void {
     const isWin = winner === localTeam;
-    const baseImg = isWin ? './assets/ui/eog/eog_base.png' : './assets/ui/eog/eog_defeat_base.png';
-    const modeIcon =
-      theme === 'mid'
-        ? isWin
-          ? './assets/ui/eog/icon_sr_victory.png'
-          : './assets/ui/eog/icon_sr_defeat.png'
-        : isWin
-          ? './assets/ui/eog/icon_ha_victory.png'
-          : './assets/ui/eog/icon_ha_defeat.png';
-    const bannerImg = isWin ? './assets/ui/eog/victory_banner.png' : './assets/ui/eog/defeat_banner.png';
+    const snap = this.lastSnap;
+    const heroId: HeroId = snap?.playerHeroId ?? 'garen';
+    const prog =
+      forcedProgression ??
+      this.pendingProgression ??
+      applyMatchProgression(isWin, heroId, snap?.playerKills ?? 3, snap?.playerAssists ?? 5);
+    this.pendingProgression = prog;
+    this.pendingProgressionConsumed = false;
 
-    const flashImg = isWin ? './assets/vfx/nexus/order_flash.png' : './assets/vfx/nexus/chaos_flash.png';
-    const ringImg = isWin ? './assets/vfx/nexus/order_ring.png' : './assets/vfx/nexus/chaos_ring.png';
+    const heroCfg = getHeroConfig(prog.heroId);
+    const heroAv = getHeroAvatarCandidates(heroCfg)[0] ?? heroCfg.avatarPath;
+    const xpBarPct = Math.max(12, Math.min(100, Math.round(prog.xpPct)));
+    const riftPct = Math.max(12, Math.min(100, prog.riftPathAfter));
 
     this.elCinematicCrest.classList.remove('hidden');
     this.elCinematicCrest.innerHTML = `
-      <div class="nexus-crest-stage ${isWin ? 'victory' : 'defeat'} hud-interactive">
-        <div class="nexus-crest-burst-fx" aria-hidden="true">
-          <img class="nexus-crest-shockwave" src="${ringImg}" alt="" />
-          <img class="nexus-crest-starburst" src="${flashImg}" alt="" />
-          <img class="nexus-crest-linework" src="./assets/ui/client/celebration_linework.png" alt="" />
-          <img class="nexus-crest-ring" src="./assets/ui/client/celebration_ring.png" alt="" />
+      <div class="wr27-eog1-stage ${isWin ? 'victory' : 'defeat'} hud-interactive" id="btn-crest-continue" role="button" tabindex="0">
+        <div class="wr27-eog1-beam" aria-hidden="true"></div>
+
+        <!-- 中央金边暗铜「胜利 / 失败」羽翼大纹章 (IMG_9467.PNG) -->
+        <div class="wr27-eog1-crest-wrap">
+          <svg class="wr27-eog1-wings" viewBox="0 0 640 220" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M220 96 L82 40 M210 112 L56 68 M204 128 L76 112 M214 144 L112 152" stroke="url(#wrWingL)" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M420 96 L558 40 M430 112 L584 68 M436 128 L564 112 M426 144 L528 152" stroke="url(#wrWingR)" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M180 62 C140 82 140 144 196 168 M460 62 C500 82 500 144 444 168" stroke="rgba(56,189,248,0.45)" stroke-width="1.4"/>
+            <defs>
+              <linearGradient id="wrWingL" x1="220" y1="90" x2="60" y2="50" gradientUnits="userSpaceOnUse"><stop stop-color="#f3d692"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0.1"/></linearGradient>
+              <linearGradient id="wrWingR" x1="420" y1="90" x2="580" y2="50" gradientUnits="userSpaceOnUse"><stop stop-color="#f3d692"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0.1"/></linearGradient>
+            </defs>
+          </svg>
+          <div class="wr27-eog1-plaque">
+            <span class="wr27-eog1-top-crown"></span>
+            <h1 class="wr27-eog1-title">${isWin ? '胜 利' : '失 败'}</h1>
+            <span class="wr27-eog1-bot-crown"></span>
+          </div>
         </div>
-        <div class="nexus-crest-emblem-stack">
-          <img class="nexus-crest-base" src="${baseImg}" alt="" />
-          <img class="nexus-crest-banner" src="${bannerImg}" alt="" />
-          <img class="nexus-crest-mode-ico" src="${modeIcon}" alt="" />
-          <h1 class="nexus-crest-title">${isWin ? 'VICTORY' : 'DEFEAT'}</h1>
-          <p class="nexus-crest-cn">${isWin ? '胜 利' : '失 败'}</p>
+
+        <!-- 双金细线夹住的「点击任意一处继续」 -->
+        <div class="wr27-eog1-tap-hint">
+          <i></i>
+          <span>点击任意一处继续</span>
+          <i></i>
         </div>
-        <button id="btn-crest-continue" type="button" class="hex-btn primary nexus-crest-continue">继续 · 查看全员数据</button>
+
+        <!-- 屏幕底端 4 列竖线分隔成长条（经验值 / 英雄分数 / 蓝色晶石 / 峡谷之路） -->
+        <div class="wr27-eog1-progress-strip">
+          <div class="wr27-eog1-col">
+            <div class="wr27-eog1-av-ring">
+              <img src="./assets/ui/lobby/summoner_icon.jpg" alt="召唤师" />
+              <span class="wr27-eog1-lvl">${prog.newLevel}</span>
+            </div>
+            <div class="wr27-eog1-meta">
+              <small>经验值</small>
+              <strong>+${prog.xpGained}</strong>
+              <div class="wr27-eog1-bar"><i class="green" style="width:${xpBarPct}%"></i></div>
+            </div>
+          </div>
+
+          <div class="wr27-eog1-col">
+            <div class="wr27-eog1-av-ring">
+              <img src="${heroAv}" alt="${heroCfg.name}" />
+              <span class="wr27-eog1-mastery">✦</span>
+            </div>
+            <div class="wr27-eog1-meta">
+              <small>英雄分数 <em class="wr27-q-mini">?</em></small>
+              <strong>+${prog.champScoreGained}</strong>
+            </div>
+          </div>
+
+          <div class="wr27-eog1-col">
+            <div class="wr27-eog1-mote-circle">${WR_BLUE_MOTE_SVG}</div>
+            <div class="wr27-eog1-meta">
+              <small>蓝色晶石</small>
+              <strong>${prog.blueMotesBefore} <em>+${prog.blueMotesGained}</em></strong>
+            </div>
+          </div>
+
+          <div class="wr27-eog1-col">
+            <div class="wr27-eog1-path-sq">
+              <img src="./assets/ui/champions/lux.png" alt="峡谷之路" />
+            </div>
+            <div class="wr27-eog1-meta">
+              <small>峡谷之路</small>
+              <strong>🏆 ${prog.riftPathAfter}% 进度达成</strong>
+              <div class="wr27-eog1-bar"><i class="blue" style="width:${riftPct}%"></i></div>
+            </div>
+          </div>
+        </div>
       </div>
     `;
-    this.elCinematicCrest.querySelector('#btn-crest-continue')?.addEventListener('click', () => {
+
+    const advance = () => {
       audioManager.playSfx('ui_click');
-      onContinue();
-    });
+      if (prog.leveledUp) {
+        this.showLevelUpCelebration(prog.newLevel, onContinue);
+      } else {
+        onContinue();
+      }
+    };
+    this.elCinematicCrest.querySelector('#btn-crest-continue')?.addEventListener('click', advance, { once: true });
+  }
+
+  /** Stage 2 Post-Match Level Up Celebration (IMG_9471.PNG) */
+  public showLevelUpCelebration(newLevel: number, onSkip: () => void): void {
+    this.elCinematicCrest.classList.remove('hidden');
+    this.elCinematicCrest.innerHTML = `
+      <div class="wr27-lvlup-stage hud-interactive" id="btn-lvlup-skip" role="button" tabindex="0">
+        <div class="wr27-lvlup-banner">
+          <div class="wr27-lvlup-banner-inner"></div>
+          <div class="wr27-lvlup-banner-tail"></div>
+        </div>
+
+        <div class="wr27-lvlup-medallion-wrap">
+          <div class="wr27-lvlup-wing left" aria-hidden="true"></div>
+          <div class="wr27-lvlup-wing right" aria-hidden="true"></div>
+          <div class="wr27-lvlup-ring-outer">
+            <span class="wr27-lvlup-star" aria-hidden="true">✦</span>
+            <span class="wr27-lvlup-vnotch" aria-hidden="true"></span>
+            <div class="wr27-lvlup-energy-core">
+              <span class="wr27-lvlup-swirl" aria-hidden="true"></span>
+              <span class="wr27-lvlup-label">升级！</span>
+              <strong class="wr27-lvlup-num">${newLevel}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="wr27-lvlup-skip-hint">点按以跳过</div>
+      </div>
+    `;
+    audioManager.playSfx('lockin_click');
+    this.elCinematicCrest.querySelector('#btn-lvlup-skip')?.addEventListener(
+      'click',
+      () => {
+        audioManager.playSfx('ui_click');
+        onSkip();
+      },
+      { once: true },
+    );
   }
 
   private buildDom(): void {
     this.container.innerHTML = `
-      <!-- 左上角：英雄联盟手游布局官方三路小地图（支持按住拖动侦查视野）+ 队友状态头像 + 泉水金币商店 + 一键快捷推荐出装 -->
+      <!-- 左上角：1:1 手游小地图 + 右侧紧凑双键 [⚙/🔇] + 队友状态 + 泉水金币与双态快捷出装卡 (IMG_9464/9465/9466) -->
       <div class="hud-topleft-cluster">
         <div id="hud-minimap-wrap" class="hud-minimap-wrap hud-interactive" title="按住小地图拖动可侦查全图视野与大小龙">
           <canvas id="hud-minimap-canvas" width="144" height="144"></canvas>
           <span class="minimap-tag">小地图</span>
           <button id="btn-minimap-collapse" class="minimap-collapse-btn" type="button" title="收起/展开小地图">−</button>
         </div>
+        <div class="wr27-minimap-side-tools hud-interactive">
+          <button id="btn-side-settings" class="wr27-side-tool-btn" type="button" title="局内设置">${SVG_GEAR}</button>
+          <button id="btn-side-mute" class="wr27-side-tool-btn" type="button" title="开关语音/声音">${SVG_SOUND_ON}</button>
+        </div>
         <div id="hud-ally-monitors" class="hud-ally-monitors"></div>
-        <button id="btn-shop-toggle" class="shop-trigger-btn hud-interactive" type="button" title="打开出装商店（仅泉水内/阵亡时可购买）">
-          <img class="shop-hud-ico" src="./assets/ui/hud/shop_icon.png" alt="" />
-          <img class="shop-coin-img" src="./assets/ui/hud/gold.png" alt="G" />
-          <span id="shop-gold-tag">500G</span>
-        </button>
-        <div id="hud-quick-buy" class="hud-quick-buy"></div>
+        <div class="wr27-shop-quickbuy-row">
+          <button id="btn-shop-toggle" class="shop-trigger-btn hud-interactive" type="button" title="打开出装商店（仅泉水内/阵亡时可购买）">
+            <img class="shop-hud-ico" src="./assets/ui/hud/shop_icon.png" alt="" />
+            <img class="shop-coin-img" src="./assets/ui/hud/gold.png" alt="G" />
+            <span id="shop-gold-tag">500</span>
+          </button>
+          <div id="hud-quick-buy" class="hud-quick-buy"></div>
+        </div>
       </div>
       <div id="shop-drawer" class="shop-drawer hud-interactive hidden"></div>
 
-      <!-- 顶部中央：英雄联盟手游 1:1 锁定敌方目标状态条（头像 + 血条 + 数值） -->
+      <!-- 顶部中央：1:1 IMG_9466 极简贴顶敌方目标血条（圆形头像 + 纤细血条内嵌数值） -->
       <div id="hud-target-bar" class="hud-target-bar hidden"></div>
 
-      <!-- 右上角：手游风格 5v5 战绩计时条 + 快捷战术信号条（AI 队友实时响应） -->
+      <!-- 右上角：1:1 IMG_9465 极简比分计时 + 0/0/0 + ms/FPS + 聊天图标 -->
       <div class="hud-topright-cluster">
         <button id="btn-scoreboard" class="hud-score-cluster hud-interactive" type="button" title="点击查看 5v5 全员 K/D/A 战绩面板">
           <div class="score-kda">
@@ -448,6 +569,17 @@ export class HUDManager {
           <button id="btn-back-select" class="hud-mini-chip icon-only" type="button" title="返回大厅">${`<img class="hud-tool-ico" src="./assets/ui/lobby/back.png" alt="返回" />`}</button>
         </div>
       </div>
+
+      <!-- 1:1 IMG_9464 / 9465 右上悬浮魄罗亮标/表情圆钮 -->
+      <button id="btn-poro-emote" class="wr27-poro-emote-btn hud-interactive" type="button" title="魄罗亮标 / 英雄成就表情">
+        <svg viewBox="0 0 36 36" width="24" height="24" fill="none" aria-hidden="true">
+          <circle cx="18" cy="19" r="10.5" fill="#f1f5f9" stroke="#38bdf8" stroke-width="1.5"/>
+          <path d="M10 13c-2-3 1-6 4-4M26 13c2-3-1-6-4-4" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="14.5" cy="18" r="1.5" fill="#0f172a"/>
+          <circle cx="21.5" cy="18" r="1.5" fill="#0f172a"/>
+          <path d="M16 22.2c1.2 1.8 2.8 1.8 4 0" stroke="#f43f5e" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
 
       <!-- 手游官方战术信号栏（手机极简模式显示3枚无框信号，按住拖拽唤出4向轮盘） -->
       <div id="hud-ping-bar" class="hud-ping-bar hud-interactive">
@@ -579,7 +711,7 @@ export class HUDManager {
         <span class="recall-key-badge">B</span>
       </button>
 
-      <!-- 右下角：英雄联盟手游双弧技能轮盘 + 附魔主动技/先锋之眼 + 水平召唤师技能 D/F + 补兵/推塔三键 -->
+      <!-- 右下角：1:1 手游技能轮盘 + 外置圆形升级球 ^ + 推塔/补兵/普攻三键 (IMG_9464/9465/9466) -->
       <div class="skill-wheel">
         <button id="btn-herald" class="btn-herald hud-interactive hidden" type="button" title="召唤峡谷先锋推塔 (H)">
           <div class="skill-icon-wrap">
@@ -626,7 +758,9 @@ export class HUDManager {
             <div class="skill-rank-dots" data-skill-ranks="${slot}"></div>
             <span class="skill-key-badge">${slot}</span>
             <span class="skill-stack-badge hidden" data-skill-stack="${slot}"></span>
-            <button class="skill-lvl-btn hidden" data-skill-lvl="${slot}" type="button" title="升级 ${slot}">+</button>
+            <button class="skill-lvl-btn wr27-lvl-orb ${slot === 'R' ? 'ult' : ''} hidden" data-skill-lvl="${slot}" type="button" title="升级 ${slot}" aria-label="升级 ${slot}">
+              <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.2L8 5.6l4.5 4.6"/></svg>
+            </button>
           </div>`,
           )
           .join('')}
@@ -973,14 +1107,28 @@ export class HUDManager {
       this.callbacks.onReturnSelect();
     });
 
-    // Wire Settings gear button
-    this.container.querySelector('#btn-settings')?.addEventListener('click', (e) => {
+    // Wire Settings gear buttons (desktop top-right & mobile minimap-right IMG_9464/9465)
+    const toggleSettings = (e: Event) => {
       e.stopPropagation();
       this.settingsOpen = !this.settingsOpen;
       this.elSettingsModal.classList.toggle('hidden', !this.settingsOpen);
       if (this.settingsOpen) this.renderSettingsModal();
       audioManager.playSfx('ui_click');
-    });
+    };
+    this.container.querySelector('#btn-settings')?.addEventListener('click', toggleSettings);
+    this.container.querySelector('#btn-side-settings')?.addEventListener('click', toggleSettings);
+
+    // Wire Poro Emote / Mastery bubble (IMG_9464/9465)
+    const poroBtn = this.container.querySelector<HTMLButtonElement>('#btn-poro-emote');
+    if (poroBtn) {
+      bindInstantTouchAction(poroBtn, () => {
+        poroBtn.classList.remove('pop');
+        void poroBtn.offsetWidth;
+        poroBtn.classList.add('pop');
+        this.callbacks.onMasteryEmote?.();
+        audioManager.playSfx('ui_click');
+      });
+    }
 
     // Wire Quick Tactical Chat popover
     this.container.querySelector('#btn-quick-chat')?.addEventListener('click', (e) => {
@@ -1019,11 +1167,17 @@ export class HUDManager {
       this.callbacks.onQualityCycle(next);
     });
 
-    this.elMuteBtn.innerHTML = audioManager.isMuted() ? SVG_SOUND_OFF : SVG_SOUND_ON;
-    audioManager.onMuteChange((muted) => {
-      this.elMuteBtn.innerHTML = muted ? SVG_SOUND_OFF : SVG_SOUND_ON;
-    });
-    this.elMuteBtn.addEventListener('click', () => {
+    this.elSideMuteBtn = this.container.querySelector<HTMLButtonElement>('#btn-side-mute');
+    const syncMuteIcons = (muted: boolean) => {
+      const svg = muted ? SVG_SOUND_OFF : SVG_SOUND_ON;
+      this.elMuteBtn.innerHTML = svg;
+      if (this.elSideMuteBtn) this.elSideMuteBtn.innerHTML = svg;
+    };
+    syncMuteIcons(audioManager.isMuted());
+    audioManager.onMuteChange(syncMuteIcons);
+    this.elMuteBtn.addEventListener('click', () => audioManager.toggleMute());
+    this.elSideMuteBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
       audioManager.toggleMute();
     });
 
@@ -1668,12 +1822,15 @@ export class HUDManager {
     }
     if (snap.gold !== c.gold) {
       c.gold = snap.gold;
-      this.elShopGoldTag.textContent = `${snap.gold}G`;
+      this.elShopGoldTag.textContent = String(snap.gold);
     }
 
-    // Shop button fountain glow + Wild Rift top-left 1-tap Quick-Buy Recommended Items!
+    // 1:1 IMG_9464 / 9465 / 9466 Dual-State Quick-Buy Card:
+    // - Inside Fountain (canUseShop): expanded card with icon + price badge + item name + green stats (+150 生命) + gold glow if affordable
+    // - Outside Fountain (in lane): collapsed 40x40 compact icon preview only (0 viewport clutter!)
+    const displayQuickIds = snap.recommendedItemIds.filter((id) => ITEM_BY_ID.has(id)).slice(0, snap.canUseShop ? 2 : 1);
     const affordableQuickIds = snap.canUseShop
-      ? snap.recommendedItemIds.filter((id) => {
+      ? displayQuickIds.filter((id) => {
           const it = ITEM_BY_ID.get(id);
           if (!it) return false;
           const plan = resolveItemPurchase(it, snap.ownedItemIds);
@@ -1687,46 +1844,66 @@ export class HUDManager {
       this.elShopBtn.classList.toggle('can-buy', canBuyGlow);
     }
     this.elShopBtn.classList.toggle('outside-fountain', !snap.canUseShop);
+    this.elQuickBuyWrap.classList.toggle('in-fountain', snap.canUseShop);
+    this.elQuickBuyWrap.classList.toggle('in-lane', !snap.canUseShop);
 
-    const qbKey = `${snap.canUseShop}|${affordableQuickIds.join(',')}|${snap.ownedItemIds.join(',')}`;
+    const qbKey = `${snap.canUseShop}|${Math.floor(snap.gold / 10)}|${displayQuickIds.join(',')}|${snap.ownedItemIds.join(',')}`;
     if (qbKey !== c.quickBuyKey) {
       c.quickBuyKey = qbKey;
       const activeQuick = new Set<string>();
-      for (const id of affordableQuickIds) {
+      for (const id of displayQuickIds) {
         const it = ITEM_BY_ID.get(id);
         if (!it) continue;
         activeQuick.add(id);
         const plan = resolveItemPurchase(it, snap.ownedItemIds);
+        const affordable = snap.canUseShop && snap.gold >= plan.effectiveCost && plan.finalSlotCount <= 6;
         let node = this.quickBuyPool.get(id);
         if (!node) {
           const btnEl = document.createElement('button');
           btnEl.type = 'button';
-          btnEl.className = 'quick-buy-pill';
+          btnEl.className = 'quick-buy-pill wr27-qb-card';
+          const iconBox = document.createElement('div');
+          iconBox.className = 'wr27-qb-ico-box';
           const imgEl = document.createElement('img');
           imgEl.src = it.localIconPath;
           imgEl.alt = it.name;
           imgEl.draggable = false;
+          const costEl = document.createElement('small');
+          costEl.className = 'wr27-qb-price-pip';
+          iconBox.append(imgEl, costEl);
           const metaEl = document.createElement('div');
-          metaEl.className = 'qb-meta';
+          metaEl.className = 'qb-meta wr27-qb-meta';
           const nameEl = document.createElement('b');
           nameEl.textContent = it.name;
-          const costEl = document.createElement('small');
-          metaEl.append(nameEl, costEl);
-          btnEl.append(imgEl, metaEl);
-          const created = { btnEl, imgEl, nameEl, costEl, itemRef: it };
+          const statsEl = document.createElement('span');
+          statsEl.className = 'wr27-qb-stats';
+          statsEl.textContent = it.shortStats.split('·')[0]?.trim() || it.shortStats;
+          metaEl.append(nameEl, statsEl);
+          btnEl.append(iconBox, metaEl);
+          const created = { btnEl, imgEl, nameEl, statsEl, costEl, itemRef: it };
+          const onQuickTap = () => {
+            if (this.lastSnap?.canUseShop) {
+              this.callbacks.onBuyItem(created.itemRef);
+            } else {
+              this.shopOpen = !this.shopOpen;
+              this.elShopDrawer.classList.toggle('hidden', !this.shopOpen);
+              if (this.shopOpen && this.lastSnap) this.renderShopDrawer(this.lastSnap);
+              audioManager.playSfx('ui_click');
+            }
+          };
           btnEl.addEventListener(
             'pointerdown',
             (ev) => {
               ev.preventDefault();
               ev.stopPropagation();
-              this.callbacks.onBuyItem(created.itemRef);
+              onQuickTap();
             },
             { passive: false },
           );
           btnEl.addEventListener('click', (ev) => {
             if (ev.detail === 0) {
               ev.stopPropagation();
-              this.callbacks.onBuyItem(created.itemRef);
+              onQuickTap();
             }
           });
           this.elQuickBuyWrap.appendChild(btnEl);
@@ -1735,8 +1912,13 @@ export class HUDManager {
         }
         node.itemRef = it;
         node.btnEl.classList.remove('hidden');
-        node.btnEl.title = `一键${plan.consumedIndices.length > 0 ? '合成' : '购买'} ${it.name} (${plan.effectiveCost}G)`;
-        const costTxt = `${plan.effectiveCost}G`;
+        node.btnEl.classList.toggle('expanded', snap.canUseShop);
+        node.btnEl.classList.toggle('compact', !snap.canUseShop);
+        node.btnEl.classList.toggle('affordable', affordable);
+        node.btnEl.title = snap.canUseShop
+          ? `一键${plan.consumedIndices.length > 0 ? '合成' : '购买'} ${it.name} (${plan.effectiveCost}G)`
+          : `推荐下件出装：${it.name} (${plan.effectiveCost}G) · 回城泉水后可秒买`;
+        const costTxt = `${plan.effectiveCost}`;
         if (node.costEl.textContent !== costTxt) node.costEl.textContent = costTxt;
       }
       for (const [id, node] of this.quickBuyPool.entries()) {
@@ -2217,14 +2399,58 @@ export class HUDManager {
     }, 3400);
   }
 
-  public showMatchEnd(winner: Team, snap: HudSnapshot): void {
+  public verifyPreviewEogStage(stage: 'crest' | 'levelup' | 'scoreboard', winner: Team = 'blue'): boolean {
+    const snap = this.lastSnap;
+    const sampleProg: MatchProgressionResult = {
+      prevLevel: 1,
+      newLevel: 2,
+      leveledUp: true,
+      xpBefore: 18,
+      xpAfter: 11,
+      xpGained: 93,
+      xpPct: 68.08,
+      heroId: snap?.playerHeroId ?? 'garen',
+      champScoreBefore: 0,
+      champScoreGained: 30,
+      blueMotesBefore: 546,
+      blueMotesGained: 26,
+      riftPathBefore: 28,
+      riftPathAfter: 46,
+    };
+    this.container.classList.remove('hidden');
+    this.elMatchEnd.classList.add('hidden');
+    this.elCinematicCrest.classList.add('hidden');
+    if (stage === 'crest') {
+      this.showNexusAnimatedCrest(winner, snap?.theme ?? 'mid', snap?.localTeam ?? 'blue', () => {}, sampleProg);
+      return true;
+    }
+    if (stage === 'levelup') {
+      this.showLevelUpCelebration(2, () => {});
+      return true;
+    }
+    this.pendingProgression = sampleProg;
+    this.pendingProgressionConsumed = false;
+    if (snap) {
+      this.showMatchEnd(winner, snap, true);
+      return true;
+    }
+    return false;
+  }
+
+  public showMatchEnd(winner: Team, snap: HudSnapshot, isVerifyPreview = false): void {
     const isWin = winner === snap.localTeam;
     const isFullRift = snap.theme === 'mid';
-    const bannerSrc = isWin ? './assets/ui/eog/victory_banner.png' : './assets/ui/eog/defeat_banner.png';
-
-    // Persist match record to localStorage history!
     const me = snap.scoreboard.find((e) => e.isPlayer);
-    if (me) {
+
+    // Ensure progression is calculated once per match
+    const prog =
+      !this.pendingProgressionConsumed && this.pendingProgression
+        ? this.pendingProgression
+        : applyMatchProgression(isWin, snap.playerHeroId, snap.playerKills, snap.playerAssists);
+    this.pendingProgression = prog;
+    this.pendingProgressionConsumed = true;
+
+    if (me && !isVerifyPreview) {
       appendMatchHistory({
         id: `${Date.now()}_${snap.playerHeroId}`,
         timestamp: Date.now(),
@@ -2245,116 +2471,235 @@ export class HUDManager {
       });
     }
 
+    this.eogViewMode = 'items';
+    this.eogLikes.clear();
+    this.eogLikedSet.clear();
+    for (const e of snap.scoreboard) {
+      this.eogLikes.set(e.uid, e.isPlayer ? 0 : e.mvpBadge ? 2 : 1);
+    }
+
+    const ROLE_ORDER: RoleSlotId[] = ['top', 'roam', 'mid', 'bot_adc', 'bot_sup'];
+    const sortByRole = (arr: ScoreboardEntry[]) =>
+      [...arr].sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
+    const blues = sortByRole(snap.scoreboard.filter((e) => e.team === 'blue'));
+    const reds = sortByRole(snap.scoreboard.filter((e) => e.team === 'red'));
     const maxDmg = Math.max(100, ...snap.scoreboard.map((e) => e.damageDealt));
-    const blues = snap.scoreboard.filter((e) => e.team === 'blue');
-    const reds = snap.scoreboard.filter((e) => e.team === 'red');
-    const renderEogRow = (entry: ScoreboardEntry) => {
+    const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/skills/summoner_flash.png';
+    const durM = String(Math.floor(snap.elapsedSec / 60)).padStart(2, '0');
+    const durS = String(Math.floor(snap.elapsedSec % 60)).padStart(2, '0');
+    let showLevelToast = prog.leveledUp;
+
+    const buildRowHtml = (entry: ScoreboardEntry | undefined, side: 'blue' | 'red') => {
+      if (!entry) return `<div class="wr27-eog-row empty ${side}"></div>`;
       const cfg = getHeroConfig(entry.heroId);
       const av = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
-      const pct = Math.min(100, Math.round((entry.damageDealt / maxDmg) * 100));
-      const badge = entry.mvpBadge
-        ? `<span class="eog-medal ${entry.mvpBadge.toLowerCase()}">${entry.mvpBadge}</span>`
+      const secSum = getSummonerIconCandidates(entry.secondarySummoner ?? 'ignite')[0] ?? './assets/ui/skills/summoner_ignite.png';
+      const rating = entry.scoreRating ?? 7.2;
+      const grade = rating >= 10.5 ? 'S' : rating >= 8.2 ? 'A' : 'B';
+      const likeCount = this.eogLikes.get(entry.uid) ?? 0;
+      const liked = this.eogLikedSet.has(entry.uid);
+      const dmgPct = Math.min(100, Math.round((entry.damageDealt / maxDmg) * 100));
+
+      const itemsHtml = Array.from({ length: 6 }, (_, idx) => {
+        const iid = entry.ownedItemIds[idx];
+        const item = iid ? ITEM_BY_ID.get(iid) : undefined;
+        return item
+          ? `<span class="wr27-eog-item"><img src="${item.localIconPath}" alt="${item.name}" title="${item.name}" /></span>`
+          : `<span class="wr27-eog-item empty"></span>`;
+      }).join('');
+
+      const medalHtml = entry.mvpBadge
+        ? `<span class="wr27-eog-medal ${entry.mvpBadge.toLowerCase()}">${entry.mvpBadge}</span>`
         : '';
+
+      const likeHtml =
+        side === 'blue' && !entry.isPlayer
+          ? `<button type="button" class="wr27-eog-like-btn ${liked ? 'liked' : ''}" data-eog-like="${entry.uid}" title="给队友点赞">👍${likeCount > 0 ? `<em>${likeCount}</em>` : ''}</button>`
+          : `<span class="wr27-eog-like-spacer"></span>`;
+
+      const detailBlock =
+        this.eogViewMode === 'items'
+          ? `<div class="wr27-eog-items-row">
+               <img class="wr27-eog-sum" src="${flashIcon}" alt="闪现" />
+               ${itemsHtml}
+             </div>`
+          : `<div class="wr27-eog-stats-bars">
+               <div class="wr27-eog-bar-track"><i class="${side}" style="width:${dmgPct}%"></i></div>
+               <small>伤害 ${entry.damageDealt} · 承伤 ${entry.damageTaken} · 推塔 ${entry.turretDamage}</small>
+             </div>`;
+
       return `
-        <div class="eog-row ${entry.team} ${entry.isPlayer ? 'self' : ''}">
-          <img class="eog-row-av" src="${av}" alt="${cfg.name}" />
-          <div class="eog-row-name">
-            <b>${entry.displayName}${badge}</b>
-            <small>${cfg.name} · 评分 ${(entry.scoreRating ?? 6.5).toFixed(1)}</small>
+        <div class="wr27-eog-row ${side} ${entry.isPlayer ? 'self' : ''}">
+          ${side === 'blue' ? likeHtml : ''}
+          <div class="wr27-eog-av-wrap">
+            <img class="wr27-eog-av" src="${av}" alt="${cfg.name}" />
+            ${entry.mvpBadge ? `<i class="wr27-eog-av-crown"></i>` : ''}
           </div>
-          <span class="eog-row-kda">${entry.kills}/${entry.deaths}/${entry.assists}</span>
-          <div class="eog-dmg-bar-wrap" title="对英雄输出 ${entry.damageDealt} · 承伤 ${entry.damageTaken} · 推塔 ${entry.turretDamage}">
-            <div class="eog-dmg-track"><div class="eog-dmg-fill ${entry.team}" style="width:${pct}%"></div></div>
-            <small>输出 ${entry.damageDealt}</small>
+          <div class="wr27-eog-name-col">
+            <b class="${entry.isPlayer ? 'self' : side}">${entry.displayName}</b>
+            <div class="wr27-eog-badges">
+              <span class="wr27-grade-pip g-${grade.toLowerCase()}">${grade}</span>
+              ${entry.kills >= 5 ? '<span class="wr27-mini-ach" title="输出担当">⚔</span>' : ''}
+              ${entry.assists >= 6 ? '<span class="wr27-mini-ach" title="团战先锋">🛡</span>' : ''}
+              ${entry.turretDamage >= 800 ? '<span class="wr27-mini-ach" title="推塔专家">🏰</span>' : ''}
+            </div>
           </div>
-          <span class="eog-row-gold">${entry.gold}G</span>
+          <div class="wr27-eog-combat-col">
+            <div class="wr27-eog-kda-top">
+              <img class="wr27-eog-sum" src="${secSum}" alt="" />
+              <span class="wr27-eog-kda">${entry.kills} / ${entry.deaths} / ${entry.assists}</span>
+              <span class="wr27-eog-gold ${side}">${entry.gold.toLocaleString()}</span>
+            </div>
+            ${detailBlock}
+          </div>
+          <div class="wr27-eog-medal-col">${medalHtml}</div>
         </div>`;
     };
 
-    const mvpEntry = snap.scoreboard.find((e) => e.mvpBadge === 'MVP');
-    const durM = String(Math.floor(snap.elapsedSec / 60)).padStart(2, '0');
-    const durS = String(Math.floor(snap.elapsedSec % 60)).padStart(2, '0');
+    const renderFullEog = () => {
+      const rowCount = Math.max(blues.length, reds.length, 1);
+      const rowsHtml = Array.from({ length: rowCount }, (_, i) => {
+        const b = blues[i];
+        const r = reds[i];
+        const role: RoleSlotId = b?.role ?? r?.role ?? ROLE_ORDER[i % ROLE_ORDER.length];
+        return `
+          <div class="wr27-eog-pair-row">
+            ${buildRowHtml(b, 'blue')}
+            <div class="wr27-eog-spine-cell" title="${ROLE_META[role]?.label ?? ''}">
+              <img src="${WR_ROLE_ICON_PATH[role]}" alt="${role}" />
+            </div>
+            ${buildRowHtml(r, 'red')}
+          </div>`;
+      }).join('');
+
+      this.elMatchEnd.innerHTML = `
+        <div class="wr27-eog3-root ${isWin ? 'victory' : 'defeat'} hud-interactive">
+          <!-- 顶部全屏通栏：模式+时长 | 蓝方总击杀 · 胜利/失败 · 红方总击杀 | 4 功能图标 -->
+          <header class="wr27-eog3-topbar">
+            <div class="wr27-eog3-mode-meta">
+              <strong>${isFullRift ? '玩家 VS 玩家' : '极地大乱斗'}</strong>
+              <small>${isFullRift ? '召唤师峡谷' : '嚎哭深渊'} · ${durM}:${durS}</small>
+            </div>
+            <div class="wr27-eog3-score-center">
+              <span class="wr27-eog3-kills blue">${snap.blueKills}</span>
+              <div class="wr27-eog3-verdict ${isWin ? 'victory' : 'defeat'}">
+                <i class="wr27-eog3-slash" aria-hidden="true"></i>
+                <h1>${isWin ? '胜 利' : '失 败'}</h1>
+              </div>
+              <span class="wr27-eog3-kills red">${snap.redKills}</span>
+            </div>
+            <div class="wr27-eog3-top-actions">
+              <button id="btn-export-eog-png" type="button" class="wr27-eog3-ico-btn" title="保存高清战绩图 PNG">⬆</button>
+              <button id="btn-eog-report-tip" type="button" class="wr27-eog3-ico-btn" title="对局反馈">⚠</button>
+              <button id="btn-eog-add-all" type="button" class="wr27-eog3-ico-btn" title="添加队友好友">👤+</button>
+              <button id="btn-eog-like-all" type="button" class="wr27-eog3-ico-btn" title="一键全队点赞">👍</button>
+            </div>
+          </header>
+
+          <!-- 列头图标栏 -->
+          <div class="wr27-eog3-colheads">
+            <div class="wr27-eog3-ch blue">
+              <span class="wr27-ch-bar blue"></span>
+              <span>⚔</span><span>☠</span><span>✊</span><span class="gold-ic">🪙</span>
+            </div>
+            <div class="wr27-eog3-ch-gap"></div>
+            <div class="wr27-eog3-ch red">
+              <span class="wr27-ch-bar red"></span>
+              <span>⚔</span><span>☠</span><span>✊</span><span class="gold-ic">🪙</span>
+            </div>
+          </div>
+
+          <!-- 10 人 5V5 双栏对位战绩表 + 中轴 5 分路图标 -->
+          <section class="wr27-eog3-table">${rowsHtml}</section>
+
+          ${
+            showLevelToast
+              ? `<div class="wr27-eog3-lvl-toast" id="wr27-eog3-lvl-toast">
+                   <div class="wr27-eog3-toast-ico">${WR_BLUE_MOTE_SVG}</div>
+                   <div class="wr27-eog3-toast-txt">
+                     <strong>恭喜升至等级 ${prog.newLevel}！</strong>
+                     <small>获得了新物品蓝色晶石 +${prog.blueMotesGained}！</small>
+                   </div>
+                 </div>`
+              : ''
+          }
+
+          <!-- 底栏：左下 [切换出装/伤害数据] [导出战绩卡] [英雄分数] | 右下 [返回大厅] [再来一场] -->
+          <footer class="wr27-eog3-bottombar">
+            <div class="wr27-eog3-bot-left">
+              <button id="btn-eog-toggle-view" type="button" class="wr27-eog3-tool-btn ${this.eogViewMode === 'stats' ? 'active' : ''}" title="切换 6 格成装 / 伤害承伤数据视图">📊</button>
+              <button id="btn-eog-save-card" type="button" class="wr27-eog3-tool-btn" title="导出高清 PNG 战绩卡">🎬</button>
+              <div class="wr27-eog3-score-pill">
+                <span class="wr27-eog3-sp-ico">🛡</span>
+                <div>
+                  <small>英雄分数</small>
+                  <b>${prog.champScoreBefore + prog.champScoreGained} <em>(+${prog.champScoreGained})</em></b>
+                </div>
+              </div>
+            </div>
+
+            <div class="wr27-eog3-bot-right">
+              <button id="btn-end-select" type="button" class="wr27-eog3-home-btn" title="返回大厅">
+                <svg viewBox="0 0 22 22" width="18" height="18" fill="currentColor"><path d="M11 3L3 10h2.5v8h4.2v-5h2.6v5h4.2v-8H19L11 3z"/></svg>
+              </button>
+              <button id="btn-end-again" type="button" class="wr27-eog3-again-btn">${snap.isMultiplayer ? '回房再来' : '再来一场'}</button>
+            </div>
+          </footer>
+        </div>
+      `;
+
+      // Bind interactive row likes
+      this.elMatchEnd.querySelectorAll<HTMLButtonElement>('[data-eog-like]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const uid = btn.dataset.eogLike;
+          if (!uid || this.eogLikedSet.has(uid)) return;
+          this.eogLikedSet.add(uid);
+          this.eogLikes.set(uid, (this.eogLikes.get(uid) ?? 0) + 1);
+          audioManager.playSfx('lockin_click');
+          renderFullEog();
+        });
+      });
+
+      this.elMatchEnd.querySelector('#btn-eog-like-all')?.addEventListener('click', () => {
+        for (const e of blues) {
+          if (!e.isPlayer && !this.eogLikedSet.has(e.uid)) {
+            this.eogLikedSet.add(e.uid);
+            this.eogLikes.set(e.uid, (this.eogLikes.get(e.uid) ?? 0) + 1);
+          }
+        }
+        audioManager.playSfx('lockin_click');
+        renderFullEog();
+      });
+
+      this.elMatchEnd.querySelector('#btn-eog-toggle-view')?.addEventListener('click', () => {
+        this.eogViewMode = this.eogViewMode === 'items' ? 'stats' : 'items';
+        audioManager.playSfx('ui_click');
+        renderFullEog();
+      });
+
+      this.elMatchEnd.querySelector('#wr27-eog3-lvl-toast')?.addEventListener('click', () => {
+        showLevelToast = false;
+        renderFullEog();
+      });
+
+      const doExport = () => this.exportMatchCardPng(winner, snap);
+      this.elMatchEnd.querySelector('#btn-export-eog-png')?.addEventListener('click', doExport);
+      this.elMatchEnd.querySelector('#btn-eog-save-card')?.addEventListener('click', doExport);
+
+      this.elMatchEnd.querySelector('#btn-end-again')?.addEventListener('click', () => {
+        this.elMatchEnd.classList.add('hidden');
+        this.callbacks.onPlayAgain();
+      });
+      this.elMatchEnd.querySelector('#btn-end-select')?.addEventListener('click', () => {
+        this.elMatchEnd.classList.add('hidden');
+        this.callbacks.onReturnSelect();
+      });
+    };
 
     this.elCinematicCrest.classList.add('hidden');
     this.elCinematicCrest.innerHTML = '';
     this.elMatchEnd.classList.remove('hidden');
-    this.elMatchEnd.innerHTML = `
-      <video class="eog-bg-glow-vid" src="./assets/video/eog_scoreboard_glow.mp4" autoplay loop muted playsinline></video>
-      <div class="match-end-card ${isWin ? 'victory' : 'defeat'} hud-interactive">
-        <div class="eog-tabs-bar">
-          <button type="button" class="eog-tab-btn active" data-eog-tab="summary">战局总览</button>
-          <button type="button" class="eog-tab-btn" data-eog-tab="stats">全员数据 · MVP (${snap.scoreboard.length}人)</button>
-          <button id="btn-export-eog-png" type="button" class="eog-share-btn" title="生成战绩卡片 PNG 发群炫耀">保存战绩图</button>
-        </div>
-
-        <div id="eog-pane-summary" class="eog-pane">
-          <div class="eog-banner-wrap">
-            <img class="eog-helmet-crest" src="./assets/ui/eog/helmet_emblem.png" alt="" />
-            <img class="eog-banner-img" src="${bannerSrc}" alt="${isWin ? 'VICTORY' : 'DEFEAT'}" />
-            <h2 class="eog-banner-title">${isWin ? 'VICTORY · 胜利' : 'DEFEAT · 失败'}</h2>
-          </div>
-          <p class="eog-subtitle">
-            ${
-              isFullRift
-                ? isWin
-                  ? `用时 ${durM}:${durS} · 摧毁敌方主水晶枢纽！`
-                  : `用时 ${durM}:${durS} · 我方主水晶已被攻破。`
-                : isWin
-                  ? `用时 ${durM}:${durS} · 极地桥面大获全胜！`
-                  : `用时 ${durM}:${durS} · 敌方推倒了我方水晶。`
-            }
-            ${mvpEntry ? ` · 全场 MVP：<b>${mvpEntry.displayName} (${getHeroConfig(mvpEntry.heroId).name})</b>` : ''}
-          </p>
-          <div class="match-end-stats">
-            <div>团队击杀<strong>${snap.blueKills} : ${snap.redKills}</strong></div>
-            <div>个人 KDA<strong>${snap.playerKills}/${snap.playerDeaths}/${snap.playerAssists}</strong></div>
-            <div>英雄输出<strong>${me?.damageDealt ?? 0}</strong></div>
-            <div>总经济<strong>${snap.gold}G</strong></div>
-          </div>
-        </div>
-
-        <div id="eog-pane-stats" class="eog-pane hidden">
-          <div class="eog-cols">
-            <div class="eog-col">
-              <div class="eog-col-title blue">蓝方 (${snap.blueKills})</div>
-              ${blues.map(renderEogRow).join('')}
-            </div>
-            <div class="eog-col">
-              <div class="eog-col-title red">红方 (${snap.redKills})</div>
-              ${reds.map(renderEogRow).join('')}
-            </div>
-          </div>
-        </div>
-
-        <div class="match-end-actions">
-          <button id="btn-end-again" type="button" class="hex-btn primary">${snap.isMultiplayer ? '回房间再来一局' : '再来一局'}</button>
-          <button id="btn-end-select" type="button" class="hex-btn ghost">返回大厅</button>
-        </div>
-      </div>
-    `;
-
-    this.elMatchEnd.querySelectorAll<HTMLButtonElement>('.eog-tab-btn[data-eog-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const tab = btn.dataset.eogTab;
-        this.elMatchEnd.querySelectorAll('.eog-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
-        this.elMatchEnd.querySelector('#eog-pane-summary')?.classList.toggle('hidden', tab !== 'summary');
-        this.elMatchEnd.querySelector('#eog-pane-stats')?.classList.toggle('hidden', tab !== 'stats');
-        audioManager.playSfx('ui_click');
-      });
-    });
-
-    this.elMatchEnd.querySelector('#btn-export-eog-png')?.addEventListener('click', () => {
-      this.exportMatchCardPng(winner, snap);
-    });
-
-    this.elMatchEnd.querySelector('#btn-end-again')?.addEventListener('click', () => {
-      this.elMatchEnd.classList.add('hidden');
-      this.callbacks.onPlayAgain();
-    });
-    this.elMatchEnd.querySelector('#btn-end-select')?.addEventListener('click', () => {
-      this.elMatchEnd.classList.add('hidden');
-      this.callbacks.onReturnSelect();
-    });
+    renderFullEog();
   }
 
   /** Renders a crisp 960x540 PNG Match Summary Card to download/share in friend group chats */

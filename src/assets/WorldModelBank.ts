@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CombatUnit, Team } from '../types/combat';
 import type { JungleCampKind, MapTheme } from '../types/game';
-import type { LolSkeletalDriver } from './LolModelLoader';
+import {
+  instantiateLolSkinnedTemplate,
+  preloadLolSkinnedTemplate,
+  type LolSkeletalDriver,
+  type LolSkinnedTemplate,
+} from './LolModelLoader';
 import {
   createMinionModel,
   createTibbersModel,
@@ -35,12 +40,46 @@ export interface TibbersVisualHandle {
   isOfficial: boolean;
 }
 
+export interface JungleMonsterVisualHandle {
+  root: THREE.Group;
+  bodyPivot: THREE.Group;
+  driver: LolSkeletalDriver | null;
+  setHitFlash: (amount: number) => void;
+}
+
 const gltfLoader = new GLTFLoader();
 const texLoader = new THREE.TextureLoader();
 
 const glbTemplateCache = new Map<string, THREE.Group | null>();
 const textureCache = new Map<string, THREE.Texture | null>();
+const monsterSkinnedCache = new Map<JungleCampKind, LolSkinnedTemplate | null>();
 const loadedThemes = new Set<MapTheme>();
+
+const ALL_MONSTER_KINDS: JungleCampKind[] = [
+  'blue',
+  'red',
+  'gromp',
+  'wolf',
+  'raptor',
+  'krug',
+  'crab',
+  'dragon',
+  'herald',
+  'baron',
+];
+
+const MONSTER_TARGET_HEIGHT: Record<JungleCampKind, number> = {
+  blue: 2.35,
+  red: 2.42,
+  gromp: 1.55,
+  wolf: 1.42,
+  raptor: 1.48,
+  krug: 1.48,
+  crab: 1.05,
+  dragon: 3.35,
+  herald: 2.85,
+  baron: 4.35,
+};
 
 function markShared(obj: THREE.Object3D): void {
   obj.traverse((child) => {
@@ -255,6 +294,15 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/sru_herald.glb'),
         loadWorldGlb('./assets/world/sightward.glb'),
         loadWorldGlb('./assets/world/sr_official_mapgeo.glb'),
+        ...ALL_MONSTER_KINDS.map(async (mk) => {
+          if (monsterSkinnedCache.has(mk)) return;
+          const tpl = await preloadLolSkinnedTemplate(
+            `./assets/world/monsters/${mk}.lmesh`,
+            `./assets/world/monsters/${mk}.lanim`,
+            `./assets/world/monsters/${mk}.png`,
+          );
+          monsterSkinnedCache.set(mk, tpl);
+        }),
       );
     }
 
@@ -277,8 +325,12 @@ class WorldModelBankImpl {
       });
       bodyPivot.add(group);
 
-      const hitColor = new THREE.Color(0xffffff);
+      const hitColor = new THREE.Color(0xfff0cc);
       const zeroColor = new THREE.Color(0x000000);
+      for (const mat of clonedMaterials) {
+        mat.emissive.copy(zeroColor);
+        mat.emissiveIntensity = 0;
+      }
       return {
         root,
         bodyPivot,
@@ -286,7 +338,7 @@ class WorldModelBankImpl {
         setHitFlash: (amount: number) => {
           for (const mat of clonedMaterials) {
             mat.emissive.copy(amount > 0.01 ? hitColor : zeroColor);
-            mat.emissiveIntensity = amount * 0.85;
+            mat.emissiveIntensity = amount * 0.48;
           }
         },
       };
@@ -950,13 +1002,46 @@ class WorldModelBankImpl {
     return group;
   }
 
-  /** Official Riot 3D Jungle Monster (Buffs, Gromp, Wolf, Raptor, Krug, Crab, Dragon, Baron Nashor) */
-  public createJungleMonsterVisual(
-    kind: JungleCampKind,
-  ): { root: THREE.Group; bodyPivot: THREE.Group; setHitFlash: (amount: number) => void } {
+  /** Official Riot 3D Jungle Monster (v2.7.0 GPU Skeletal Animated .lmesh/.lanim with GLB fallback) */
+  public createJungleMonsterVisual(kind: JungleCampKind): JungleMonsterVisualHandle {
     const root = new THREE.Group();
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
+
+    const addHeraldAura = () => {
+      if (kind !== 'herald') return;
+      const ringTex = vfxTextureBank.get('./assets/vfx/indicators/baron_spawn_wave.webp');
+      const aura = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.4, 4.4),
+        new THREE.MeshBasicMaterial({
+          color: 0xc084fc,
+          map: ringTex ?? undefined,
+          transparent: true,
+          opacity: 0.58,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      aura.rotation.x = -Math.PI / 2;
+      aura.position.y = 0.06;
+      root.add(aura);
+    };
+
+    const skinnedTpl = monsterSkinnedCache.get(kind);
+    if (skinnedTpl) {
+      const inst = instantiateLolSkinnedTemplate(skinnedTpl, MONSTER_TARGET_HEIGHT[kind], 0);
+      if (inst) {
+        addHeraldAura();
+        bodyPivot.add(inst.root);
+        return {
+          root,
+          bodyPivot,
+          driver: inst.driver,
+          setHitFlash: inst.setHitFlash,
+        };
+      }
+    }
 
     const pathByKind: Record<JungleCampKind, string> = {
       red: './assets/world/sru_red.glb',
@@ -977,41 +1062,24 @@ class WorldModelBankImpl {
         castShadow: false,
         receiveShadow: true,
       });
-      if (kind === 'herald') {
-        // Subtle Void-violet dorsal eye aura ring beneath Rift Herald
-        const ringTex = vfxTextureBank.get('./assets/vfx/indicators/baron_spawn_wave.webp');
-        const aura = new THREE.Mesh(
-          new THREE.PlaneGeometry(4.4, 4.4),
-          new THREE.MeshBasicMaterial({
-            color: 0xc084fc,
-            map: ringTex ?? undefined,
-            transparent: true,
-            opacity: 0.58,
-            blending: THREE.AdditiveBlending,
-            side: THREE.DoubleSide,
-            depthWrite: false,
-          }),
-        );
-        aura.rotation.x = -Math.PI / 2;
-        aura.position.y = 0.06;
-        root.add(aura);
-      }
+      addHeraldAura();
       bodyPivot.add(group);
-      const hitColor = new THREE.Color(0xffffff);
+      const hitColor = new THREE.Color(0xfff0cc);
       const zeroColor = new THREE.Color(0x000000);
       return {
         root,
         bodyPivot,
+        driver: null,
         setHitFlash: (amount: number) => {
           for (const mat of clonedMaterials) {
             mat.emissive.copy(amount > 0.01 ? hitColor : zeroColor);
-            mat.emissiveIntensity = amount * 0.75;
+            mat.emissiveIntensity = amount * 0.48;
           }
         },
       };
     }
 
-    // Offline fallback body if GLB missing
+    // Offline fallback body if both skinned & GLB missing
     const colorMap: Record<JungleCampKind, number> = {
       red: 0xef4444,
       blue: 0x38bdf8,
@@ -1030,11 +1098,11 @@ class WorldModelBankImpl {
     );
     fallback.position.y = kind === 'baron' ? 1.75 : 1.0;
     bodyPivot.add(fallback);
-    return { root, bodyPivot, setHitFlash: () => {} };
+    return { root, bodyPivot, driver: null, setHitFlash: () => {} };
   }
 
   /** Official Riot 3D Allied Rift Herald summoned via Eye of the Herald to siege enemy turrets */
-  public createAlliedHeraldVisual(team: Team): { root: THREE.Group; bodyPivot: THREE.Group; setHitFlash: (amount: number) => void } {
+  public createAlliedHeraldVisual(team: Team): JungleMonsterVisualHandle {
     const vis = this.createJungleMonsterVisual('herald');
     const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
     const ringTex = vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');

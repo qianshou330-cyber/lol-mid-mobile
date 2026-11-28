@@ -531,6 +531,9 @@ export class GameWorld implements CombatContext {
     // v2.1.0: Launch official Riot in-game BGM + preload active player's Q/W/E/R SFX & zh_CN combat VO + Welcome Announcer!
     audioManager.clearAnnouncerQueue();
     audioManager.preloadHeroAudio(this.playerHero.config.id);
+    if (theme === 'mid') {
+      audioManager.preloadMonsterAudio();
+    }
     audioManager.playBgm(theme === 'aram' ? 'ingame_aram' : 'ingame_sr');
     if (theme === 'mid') {
       audioManager.playAnnouncer('welcome_sr');
@@ -847,6 +850,10 @@ export class GameWorld implements CombatContext {
 
   public canPlayerUseShop(): boolean {
     return this.playerHero ? this.canHeroUseShop(this.playerHero) : false;
+  }
+
+  public isPlayerInFountain(): boolean {
+    return Boolean(this.playerHero && this.playerHero.alive && this.canHeroUseShop(this.playerHero));
   }
 
   public buyPlayerItem(item: ItemConfig): boolean {
@@ -3635,7 +3642,7 @@ export class GameWorld implements CombatContext {
         );
       }
     } else if (victim instanceof JungleMonsterEntity) {
-      victim.markKilled();
+      victim.markKilled(this);
       if (this.isNearCamera(victim.position, 42)) {
         this.vfx.spawnBurst(victim.position, victim.campKind === 'baron' || victim.campKind === 'herald' ? 0xa855f7 : 0xfacc15, 20, 7.5);
       }
@@ -3679,11 +3686,7 @@ export class GameWorld implements CombatContext {
           for (const ally of this.heroes) {
             if (ally.team === killerHero.team && ally !== killerHero) ally.gold += 100;
           }
-          this.playSfx('baron_roar', undefined, victim.position);
           this.playAnnouncer('herald_slain');
-          if (this.netRole === 'host') {
-            this.pendingNetEvents.push({ kind: 'sfx', sfx: 'baron_roar', x: victim.position.x, z: victim.position.z });
-          }
           if (killerHero === this.playerHero) {
             this.vfx.spawnPopup(killerHero.position, '拾取先锋之眼 (按 H 召唤撞塔!)', 'gold', true);
           }
@@ -3709,11 +3712,7 @@ export class GameWorld implements CombatContext {
                 if (ally !== killerHero) ally.gold += 200;
               }
             }
-            this.playSfx('dragon_roar', undefined, victim.position);
             this.playAnnouncer('dragon_slain');
-            if (this.netRole === 'host') {
-              this.pendingNetEvents.push({ kind: 'sfx', sfx: 'dragon_roar', x: victim.position.x, z: victim.position.z });
-            }
             this.announce(
               `【远古巨龙】${sidePrefix} ${killerHero.name} 斩杀远古巨龙！全队获得 ${elMeta.elder.bonus}`,
               killerHero.team,
@@ -3759,11 +3758,7 @@ export class GameWorld implements CombatContext {
             }
             victim.setDragonElement(this.currentDragonElement);
 
-            this.playSfx('dragon_roar', undefined, victim.position);
             this.playAnnouncer('dragon_slain');
-            if (this.netRole === 'host') {
-              this.pendingNetEvents.push({ kind: 'sfx', sfx: 'dragon_roar', x: victim.position.x, z: victim.position.z });
-            }
             this.announce(
               `【${elMeta[slainEl].cn}】${sidePrefix} ${killerHero.name} 斩获元素亚龙！全队${elMeta[slainEl].bonus}${soulMsg}`,
               killerHero.team,
@@ -3777,11 +3772,7 @@ export class GameWorld implements CombatContext {
               if (ally !== killerHero) ally.gold += 200;
             }
           }
-          this.playSfx('baron_roar', undefined, victim.position);
           this.playAnnouncer('baron_slain');
-          if (this.netRole === 'host') {
-            this.pendingNetEvents.push({ kind: 'sfx', sfx: 'baron_roar', x: victim.position.x, z: victim.position.z });
-          }
           this.announce(
             `【纳什男爵】${sidePrefix} ${killerHero.name} 击杀大龙！全队获得男爵之手与强化兵线`,
             killerHero.team,
@@ -4305,6 +4296,29 @@ export class GameWorld implements CombatContext {
     audioManager.playSfx(sfx, customKey, sp.gainScale, sp.pan);
   }
 
+  public playMonsterSfx(
+    campKind: import('../types/game').JungleCampKind,
+    event: import('../assets/AudioManager').MonsterSfxEvent,
+    worldPos?: THREE.Vector3,
+  ): boolean {
+    if (this.netRole === 'host') {
+      this.pendingNetEvents.push({
+        kind: 'monster_sfx',
+        campKind,
+        event,
+        x: worldPos ? Number(worldPos.x.toFixed(1)) : undefined,
+        z: worldPos ? Number(worldPos.z.toFixed(1)) : undefined,
+      });
+    }
+    const isGlobal =
+      (campKind === 'dragon' || campKind === 'baron' || campKind === 'herald') &&
+      (event === 'spawn' || event === 'death');
+    const srcPos = worldPos ?? this.activeAudioOrigin;
+    const sp = this.computeSpatialAudio(srcPos, isGlobal);
+    if (!sp.audible) return false;
+    return audioManager.playMonsterSfx(campKind, event, sp.gainScale, sp.pan);
+  }
+
   public playHeroSkillSfx(
     heroId: string,
     slot: 'Q' | 'W' | 'E' | 'R',
@@ -4759,6 +4773,13 @@ export class GameWorld implements CombatContext {
       } else if (ev.kind === 'sfx') {
         const pos = typeof ev.x === 'number' && typeof ev.z === 'number' ? new THREE.Vector3(ev.x, 0, ev.z) : undefined;
         this.playSfx(ev.sfx as SfxName, undefined, pos);
+      } else if (ev.kind === 'monster_sfx') {
+        const pos = typeof ev.x === 'number' && typeof ev.z === 'number' ? new THREE.Vector3(ev.x, 0, ev.z) : undefined;
+        this.playMonsterSfx(
+          ev.campKind as import('../types/game').JungleCampKind,
+          ev.event as import('../assets/AudioManager').MonsterSfxEvent,
+          pos,
+        );
       } else if (ev.kind === 'vo_ban') {
         audioManager.playHeroCombatVo(ev.heroId, 'death');
       } else if (ev.kind === 'ring') {
@@ -4832,6 +4853,7 @@ export class GameWorld implements CombatContext {
         turretDamage: h.turretDamage,
         alive: h.alive,
         ownedItemIds: [...h.ownedItemIds],
+        secondarySummoner: h.summonerSpells.D,
         scoreRating,
       });
 
@@ -5551,6 +5573,12 @@ export class GameWorld implements CombatContext {
     side: string;
     alive: boolean;
     visible: boolean;
+    dying: boolean;
+    hasDriver: boolean;
+    boneCount: number;
+    clipName: string;
+    clipNames: string[];
+    boneChecksum: number;
     respawnTimer: number;
     x: number;
     z: number;
@@ -5563,12 +5591,88 @@ export class GameWorld implements CombatContext {
       side: m.side,
       alive: m.alive,
       visible: m.getRootObject().visible,
+      dying: m.isDying(),
+      hasDriver: Boolean(m.driver),
+      boneCount: m.driver?.getBoneCount() ?? 0,
+      clipName: m.driver?.getCurrentClipName() ?? '',
+      clipNames: m.driver?.clipNames ?? [],
+      boneChecksum: Number((m.driver?.getBoneMatrixChecksum() ?? 0).toFixed(4)),
       respawnTimer: Number(m.respawnTimer.toFixed(2)),
       x: Number(m.position.x.toFixed(2)),
       z: Number(m.position.z.toFixed(2)),
       distToLane: Number(getMinDistanceToMinionLanes(m.position.x, m.position.z).toFixed(2)),
       hp: Math.round(m.hp),
     }));
+  }
+
+  public verifyKillMonster(campId: string): { found: boolean; dying: boolean; clipName: string } {
+    const m = this.jungle.monsters.find((x) => x.spec.id === campId);
+    if (!m || !this.playerHero) return { found: false, dying: false, clipName: '' };
+    if (!m.alive) m.spawn(this.elapsedSec, this);
+    this.dealDamage(this.playerHero, m, m.maxHp * 3 + 999, 'true');
+    return {
+      found: true,
+      dying: m.isDying(),
+      clipName: m.driver?.getCurrentClipName() ?? '',
+    };
+  }
+
+  public verifySpawnAlliedHerald(): { ok: boolean; hasDriver: boolean; boneCount: number; clipName: string; boneChecksum: number } {
+    if (!this.playerHero) return { ok: false, hasDriver: false, boneCount: 0, clipName: '', boneChecksum: 0 };
+    const h = this.jungle.summonAlliedHerald(this.playerHero, this);
+    if (!h) return { ok: false, hasDriver: false, boneCount: 0, clipName: '', boneChecksum: 0 };
+    return {
+      ok: true,
+      hasDriver: Boolean(h.driver),
+      boneCount: h.driver?.getBoneCount() ?? 0,
+      clipName: h.driver?.getCurrentClipName() ?? '',
+      boneChecksum: Number((h.driver?.getBoneMatrixChecksum() ?? 0).toFixed(4)),
+    };
+  }
+
+  public verifyGetAlliedHeraldsAudit(): Array<{
+    uid: string;
+    alive: boolean;
+    hasDriver: boolean;
+    boneCount: number;
+    clipName: string;
+    boneChecksum: number;
+  }> {
+    return this.jungle.getAliveAlliedHeralds().map((h) => ({
+      uid: h.uid,
+      alive: h.alive,
+      hasDriver: Boolean(h.driver),
+      boneCount: h.driver?.getBoneCount() ?? 0,
+      clipName: h.driver?.getCurrentClipName() ?? '',
+      boneChecksum: Number((h.driver?.getBoneMatrixChecksum() ?? 0).toFixed(4)),
+    }));
+  }
+
+  public verifyGetMinionFlashAudit(): { total: number; stuckWhiteCount: number; maxEmissive: number } {
+    const minions = this.battlefield?.minions ?? [];
+    let stuckWhiteCount = 0;
+    let maxEmissive = 0;
+    for (const m of minions) {
+      if (!m.alive) continue;
+      let minionStuck = false;
+      m.getRootObject().traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mat = (obj as THREE.Mesh).material;
+          const mats = Array.isArray(mat) ? mat : [mat];
+          for (const mm of mats) {
+            if (mm instanceof THREE.MeshStandardMaterial) {
+              const eff = Math.max(mm.emissive.r, mm.emissive.g, mm.emissive.b) * mm.emissiveIntensity;
+              if (eff > maxEmissive) maxEmissive = eff;
+              if ((m.getHitFlash() <= 0.001 && eff > 0.02) || eff > 0.55) {
+                minionStuck = true;
+              }
+            }
+          }
+        }
+      });
+      if (minionStuck) stuckWhiteCount++;
+    }
+    return { total: minions.filter((m) => m.alive).length, stuckWhiteCount, maxEmissive: Number(maxEmissive.toFixed(4)) };
   }
 
   public verifySimulateCampAggro(campId: string): { found: boolean; minDistToLane: number; finalDistToHome: number } {

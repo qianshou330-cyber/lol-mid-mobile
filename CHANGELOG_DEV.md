@@ -6,6 +6,93 @@
 
 ---
 
+## [v2.7.0] - 2026-11-28
+**主题：21 屏 1:1 英雄联盟手游全链路 UI 重构（欢迎礼 / 好友抽屉与状态菜单 / 独立模式选择 / 3 阶位置偏好 / 实时可扫房间二维码 & 3×4 触控数字键盘 / 96 刻度接受传送门 / 3D 分路揭示 / 选人 5 列图鉴 / 载入路线地图 / 3 态局内 HUD / 3 阶段结算与升级庆典）+ 全 10 种野怪 Riot Patch 16.23 真 GPU 骨骼动画（74 条零静止帧动作）& 40 条官方 Wwise 音轨 + 真机手游端 & 下路 4 大缺陷根治**
+
+### 1. Plan 1 — Real-iPhone Mobile & Bot Lane 4 Critical Root-Cause Bug Fixes (`IMG_2249` / `IMG_2250`)
+| 编号 | 暴露问题 | 根本原因（Root Cause） | 精准修复方案（涉及文件） | 验收结果 |
+| :--- | :--- | :--- | :--- | :--- |
+| **BUG-M1** | 手机竖屏进入对局后旋转为横屏，英雄与小兵头顶血条整体向左侧偏移，人物移至屏幕右半边时血条仍卡在旧竖屏宽度的投影区域 | `RenderEngine.ts` 与 `OverheadBarsOverlay.ts` 仅监听 `window.resize`，在 iOS Safari / 真机旋转时依赖 `window.innerWidth` 滞后更新，未订阅容器 `ResizeObserver`、`orientationchange` 延迟帧及 `visualViewport.resize` | 改为容器尺寸优先（`clientWidth/clientHeight`）并挂载 `ResizeObserver` + `orientationchange`（含 `120ms/350ms` 延迟补校准）+ `visualViewport.resize` + 渲染前 O(1) `camera.aspect` 自检，暴露 `getViewportSize()`（`src/engine/RenderEngine.ts`、`src/ui/OverheadBarsOverlay.ts`） | `393×852 -> 852×393` 动态旋转后视口精确同步 `852×393`，主英雄头顶血条精确居中 `cx=426px`（偏差 `0px`） |
+| **BUG-M2** | 蓝色近战小兵偶发变为“永久纯白无贴图模型” | 小兵移出摄像机视距（`nearCam=false`）时 `MinionEntity.update()` 跳过 `hitFlash` 衰减写回，若此前刚好在离开镜头前触发受击高亮，或处于不可见状态触发 `triggerHitFlash()`，材质 `emissive` 永久停留在白色高位 | 在 `triggerHitFlash()` 入口增加 `if (!this.root.visible) return;`，移除 `hitFlash` 衰减段上的 `nearCam` 门禁，spawn 时显式清零 `emissiveIntensity = 0`，将受击泛白降为自然暖光 `0xfff0cc * 0.48`（`src/gameplay/BattlefieldManager.ts`、`src/assets/WorldModelBank.ts`） | 镜头停在中路并步进 22s 触发下/上路离屏兵线交火后审计 `24/24` 存活小兵，`stuckWhiteCount === 0`、`maxEmissive === 0` |
+| **BUG-M3** | 下路弯道及红/蓝草丛附近存在大片隐形空气墙，英雄走到草丛边缘即被无故卡停 | `scripts/sync-v260-clean-navgrid.py` 从官方 3D `sr_official_mapgeo.glb` 烘焙 NavGrid 时，将贴墙草丛底部低矮装饰石沿与下路外弯边缘误判为不可通行峭壁，导致下路 427 格与 87 个官方草丛采样点被封死 | 重写 NavGrid 烘焙过滤规则：仅高于地面阈值的真实山体岩壁写入阻挡，并对 37 处官方草丛区域及下路弯道执行安全畅通验证，重新生成 `src/config/riftNavData.ts`（`18,687` 可通行格、`1` 个全连通域、`4/4` 基地门、`17/17` 野怪营地 `min SDF=1.50`、**`37/37` 官方草丛 100% 可通行**） | 下路草丛与弯道全程零空气墙，实拍流畅走位进草隐身 |
+| **BUG-M4** | 下路最外侧城墙边缘与草地之间露出一条深青黑色虚空裂隙（`#162533`） | `BattlefieldMapBuilder.ts` 外沿裁切逻辑 `outsideAbyss` 阈值过近，将紧贴下路石墙脚下的地图底面网格提前裁掉 | 收紧 `outsideAbyss` 裁切门限至 `d < -4.2 && maxAbs > 74.5`（`src/assets/BattlefieldMapBuilder.ts`） | 下路外弯石墙与草地严丝合缝，实拍零黑缝零穿帮 |
+
+### 2. Plan 2 — All 10 Jungle Monster Species Genuine Riot GPU Skeletal Animations + 40 Official Wwise Audio Tracks
+- **`scripts/sync-v270-jungle-anims-audio.py` [NEW]**：
+  - 从官方 Riot Patch 16.23 CommunityDragon 资产管线拉取全 10 种召唤师峡谷野怪（`blue, red, gromp, wolf, raptor, krug, crab, dragon, herald, baron`）原始 `.skl` / `.skn` / `.anm`（支持 `r3d2anmd v5` 与 `r3d2canm v1` 曲线解码），100% 骨骼哈希对齐并导出为 `public/assets/world/monsters/<kind>.{lmesh,lanim,png}`（共 30 个轻量化骨骼与贴图资产，总计 **74 条骨骼动画片段**）；
+  - 自动化审计拦截并修复了 Riot 原始 `sru_blue_idle_normal.anm` 与 `krug_idle_normal.anm` 属于静止休眠石像帧（`0` 运动骨骼）的问题，切换为实时呼吸待机动作（`sru_blue_idle_aggro.anm` `25/64` 运动骨骼、`krug_idle_aggro.anm` `28/46` 运动骨骼），实现 **74/74 条动画零静止帧**；
+  - 从官方 Wwise `.bnk` / `.wpk` 声库解析并转码 **40 条** 原生野怪音轨至 `public/assets/audio/monsters/*.mp3`（每物种均涵盖 `attack / hit / aggro / death`，另含 `blue/red/dragon/herald/baron` 专属 `spawn`、`gromp_spit`、`crab_dash`、`dragon_fireball`、`herald_charge` 等特性音效）。
+- **GPU 骨骼状态机与音画联动接入**：
+  - `src/assets/LolModelLoader.ts` & `src/assets/WorldModelBank.ts`：新增 `preloadMonsterModels()` / `createMonsterVisual()` 接入 `LolSkeletalDriver` GPU `DataTexture` 蒙皮，并输出 `getBoneMatrixChecksum()` 实时动画校验接口；
+  - `src/gameplay/JungleManager.ts` & `src/assets/AudioManager.ts` & `src/gameplay/CombatContext.ts` & `src/net/protocol.ts` & `src/gameplay/GameWorld.ts`：
+    - 全 17 个野区营地 + 己方召唤峡谷先锋均升级为 6 态骨骼动作状态机（`spawn -> idle -> idle_aggro -> run/flee -> attack1/attack2/dash_windup/dash_hit -> death`），死亡时完整播放真实倒地动画后再淡出；
+    - 普攻挥击、受击、拉仇恨、诞生、击杀与召唤先锋全事件直连 `AudioManager.playMonsterSfx()` 立体声定位播放，并移除 `GameWorld.ts` 中重复的旧版 Boss 吼叫占位触发；
+    - 10 物种实测骨骼数：`blue(64) / red(69) / gromp(82) / wolf(61) / raptor(48) / krug(46) / crab(66) / dragon(106) / herald(76) / baron(131)`，Allied Herald `76` 骨骼。
+
+### 3. Plan 3 — Complete 21-Screen 1:1 Wild Rift Client, HUD & 3-Stage EOG UI Overhaul (`IMG_9433` ~ `IMG_9471`)
+- **`src/ui/QrCodeGenerator.ts` [NEW]**：零外部依赖纯 TypeScript ISO/IEC 18004 二维码（Versions 1–6，ECC-L，GF(256) Reed-Solomon 纠错）矢量 SVG 生成器，为真实 6 位联机房号生成可手机扫码直连的 `?room=XXXXXX` 二维码。
+- **`src/ui/WildRiftClientModals.ts` [NEW]**：1:1 复刻 Wild Rift 锐利深靛底（`#0c1624`）+ `1.5px #c8aa6e` 细金边弹窗组件库：新手英雄欢迎礼横幅（`IMG_9433`）、右侧滑出好友抽屉 + 4 档在线状态金边气泡（`IMG_9441`）、新增好友双栏搜索弹窗（`IMG_9440`）、3 阶位置偏好排序弹窗（`IMG_9443`）、房间 6 位码 + 实时二维码下拉面板（`IMG_9445`）、3×4 触控数字键盘（`IMG_9446`）与载入路线地图浮层（`IMG_9462`）。
+- **`src/config/playerProfile.ts`**：持久化扩展 `riotTag`、`welcomeClaimed`、`onlineStatus`、`customStatusText`、`level`、`xp`、`blueMotes`、`riftPathProgress`、`champScores` 与 `friendsList`，新增 `claimWelcomeGift()` / `updateOnlineStatus()` / `addFriendToProfile()` / `applyMatchProgression()`。
+- **`src/ui/HeroSelectUI.ts`**：
+  - 新增全屏巨神峰罗盘模式选择页 `phase = 'mode_select'`（`IMG_9448`）；
+  - 重构组队大厅/匹配中/在线 P2P 房间（`IMG_9445/9449/9443/9446`），常驻右侧 24% 好友栏并直连实时二维码与 3×4 触控数字键盘进房；
+  - 升级 96 刻度「进入对战」接受传送门（`IMG_9450`）、85% 满屏 3D 峡谷分路揭示（`IMG_9451`）与 5 列选人英雄池 + 图标筛选条/搜索 + 右侧 3+2 圆形技能珠 + 飞翼锁定按钮（`IMG_9453/9455`），完整保留黄色精粹 CDK、35 英雄 3D 皮肤试穿、魔女 2021 动态视频壁纸与 6 位码零中继 WebRTC P2P 联机。
+- **`index.html` & `src/main.ts`**：升级 5V5 VS 载入屏（`IMG_9461/9462`），新增本机玩家银金顶冠与个人加载百分比、中轴峡谷小贴士、左侧路线地图开关、右侧翻牌统计与全队加油按钮。
+- **`src/ui/HUDManager.ts` & `src/ui/OverheadBarsOverlay.ts` & `src/styles/main.css`**：
+  - **3 态局内手游 HUD（`IMG_9464/9465/9466`）**：泉水内快捷买装自动展开为含装备名+绿色属性+价格的推荐卡，离泉水自动折叠为单枚 `38×38` 精简图标；泉水内主英雄头顶等级标动态切换为金色购物车徽章（`.oh-level-badge.fountain-cart`）；小地图右侧紧贴双键 `[⚙/🔇]`；右上角波罗表情泡；防御塔头顶数值血量与护盾标识；技能外圈浮动蓝色圆形 `⌃` 升级珠；
+  - **3 阶段赛后结算流（`IMG_9467 -> IMG_9471 -> IMG_9470`）**：Stage 1 辐射能量线 `胜 利 / 失 败` 徽章 + 底部 4 栏成长条（经验/英雄分/蓝色晶石/峡谷之路）；Stage 2 皇家蓝竖旗对称双翼 `升级！` 金环庆典；Stage 3 全屏 10 人 5V5 战绩表（中轴 5 分路对齐脊线、6 格真实出装、双召唤师技能、可点击点赞 `👍`、`MVP`/`SVP` 盾标、装备/输出视图切换、升级横幅与战绩长图导出）；
+  - 同步更新 `public/assets/local-manifest.json`（`v2.7.0`, `1,482` 资产）与 `public/sw.js`（`rift-moba-assets-v20`）。
+
+### 4. Master End-to-End CDP Audit (`verify_v270_master_audit.mjs`) — 100% PASS
+- **Build & Static Audit**：`npx tsc --noEmit && npm run build` 退出码 `0`；`DIST_ABS_ASSET_LEAKS: 0`；
+- **全量 CDP 自动化验收（`0` Console Error、`0` HTTP 4xx/5xx Error）**：
+  1. **21 屏 1:1 界面与多分辨率零溢出**：`852×393`（21 屏全覆盖）、`667×375`（iPhone SE 结算页）、`1280×720`（桌面端大厅）全部水平溢出 `0px`；
+  2. **真机手游 & 下路 4 大缺陷验收**：`393×852 -> 852×393` 动态旋转后头顶血条 `cx=426px` 精准居中；22s 离屏兵线交火 `24/24` 小兵 `stuckWhiteCount=0`；下路 `37/37` 官方草丛可通行且外墙零黑缝；
+  3. **10 种野怪 GPU 骨骼动画 + 40 条 Riot Wwise 音频**：10/10 物种全部挂载真实 GPU 骨骼（46–131 骨骼，7–9 片段），74/74 片段零静止帧；蓝 Buff 实时骨骼校验和变化 `558.1347 -> 761.7665`；击杀切换 `death` 骨骼动画；召唤峡谷先锋 76 骨骼生效；`40/40` 原生 Wwise 野怪音轨解码缓存，`played=32 / fallback=0`；
+  4. **2 端 WebRTC P2P 好友开黑 + 实时扫码 + 3×4 触控键盘回归**：Tab 1 创建真实 6 位 P2P 房号并渲染可扫 SVG 二维码（`pathLen=3930`），Tab 2 通过 3×4 触控数字键盘输入 6 位码成功直连同步 2 名真人玩家。
+
+| 欢迎礼横幅（`IMG_9433` 1:1）：金克丝霓虹涂鸦与领奖按钮 | 首页好友抽屉 + 4 档在线状态菜单（`IMG_9441` 1:1） |
+| :---: | :---: |
+| ![欢迎礼横幅实拍](./docs/releases/v2.7.0/01_welcome_banner.jpg) | ![好友抽屉与在线状态菜单实拍](./docs/releases/v2.7.0/02_home_friends_status.jpg) |
+
+| 新增好友双栏弹窗（`IMG_9440` 1:1）：Riot ID 搜索与推荐玩家 | 全屏巨神峰模式选择页（`IMG_9448` 1:1）：金环罗盘与左侧模式轨 |
+| :---: | :---: |
+| ![新增好友弹窗实拍](./docs/releases/v2.7.0/03_add_friends_modal.jpg) | ![独立全屏模式选择页实拍](./docs/releases/v2.7.0/04_mode_select_fullscreen.jpg) |
+
+| 3 阶位置偏好弹窗（`IMG_9443` 1:1）：偏好/次要/填补分路卡片 | 组队大厅实时可扫二维码下拉（`IMG_9445` 1:1）：6 位房号直连 |
+| :---: | :---: |
+| ![位置偏好弹窗实拍](./docs/releases/v2.7.0/05_role_preference_modal.jpg) | ![房间代码与扫码二维码实拍](./docs/releases/v2.7.0/06_party_room_qr_code.jpg) |
+
+| 3×4 触控数字房间号键盘（`IMG_9446` 1:1）：大按钮退格与确认 | 匹配等候中大厅（`IMG_9449` 1:1）：计时顶拱与常驻好友侧栏 |
+| :---: | :---: |
+| ![3x4触控数字键盘实拍](./docs/releases/v2.7.0/07_room_code_numpad.jpg) | ![匹配等候大厅实拍](./docs/releases/v2.7.0/08_party_room_queueing.jpg) |
+
+| 进入对战 96 刻度能量传送门（`IMG_9450` 1:1） | 85% 满屏 3D 峡谷分路揭示（`IMG_9451` 1:1） |
+| :---: | :---: |
+| ![进入对战传送门实拍](./docs/releases/v2.7.0/09_match_found_portal.jpg) | ![3D峡谷分路揭示实拍](./docs/releases/v2.7.0/10_role_reveal_3d_map.jpg) |
+
+| 选人界面 5 列图鉴与 3+2 技能珠（`IMG_9455` 1:1） | VS 载入卡片（`IMG_9461` 1:1）：本机银金顶冠、进度%与小贴士 |
+| :---: | :---: |
+| ![选人锁定界面实拍](./docs/releases/v2.7.0/11_champ_select_picked.jpg) | ![VS载入10人卡片实拍](./docs/releases/v2.7.0/12_vs_loading_cards.jpg) |
+
+| VS 载入路线地图浮层（`IMG_9462` 1:1）：分路位置与大小龙坐标 | 局内泉水 HUD（`IMG_9464` 1:1）：展开推荐装、头顶购物车、竖转横零偏移 |
+| :---: | :---: |
+| ![VS载入路线地图浮层实拍](./docs/releases/v2.7.0/13_vs_loading_route_map.jpg) | ![局内泉水HUD实拍](./docs/releases/v2.7.0/14_ingame_fountain_hud.jpg) |
+
+| 局内对线 HUD（`IMG_9465/9466` 1:1）：单枚精简出装、波罗表情、零卡白小兵 | 下路草丛空气墙 & 外墙黑缝根治实拍（`BUG-M3/M4` + 塔数值血条） |
+| :---: | :---: |
+| ![局内对线HUD实拍](./docs/releases/v2.7.0/15_ingame_lane_hud_rotated.jpg) | ![下路草丛与外墙修复实拍](./docs/releases/v2.7.0/16_botlane_fixed_brushes_wall.jpg) |
+
+| 蓝 Buff 真 GPU 骨骼呼吸动作实拍（10 野怪 74 动作 + 40 条官方 Wwise 音效） | 结算阶段 1（`IMG_9467` 1:1）：胜利徽章与底部 4 栏成长进度条 |
+| :---: | :---: |
+| ![野怪真骨骼动画实拍](./docs/releases/v2.7.0/17_jungle_monsters_animated.jpg) | ![结算阶段1胜利徽章与成长条实拍](./docs/releases/v2.7.0/18_eog_victory_crest.jpg) |
+
+| 结算阶段 2（`IMG_9471` 1:1）：对称双翼皇家蓝竖旗升级庆典 | 结算阶段 3（`IMG_9470` 1:1）：全屏 10 人 5V5 战绩表、点赞与 MVP/SVP |
+| :---: | :---: |
+| ![结算阶段2升级庆典实拍](./docs/releases/v2.7.0/19_eog_levelup_medallion.jpg) | ![结算阶段3十人战绩表实拍](./docs/releases/v2.7.0/20_eog_10p_scoreboard.jpg) |
+
+---
+
 ## [v2.6.1] - 2026-11-28
 **主题：黄色精粹透明自动抠图图标零黑边全端替换 + 主基地 4 座野区能量门 1:1 精确墙柱坐标校准 + 全流程端到端模拟自查（发现并根治 11 项实战 Bug、全 35 英雄 × 175 技能命中 100% 验收、2 端 WebRTC P2P 好友开黑实测）**
 

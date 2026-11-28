@@ -97,9 +97,17 @@ export class JungleMonsterEntity implements CombatUnit {
   private animPhase = Math.random() * Math.PI * 2;
   private attackSwing = 0;
   private returningHome = false;
+  private spawnAnimTimer = 0;
+  private attackAnimTimer = 0;
+  private attackToggle = 0;
+  private dyingTimer = 0;
+  private dyingTotal = 1.6;
+  private wasAggro = false;
+  private pendingAggroSfx = false;
 
   private readonly root: THREE.Group;
   private readonly bodyPivot: THREE.Group;
+  public readonly driver: import('../assets/LolModelLoader').LolSkeletalDriver | null;
   private readonly setHitFlashFn: (amount: number) => void;
   private readonly spawnHologram: THREE.Mesh | null;
   private readonly hologramTexPath: string | null;
@@ -123,6 +131,7 @@ export class JungleMonsterEntity implements CombatUnit {
     const vis = worldModelBank.createJungleMonsterVisual(spec.kind);
     this.root = vis.root;
     this.bodyPivot = vis.bodyPivot;
+    this.driver = vis.driver;
     this.setHitFlashFn = vis.setHitFlash;
     this.root.position.copy(this.position);
     this.root.rotation.y = this.facingYaw;
@@ -179,6 +188,21 @@ export class JungleMonsterEntity implements CombatUnit {
     }
   }
 
+  public isDying(): boolean {
+    return this.dyingTimer > 0;
+  }
+
+  private playFirstClip(candidates: string[], loop = true, speed = 1): number {
+    if (!this.driver) return 0;
+    for (const c of candidates) {
+      if (this.driver.hasClip(c)) {
+        this.driver.playClip(c, loop, speed);
+        return this.driver.getClipDuration(c);
+      }
+    }
+    return 0;
+  }
+
   public setDragonElement(element: 'infernal' | 'mountain' | 'ocean' | 'ice' | 'elder'): void {
     if (this.campKind !== 'dragon') return;
     this.dragonElement = element;
@@ -224,6 +248,14 @@ export class JungleMonsterEntity implements CombatUnit {
     this.aggroTargetUid = null;
     this.aggroTimer = 0;
     this.returningHome = false;
+    this.wasAggro = false;
+    this.pendingAggroSfx = false;
+    this.dyingTimer = 0;
+    this.attackAnimTimer = 0;
+    this.hitFlash = 0;
+    this.setHitFlashFn(0);
+    this.bodyPivot.position.set(0, 0, 0);
+    this.bodyPivot.rotation.set(0, 0, 0);
     this.statuses = [];
     this.marks = {};
     this.silverBoltStacks = 0;
@@ -234,19 +266,32 @@ export class JungleMonsterEntity implements CombatUnit {
     if (this.spawnHologram) {
       this.spawnHologram.visible = false;
     }
-    // Epic birth shockwave VFX if near camera
-    if (ctx && ctx.isNearCamera(this.position, 38)) {
-      if (this.campKind === 'dragon') {
-        ctx.vfx.spawnRing(this.position, 0.8, 6.2, 0xf97316, 0.72, './assets/vfx/indicators/dragon_spawn_ring.webp');
-        ctx.vfx.spawnBurst(this.position, 0xfb923c, 20, 7.5);
-      } else if (this.campKind === 'herald') {
-        ctx.vfx.spawnRing(this.position, 0.8, 6.4, 0xc084fc, 0.76, './assets/vfx/indicators/baron_spawn_wave.webp');
-        ctx.vfx.spawnBurst(this.position, 0xa855f7, 22, 7.8);
-      } else if (this.campKind === 'baron') {
-        ctx.vfx.spawnRing(this.position, 0.9, 7.0, 0xc084fc, 0.78, './assets/vfx/indicators/baron_spawn_wave.webp');
-        ctx.vfx.spawnBurst(this.position, 0xa855f7, 24, 8.2);
-      } else if (this.campKind === 'crab') {
-        ctx.vfx.spawnRing(this.position, 0.4, 3.2, 0x38bdf8, 0.52, './assets/vfx/indicators/scuttle_shrine_sigil.webp');
+
+    // Play official Riot skeletal spawn animation!
+    const spawnDur = this.playFirstClip(['spawn', 'idle'], false, 1.0);
+    this.spawnAnimTimer = Math.min(2.2, Math.max(0.85, spawnDur));
+
+    // Epic birth shockwave VFX + genuine Riot Wwise spawn audio!
+    if (ctx) {
+      const near = ctx.isNearCamera(this.position, 38);
+      if (this.campKind === 'dragon' || this.campKind === 'herald' || this.campKind === 'baron') {
+        ctx.playMonsterSfx(this.campKind, 'spawn', this.position);
+      } else if (near && (this.campKind === 'blue' || this.campKind === 'red')) {
+        ctx.playMonsterSfx(this.campKind, 'spawn', this.position);
+      }
+      if (near) {
+        if (this.campKind === 'dragon') {
+          ctx.vfx.spawnRing(this.position, 0.8, 6.2, 0xf97316, 0.72, './assets/vfx/indicators/dragon_spawn_ring.webp');
+          ctx.vfx.spawnBurst(this.position, 0xfb923c, 20, 7.5);
+        } else if (this.campKind === 'herald') {
+          ctx.vfx.spawnRing(this.position, 0.8, 6.4, 0xc084fc, 0.76, './assets/vfx/indicators/baron_spawn_wave.webp');
+          ctx.vfx.spawnBurst(this.position, 0xa855f7, 22, 7.8);
+        } else if (this.campKind === 'baron') {
+          ctx.vfx.spawnRing(this.position, 0.9, 7.0, 0xc084fc, 0.78, './assets/vfx/indicators/baron_spawn_wave.webp');
+          ctx.vfx.spawnBurst(this.position, 0xa855f7, 24, 8.2);
+        } else if (this.campKind === 'crab') {
+          ctx.vfx.spawnRing(this.position, 0.4, 3.2, 0x38bdf8, 0.52, './assets/vfx/indicators/scuttle_shrine_sigil.webp');
+        }
       }
     }
   }
@@ -254,25 +299,51 @@ export class JungleMonsterEntity implements CombatUnit {
   public despawnPermanently(): void {
     this.alive = false;
     this.hp = 0;
+    this.dyingTimer = 0;
     this.respawnTimer = 99999;
     this.root.visible = false;
     if (this.spawnHologram) this.spawnHologram.visible = false;
   }
 
-  public markKilled(): void {
+  public markKilled(ctx?: CombatContext): void {
     this.alive = false;
     this.hp = 0;
     this.aggroTargetUid = null;
     this.aggroTimer = 0;
+    this.wasAggro = false;
+    this.pendingAggroSfx = false;
     this.respawnTimer = this.spec.respawnSec;
-    this.root.visible = false;
+    this.hitFlash = 0;
+    this.setHitFlashFn(0);
+
+    // Trigger genuine Riot Wwise death audio + real skeletal collapse death animation!
+    if (ctx) {
+      ctx.playMonsterSfx(this.campKind, 'death', this.position);
+    }
+    const deathDur = this.playFirstClip(['death'], false, 1.0);
+    if (this.driver && deathDur > 0.1) {
+      this.dyingTotal = Math.min(2.2, Math.max(1.35, deathDur));
+      this.dyingTimer = this.dyingTotal;
+      // Keep visible while dying collapse plays out smoothly!
+      this.root.visible = ctx ? ctx.isNearCamera(this.position, 38) : true;
+    } else {
+      this.dyingTimer = 0;
+      this.root.visible = false;
+    }
   }
 
   public notifyAttackedBy(attackerUid: string): void {
     if (!this.alive || this.returningHome) return;
+    if (!this.wasAggro) {
+      this.wasAggro = true;
+      this.pendingAggroSfx = true;
+    }
     this.aggroTargetUid = attackerUid;
     this.aggroTimer = 6.5;
-    this.hitFlash = 1.0;
+    if (this.root.visible) {
+      this.hitFlash = 1.0;
+      this.setHitFlashFn(1.0);
+    }
   }
 
   public isStealthed(): boolean { return false; }
@@ -317,10 +388,32 @@ export class JungleMonsterEntity implements CombatUnit {
 
   public update(dt: number, elapsedSec: number, ctx: CombatContext): { spawnedBoss?: JungleCampKind } {
     if (!this.alive) {
+      // Smoothly animate skeletal death collapse & sink-fade before hiding!
+      if (this.dyingTimer > 0) {
+        this.dyingTimer = Math.max(0, this.dyingTimer - dt);
+        const nearCam = ctx.isNearCamera(this.position, 38);
+        this.root.visible = nearCam && this.dyingTimer > 0;
+        if (this.root.visible) {
+          this.driver?.update(dt);
+          if (this.dyingTimer < 0.45) {
+            const sink = 1 - this.dyingTimer / 0.45;
+            this.bodyPivot.position.y = -sink * 0.75;
+          }
+        }
+        if (this.dyingTimer <= 0) {
+          this.bodyPivot.position.y = 0;
+          this.root.visible = false;
+        }
+      }
+
       this.respawnTimer -= dt;
       if (this.spawnHologram) {
         const nearCam = ctx.isNearCamera(this.homePos, 36);
-        const allowHolo = this.respawnTimer > 0 && this.respawnTimer < 600 && (this.campKind !== 'baron' || elapsedSec >= 95);
+        const allowHolo =
+          this.dyingTimer <= 0 &&
+          this.respawnTimer > 0 &&
+          this.respawnTimer < 600 &&
+          (this.campKind !== 'baron' || elapsedSec >= 95);
         this.spawnHologram.visible = nearCam && allowHolo;
         if (this.spawnHologram.visible) {
           const mat = this.spawnHologram.material as THREE.MeshBasicMaterial;
@@ -357,17 +450,25 @@ export class JungleMonsterEntity implements CombatUnit {
     }
 
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    this.spawnAnimTimer = Math.max(0, this.spawnAnimTimer - dt);
+    this.attackAnimTimer = Math.max(0, this.attackAnimTimer - dt);
     this.animPhase += dt * (this.campKind === 'crab' ? 5.2 : 2.8);
     if (this.hitFlash > 0) {
-      this.hitFlash = Math.max(0, this.hitFlash - dt * 5.2);
+      this.hitFlash = Math.max(0, this.hitFlash - dt * 6.0);
       this.setHitFlashFn(this.hitFlash);
     }
     if (this.attackSwing > 0) {
       this.attackSwing = Math.max(0, this.attackSwing - dt * 4.5);
     }
 
-    const nearCam = ctx.isNearCamera(this.position, 36);
+    const nearCam = ctx.isNearCamera(this.position, 38);
     this.root.visible = nearCam;
+
+    if (this.pendingAggroSfx) {
+      this.pendingAggroSfx = false;
+      ctx.playMonsterSfx(this.campKind, 'aggro', this.position);
+      this.spawnAnimTimer = 0;
+    }
 
     const distHome = this.position.distanceTo(this.homePos);
     // Strict Wild Rift camp leash radii: monsters stay inside their painted alcoves/pits and NEVER walk onto lanes!
@@ -380,11 +481,15 @@ export class JungleMonsterEntity implements CombatUnit {
             ? 6.4
             : 5.6;
 
+    let isMoving = false;
+    let isFleeing = false;
+
     if (this.returningHome) {
       this.heal(this.maxHp * 0.26 * dt);
       if (distHome <= 0.55) {
         this.position.copy(this.homePos);
         this.returningHome = false;
+        this.wasAggro = false;
         this.hp = this.maxHp;
       } else {
         const dx = this.homePos.x - this.position.x;
@@ -393,6 +498,7 @@ export class JungleMonsterEntity implements CombatUnit {
         this.position.x += (dx / distHome) * step;
         this.position.z += (dz / distHome) * step;
         this.facingYaw = Math.atan2(dx, dz);
+        isMoving = true;
       }
     } else if (this.aggroTargetUid && !this.isStunned()) {
       this.aggroTimer -= dt;
@@ -406,7 +512,26 @@ export class JungleMonsterEntity implements CombatUnit {
         || targetInLane
       ) {
         this.aggroTargetUid = null;
+        this.wasAggro = false;
         if (distHome > 0.6 || this.hp < this.maxHp) this.returningHome = true;
+      } else if (this.campKind === 'crab') {
+        // Scuttle Crab flees & dashes along the river instead of fighting back!
+        isFleeing = true;
+        isMoving = true;
+        const awayX = this.position.x - target.position.x;
+        const awayZ = this.position.z - target.position.z;
+        const alen = Math.hypot(awayX, awayZ) || 1;
+        const spd = 4.6 * this.getMoveSpeedMultiplier();
+        this.position.x += (awayX / alen) * spd * dt;
+        this.position.z += (awayZ / alen) * spd * dt;
+        clampToRiftArena(this.position, this.radius);
+        this.facingYaw = Math.atan2(awayX, awayZ);
+        if (this.attackCooldown <= 0) {
+          this.attackCooldown = 3.2;
+          ctx.playMonsterSfx('crab', 'dash', this.position);
+          const dDur = this.playFirstClip(['dash', 'flee'], false, 1.15);
+          this.attackAnimTimer = Math.min(0.85, Math.max(0.45, dDur));
+        }
       } else {
         const dx = target.position.x - this.position.x;
         const dz = target.position.z - this.position.z;
@@ -418,41 +543,60 @@ export class JungleMonsterEntity implements CombatUnit {
           if (this.attackCooldown <= 0) {
             this.attackCooldown = this.spec.attackInterval;
             this.attackSwing = 1.0;
+            this.attackToggle = (this.attackToggle + 1) % 2;
             const scaledAd = Math.round(this.spec.ad * (1 + Math.min(0.65, (elapsedSec / 60) * 0.05)));
-            if (this.campKind === 'dragon' || this.campKind === 'baron') {
-              // Ranged fire/void bolt against attacker
+
+            // Play genuine Riot skeletal attack clip!
+            const atkClips =
+              this.campKind === 'dragon' && this.attackToggle === 1
+                ? ['spell1', 'attack2', 'attack1']
+                : this.attackToggle === 1
+                  ? ['attack2', 'attack1']
+                  : ['attack1', 'attack2'];
+            const atkDur = this.playFirstClip(atkClips, false, 1.08);
+            this.attackAnimTimer = Math.min(this.spec.attackInterval * 0.92, Math.max(0.55, atkDur));
+
+            if (this.campKind === 'dragon' || this.campKind === 'baron' || this.campKind === 'gromp') {
+              const isGromp = this.campKind === 'gromp';
+              const projColor =
+                this.campKind === 'baron' ? 0xa855f7 : isGromp ? 0x4ade80 : 0xf97316;
+              ctx.playMonsterSfx(
+                this.campKind,
+                isGromp ? 'spit' : this.campKind === 'dragon' && this.attackToggle === 1 ? 'spell' : 'attack',
+                this.position,
+              );
               ctx.spawnProjectile({
                 team: target.team === 'blue' ? 'red' : 'blue',
                 owner: this,
-                origin: this.position.clone().add(new THREE.Vector3(0, 1.9, 0)),
+                origin: this.position.clone().add(new THREE.Vector3(0, isGromp ? 1.15 : 1.9, 0)),
                 dirX: dx / Math.max(0.1, dist),
                 dirZ: dz / Math.max(0.1, dist),
-                speed: 17,
+                speed: isGromp ? 15 : 17,
                 maxRange: reach + 4,
-                radius: 0.55,
-                color: this.campKind === 'baron' ? 0xa855f7 : 0xf97316,
+                radius: isGromp ? 0.36 : 0.55,
+                color: projColor,
                 kind: 'homing',
                 target,
                 blockedByWindWall: false,
-                scale: 1.2,
+                scale: isGromp ? 0.78 : 1.2,
                 onHit: (hit) => {
                   ctx.dealDamage(this, hit, scaledAd, 'magic', { skillTag: this.campKind });
                   if (nearCam) {
-                    ctx.vfx.spawnBurst(hit.position, this.campKind === 'baron' ? 0xa855f7 : 0xf97316, 8, 4.5);
+                    ctx.vfx.spawnBurst(hit.position, projColor, isGromp ? 6 : 8, 4.5);
                   }
                 },
               });
             } else {
               ctx.dealDamage(this, target, scaledAd, 'physical', { isAutoAttack: true });
+              ctx.playMonsterSfx(this.campKind, 'attack', this.position);
               if (nearCam) {
-                ctx.playSfx('attack_melee', undefined, this.position);
                 ctx.vfx.spawnBurst(target.position, this.campKind === 'red' ? 0xf97316 : 0x38bdf8, 6, 3.6);
               }
             }
           }
         } else if (this.campKind !== 'baron' && !this.isRooted()) {
           // Move toward attacker with strict cliff-clamping AND lane-exclusion check!
-          const speed = (this.campKind === 'crab' ? 4.2 : 3.5) * this.getMoveSpeedMultiplier();
+          const speed = 3.5 * this.getMoveSpeedMultiplier();
           const step = Math.min(dist - reach * 0.85, speed * dt);
           if (step > 0) {
             const nextX = this.position.x + (dx / dist) * step;
@@ -460,11 +604,13 @@ export class JungleMonsterEntity implements CombatUnit {
             if (this.side !== 'river' && isPointOnMinionLane(nextX, nextZ, 8.0)) {
               // Hard fence: jungle monsters NEVER cross onto Top/Mid/Bot lanes!
               this.aggroTargetUid = null;
+              this.wasAggro = false;
               this.returningHome = true;
             } else {
               this.position.x = nextX;
               this.position.z = nextZ;
               clampToRiftArena(this.position, this.radius);
+              isMoving = true;
             }
           }
         }
@@ -482,6 +628,7 @@ export class JungleMonsterEntity implements CombatUnit {
         this.position.z += (dz / d) * Math.min(d, 2.2 * dt);
         clampToRiftArena(this.position, this.radius);
         this.facingYaw = Math.atan2(dx, dz);
+        isMoving = true;
       }
     } else if (this.hp < this.maxHp) {
       this.heal(this.maxHp * 0.08 * dt);
@@ -490,25 +637,44 @@ export class JungleMonsterEntity implements CombatUnit {
     if (nearCam) {
       this.root.position.copy(this.position);
       this.root.rotation.y = this.facingYaw;
-      const bob = this.campKind === 'dragon' ? Math.sin(this.animPhase) * 0.16 : Math.sin(this.animPhase) * 0.05;
-      this.bodyPivot.position.y = Math.max(0, bob);
-      this.bodyPivot.position.z = Math.sin(this.attackSwing * Math.PI) * 0.42;
-      this.bodyPivot.rotation.x = Math.sin(this.attackSwing * Math.PI) * 0.22;
+      if (this.driver) {
+        // 6-State Official GPU Skeletal Animation State Machine!
+        if (this.spawnAnimTimer <= 0 && this.attackAnimTimer <= 0) {
+          if (isFleeing) {
+            this.playFirstClip(['flee', 'run', 'idle'], true, 1.15);
+          } else if (isMoving) {
+            this.playFirstClip(['run', 'idle_aggro', 'idle'], true, 1.05);
+          } else if (this.aggroTargetUid) {
+            this.playFirstClip(['idle_aggro', 'idle'], true, 1.0);
+          } else {
+            this.playFirstClip(['idle', 'idle_aggro'], true, 1.0);
+          }
+        }
+        this.driver.update(dt);
+        this.bodyPivot.position.set(0, 0, 0);
+        this.bodyPivot.rotation.set(0, 0, 0);
+      } else {
+        const bob = this.campKind === 'dragon' ? Math.sin(this.animPhase) * 0.16 : Math.sin(this.animPhase) * 0.05;
+        this.bodyPivot.position.y = Math.max(0, bob);
+        this.bodyPivot.position.z = Math.sin(this.attackSwing * Math.PI) * 0.42;
+        this.bodyPivot.rotation.x = Math.sin(this.attackSwing * Math.PI) * 0.22;
+      }
     }
 
     return {};
   }
 
   public dispose(): void {
+    this.driver?.dispose();
     disposeObject3D(this.root);
     if (this.spawnHologram) disposeObject3D(this.spawnHologram);
   }
 }
 
 /**
- * Summoned Allied Rift Herald (sru_herald.glb) unleashed via Eye of the Herald!
+ * Summoned Allied Rift Herald (v2.7.0 GPU Skeletal Animated!) unleashed via Eye of the Herald!
  * Marches down the nearest lane toward enemy turrets and performs a Void Charge headbutt
- * dealing massive True Siege Damage (1,250) to enemy towers with authentic recoil!
+ * dealing massive True Siege Damage (1,250) to enemy towers with authentic dash_windup/dash_hit animations & Wwise audio!
  */
 export class AlliedHeraldEntity implements CombatUnit {
   public readonly uid: string;
@@ -536,8 +702,12 @@ export class AlliedHeraldEntity implements CombatUnit {
 
   private readonly root: THREE.Group;
   private readonly bodyPivot: THREE.Group;
+  public readonly driver: import('../assets/LolModelLoader').LolSkeletalDriver | null;
   private readonly setHitFlashFn: (amount: number) => void;
   private attackCooldown = 0;
+  private attackAnimTimer = 0;
+  private spawnAnimTimer = 0.9;
+  private dyingTimer = 0;
   private chargeWindup = 0;
   private chargingTargetUid: string | null = null;
   private animPhase = 0;
@@ -553,9 +723,14 @@ export class AlliedHeraldEntity implements CombatUnit {
     const vis = worldModelBank.createAlliedHeraldVisual(team);
     this.root = vis.root;
     this.bodyPivot = vis.bodyPivot;
+    this.driver = vis.driver;
     this.setHitFlashFn = vis.setHitFlash;
     this.root.position.copy(this.position);
     this.root.rotation.y = this.facingYaw;
+    if (this.driver?.hasClip('spawn')) {
+      this.driver.playClip('spawn', false, 1.15);
+      this.spawnAnimTimer = Math.min(1.3, this.driver.getClipDuration('spawn'));
+    }
   }
 
   public getRootObject(): THREE.Object3D { return this.root; }
@@ -571,19 +746,48 @@ export class AlliedHeraldEntity implements CombatUnit {
   public addShield(amount: number, _duration: number): void { this.shield = Math.max(this.shield, amount); }
   public heal(amount: number): void { if (this.alive) this.hp = Math.min(this.maxHp, this.hp + amount); }
 
+  public triggerHitFlash(): void {
+    if (!this.root.visible) return;
+    this.hitFlash = 1.0;
+    this.setHitFlashFn(1.0);
+  }
+
   public update(dt: number, ctx: CombatContext): void {
-    if (!this.alive) return;
+    if (!this.alive) {
+      if (this.dyingTimer > 0) {
+        this.dyingTimer = Math.max(0, this.dyingTimer - dt);
+        this.root.visible = ctx.isNearCamera(this.position, 38) && this.dyingTimer > 0;
+        if (this.root.visible) {
+          this.driver?.update(dt);
+          if (this.dyingTimer < 0.45) {
+            this.bodyPivot.position.y = -(1 - this.dyingTimer / 0.45) * 0.85;
+          }
+        }
+      }
+      return;
+    }
+
     this.lifetime -= dt;
     if (this.lifetime <= 0 || this.hp <= 0) {
       this.alive = false;
-      this.root.visible = false;
+      this.hitFlash = 0;
+      this.setHitFlashFn(0);
+      ctx.playMonsterSfx('herald', 'death', this.position);
+      if (this.driver?.hasClip('death')) {
+        this.driver.playClip('death', false, 1.0);
+        this.dyingTimer = Math.min(2.0, Math.max(1.3, this.driver.getClipDuration('death')));
+      } else {
+        this.root.visible = false;
+      }
       return;
     }
 
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    this.attackAnimTimer = Math.max(0, this.attackAnimTimer - dt);
+    this.spawnAnimTimer = Math.max(0, this.spawnAnimTimer - dt);
     this.animPhase += dt * (this.chargeWindup > 0 ? 11 : 4.2);
     if (this.hitFlash > 0) {
-      this.hitFlash = Math.max(0, this.hitFlash - dt * 5);
+      this.hitFlash = Math.max(0, this.hitFlash - dt * 6);
       this.setHitFlashFn(this.hitFlash);
     }
 
@@ -611,6 +815,7 @@ export class AlliedHeraldEntity implements CombatUnit {
       }
     }
 
+    let isMoving = false;
     // Active turret headbutt windup & Void Charge Slam!
     if (this.chargeWindup > 0) {
       this.chargeWindup -= dt;
@@ -634,12 +839,23 @@ export class AlliedHeraldEntity implements CombatUnit {
           const slamDmg = tgt.kind === 'turret' ? 1250 : 880;
           ctx.dealDamage(this, tgt, slamDmg, 'true');
           this.hp = Math.max(0, this.hp - Math.round(this.maxHp * 0.38));
-          if (this.hp <= 0) this.alive = false;
+          if (this.driver?.hasClip('dash_hit')) {
+            this.driver.playClip('dash_hit', false, 1.0);
+            this.attackAnimTimer = Math.min(1.1, this.driver.getClipDuration('dash_hit'));
+          }
+          ctx.playMonsterSfx('herald', 'hit', tgt.position);
+          if (this.hp <= 0) {
+            this.alive = false;
+            ctx.playMonsterSfx('herald', 'death', this.position);
+            if (this.driver?.hasClip('death')) {
+              this.driver.playClip('death', false, 1.0);
+              this.dyingTimer = Math.min(2.0, Math.max(1.3, this.driver.getClipDuration('death')));
+            }
+          }
           if (ctx.isNearCamera(this.position, 42)) {
             ctx.vfx.spawnRing(tgt.position, 0.9, 6.8, 0xc084fc, 0.68, './assets/vfx/indicators/baron_spawn_wave.webp');
             ctx.vfx.spawnBurst(tgt.position, 0xa855f7, 26, 9.5, './assets/vfx/common/spark.webp');
             ctx.vfx.spawnPopup(tgt.position, `-${slamDmg} 先锋撞击!`, 'true', true);
-            ctx.playSfx('turret_destroy', undefined, tgt.position);
           }
           ctx.announce(`${this.team === 'blue' ? '我方' : '敌方'}峡谷先锋冲锋撞击防御塔，造成 ${slamDmg} 点真实拆塔伤害！`, this.team === 'blue' ? 'blue' : 'red');
           this.attackCooldown = 2.0;
@@ -650,15 +866,23 @@ export class AlliedHeraldEntity implements CombatUnit {
       // Initiate iconic Void Charge windup!
       this.chargeWindup = 1.05;
       this.chargingTargetUid = bestStruct.uid;
+      if (this.driver?.hasClip('dash_windup')) {
+        this.driver.playClip('dash_windup', false, 1.0);
+      }
+      ctx.playMonsterSfx('herald', 'charge', this.position);
       if (ctx.isNearCamera(this.position, 38)) {
         ctx.vfx.spawnRing(this.position, 0.5, 4.2, 0xc084fc, 0.95, './assets/vfx/indicators/baron_spawn_wave.webp');
         ctx.vfx.spawnPopup(this.position, '先锋冲锋蓄力!', 'status');
-        ctx.playSfx('baron_roar', undefined, this.position);
       }
     } else if (nearEnemy && this.attackCooldown <= 0) {
       // Swipe nearby minions cleanly
       this.attackCooldown = 1.35;
       ctx.dealDamage(this, nearEnemy, 125, 'physical');
+      ctx.playMonsterSfx('herald', 'attack', this.position);
+      if (this.driver?.hasClip('attack1')) {
+        this.driver.playClip('attack1', false, 1.1);
+        this.attackAnimTimer = 0.72;
+      }
       if (ctx.isNearCamera(this.position, 34)) {
         ctx.vfx.spawnSlashArc(this.position, Math.sin(this.facingYaw), Math.cos(this.facingYaw), 2.8, 0xc084fc, 0.28);
       }
@@ -672,19 +896,32 @@ export class AlliedHeraldEntity implements CombatUnit {
       this.position.z += (dz / d) * Math.min(d, speed * dt);
       clampToRiftArena(this.position, this.radius);
       this.facingYaw = Math.atan2(dx, dz);
+      isMoving = true;
     }
 
     const nearCam = ctx.isNearCamera(this.position, 38);
-    this.root.visible = this.alive && nearCam;
+    this.root.visible = (this.alive || this.dyingTimer > 0) && nearCam;
     if (this.root.visible) {
       this.root.position.copy(this.position);
       this.root.rotation.y = this.facingYaw;
-      this.bodyPivot.position.y = Math.abs(Math.sin(this.animPhase)) * (this.chargeWindup > 0 ? 0.24 : 0.12);
-      this.bodyPivot.rotation.x = this.chargeWindup > 0 ? -0.22 : 0.06;
+      if (this.driver) {
+        if (this.alive && this.chargeWindup <= 0 && this.spawnAnimTimer <= 0 && this.attackAnimTimer <= 0) {
+          if (isMoving && this.driver.hasClip('run')) this.driver.playClip('run', true, 1.1);
+          else if (this.driver.hasClip('idle_aggro')) this.driver.playClip('idle_aggro', true, 1.0);
+          else if (this.driver.hasClip('idle')) this.driver.playClip('idle', true, 1.0);
+        }
+        this.driver.update(dt);
+        this.bodyPivot.position.set(0, 0, 0);
+        this.bodyPivot.rotation.set(0, 0, 0);
+      } else {
+        this.bodyPivot.position.y = Math.abs(Math.sin(this.animPhase)) * (this.chargeWindup > 0 ? 0.24 : 0.12);
+        this.bodyPivot.rotation.x = this.chargeWindup > 0 ? -0.22 : 0.06;
+      }
     }
   }
 
   public dispose(): void {
+    this.driver?.dispose();
     disposeObject3D(this.root);
   }
 }
@@ -773,8 +1010,8 @@ export class JungleManager {
     if (ctx.isNearCamera(spawnPos, 42)) {
       ctx.vfx.spawnRing(spawnPos, 0.7, 5.8, 0xc084fc, 0.72, './assets/vfx/indicators/baron_spawn_wave.webp');
       ctx.vfx.spawnBurst(spawnPos, 0xa855f7, 24, 8.2, './assets/vfx/common/spark.webp');
-      ctx.playSfx('baron_roar', undefined, spawnPos);
     }
+    ctx.playMonsterSfx('herald', 'spawn', spawnPos);
     ctx.announce(`${owner.team === 'blue' ? '我方' : '敌方'}召唤了峡谷先锋！先锋正朝敌方防御塔发起冲锋`, owner.team === 'blue' ? 'blue' : 'red');
     return herald;
   }
