@@ -119,27 +119,57 @@ function defaultProfile(): PlayerProfile {
 const TAB_ID_SESSION_KEY = 'lolmm_tab_client_id_v2';
 const ACTIVE_PRIMARY_KEY = 'lolmm_primary_tab_hb_v2';
 
+let primaryHeartbeatStarted = false;
+let persistedBaseClientId: string | null = null;
+
+function startPrimaryTabHeartbeat(): void {
+  if (primaryHeartbeatStarted) return;
+  primaryHeartbeatStarted = true;
+  try {
+    window.localStorage.setItem(ACTIVE_PRIMARY_KEY, String(Date.now()));
+    window.setInterval(() => {
+      try {
+        window.localStorage.setItem(ACTIVE_PRIMARY_KEY, String(Date.now()));
+      } catch {}
+    }, 2500);
+    window.addEventListener('pagehide', () => {
+      try {
+        window.localStorage.removeItem(ACTIVE_PRIMARY_KEY);
+      } catch {}
+    });
+  } catch {
+    // ignore private storage restrictions
+  }
+}
+
 function resolveTabClientId(persistedId: string): string {
+  persistedBaseClientId = persistedId;
   try {
     const existing = window.sessionStorage.getItem(TAB_ID_SESSION_KEY);
-    if (existing && existing.length >= 6) return existing;
     const rawHb = window.localStorage.getItem(ACTIVE_PRIMARY_KEY);
     const hb = rawHb ? Number(rawHb) : 0;
     const anotherTabActive = Number.isFinite(hb) && Date.now() - hb < 8000;
+
+    if (existing && existing.length >= 6) {
+      // BUG-7 FIX: When the primary tab refreshes (F5 / Page.reload) or clears localStorage,
+      // pagehide/clear removes ACTIVE_PRIMARY_KEY while sessionStorage preserves `existing`.
+      // Re-arm the heartbeat whenever no other tab holds it so any second tab reliably gets its own peerId.
+      if (!anotherTabActive) {
+        startPrimaryTabHeartbeat();
+      } else if (existing === persistedId && !primaryHeartbeatStarted) {
+        // Another live tab already owns `persistedId` (e.g. Chrome "Duplicate Tab" cloned sessionStorage)
+        // -> mint a fresh peerId for this tab to prevent WebRTC signaling self-drop!
+        const fresh = generateClientId();
+        window.sessionStorage.setItem(TAB_ID_SESSION_KEY, fresh);
+        return fresh;
+      }
+      return existing;
+    }
+
     const chosen = anotherTabActive ? generateClientId() : persistedId;
     window.sessionStorage.setItem(TAB_ID_SESSION_KEY, chosen);
     if (!anotherTabActive) {
-      window.localStorage.setItem(ACTIVE_PRIMARY_KEY, String(Date.now()));
-      window.setInterval(() => {
-        try {
-          window.localStorage.setItem(ACTIVE_PRIMARY_KEY, String(Date.now()));
-        } catch {}
-      }, 3000);
-      window.addEventListener('pagehide', () => {
-        try {
-          window.localStorage.removeItem(ACTIVE_PRIMARY_KEY);
-        } catch {}
-      });
+      startPrimaryTabHeartbeat();
     }
     return chosen;
   } catch {
@@ -202,7 +232,12 @@ export function loadPlayerProfile(): PlayerProfile {
 export function savePlayerProfile(profile: PlayerProfile): void {
   cachedProfile = profile;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+    // Keep the persisted primary clientId stable in localStorage so secondary tabs never clobber it
+    const toPersist: PlayerProfile =
+      persistedBaseClientId && profile.clientId !== persistedBaseClientId
+        ? { ...profile, clientId: persistedBaseClientId }
+        : profile;
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(toPersist));
   } catch {
     // Ignore private mode quota errors
   }

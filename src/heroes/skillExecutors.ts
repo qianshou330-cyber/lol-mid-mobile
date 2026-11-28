@@ -1490,31 +1490,44 @@ function execLux(
       ctx.playSfx('skill_laser');
       const range = 28.0;
       const startPos = hero.position.clone();
+      const beamDirX = dir.x;
+      const beamDirZ = dir.z;
       // Crisp 0.65s red telegraph beam + ground charge circle before firing Final Spark
-      ctx.vfx.spawnBeam(startPos, dir.x, dir.z, range, 0.4, 0xef4444, 0.65, './assets/vfx/lux/r_core.webp');
+      ctx.vfx.spawnBeam(startPos, beamDirX, beamDirZ, range, 0.4, 0xef4444, 0.65, './assets/vfx/lux/r_core.webp');
       ctx.vfx.spawnGroundDecal(startPos, 2.4, 0xfef08a, 0.65, './assets/vfx/lux/r_rainbow.webp', { spinSpeed: 3.5 });
 
       const dmg = 295 + ap * 1.15 + (hero.skillRanks.R - 1) * 120;
-      window.setTimeout(() => {
-        if (!hero.alive) return;
-        ctx.playSfx('skill_ult');
-        ctx.vfx.spawnBeam(startPos, dir.x, dir.z, range, 2.8, 0xfef08a, 0.52, './assets/vfx/lux/r_beam.webp');
-        const endX = startPos.x + dir.x * range;
-        const endZ = startPos.z + dir.z * range;
-        for (const u of ctx.getEnemyUnits(hero.team)) {
-          if (!u.alive || isStructureKind(u.kind)) continue;
-          const d = pointToSegmentDist(u.position.x, u.position.z, startPos.x, startPos.z, endX, endZ);
-          if (d <= u.radius + 1.35) {
-            let total = dmg;
-            if (u.marks.lux_passive?.sourceId === hero.uid) {
-              delete u.marks.lux_passive;
-              total += 55 + ap * 0.35;
+      // BUG-9 FIX: Use deterministic simulation channel instead of raw window.setTimeout
+      // so Final Spark never fires on a disposed match/scene and always syncs with game ticks!
+      ctx.startChannel({
+        owner: hero,
+        tag: 'lux_r_final_spark',
+        duration: 0.65,
+        tickInterval: 0.65,
+        allowMove: false,
+        uninterruptible: true,
+        onTick: () => {},
+        onEnd: (completed, c) => {
+          if (!completed || !hero.alive) return;
+          c.playSfx('skill_ult');
+          c.vfx.spawnBeam(startPos, beamDirX, beamDirZ, range, 2.8, 0xfef08a, 0.52, './assets/vfx/lux/r_beam.webp');
+          const endX = startPos.x + beamDirX * range;
+          const endZ = startPos.z + beamDirZ * range;
+          for (const u of c.getEnemyUnits(hero.team)) {
+            if (!u.alive || isStructureKind(u.kind)) continue;
+            const d = pointToSegmentDist(u.position.x, u.position.z, startPos.x, startPos.z, endX, endZ);
+            if (d <= u.radius + 1.35) {
+              let total = dmg;
+              if (u.marks.lux_passive?.sourceId === hero.uid) {
+                delete u.marks.lux_passive;
+                total += 55 + ap * 0.35;
+              }
+              c.dealDamage(hero, u, total, 'magic', { skillTag: 'lux_r' });
+              c.vfx.spawnBurst(u.position, 0xfef08a, 14, 7, './assets/vfx/lux/e_flare.webp');
             }
-            ctx.dealDamage(hero, u, total, 'magic', { skillTag: 'lux_r' });
-            ctx.vfx.spawnBurst(u.position, 0xfef08a, 14, 7, './assets/vfx/lux/e_flare.webp');
           }
-        }
-      }, 650);
+        },
+      });
       return true;
     }
   }

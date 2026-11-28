@@ -5630,17 +5630,17 @@ body {
 .eog-banner-wrap {
   position: relative;
   width: min(320px, 82vw);
-  height: 132px;
-  margin: -18px auto 2px;
+  height: 124px;
+  margin: 14px auto 4px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .eog-helmet-crest {
   position: absolute;
-  top: -12px;
-  width: 34px;
-  height: 34px;
+  top: -6px;
+  width: 32px;
+  height: 32px;
   object-fit: contain;
   z-index: 3;
   filter: drop-shadow(0 2px 8px rgba(250, 204, 21, 0.65));
@@ -6630,8 +6630,8 @@ body {
     gap: 6px !important;
   }
   .eog-banner-wrap {
-    height: 104px !important;
-    margin: -8px auto 0 !important;
+    height: 100px !important;
+    margin: 8px auto 2px !important;
   }
   .or-body {
     grid-template-columns: minmax(0, 1.7fr) minmax(150px, 0.85fr);
@@ -14120,6 +14120,47 @@ body.cinematic-nexus #joystick-layer {
   text-shadow: 0 0 8px rgba(250, 204, 21, 0.45);
 }
 
+/* v2.6.1: Crisp transparent cutout Yellow Essence PNG icon (zero box / zero black edge) */
+.wr-ye-ico {
+  width: 22px;
+  height: 22px;
+  object-fit: contain !important;
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.55));
+  pointer-events: none;
+}
+.wr-ye-ico.wr-ye-ico-sm {
+  width: 14px !important;
+  height: 14px !important;
+  margin-right: 1px;
+  filter: drop-shadow(0 0 2px rgba(251, 191, 36, 0.45));
+}
+.wr-ye-ico.wr-ye-ico-promo {
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(0 2px 7px rgba(251, 191, 36, 0.65));
+}
+.wr-cdk-balance-left .wr-ye-ico {
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.7));
+}
+.wr-store-lock-badge,
+.wr-store-buy-btn,
+.wr-skin-buy-btn,
+.wr-skin-lock-tag,
+.wr-cdk-amt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
 .wr-modal-header-right {
   display: inline-flex;
   align-items: center;
@@ -14292,7 +14333,7 @@ body.cinematic-nexus #joystick-layer {
   background: #081220;
   overflow: hidden;
 }
-.wr-store-skin-media img {
+.wr-store-skin-media > img {
   width: 100%;
   height: 100%;
   object-fit: cover;

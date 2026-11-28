@@ -980,17 +980,20 @@ function createMaskedRiverShaderMaterial(
 function createBaseEnergyGateVisual(
   team: 'blue' | 'red',
   gateIndex: number,
+  gateSpan: number,
   isInline: boolean,
   animatedShaders: THREE.ShaderMaterial[],
 ): THREE.Group {
   const g = new THREE.Group();
   const isBlue = team === 'blue';
-  const span = 6.4;
+  const span = Math.max(4.2, Math.min(6.4, gateSpan));
 
   // 1. Official Riot 3D BaseDoor Stone Rune Sconces (basedoor_order.glb / basedoor_chaos.glb)
+  // Raw model sconces sit at X = +-3.4u (inner aperture ~4.85u); scale X cleanly to hug the exact 3D wall jambs!
   const officialDoor = worldModelBank.createBaseDoorVisual(team);
   if (officialDoor) {
     officialDoor.position.set(0, 0.02, 0);
+    officialDoor.scale.set(span / 4.85, 1.0, 1.0);
     g.add(officialDoor);
   }
 
@@ -1063,7 +1066,7 @@ function createBaseEnergyGateVisual(
   });
   animatedShaders.push(barrierMat);
 
-  const curtain = new THREE.Mesh(new THREE.PlaneGeometry(span - 0.55, 2.55), barrierMat);
+  const curtain = new THREE.Mesh(new THREE.PlaneGeometry(span + 0.25, 2.55), barrierMat);
   curtain.position.set(0, 1.32, 0);
   g.add(curtain);
 
@@ -1075,7 +1078,7 @@ function createBaseEnergyGateVisual(
     : './assets/vfx/map/basedoor_chaos_arearing.webp';
   const floorTex = !isInline ? loadMapTex(floorTexPath) : undefined;
   const floorDecal = new THREE.Mesh(
-    new THREE.PlaneGeometry(span + 0.6, isBlue ? 3.2 : 1.85),
+    new THREE.PlaneGeometry(span + 0.55, isBlue ? 2.85 : 1.75),
     new THREE.MeshBasicMaterial({
       color: isBlue ? 0x9be7ff : 0xff7b89,
       map: floorTex,
@@ -1998,7 +2001,7 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
 
   // 4. All 4 Official Riot 3D Summoner's Rift Base Energy Gates (2 Blue Order + 2 Red Chaos)
   RIFT_BASE_GATE_SPOTS.forEach((gate, gateIdx) => {
-    const gateMesh = createBaseEnergyGateVisual(gate.team, gateIdx, isInline, animatedShaders);
+    const gateMesh = createBaseEnergyGateVisual(gate.team, gateIdx, gate.span, isInline, animatedShaders);
     gateMesh.position.set(gate.pos.x, 0, gate.pos.z);
     gateMesh.rotation.y = gate.yaw;
     group.add(gateMesh);

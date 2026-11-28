@@ -148,6 +148,11 @@ export function execFiora(
     case 'W': {
       hero.cooldowns.W = hero.getSkillCooldown('W');
       hero.facingYaw = Math.atan2(dir.x, dir.z);
+      hero.moveInputX = 0;
+      hero.moveInputZ = 0;
+      // BUG-10 FIX: Persist locked cast aim vector so the 0.75s Riposte thrust always matches the beam telegraph!
+      hero.setCounter('fiora_w_dx', dir.x);
+      hero.setCounter('fiora_w_dz', dir.z);
       hero.addStatus({ id: 'fiora_w_parry', type: 'parry', duration: 0.75, value: 1 });
       hero.setBuff('fiora_w_active', 0.75);
       hero.setBuff('fiora_parried', 0);

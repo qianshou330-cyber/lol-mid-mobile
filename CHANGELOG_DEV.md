@@ -6,6 +6,75 @@
 
 ---
 
+## [v2.6.1] - 2026-11-28
+**主题：黄色精粹透明自动抠图图标零黑边全端替换 + 主基地 4 座野区能量门 1:1 精确墙柱坐标校准 + 全流程端到端模拟自查（发现并根治 11 项实战 Bug、全 35 英雄 × 175 技能命中 100% 验收、2 端 WebRTC P2P 好友开黑实测）**
+
+### 1. Yellow Essence (`黄色精粹`) Auto-Cutout Transparent Icon Pipeline (Zero Black Edge)
+- **`scripts/sync-v261-yellow-essence-icon.py` [NEW] & `public/assets/ui/lobby/yellow_essence.png` [NEW]**：
+  - 从玩家提供原图执行自动背景剥离与边缘反污染（HSV 暖金/琥珀色度权重 + 多连通分量保留主晶石与 4 枚环绕碎晶 + 2px 外沿暗色毛边清除 + 紧贴包围盒 `bbox=(89,17,221,219)` 等比缩放居中），导出 `128×128 RGBA` 透明 PNG（`10,372 bytes`，像素审计 `dark_fringe_px === 0`、`border_opaque_px === 0`）；
+- **`src/ui/HeroSelectUI.ts` & `src/config/skinEconomy.ts` & `src/styles/main.css`**：
+  - 大厅顶栏余额、右侧 `精粹CDK` 快捷入口、黄色精粹 CDK 兑换中心、皮肤商城全卡片价签、英雄图鉴与选人界面皮肤胶囊全面切换为 `yellow_essence.png` 透明抠图图标（`.wr-ye-ico` / `.wr-ye-ico-sm` / `.wr-ye-ico-promo`），统一玩家可见货币命名为 **「黄色精粹」**，同时完整兼容本地存档 `yellowDiamonds` 字段与全部既有首发/签名 CDK；
+  - 修复 `.wr-store-skin-media img` 后代选择器误命中锁标内 `14×14` 图标将其撑满卡片的 CSS 优先级冲突（改为直系子选择器 `.wr-store-skin-media > img` 并锁定 `.wr-ye-ico.wr-ye-ico-sm` 尺寸）；
+- **`public/assets/local-manifest.json` (`v2.6.1`, `1,416` 资产) & `public/sw.js` (`rift-moba-assets-v19`)**。
+
+### 2. Exact 1:1 Base Energy Gate Coordinates (Zero Shift, Zero Chewed Wall, Zero Rotation Inversion)
+- **`scripts/sync-v260-clean-navgrid.py` & `src/config/riftNavData.ts`**：
+  - 基于未雕刻的 `320×320`（`0.5u` 精度）官方 3D `sr_official_mapgeo.glb` 原始基地城墙柱脚实测 4 座主基地野区出入口精确几何中点、倾角与净宽：
+    - `blue_gate_top`: `u: 0.1641, v: 0.6734, yaw: 3.1416, span: 5.00`
+    - `blue_gate_bot`: `u: 0.3109, v: 0.8187, yaw: 1.7895, span: 4.61`
+    - `red_gate_top`: `u: 0.6813, v: 0.1562, yaw: -1.4601, span: 4.53`
+    - `red_gate_bot`: `u: 0.8281, v: 0.2969, yaw: -0.1107, span: 4.53`
+  - 移除此前会啃穿红方下路基地石墙的圆形 `carve_super_disk(x, z, 3.0)`，替换为严格沿门法线与净宽定向雕刻的 `carve_gate_corridor(g)`；修正 Three.js Y 轴逆旋转符号（`lx = dx*cy - dz*sy; lz = dx*sy + dz*cy`），加入 4 门墙柱锚定自检断言，重新生成 `riftNavData.ts`（`18,461` 可通行格、`1` 个全连通可行走区域、`0` 浮空空气墙、`18` 蓝门格 / `16` 红门格、最小野怪营地 SDF `1.50`）；
+- **`src/config/riftMap.ts` & `src/assets/BattlefieldMapBuilder.ts`**：
+  - `RiftBaseGateSpec` 新增 `span` 实测门宽字段，`createBaseEnergyGateVisual()` 按 `span / 4.85` 精确贴合官方 3D `baseDoor` 石门、光幕与地面法阵，零移位零穿模。
+
+### 3. 全流程端到端模拟自查：发现并根治的 11 项实战 Bug（问题 · 根因 · 修复 · 决策理由）
+| 编号 | 暴露问题 | 根因分析 | 解决方案（涉及文件） | 为什么要这么解决 |
+| :--- | :--- | :--- | :--- | :--- |
+| **BUG-1** | 4 座主基地野区能量门整体偏入基地内院 `3.5u~6.2u`，红方下门石墙被挖缺，门碰撞角与 3D 渲染反向 | 旧门坐标系靠估算、圆形 `carve_super_disk` 半径 `3.0u` 啃穿相邻石墙，且 Python 脚本使用反转的 `cos(-yaw)/sin(-yaw)` | 从 `320×320` 原始 3D 城墙柱脚实测 4 门精确坐标/倾角/净宽；改为定向矩形 `carve_gate_corridor` 并修正旋转符号（`sync-v260-clean-navgrid.py`、`riftNavData.ts`、`riftMap.ts`、`BattlefieldMapBuilder.ts`） | 必须让 3D 墙柱、能量光幕与 NavGrid 碰撞门格源自同一份实测真值，才能彻底杜绝“视觉门与空气门错位” |
+| **BUG-2** | 敌方英雄贴敌方能量门会被径向推入侧面墙角卡死；且从兵线绕进敌方基地后可反向“瞬移穿门逃出” | `clampToRiftNavGrid()` 以泉水点 `(-80, +80)` 径向推斥而非沿门法线推斥，且未区分内外侧符号与英雄半径 | 预计算 `PRECOMPUTED_GATES`，转换到门局部 `(lx, lz)` 保留 `sideSign = lz >= 0 ? 1 : -1` 沿法线精准双向阻挡并复核 SDF（`src/config/riftNavGrid.ts`） | 沿门局部法线推回且保持所在侧符号，既能实现英雄联盟官方“友军自由进出、敌军内外双向皆禁”规则，又绝不会把角色挤进两侧墙柱卡死 |
+| **BUG-3** | 右键点地板、普攻自动贴步、联机远程点击移动与提伯斯召唤物可绕过敌方基地能量门 | `GameWorld.ts`（3 处）与 `BattlefieldManager.ts`（`SummonEntity`）调用 `clampToArena()` 时遗漏 `team` 参数 | 全部补传 `hero.team` / `this.team`（`src/gameplay/GameWorld.ts`、`src/gameplay/BattlefieldManager.ts`） | 碰撞边界函数只有拿到阵营信息才能触发能量门单向通行校验，统一补全所有移动入口可消除一切偷门漏洞 |
+| **BUG-4** | 桌面端快捷施法无光标点时盲朝面朝方向放空；手动拖拽/鼠标指向特定敌人时仍误锁自动索敌的最近目标 | `handleDesktopSkillCast()` 在 `worldPoint === null` 时未回退到 `smartTarget`；`resolveAimTarget()` 忽略手动瞄准落点附近单位 | 新增 `findUnitNearPoint()` 并在手动拖拽/鼠标指向时优先锁定落点附近敌人，无光标点时回退智能目标（`src/gameplay/GameWorld.ts`） | 团战中玩家刻意拖动技能切后排时必须尊重瞄准落点，否则会频发“明明指着残血 ADC 却打在脚边前排坦克身上”的致命手操失误 |
+| **BUG-5** | 联机自定义 5v5 红方好友可隔草丛/战争迷雾锁敌；且英雄被击飞或开启中娅金身期间仍能普攻 | `findSmartTarget()` 仅对 `localTeam` 校验 `fogHidden`；`triggerPlayerAutoAttack` / `executeHeroAutoAttack` 仅判断 `isStunned()` | 索敌统一改用蓝红双向对称 `isUnitVisibleToTeam(u, hero.team)`，同时在 `updateFogAndVision()` 零帧同步 `inBrushIndex`；普攻补齐 `!hero.isAirborne() && !hero.isInStasis()`（`src/gameplay/GameWorld.ts`） | 联机对战必须对蓝红双阵营执行完全对称的视野与控制法则，否则红方好友将获得“透视草丛”优势，击飞/金身期间偷 A 也会破坏竞技公平 |
+| **BUG-6** | 好友联机房真人退房转 AI 后仍残留真人皮肤；选人界面切换英雄未带 `skinId` 时串用上一位英雄的皮肤 ID | `HostRoomAuthority.ts` `resetSeatToBot()` 漏置 `skinId = 'classic'`；`update_pick` 切英雄时未重置默认皮肤 | 退房转人机强制归零 `seat.skinId = 'classic'`，切换新英雄且未传 `skinId` 时自动重置 `'classic'`（`src/net/HostRoomAuthority.ts`） | 防止跨英雄无效皮肤 ID 导致 3D 模型或原画回退异常，并守住“全人机默认经典皮肤”约定 |
+| **BUG-7** | 同浏览器刷新主标签页后开第二页或复制标签页加入 6 位 P2P 好友房，提示“未找到房间” | `playerProfile.ts` `resolveTabClientId()` 在主标签页刷新触发 `pagehide` 清除 `ACTIVE_PRIMARY_KEY` 后，因命中 `sessionStorage` 缓存提前 return 未重启心跳，导致第二页撞用同一 `clientId` 被 `MqttWssSignal` 当自发消息静默丢弃 | 只要无其他活跃标签页持有主心跳即重新拉起心跳；若检测到撞 ID（含 Chrome 复制标签页）自动铸造独立 `peerId`，并保护 `localStorage` 原主 ID 不被副页覆盖（`src/config/playerProfile.ts`） | 玩家常在同一浏览器双开标签页测试开黑房或分享链接，确保任意刷新/双开/复制标签页均拥有独立 P2P 身份才能让 6 位房号秒连不翻车 |
+| **BUG-8** | 皮肤商城卡片右下角锁标内的 `14×14` 黄色精粹图标被撑大至占满整张皮肤卡面 | `.wr-store-skin-media img` 后代选择器优先级高于 `.wr-ye-ico-sm`，将锁标内 `<img>` 强制拉伸为 `width: 100%; height: 100%` | 改为直系子选择器 `.wr-store-skin-media > img` 并为 `.wr-ye-ico.wr-ye-ico-sm` 锁定 `14px × 14px` 与 `object-fit: contain`（`src/styles/main.css`） | 精确限定卡片封面图选择器并提升小图标自身隔离度，彻底杜绝后续任意容器内嵌图标被外层封面规则污染 |
+| **BUG-9** | 拉克丝 R「终极闪光」是全 35 英雄中唯一使用原生 `window.setTimeout(..., 650)` 的技能，脱离游戏仿真时钟且退局/重开后仍可能误触发 | 延迟伤害回调挂在浏览器宏任务队列上，不受暂停、步进仿真与 `cleanupMatch()` 管控 | 改为 `ctx.startChannel` 不可打断确定性蓄力通道（`duration: 0.65`, `uninterruptible: true`, `allowMove: false`）（`src/heroes/skillExecutors.ts`） | 所有技能计时必须由 `GameWorld` 统一驱动与销毁，既彻底消除退局/换局后的悬空回调崩溃风险，又保证大招命中时机帧级确定 |
+| **BUG-10** | 菲奥娜 W「劳伦特心眼刀」在 `0.75s` 招架结束时的反刺方向可能偏离施法瞬间画出的蓝色激光预告 | `HeroEntity.ts` 在 `fiora_w_active` 结束时读取实时的 `this.facingYaw`，若招架期间玩家输入移动或自动转向即导致反刺判定打偏 | 施法瞬间写入锁定向量 `fiora_w_dx / fiora_w_dz` 并清零当前移动输入，结束反刺严格沿锁定向量判定（`src/heroes/executors/topExecutors.ts`、`src/gameplay/HeroEntity.ts`） | 招架反刺属于高风险高回报关键技能，伤害判定必须与玩家看到的视觉激光 1:1 重合才符合动作游戏“所见即所中”原则 |
+| **BUG-11** | 对局结算弹窗顶部「全员数据·MVP (10人)」按钮被下方 `VICTORY` 徽章金冠轻微遮挡 | `.eog-banner-wrap` 使用了 `-18px` 负上边距叠加 `.eog-helmet-crest` `-12px` 负顶距 | 将 `.eog-banner-wrap` 调整为正间距 `14px auto 4px`（紧凑横屏 `8px auto 2px`）并微调徽章顶距 `-6px`（`src/styles/main.css`） | 在不挤压 10 人数据表与按钮空间的前提下留出清晰层次呼吸感，确保桌面端与手机横屏结算页零遮挡 |
+
+### 4. End-to-End Automated Playthrough Audit (`verify_v261_full_playthrough_audit.mjs`)
+- **Build & Static Audit**：`tsc --noEmit && vite build` 零错误；`DIST_ABS_ASSET_LEAKS: 0`；
+- **6 大流程全量 CDP 验收 100% PASS（`0` HTTP Error、`0` Console Error）**：
+  1. **黄色精粹透明抠图 + CDK + 商城**：大厅 2 处、CDK 弹窗 3 处、皮肤商城 39 处 `img.wr-ye-ico` 全数加载 `128×128 RGBA` 透明底，`maxSmW: 14, maxSmH: 14`，CLI 现铸签名码与新手码连兑至 `576` 精粹并成功解锁 3D 史诗皮肤；
+  2. **2 端真实 WebRTC P2P 好友开黑**：桌面端房主（`1280×720`）创建 6 位房号 + 刷新后与手机端好友（`852×393`）自动隔离独立 `peerId`，通过 WebRTC `p2p_direct` 直连进房、联机选人切换英雄自动重置经典皮肤、全人机经典皮肤、双端 12.1s 同步载入 5v5 峡谷并实时同步移动端红方镜像操作与位移；
+  3. **主基地 4 座野区能量门 12/12 双向校验**：蓝上/蓝下/红上/红下 4 门「友军自由进出 + 敌军外侧阻挡 + 敌军内侧阻挡」12 项全过，3D 近景实拍门柱完全严丝合缝；
+  4. **全图 16 段跨区 A\* 无空气墙实走**：覆盖蓝红全野区 6 营地、大小龙坑、河道、上中下三路及双基地，16/16 长距离实走零卡墙；
+  5. **全 35 英雄 × 5 战斗动作（普攻 + Q/W/E/R）= 175/175 实机命中审计**：含拉克丝 R、拉克丝 E2 引爆、锐雯 R2 疾风斩、菲奥娜 W 反刺、菲兹 R 巨鲨与亚索 R 击飞大招全数命中生效，`0` 失败、`0` NaN；
+  6. **完整单局生命周期 + BUG-4/5 实战回归**：泉水买/卖装备、手动瞄准切目标、击飞/金身禁普攻、蓝红双向草丛隐身、按正统防偷家顺序击破中路 T1→T2→T3→水晶→双门牙塔→主水晶核爆并进入零遮挡 `VICTORY` 结算面板。
+
+| 大厅首页黄色精粹抠图实拍：顶栏余额与右侧「精粹CDK」零黑边零方框 | 黄色精粹 CDK 兑换中心：新手码 + 服主签名码实时到账与明细记录 |
+| :---: | :---: |
+| ![大厅首页黄色精粹零黑边实拍](./docs/releases/v2.6.1/01_lobby_home_yellow_essence.jpg) | ![黄色精粹CDK兑换中心实拍](./docs/releases/v2.6.1/02_cdk_modal_yellow_essence.jpg) |
+
+| 黄色精粹皮肤商城：全 39 处 `14px` 精粹图标清晰无溢出、史诗皮肤解锁同步 | 2 端好友 WebRTC P2P 联机选人：6 位房号秒连、源计划亚索锁定待好友 |
+| :---: | :---: |
+| ![黄色精粹皮肤商城实拍](./docs/releases/v2.6.1/03_store_yellow_essence.jpg) | ![2端P2P好友联机选人实拍](./docs/releases/v2.6.1/04_p2p_friends_room_draft.jpg) |
+
+| 手机横屏 852×393 红方好友 P2P 镜像实战：劫出泉水实时直连同步 | 蓝方主基地野区能量门 3D 实拍：石门与能量光幕 1:1 居中紧贴两侧石柱 |
+| :---: | :---: |
+| ![手机端红方好友P2P同步实战](./docs/releases/v2.6.1/05_p2p_friends_mobile_ingame.jpg) | ![蓝方基地野区能量门精确对齐3D实拍](./docs/releases/v2.6.1/06_blue_base_gate_exact_3d.jpg) |
+
+| 红方主基地野区能量门 3D 实拍：敌方亚索被精准阻挡在红门光幕外沿 | 完整单局胜利结算实拍：防偷家链推水晶核爆胜利、徽章与页签零重叠 |
+| :---: | :---: |
+| ![红方基地野区能量门精确对齐3D实拍](./docs/releases/v2.6.1/07_red_base_gate_exact_3d.jpg) | ![完整单局胜利结算弹窗实拍](./docs/releases/v2.6.1/08_match_end_victory_lifecycle.jpg) |
+
+| 技术对比（NavGrid 修复前 vs 修复后）：4 座基地能量门彻底对齐石墙豁口、红下石墙零啃缺 |  |
+| :---: | :---: |
+| ![4座基地能量门NavGrid修复前后技术对比](./docs/releases/v2.6.1/09_dev_base_gates_before_after.jpg) |  |
+
+---
+
 ## [v2.6.0] - 2026-11-28
 **主题：全图空气墙清零与 3D 真岩壁 NavGrid 重构 + 双端 AI A\* 防卡墙与 4 态“兵进塔再拆塔”状态机 + 默认原始经典皮肤 & 黄钻皮肤商城与离线签名 CDK 兑换体系 + 稳 60fps+ 全链路性能优化 + 手机多指虚拟摇杆永不消失根治 & ModelViewer.lol 资产管线评估**
 

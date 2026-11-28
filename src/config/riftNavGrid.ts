@@ -8,6 +8,7 @@ import {
   NAV_FLAG_GATE_RED,
   NAV_FLAG_RIVER,
   NAV_FLAG_WALL,
+  RIFT_BASE_GATES,
   RIFT_NAV_FLAGS_ZLIB_B64,
   RIFT_NAV_SDF_ZLIB_B64,
   RIFT_NAV_SIZE,
@@ -109,19 +110,44 @@ export function sampleRiftSdfGradient(x: number, z: number, out: { x: number; z:
   }
 }
 
+/** Precomputed world-space Base Energy Gate geometry for exact perpendicular enemy blocking */
+const PRECOMPUTED_GATES = RIFT_BASE_GATES.map((g) => ({
+  team: g.team,
+  x: (g.u - 0.5) * WORLD_SIZE,
+  z: (g.v - 0.5) * WORLD_SIZE,
+  cy: Math.cos(g.yaw),
+  sy: Math.sin(g.yaw),
+  halfSpan: g.span * 0.5 + 0.55,
+  halfDepth: 0.95,
+}));
+
 /** Returns true if an enemy team is blocked by the opposite team's Base Energy Gate at (x, z) */
-export function isBlockedByEnemyGate(x: number, z: number, team?: Team): boolean {
+export function isBlockedByEnemyGate(x: number, z: number, team?: Team, radius = 0): boolean {
   if (!team) return false;
   const fl = getNavFlagsAtWorld(x, z);
   if (team === 'red' && (fl & NAV_FLAG_GATE_BLUE) !== 0) return true;
   if (team === 'blue' && (fl & NAV_FLAG_GATE_RED) !== 0) return true;
+  if (radius > 0) {
+    for (let i = 0; i < PRECOMPUTED_GATES.length; i++) {
+      const g = PRECOMPUTED_GATES[i];
+      if (g.team === team) continue;
+      const dx = x - g.x;
+      const dz = z - g.z;
+      if (dx * dx + dz * dz > 28) continue;
+      const lx = dx * g.cy - dz * g.sy;
+      const lz = dx * g.sy + dz * g.cy;
+      if (Math.abs(lx) <= g.halfSpan + radius * 0.65 && Math.abs(lz) <= g.halfDepth + radius) {
+        return true;
+      }
+    }
+  }
   return false;
 }
 
 export function isWalkableForTeam(x: number, z: number, team?: Team, radius = 0.5): boolean {
   if (Math.abs(x) > PLAYABLE_LIMIT - radius || Math.abs(z) > PLAYABLE_LIMIT - radius) return false;
   if (sampleRiftSdf(x, z) < radius * 0.72) return false;
-  if (isBlockedByEnemyGate(x, z, team)) return false;
+  if (isBlockedByEnemyGate(x, z, team, radius * 0.65)) return false;
   return true;
 }
 
@@ -156,21 +182,35 @@ export function clampToRiftNavGrid(
     pos.z += tmpGrad.z * push;
   }
 
-  // Enforce team-only Base Energy Gates (allies pass freely; enemies pushed cleanly outside!)
-  if (team && isBlockedByEnemyGate(pos.x, pos.z, team)) {
-    blockedByGate = true;
-    hitWall = true;
-    // Push enemy back outward away from the defended base corner (Blue: (-80,+80), Red: (+80,-80))
-    const baseCornerX = team === 'red' ? -HALF_WORLD : HALF_WORLD;
-    const baseCornerZ = team === 'red' ? HALF_WORLD : -HALF_WORLD;
-    const dx = pos.x - baseCornerX;
-    const dz = pos.z - baseCornerZ;
-    const len = Math.hypot(dx, dz) || 1;
-    const nx = dx / len;
-    const nz = dz / len;
-    for (let step = 0; step < 8 && isBlockedByEnemyGate(pos.x, pos.z, team); step++) {
-      pos.x += nx * 0.65;
-      pos.z += nz * 0.65;
+  // Enforce team-only Base Energy Gates (allies pass freely; enemies blocked cleanly along exact gate normal from BOTH sides!)
+  if (team) {
+    for (let i = 0; i < PRECOMPUTED_GATES.length; i++) {
+      const g = PRECOMPUTED_GATES[i];
+      if (g.team === team) continue;
+      const dx = pos.x - g.x;
+      const dz = pos.z - g.z;
+      if (dx * dx + dz * dz > 28) continue;
+      // Exact inverse of Three.js rotation.y = yaw: local +X along gate span, local +Z outward normal
+      const lx = dx * g.cy - dz * g.sy;
+      const lz = dx * g.sy + dz * g.cy;
+      const blockDepth = g.halfDepth + radius;
+      if (Math.abs(lx) <= g.halfSpan + radius * 0.55 && Math.abs(lz) < blockDepth) {
+        blockedByGate = true;
+        hitWall = true;
+        // Preserve whichever side of the gate the enemy approached from (never teleport an enemy through the gate!)
+        const sideSign = lz >= 0 ? 1 : -1;
+        const targetLz = sideSign * (blockDepth + 0.05);
+        // Inverse-rotate local (lx, targetLz) back to world: wx = lx*cy + lz*sy, wz = -lx*sy + lz*cy
+        pos.x = g.x + lx * g.cy + targetLz * g.sy;
+        pos.z = g.z - lx * g.sy + targetLz * g.cy;
+        // Re-verify SDF wall clearance after perpendicular gate pushback
+        const dAfter = sampleRiftSdf(pos.x, pos.z);
+        if (dAfter < minClear) {
+          sampleRiftSdfGradient(pos.x, pos.z, tmpGrad);
+          pos.x += tmpGrad.x * (minClear - dAfter + 0.04);
+          pos.z += tmpGrad.z * (minClear - dAfter + 0.04);
+        }
+      }
     }
   }
 

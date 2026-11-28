@@ -128,20 +128,17 @@ def main():
         )
     )
 
-    base_gates = []
-    for gm in re.finditer(
-        r"id:\s*'([^']+)'\s*,\s*team:\s*'(blue|red)'\s*,\s*u:\s*([0-9.]+)\s*,\s*v:\s*([0-9.]+)\s*,\s*yaw:\s*(-?[0-9.]+)",
-        old_txt,
-    ):
-        base_gates.append(
-            {
-                "id": gm.group(1),
-                "team": gm.group(2),
-                "x": (float(gm.group(3)) - 0.5) * 160.0,
-                "z": (float(gm.group(4)) - 0.5) * 160.0,
-                "yaw": float(gm.group(5)),
-            }
-        )
+    # Exact 1:1 Base Energy Gate coordinates measured directly from un-carved 320x320 sr_official_mapgeo.glb
+    # stone fortress wall jambs (zero shift, exact wall-to-wall span, outward-facing Three.js rotation.y = yaw).
+    base_gates = [
+        {"id": "blue_gate_top", "team": "blue", "u": 0.1641, "v": 0.6734, "yaw": 3.1416, "span": 5.00},
+        {"id": "blue_gate_bot", "team": "blue", "u": 0.3109, "v": 0.8187, "yaw": 1.7895, "span": 4.61},
+        {"id": "red_gate_top",  "team": "red",  "u": 0.6813, "v": 0.1562, "yaw": -1.4601, "span": 4.53},
+        {"id": "red_gate_bot",  "team": "red",  "u": 0.8281, "v": 0.2969, "yaw": -0.1107, "span": 4.53},
+    ]
+    for g in base_gates:
+        g["x"] = (g["u"] - 0.5) * 160.0
+        g["z"] = (g["v"] - 0.5) * 160.0
     assert len(base_gates) == 4
 
     tufts = load_brush_tufts()
@@ -246,8 +243,29 @@ def main():
                 if (wx - wx0) ** 2 + (wz - wz0) ** 2 <= r2:
                     super_wall[r * SUPER_N + c] = 0
 
+    def carve_gate_corridor(g: dict):
+        gx, gz = g["x"], g["z"]
+        cy, sy = math.cos(g["yaw"]), math.sin(g["yaw"])
+        half_w = max(1.45, g["span"] * 0.5 - 0.45)
+        half_d = 2.6
+        rad = math.hypot(half_w, half_d) + 0.6
+        c0 = max(2, int(((gx - rad + 80.0) / 160.0) * SUPER_N))
+        c1 = min(SUPER_N - 3, int(((gx + rad + 80.0) / 160.0) * SUPER_N))
+        r0 = max(2, int(((gz - rad + 80.0) / 160.0) * SUPER_N))
+        r1 = min(SUPER_N - 3, int(((gz + rad + 80.0) / 160.0) * SUPER_N))
+        for r in range(r0, r1 + 1):
+            wz = (r + 0.5) / SUPER_N * 160.0 - 80.0
+            for c in range(c0, c1 + 1):
+                wx = (c + 0.5) / SUPER_N * 160.0 - 80.0
+                dx, dz = wx - gx, wz - gz
+                # Exact inverse of Three.js rotation.y = yaw
+                lx = dx * cy - dz * sy
+                lz = dx * sy + dz * cy
+                if abs(lx) <= half_w and abs(lz) <= half_d:
+                    super_wall[r * SUPER_N + c] = 0
+
     for g in base_gates:
-        carve_super_disk(g["x"], g["z"], 3.0)
+        carve_gate_corridor(g)
     carve_super_disk((0.042 - 0.5) * 160.0, (0.954 - 0.5) * 160.0, 6.2)
     carve_super_disk((0.958 - 0.5) * 160.0, (0.046 - 0.5) * 160.0, 6.2)
     for _cid, cx, cz in camps:
@@ -493,13 +511,14 @@ def main():
                 for g in base_gates:
                     dx = wx - g["x"]
                     dz = wz - g["z"]
-                    if dx * dx + dz * dz > 16.0:
+                    if dx * dx + dz * dz > 22.0:
                         continue
-                    cy = math.cos(-g["yaw"])
-                    sy = math.sin(-g["yaw"])
+                    # Exact inverse of Three.js rotation.y = yaw
+                    cy = math.cos(g["yaw"])
+                    sy = math.sin(g["yaw"])
                     lx = dx * cy - dz * sy
                     lz = dx * sy + dz * cy
-                    if abs(lx) <= 2.3 and abs(lz) <= 0.95:
+                    if abs(lx) <= g["span"] * 0.5 + 0.70 and abs(lz) <= 0.95:
                         fl |= FLAG_GATE_BLUE if g["team"] == "blue" else FLAG_GATE_RED
             new_flags[idx] = fl
             sdf_val = (dist_to_wall[r][c] - 0.5) if not final_wall[r][c] else -(dist_to_walk[r][c] - 0.5)
@@ -538,11 +557,31 @@ def main():
         q = new_sdf[gz * GRID_N + gx]
         return (q - 256 if q > 127 else q) * 0.1
 
+    # Verify EVERY gate seals wall-to-wall: flanking jambs at +/- (span/2 + 1.0) are WALL, center is GATE
+    for g in base_gates:
+        cy, sy = math.cos(g["yaw"]), math.sin(g["yaw"])
+        # Three.js local +X = (cos(yaw), -sin(yaw))
+        j_off = g["span"] * 0.5 + 1.15
+        for side_sign, s_label in ((-1.0, "L"), (1.0, "R")):
+            jx = g["x"] + side_sign * j_off * cy
+            jz = g["z"] - side_sign * j_off * sy
+            gc, gr = int(jx + 80.0), int(jz + 80.0)
+            has_wall = any(
+                0 <= gr + dr < GRID_N and 0 <= gc + dc < GRID_N and (new_flags[(gr + dr) * GRID_N + (gc + dc)] & FLAG_WALL)
+                for dr in (-1, 0, 1)
+                for dc in (-1, 0, 1)
+            )
+            assert has_wall, f"Gate {g['id']} side {s_label} at ({jx:.2f},{jz:.2f}) not anchored to solid wall!"
+        cc, cr = int(g["x"] + 80.0), int(g["z"] + 80.0)
+        gflag = FLAG_GATE_BLUE if g["team"] == "blue" else FLAG_GATE_RED
+        assert new_flags[cr * GRID_N + cc] & gflag, f"Gate {g['id']} center not stamped with gate flag!"
+
     camp_min_sdf = min(sample_sdf(cx, cz) for _, cx, cz in camps)
     print(f"  ✓ Final walkable cells: {sum(sum(row) for row in final_walk)} / {GRID_N*GRID_N} (wall islands={wall_island_cnt})")
     print(f"  ✓ Walkable components @ sdf>=0.72: {len(final_comps_072)}, @ sdf>=0.52: {len(final_comps_052)}")
     print(f"  ✓ Floating wall specks (<=24 cells): {len(small_islands)}")
     print(f"  ✓ Blue gate cells: {sum(1 for f in new_flags if f & FLAG_GATE_BLUE)}, Red gate cells: {sum(1 for f in new_flags if f & FLAG_GATE_RED)}")
+    print(f"  ✓ All 4 Base Energy Gates verified anchored wall-to-wall with 0 shift!")
     print(f"  ✓ Min SDF across all 17 jungle camps: {camp_min_sdf:.2f}")
 
     assert len(final_comps_072) == 1, f"Walkable Rift STILL fragmented into {len(final_comps_072)} components!"
@@ -561,9 +600,22 @@ def main():
         f"RIFT_NAV_SDF_ZLIB_B64 = '{sdf_b64}'",
         out_txt,
     )
+    gates_ts = "export const RIFT_BASE_GATES: readonly { id: string; team: 'blue' | 'red'; u: number; v: number; yaw: number; span: number }[] = [\n"
+    for g in base_gates:
+        gates_ts += (
+            f"  {{ id: '{g['id']}', team: '{g['team']}', u: {g['u']:.4f}, v: {g['v']:.4f}, "
+            f"yaw: {g['yaw']:.4f}, span: {g['span']:.2f} }},\n"
+        )
+    gates_ts += "];"
+    out_txt = re.sub(
+        r"export const RIFT_BASE_GATES:.*?=\s*\[.*?\];",
+        gates_ts,
+        out_txt,
+        flags=re.S,
+    )
     out_txt = re.sub(
         r"/\* AUTO-GENERATED.*?\*/",
-        "/* AUTO-GENERATED by scripts/sync-v260-clean-navgrid.py (v2.6.0 Zero-Air-Wall 3D-Heightmap NavGrid) */",
+        "/* AUTO-GENERATED by scripts/sync-v260-clean-navgrid.py (v2.6.1 Zero-Air-Wall + Exact 1:1 Base Energy Gates) */",
         out_txt,
         count=1,
     )
@@ -588,7 +640,7 @@ def main():
             elif sv < 0.72:
                 draw.rectangle([x0, y0, x0 + 5, y0 + 5], fill=(255, 210, 0, 105))
     out = Image.alpha_composite(bg, ov).convert("RGB")
-    out_png = os.path.join(ARTIFACT_SCRATCH, "audit_airwalls_v260.png")
+    out_png = os.path.join(ARTIFACT_SCRATCH, "audit_airwalls_v261.png")
     out.save(out_png)
     print(f"  ✓ Saved visual audit overlay: {out_png}")
 

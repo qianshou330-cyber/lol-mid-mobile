@@ -14,24 +14,24 @@ const STARTER_SALT = 'LOLMM_STARTER_CDK_V260#7c3e:';
 const SIGN_SALT = 'LOLMM_SIGN_V260_KEY#9f4a:';
 
 const TIER_BY_CODE: Record<string, { diamonds: number; label: string }> = {
-  A1: { diamonds: 100, label: '体验黄钻礼盒' },
-  B2: { diamonds: 188, label: '炫彩专属黄钻包' },
-  C3: { diamonds: 388, label: '史诗3D皮肤黄钻包' },
-  D5: { diamonds: 688, label: '豪华黄钻礼包' },
+  A1: { diamonds: 100, label: '体验精粹礼盒' },
+  B2: { diamonds: 188, label: '炫彩专属精粹包' },
+  C3: { diamonds: 388, label: '史诗3D皮肤精粹包' },
+  D5: { diamonds: 688, label: '豪华精粹礼包' },
   E8: { diamonds: 1888, label: '至尊炫彩大礼包' },
-  F9: { diamonds: 5000, label: '全皮肤典藏黄钻盒' },
+  F9: { diamonds: 5000, label: '全皮肤典藏精粹盒' },
 };
 
 /** Salted SHA-256 hashes of official starter gift CDKs (never store plaintext codes in client bundle) */
 const STARTER_CDK_HASHES: Record<string, { diamonds: number; label: string }> = {
-  '524d2b56083074e6addb92da98a22a93dfb3dca6eb76541d6585e5336235f024': { diamonds: 188, label: '新手炫彩黄钻礼包' },
-  '125484774e270868ee128b40771cb0e579651ca31f41d89a3d4adcd71796b646': { diamonds: 188, label: '炫彩体验黄钻礼包' },
-  '622cb052255f4610eddf06b2c58252606121e5ee5911ac805b69192d6ac2958f': { diamonds: 388, label: '史诗皮肤黄钻礼包' },
-  'fa6eba7836d3bd83c3934e4f8d56fcb79edad1c3604948604a41ba077c236a86': { diamonds: 388, label: '3D皮肤专属黄钻包' },
-  'b192cb04c04fec9606fe5ef20eff98fb71e2a809d18e925220de8d7b37521a8e': { diamonds: 688, label: '豪华黄钻福利包' },
-  '5675fa314ac033f1b0f2ba1436b79e1b5015a28465ab7beac034c42e709828ef': { diamonds: 888, label: '峡谷霸主黄钻包' },
+  '524d2b56083074e6addb92da98a22a93dfb3dca6eb76541d6585e5336235f024': { diamonds: 188, label: '新手炫彩精粹礼包' },
+  '125484774e270868ee128b40771cb0e579651ca31f41d89a3d4adcd71796b646': { diamonds: 188, label: '炫彩体验精粹礼包' },
+  '622cb052255f4610eddf06b2c58252606121e5ee5911ac805b69192d6ac2958f': { diamonds: 388, label: '史诗皮肤精粹礼包' },
+  'fa6eba7836d3bd83c3934e4f8d56fcb79edad1c3604948604a41ba077c236a86': { diamonds: 388, label: '3D皮肤专属精粹包' },
+  'b192cb04c04fec9606fe5ef20eff98fb71e2a809d18e925220de8d7b37521a8e': { diamonds: 688, label: '豪华精粹福利包' },
+  '5675fa314ac033f1b0f2ba1436b79e1b5015a28465ab7beac034c42e709828ef': { diamonds: 888, label: '峡谷霸主精粹包' },
   '1c71b5fd67c2028c6a5877c60461459a7c71181aa3f5ecf2439356e60190152d': { diamonds: 1888, label: '至尊炫彩大礼包' },
-  '4ccaa5c716dffc4068169646f4ab33eb7589d73e45904530fad3c2bc45eb2f0e': { diamonds: 5000, label: '全皮肤典藏黄钻盒' },
+  '4ccaa5c716dffc4068169646f4ab33eb7589d73e45904530fad3c2bc45eb2f0e': { diamonds: 5000, label: '全皮肤典藏精粹盒' },
 };
 
 // Pure synchronous SHA-256 (works reliably in all browsers, WebViews, HTTPS & local HTTP without crypto.subtle)
@@ -190,14 +190,14 @@ export function purchaseSkinWithDiamonds(
     return {
       ok: false,
       cost,
-      message: `黄钻不足（需要 ${cost} 黄钻，当前 ${res.profile.yellowDiamonds} 黄钻），请前往 CDK 兑换获取黄钻！`,
+      message: `黄色精粹不足（需要 ${cost} 黄色精粹，当前 ${res.profile.yellowDiamonds}），请前往 CDK 兑换获取黄色精粹！`,
       profile: res.profile,
     };
   }
   return {
     ok: true,
     cost,
-    message: `解锁成功！已消耗 ${cost} 黄钻永久获得【${hero.name} · ${skin.name}】`,
+    message: `解锁成功！已消耗 ${cost} 黄色精粹永久获得【${hero.name} · ${skin.name}】`,
     profile: res.profile,
   };
 }
@@ -215,7 +215,7 @@ export function normalizeCdkInput(raw: string): string {
 }
 
 /**
- * Redeems a Yellow Diamond CDK offline (verifies both SHA-256 hashed starter gift CDKs
+ * Redeems a Yellow Essence CDK offline (verifies both SHA-256 hashed starter gift CDKs
  * and WR26-XXXX-XXXX-XXXX admin-signed CDKs) with strict single-use duplicate protection!
  */
 export function redeemYellowDiamondCdk(rawInput: string): CdkRedeemResult {
@@ -244,7 +244,7 @@ export function redeemYellowDiamondCdk(rawInput: string): CdkRedeemResult {
       ok: true,
       diamonds: starterHit.diamonds,
       label: starterHit.label,
-      message: `兑换成功！获得【${starterHit.label}】+${starterHit.diamonds} 黄钻`,
+      message: `兑换成功！获得【${starterHit.label}】+${starterHit.diamonds} 黄色精粹`,
       profile: updated,
     };
   }
@@ -270,7 +270,7 @@ export function redeemYellowDiamondCdk(rawInput: string): CdkRedeemResult {
           ok: true,
           diamonds: tier.diamonds,
           label: tier.label,
-          message: `兑换成功！获得【${tier.label}】+${tier.diamonds} 黄钻`,
+          message: `兑换成功！获得【${tier.label}】+${tier.diamonds} 黄色精粹`,
           profile: updated,
         };
       }
@@ -280,7 +280,7 @@ export function redeemYellowDiamondCdk(rawInput: string): CdkRedeemResult {
   return {
     ok: false,
     diamonds: 0,
-    message: '无效的 CDK 兑换码，请检查拼写或联系房主获取有效黄钻 CDK',
+    message: '无效的 CDK 兑换码，请检查拼写或联系房主获取有效黄色精粹 CDK',
     profile: prof,
   };
 }

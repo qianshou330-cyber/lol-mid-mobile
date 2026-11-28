@@ -71,7 +71,7 @@ import type {
   RemotePlayerCmd,
   WorldStatePacket,
 } from '../net/protocol';
-import { getHeroConfig } from '../heroes/heroRegistry';
+import { getHeroConfig, HERO_LIST } from '../heroes/heroRegistry';
 import { executeAutoAttack, executeHeroSkill } from '../heroes/skillExecutors';
 import { audioManager, type AnnouncerKey, type HeroCombatVoKind, type SfxName } from '../assets/AudioManager';
 import type { BuiltBattlefieldMap } from '../assets/BattlefieldMapBuilder';
@@ -744,7 +744,7 @@ export class GameWorld implements CombatContext {
     if (!this.playerHero || !this.playerHero.alive || this.winner) return;
     const target = worldPoint.clone();
     target.y = 0;
-    this.clampToArena(target, this.playerHero.radius);
+    this.clampToArena(target, this.playerHero.radius, this.playerHero.team);
     if (showRipple) {
       this.vfx.spawnRing(target, 0.14, 0.9, 0x22d3ee, 0.28, './assets/vfx/common/ring.webp');
     }
@@ -782,7 +782,7 @@ export class GameWorld implements CombatContext {
 
   public triggerPlayerAutoAttack(mode: AttackTargetMode = 'hero'): void {
     const hero = this.playerHero;
-    if (!hero || !hero.alive || hero.isStunned()) return;
+    if (!hero || !hero.alive || hero.isStunned() || hero.isAirborne() || hero.isInStasis()) return;
     if (this.forwardGuestCmd({ kind: 'attack', holding: true, mode })) {
       window.setTimeout(() => {
         if (!this.holdingAutoAttack) this.forwardGuestCmd({ kind: 'attack', holding: false, mode });
@@ -793,7 +793,7 @@ export class GameWorld implements CombatContext {
   }
 
   private executeHeroAutoAttack(hero: HeroEntity, mode: AttackTargetMode): void {
-    if (!hero.alive || hero.isStunned()) return;
+    if (!hero.alive || hero.isStunned() || hero.isAirborne() || hero.isInStasis()) return;
     const target = this.findSmartTarget(hero, hero.getEffectiveAttackRange() + 3.4, mode);
     if (!target) return;
 
@@ -809,7 +809,7 @@ export class GameWorld implements CombatContext {
       hero.facingYaw = Math.atan2(dx, dz);
       hero.position.x += (dx / len) * 0.35;
       hero.position.z += (dz / len) * 0.35;
-      this.clampToArena(hero.position, hero.radius);
+      this.clampToArena(hero.position, hero.radius, hero.team);
     }
   }
 
@@ -1177,6 +1177,7 @@ export class GameWorld implements CombatContext {
     let targetX = hero.position.x + dirX * Math.min(skill.range, 6);
     let targetZ = hero.position.z + dirZ * Math.min(skill.range, 6);
     let ratio = 0.7;
+    let chosenTarget: CombatUnit | null = null;
 
     if (worldPoint) {
       const dx = worldPoint.x - hero.position.x;
@@ -1190,6 +1191,24 @@ export class GameWorld implements CombatContext {
       ratio = Math.min(1, clampedDist / Math.max(1, skill.range));
       targetX = hero.position.x + dirX * clampedDist;
       targetZ = hero.position.z + dirZ * clampedDist;
+      chosenTarget =
+        this.findUnitNearPoint(hero, worldPoint.x, worldPoint.z, skill.range + 1.8, 2.8) ??
+        this.findSmartTarget(hero, skill.range + 1.5);
+    } else {
+      // Keyboard quick-cast without ground cursor: auto-aim directly at smartTarget!
+      const resolved = this.resolveAimTarget(hero, slot, {
+        slot,
+        dirX,
+        dirZ,
+        distanceRatio: 0.7,
+        isQuickTap: true,
+        isCancelling: false,
+      });
+      dirX = resolved.dirX;
+      dirZ = resolved.dirZ;
+      targetX = resolved.targetX;
+      targetZ = resolved.targetZ;
+      chosenTarget = resolved.targetUnit;
     }
 
     if (
@@ -1207,7 +1226,6 @@ export class GameWorld implements CombatContext {
       return;
     }
 
-    const smartTarget = this.findSmartTarget(hero, skill.range + 1.5);
     const ok = executeHeroSkill(
       hero,
       {
@@ -1216,7 +1234,7 @@ export class GameWorld implements CombatContext {
         dirZ,
         targetX,
         targetZ,
-        targetUnit: smartTarget,
+        targetUnit: chosenTarget,
         isSmartCast: !worldPoint,
       },
       this,
@@ -1224,6 +1242,35 @@ export class GameWorld implements CombatContext {
     if (ok) {
       this.pushHudSnapshot();
     }
+  }
+
+  /** Picks the closest valid enemy unit near an explicit manual aim point (cursor / mobile drag reticle) */
+  private findUnitNearPoint(
+    hero: HeroEntity,
+    aimX: number,
+    aimZ: number,
+    maxCastRange: number,
+    pickRadius = 2.8,
+  ): CombatUnit | null {
+    const enemies = this.getEnemyUnits(hero.team);
+    let best: CombatUnit | null = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < enemies.length; i++) {
+      const u = enemies[i];
+      if (!u.alive || u.isStealthed() || u.isUntargetable()) continue;
+      if (!this.isUnitVisibleToTeam(u, hero.team)) continue;
+      if (isStructureKind(u.kind) && this.isStructureInvulnerable(u)) continue;
+      const distFromHero = u.position.distanceTo(hero.position);
+      if (distFromHero > maxCastRange + u.radius) continue;
+      const distToAim = Math.hypot(u.position.x - aimX, u.position.z - aimZ);
+      if (distToAim > pickRadius + u.radius) continue;
+      const score = distToAim - (u.kind === 'hero' ? 1.0 : 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = u;
+      }
+    }
+    return best;
   }
 
   private resolveAimTarget(
@@ -1284,12 +1331,15 @@ export class GameWorld implements CombatContext {
     }
 
     const castDist = Math.max(1.2, skill.range * aim.distanceRatio);
+    const tx = hero.position.x + aim.dirX * castDist;
+    const tz = hero.position.z + aim.dirZ * castDist;
+    const aimedUnit = this.findUnitNearPoint(hero, tx, tz, Math.max(skill.range + 1.8, 8), 3.0);
     return {
       dirX: aim.dirX,
       dirZ: aim.dirZ,
-      targetX: hero.position.x + aim.dirX * castDist,
-      targetZ: hero.position.z + aim.dirZ * castDist,
-      targetUnit: smartTarget,
+      targetX: tx,
+      targetZ: tz,
+      targetUnit: aimedUnit ?? smartTarget,
     };
   }
 
@@ -1803,7 +1853,7 @@ export class GameWorld implements CombatContext {
           u.alive &&
           !u.isStealthed() &&
           !u.isUntargetable() &&
-          !(hero.team === this.localTeam && u instanceof HeroEntity && u.fogHidden) &&
+          this.isUnitVisibleToTeam(u, hero.team) &&
           u.position.distanceTo(hero.position) <= maxRange + u.radius,
       );
       if (locked) return locked;
@@ -1816,7 +1866,7 @@ export class GameWorld implements CombatContext {
     for (let i = 0; i < enemies.length; i++) {
       const u = enemies[i];
       if (!u.alive || u.isStealthed() || u.isUntargetable()) continue;
-      if (hero.team === this.localTeam && ((u instanceof HeroEntity && u.fogHidden) || (u instanceof MinionEntity && u.fogHidden))) {
+      if (!this.isUnitVisibleToTeam(u, hero.team)) {
         continue;
       }
       if (isStructureKind(u.kind) && this.isStructureInvulnerable(u)) continue;
@@ -1924,6 +1974,8 @@ export class GameWorld implements CombatContext {
       const bSet = h.team === 'blue' ? blueBrushes : redBrushes;
       vc.push({ x: h.position.x, z: h.position.z, radius: HERO_VISION_RADIUS });
       const bIdx = isRift ? getRiftBrushIndex(h.position) : getAramBrushIndex(h.position);
+      h.inBrushIndex = bIdx;
+      h.inBrush = bIdx >= 0;
       if (bIdx >= 0) bSet.add(bIdx);
     }
 
@@ -4294,7 +4346,7 @@ export class GameWorld implements CombatContext {
         break;
       case 'move_target': {
         const pt = new THREE.Vector3(cmd.x, 0, cmd.z);
-        this.clampToArena(pt, hero.radius);
+        this.clampToArena(pt, hero.radius, hero.team);
         this.remoteMoveTargets.set(uid, pt);
         hero.cancelRecall();
         break;
@@ -6542,8 +6594,8 @@ export class GameWorld implements CombatContext {
         { name: 'red_bluebuff_to_mid', fromUv: [0.75, 0.56], toUv: [0.50, 0.50], team: 'blue', expectReach: true },
         { name: 'red_gromp_to_wolves', fromUv: [0.84, 0.54], toUv: [0.76, 0.44], team: 'blue', expectReach: true },
         { name: 'mid_banana_to_river', fromUv: [0.45, 0.41], toUv: [0.42, 0.34], team: 'blue', expectReach: true },
-        { name: 'blue_gate_ally_pass', fromUv: [0.165, 0.675], toUv: [0.118, 0.735], team: 'blue', expectReach: true },
-        { name: 'blue_gate_enemy_block', fromUv: [0.165, 0.675], toUv: [0.118, 0.735], team: 'red', expectReach: false },
+        { name: 'blue_gate_ally_pass', fromUv: [0.1641, 0.642], toUv: [0.1641, 0.705], team: 'blue', expectReach: true },
+        { name: 'blue_gate_enemy_block', fromUv: [0.1641, 0.642], toUv: [0.1641, 0.705], team: 'red', expectReach: false },
       ];
 
       const results: Array<{ name: string; reached: boolean; endDist: number; pathWaypoints: number; ok: boolean }> = [];
@@ -6870,6 +6922,540 @@ export class GameWorld implements CombatContext {
       mapgeoCastShadowCount,
       stealthTraverseDelta30Frames: stealthDelta,
       renderTelemetry: this.renderEngine.getRenderTelemetry(),
+    };
+  }
+
+  /**
+   * v2.6.1 Comprehensive End-to-End Game Audit Harness:
+   * - all4_gates_audit: tests ALL 4 Base Energy Gates (ally pass-through, enemy outside block, enemy inside two-way block) = 12 assertions!
+   * - frame_gate_blue / frame_gate_red: frames 3D camera directly on Blue Top Gate & Red Bot Gate with hero standing right in front!
+   * - full_map_walk_audit: walks 16 long-distance A* legs spanning EVERY jungle camp, pit, river, lane, and base!
+   * - audit_all_35_champions_skills: live-tests ALL 35 champions x (Auto-Attack + Q/W/E/R) = 175 casts against real targets!
+   * - complete_match_lifecycle: tests jungle smite, fountain shop buy/sell, turret & inhibitor siege, and full Nexus destruction!
+   */
+  public verifyV261FullAudit(
+    mode:
+      | 'all4_gates_audit'
+      | 'frame_gate_blue'
+      | 'frame_gate_red'
+      | 'full_map_walk_audit'
+      | 'audit_all_35_champions_skills'
+      | 'complete_match_lifecycle',
+  ): Record<string, unknown> {
+    if (!this.playerHero || !this.battlefield) return { ok: false, reason: 'not_started' };
+    const p = this.playerHero;
+    const bf = this.battlefield;
+
+    if (mode === 'all4_gates_audit') {
+      const checks: Array<{
+        gate: string;
+        test: string;
+        reached: boolean;
+        endDist: number;
+        ok: boolean;
+      }> = [];
+
+      for (const gate of RIFT_BASE_GATE_SPOTS) {
+        const enemyTeam: Team = gate.team === 'blue' ? 'red' : 'blue';
+        // Outward normal in Three.js under rotation.y = yaw is (sin(yaw), cos(yaw))
+        const nx = Math.sin(gate.yaw);
+        const nz = Math.cos(gate.yaw);
+        const outsidePt = new THREE.Vector3(gate.pos.x + nx * 4.5, 0, gate.pos.z + nz * 4.5);
+        const insidePt = new THREE.Vector3(gate.pos.x - nx * 4.5, 0, gate.pos.z - nz * 4.5);
+
+        const walkStraight = (from: THREE.Vector3, to: THREE.Vector3, team: Team) => {
+          const cur = from.clone();
+          for (let s = 0; s < 48; s++) {
+            const dx = to.x - cur.x;
+            const dz = to.z - cur.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist < 0.45) break;
+            cur.x += (dx / dist) * 0.35;
+            cur.z += (dz / dist) * 0.35;
+            clampToRiftArena(cur, 0.72, team);
+          }
+          const endDist = cur.distanceTo(to);
+          return { reached: endDist <= 1.5, endDist: Number(endDist.toFixed(2)) };
+        };
+
+        // 1. Ally walks straight from outside -> inside (MUST PASS)
+        const allyRes = walkStraight(outsidePt, insidePt, gate.team);
+        checks.push({ gate: gate.id, test: 'ally_outside_to_inside', ...allyRes, ok: allyRes.reached === true });
+
+        // 2. Enemy walks straight from outside -> inside (MUST BE BLOCKED)
+        const enemyIn = walkStraight(outsidePt, insidePt, enemyTeam);
+        checks.push({ gate: gate.id, test: 'enemy_outside_blocked', ...enemyIn, ok: enemyIn.reached === false });
+
+        // 3. Enemy walks straight from inside -> outside (MUST BE BLOCKED TWO-WAY — no teleport-out exploit!)
+        const enemyOut = walkStraight(insidePt, outsidePt, enemyTeam);
+        checks.push({ gate: gate.id, test: 'enemy_inside_blocked', ...enemyOut, ok: enemyOut.reached === false });
+      }
+
+      return {
+        ok: checks.every((c) => c.ok),
+        mode,
+        totalChecks: checks.length,
+        failedChecks: checks.filter((c) => !c.ok),
+        checks,
+      };
+    }
+
+    if (mode === 'frame_gate_blue' || mode === 'frame_gate_red') {
+      const gate =
+        mode === 'frame_gate_blue'
+          ? RIFT_BASE_GATE_SPOTS.find((g) => g.id === 'blue_gate_top')!
+          : RIFT_BASE_GATE_SPOTS.find((g) => g.id === 'red_gate_bot')!;
+      const nx = Math.sin(gate.yaw);
+      const nz = Math.cos(gate.yaw);
+      p.alive = true;
+      p.hp = p.maxHp;
+      p.position.set(gate.pos.x + nx * 3.2, 0, gate.pos.z + nz * 3.2);
+      clampToRiftArena(p.position, p.radius, p.team);
+      p.root.position.copy(p.position);
+      p.facingYaw = Math.atan2(-nx, -nz);
+      this.renderEngine.setCameraPeekTarget(gate.pos.x, gate.pos.z);
+      this.renderEngine.followTarget(gate.pos, 0.016, true);
+      this.visionDirty = true;
+      this.updateFogAndVision();
+      this.update(0.016, true);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+      return { ok: true, mode, gateId: gate.id, gatePos: { x: gate.pos.x, z: gate.pos.z }, span: gate.span };
+    }
+
+    if (mode === 'full_map_walk_audit') {
+      const legs: Array<{ name: string; from: [number, number]; to: [number, number]; team: Team }> = [
+        { name: 'blue_fountain_to_blue_buff', from: [0.08, 0.91], to: [0.26, 0.48], team: 'blue' },
+        { name: 'blue_buff_to_gromp', from: [0.26, 0.48], to: [0.16, 0.46], team: 'blue' },
+        { name: 'blue_gromp_to_wolves', from: [0.16, 0.46], to: [0.26, 0.56], team: 'blue' },
+        { name: 'blue_wolves_to_raptors', from: [0.26, 0.56], to: [0.48, 0.65], team: 'blue' },
+        { name: 'blue_raptors_to_red_buff', from: [0.48, 0.65], to: [0.53, 0.73], team: 'blue' },
+        { name: 'blue_red_buff_to_krugs', from: [0.53, 0.73], to: [0.57, 0.82], team: 'blue' },
+        { name: 'blue_krugs_to_bot_lane', from: [0.57, 0.82], to: [0.86, 0.86], team: 'blue' },
+        { name: 'bot_lane_to_dragon_pit', from: [0.86, 0.86], to: [0.66, 0.71], team: 'blue' },
+        { name: 'dragon_pit_to_mid_center', from: [0.66, 0.71], to: [0.50, 0.50], team: 'blue' },
+        { name: 'mid_center_to_baron_pit', from: [0.50, 0.50], to: [0.34, 0.29], team: 'blue' },
+        { name: 'baron_pit_to_top_lane', from: [0.34, 0.29], to: [0.14, 0.14], team: 'blue' },
+        { name: 'top_lane_to_red_krugs', from: [0.14, 0.14], to: [0.43, 0.18], team: 'red' },
+        { name: 'red_krugs_to_red_buff', from: [0.43, 0.18], to: [0.48, 0.27], team: 'red' },
+        { name: 'red_buff_to_red_raptors', from: [0.48, 0.27], to: [0.53, 0.35], team: 'red' },
+        { name: 'red_raptors_to_red_bluebuff', from: [0.53, 0.35], to: [0.75, 0.54], team: 'red' },
+        { name: 'red_bluebuff_to_red_fountain', from: [0.75, 0.54], to: [0.91, 0.09], team: 'red' },
+      ];
+      const results: Array<{ name: string; ok: boolean; endDist: number; waypoints: number }> = [];
+      for (const leg of legs) {
+        const start = uvToRiftWorld(leg.from[0], leg.from[1]);
+        const goal = uvToRiftWorld(leg.to[0], leg.to[1]);
+        const path = findRiftPath(start, goal, leg.team);
+        const targets = path && path.length > 0 ? path : [goal];
+        const cur = start.clone();
+        let wpIdx = 0;
+        for (let step = 0; step < 340; step++) {
+          if (wpIdx >= targets.length) break;
+          const wp = targets[wpIdx];
+          const dx = wp.x - cur.x;
+          const dz = wp.z - cur.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 0.75) {
+            wpIdx++;
+            continue;
+          }
+          cur.x += (dx / d) * 0.45;
+          cur.z += (dz / d) * 0.45;
+          clampToRiftArena(cur, 0.72, leg.team);
+        }
+        const endDist = Number(cur.distanceTo(goal).toFixed(2));
+        results.push({ name: leg.name, ok: endDist <= 2.4, endDist, waypoints: path ? path.length : 0 });
+      }
+      return {
+        ok: results.every((r) => r.ok),
+        mode,
+        passed: results.filter((r) => r.ok).length,
+        total: results.length,
+        failed: results.filter((r) => !r.ok),
+        results,
+      };
+    }
+
+    if (mode === 'audit_all_35_champions_skills') {
+      // Clear minions & pause bots at fountains so our 35-champion x 4-skill + AA combat audit runs in a pure, deterministic arena!
+      for (const m of bf.minions) {
+        m.alive = false;
+        m.hp = 0;
+      }
+      const enemyDummy = this.heroes.find((h) => h.team === 'red')!;
+      const allyDummy = this.heroes.find((h) => h.team === 'blue' && h !== p)!;
+      const savedPos = this.heroes.map((h) => ({ h, pos: h.position.clone(), hp: h.hp }));
+      for (const h of this.heroes) {
+        if (h !== enemyDummy && h !== allyDummy) {
+          const f = this.getFountainPosition(h.team);
+          h.position.copy(f);
+          h.root.position.copy(f);
+        }
+      }
+
+      const failures: Array<{ hero: string; slot: string; reason: string }> = [];
+      const zeroDmgAttackSkills: string[] = [];
+      const summary: Array<{ hero: string; aaOk: boolean; qOk: boolean; wOk: boolean; eOk: boolean; rOk: boolean }> = [];
+      const prevConfig = p.config;
+      const prevLevel = p.level;
+      const prevSkillRanks = { ...p.skillRanks };
+
+      // Helper to test a single hero's AA + Q/W/E/R using live executeAutoAttack & executeHeroSkill!
+      for (const cfg of HERO_LIST) {
+        p.config = cfg;
+        p.name = cfg.name;
+        p.level = 9;
+        p.maxHp = 2200;
+        p.hp = 1600; // slightly wounded so self-heal/shield skills register cleanly!
+        p.maxResource = 1200;
+        p.resource = 1200;
+        p.skillRanks = { Q: 3, W: 3, E: 3, R: 2 };
+        p.cooldowns = { Q: 0, W: 0, E: 0, R: 0 };
+        p.recasts = {};
+        p.statuses = [];
+        p.heroBuffs = {};
+        p.shield = 0;
+        p.attackCooldown = 0;
+
+        // Place caster at open mid center (0, 0), ally wounded nearby (-2.6, 2.6), enemy dummy in front along (+1, -1)
+        const dirX = Math.SQRT1_2;
+        const dirZ = -Math.SQRT1_2;
+
+        const resetArena = (enemyDist: number) => {
+          this.projectiles.clearAll();
+          for (const z of this.persistentZones) {
+            this.scene.remove(z.mesh);
+            disposeObject3D(z.mesh);
+          }
+          this.persistentZones.length = 0;
+          this.activeChannels.length = 0;
+          for (const sm of bf.summons) {
+            sm.alive = false;
+            sm.hp = 0;
+          }
+
+          p.alive = true;
+          p.hp = 1600;
+          p.maxHp = 2200;
+          p.resource = 1200;
+          p.shield = 0;
+          p.statuses = [];
+          p.heroBuffs = {};
+          p.cooldowns = { Q: 0, W: 0, E: 0, R: 0 };
+          p.recasts = {};
+          p.attackCooldown = 0;
+          p.rivenRTimer = 0;
+          p.vayneQBuffTimer = 0;
+          p.vayneRTimer = 0;
+          p.garenQBuffTimer = 0;
+          p.dariusWBuffTimer = 0;
+          this.tempVisionReveals.length = 0;
+          this.playerMoveTarget = null;
+          p.moveInputX = 0;
+          p.moveInputZ = 0;
+          p.position.set(0, 0, 0);
+          p.root.position.set(0, 0, 0);
+          p.facingYaw = Math.atan2(dirX, dirZ);
+
+          enemyDummy.alive = true;
+          enemyDummy.maxHp = 4000;
+          enemyDummy.hp = 4000;
+          enemyDummy.shield = 0;
+          enemyDummy.statuses = [];
+          enemyDummy.heroBuffs = {};
+          enemyDummy.marks = {};
+          enemyDummy.moveInputX = 0;
+          enemyDummy.moveInputZ = 0;
+          enemyDummy.position.set(dirX * enemyDist, 0, dirZ * enemyDist);
+          enemyDummy.root.position.copy(enemyDummy.position);
+
+          allyDummy.alive = true;
+          allyDummy.maxHp = 2000;
+          allyDummy.hp = 1000;
+          allyDummy.shield = 0;
+          allyDummy.statuses = [];
+          allyDummy.position.set(-2.2, 0, 2.2);
+          allyDummy.root.position.copy(allyDummy.position);
+
+          this.visionDirty = true;
+          this.updateFogAndVision();
+        };
+
+        // Test Auto-Attack
+        let aaOk = false;
+        try {
+          resetArena(Math.max(1.8, Math.min(cfg.stats.attackRange - 0.5, 5.5)));
+          const hp0 = enemyDummy.hp;
+          executeAutoAttack(p, enemyDummy, this);
+          for (let t = 0; t < 16; t++) {
+            this.projectiles.update(0.04, this);
+          }
+          aaOk = enemyDummy.hp < hp0 && Number.isFinite(enemyDummy.hp);
+          if (!aaOk) failures.push({ hero: cfg.id, slot: 'AA', reason: `no_damage (hp ${hp0} -> ${enemyDummy.hp})` });
+        } catch (err) {
+          failures.push({ hero: cfg.id, slot: 'AA', reason: `exception: ${String(err)}` });
+        }
+
+        const slotOk: Record<SkillSlot, boolean> = { Q: false, W: false, E: false, R: false };
+        for (const slot of ['Q', 'W', 'E', 'R'] as SkillSlot[]) {
+          try {
+            const sk = cfg.skills[slot];
+            // Position enemy well inside skill range (clamp [2.0, 6.2] so melee, dash, cone, AoE, and linear skillshots all connect!)
+            const dist = Math.max(2.0, Math.min(Math.max(2.2, sk.range * 0.65), 6.2));
+            resetArena(dist);
+
+            // Special realistic prerequisite setups for combo-gated ultimates / skills:
+            // - Yasuo R requires an airborne/knockup enemy!
+            if (cfg.id === 'yasuo' && slot === 'R') {
+              enemyDummy.addStatus({ id: 'audit_knockup', type: 'knockup', duration: 1.0, value: 1 });
+            }
+            const hpBefore = enemyDummy.hp;
+            const allyHpBefore = allyDummy.hp;
+            const selfHpBefore = p.hp;
+            const selfShieldBefore = p.shield;
+            const allyShieldBefore = allyDummy.shield;
+            const posBefore = p.position.clone();
+            const enemyPosBefore = enemyDummy.position.clone();
+            const zonesBefore = this.persistentZones.length;
+            const luxZonesBefore = bf.luxZones.length;
+            const zedShadowsBefore = bf.zedShadows.length;
+            const revealsBefore = this.tempVisionReveals.length;
+            const wallsBefore = this.projectiles.getWindWalls().length;
+            const summonsBefore = bf.summons.filter((s) => s.alive).length;
+
+            const castPayload = {
+              slot,
+              dirX,
+              dirZ,
+              targetX: enemyDummy.position.x,
+              targetZ: enemyDummy.position.z,
+              targetUnit: enemyDummy,
+              isSmartCast: true,
+            };
+            const ok = executeHeroSkill(p, castPayload, this);
+
+            // Advance projectiles, dashes, channels (Lux R 0.65s), persistent zones (Fizz R 1.15s) & delayed bursts for 1.7s
+            let recastFired = false;
+            for (let t = 0; t < 34; t++) {
+              const dt = 0.05;
+              // For two-part damaging recasts (Lux E detonation, Riven R2 Wind Slash), also verify 2nd recast hits!
+              if (!recastFired && t === 6 && p.recasts[slot] && ((cfg.id === 'lux' && slot === 'E') || (cfg.id === 'riven' && slot === 'R'))) {
+                recastFired = true;
+                executeHeroSkill(p, castPayload, this);
+              }
+              p.update(dt, this);
+              enemyDummy.update(dt, this);
+              allyDummy.update(dt, this);
+              this.projectiles.update(dt, this);
+              this.updatePersistentZonesAndChannels(dt);
+              for (const sm of bf.summons) {
+                if (sm.alive) sm.update(dt, this);
+              }
+            }
+
+            const dmg = hpBefore - enemyDummy.hp;
+            const enemyCC = enemyDummy.statuses.length > 0 || enemyDummy.position.distanceTo(enemyPosBefore) > 0.6;
+            const marked = Object.keys(enemyDummy.marks).length > 0;
+            const healed = p.hp > selfHpBefore + 2 || allyDummy.hp > allyHpBefore + 2;
+            const shielded = p.shield > selfShieldBefore + 2 || allyDummy.shield > allyShieldBefore + 2;
+            const moved = p.position.distanceTo(posBefore) > 0.7;
+            const buffed =
+              Object.keys(p.heroBuffs).length > 0 ||
+              p.statuses.length > 0 ||
+              Object.keys(p.recasts).length > 0 ||
+              p.rivenRTimer > 0 ||
+              p.vayneQBuffTimer > 0 ||
+              p.vayneRTimer > 0 ||
+              p.garenQBuffTimer > 0 ||
+              p.dariusWBuffTimer > 0;
+            const spawned =
+              this.persistentZones.length > zonesBefore ||
+              bf.luxZones.length > luxZonesBefore ||
+              bf.zedShadows.length > zedShadowsBefore ||
+              this.tempVisionReveals.length > revealsBefore ||
+              this.projectiles.getWindWalls().length > wallsBefore ||
+              bf.summons.filter((s) => s.alive).length > summonsBefore;
+            const hasNaN =
+              !Number.isFinite(enemyDummy.hp) ||
+              !Number.isFinite(p.hp) ||
+              !Number.isFinite(p.position.x) ||
+              !Number.isFinite(p.position.z);
+
+            const isPassiveSlot = cfg.id === 'vayne' && slot === 'W';
+            const passed =
+              !hasNaN &&
+              (isPassiveSlot || (ok && (dmg > 0 || enemyCC || marked || healed || shielded || moved || buffed || spawned)));
+            slotOk[slot] = passed;
+            if (passed && !isPassiveSlot && dmg <= 0 && (sk.indicatorType === 'line' || sk.indicatorType === 'cone' || sk.indicatorType === 'circle' || sk.indicatorType === 'target')) {
+              zeroDmgAttackSkills.push(`${cfg.id}.${slot}(${sk.indicatorType},range=${sk.range},dist=${dist.toFixed(1)},marked=${marked},moved=${moved},buffed=${buffed},spawned=${spawned})`);
+            }
+            if (!passed) {
+              failures.push({
+                hero: cfg.id,
+                slot,
+                reason: hasNaN
+                  ? 'NaN_state'
+                  : !ok
+                    ? 'cast_returned_false'
+                    : `zero_observable_effect (dmg=${Math.round(dmg)}, range=${sk.range}, dist=${dist.toFixed(1)})`,
+              });
+            }
+          } catch (err) {
+            failures.push({ hero: cfg.id, slot, reason: `exception: ${String(err)}` });
+          }
+        }
+
+        summary.push({ hero: cfg.id, aaOk, qOk: slotOk.Q, wOk: slotOk.W, eOk: slotOk.E, rOk: slotOk.R });
+      }
+
+      // Restore hero state cleanly
+      p.config = prevConfig;
+      p.name = prevConfig.name;
+      p.level = prevLevel;
+      p.skillRanks = prevSkillRanks;
+      p.maxHp = prevConfig.stats.maxHp;
+      p.hp = p.maxHp;
+      this.projectiles.clearAll();
+      for (const s of savedPos) {
+        s.h.alive = true;
+        s.h.hp = Math.min(s.h.maxHp, Math.max(100, s.hp));
+        s.h.position.copy(s.pos);
+        s.h.root.position.copy(s.pos);
+      }
+
+      return {
+        ok: failures.length === 0,
+        mode,
+        championsAudited: HERO_LIST.length,
+        totalCastsAudited: HERO_LIST.length * 5,
+        failureCount: failures.length,
+        failures,
+        zeroDmgAttackSkills,
+        summary,
+      };
+    }
+
+    // complete_match_lifecycle: test BUG-4/BUG-5 combat rules + Fountain Shop buy/sell + full T1->T2->T3->Inhib->TwinNexus->Nexus Victory!
+    p.alive = true;
+    p.hp = p.maxHp;
+    p.gold = 3500;
+    const fountain = this.getFountainPosition(p.team);
+    p.position.copy(fountain);
+    p.root.position.copy(fountain);
+    const sword = ITEM_BY_ID.get('long_sword')!;
+    const buyOk = this.buyPlayerItem(sword);
+    const sellOk = buyOk && this.sellPlayerItem(0);
+
+    // BUG-4 Regression: Manual drag-aim picks enemy near cursor/reticle (enemyB) instead of blindly choosing closer smartTarget (enemyA)
+    const redHeroes = this.heroes.filter((h) => h.team === 'red');
+    const enemyA = redHeroes[0];
+    const enemyB = redHeroes[1];
+    p.position.set(0, 0, 0);
+    p.root.position.set(0, 0, 0);
+    enemyA.alive = true;
+    enemyA.hp = 800;
+    enemyA.position.set(2.5, 0, 0);
+    enemyA.root.position.copy(enemyA.position);
+    enemyB.alive = true;
+    enemyB.hp = 1800;
+    enemyB.position.set(-4.2, 0, 0);
+    enemyB.root.position.copy(enemyB.position);
+    this.visionDirty = true;
+    this.updateFogAndVision();
+    const aimedPick = this.findUnitNearPoint(p, -4.0, 0, 10, 2.5);
+    const bug4ManualAimOk = aimedPick?.uid === enemyB.uid;
+
+    // BUG-5a Regression: Airborne (knockup) & Zhonya's Stasis block auto-attacks!
+    p.statuses = [];
+    p.stasisTimer = 0;
+    p.attackCooldown = 0;
+    const hpBeforeAirborne = enemyA.hp;
+    p.addStatus({ id: 'test_ku', type: 'knockup', duration: 0.8, value: 1 });
+    this.executeHeroAutoAttack(p, 'hero');
+    const airborneBlockedOk = enemyA.hp === hpBeforeAirborne;
+    p.statuses = [];
+    p.attackCooldown = 0;
+    p.stasisTimer = 0.8;
+    this.executeHeroAutoAttack(p, 'hero');
+    const stasisBlockedOk = enemyA.hp === hpBeforeAirborne;
+    p.stasisTimer = 0;
+    p.statuses = [];
+
+    // BUG-5b Regression: Red-side hero CANNOT target Blue player hidden inside Cluster 13 Mid Banana Brush (symmetric vision check!)
+    const redFountain = this.getFountainPosition('red');
+    for (const h of redHeroes) {
+      if (h !== enemyA) {
+        h.position.copy(redFountain);
+        h.root.position.copy(redFountain);
+      }
+    }
+    p.brushRevealTimer = 0;
+    p.position.set(-13.56, 0, -11.61); // dead-center inside official Cluster 13 Mid Top-Left River Banana Brush
+    p.root.position.copy(p.position);
+    enemyA.position.set(-5.0, 0, -4.5); // outside brush, well within 12u target range
+    enemyA.root.position.copy(enemyA.position);
+    this.visionDirty = true;
+    this.updateFogAndVision();
+    const redSmartTarget = this.findSmartTarget(enemyA, 12);
+    const bug5SymmetricBrushOk = p.inBrushIndex >= 0 && redSmartTarget?.uid !== p.uid;
+
+    // Destroy Mid Red T1 -> T2 -> T3 -> Inhibitor -> Twin Nexus Turrets (tier 4) -> Nexus in authentic LoL order!
+    const redMidT1 = bf.turrets.find((t) => t.team === 'red' && t.lane === 'mid' && t.tier === 1)!;
+    const redMidT2 = bf.turrets.find((t) => t.team === 'red' && t.lane === 'mid' && t.tier === 2)!;
+    const redMidT3 = bf.turrets.find((t) => t.team === 'red' && t.lane === 'mid' && t.tier === 3)!;
+    const redMidInhib = bf.coreStructures.find((c) => c.team === 'red' && c.lane === 'mid' && c.kind === 'inhibitor')!;
+    const redNexusTwins = bf.turrets.filter((t) => t.team === 'red' && t.tier === 4);
+    const redNexus = bf.coreStructures.find((c) => c.team === 'red' && c.kind === 'nexus')!;
+
+    const t2InvulnInitially = this.isStructureInvulnerable(redMidT2);
+    const nexusInvulnInitially = this.isStructureInvulnerable(redNexus);
+    // Knock down Mid lane T1 -> T2 -> T3 -> Inhibitor
+    for (const st of [redMidT1, redMidT2, redMidT3, redMidInhib]) {
+      this.dealDamage(p, st, st.maxHp * 3, 'true');
+    }
+    const twinsVulnAfterInhib = redNexusTwins.length === 2 && redNexusTwins.every((t) => !this.isStructureInvulnerable(t));
+    const nexusInvulnBeforeTwins = this.isStructureInvulnerable(redNexus);
+    // Knock down BOTH Twin Nexus Turrets (门牙塔)
+    for (const tw of redNexusTwins) {
+      this.dealDamage(p, tw, tw.maxHp * 3, 'true');
+    }
+    const nexusVulnerableNow = !this.isStructureInvulnerable(redNexus);
+    this.dealDamage(p, redNexus, redNexus.maxHp * 3, 'true');
+    // Step nexus explosion sequence to trigger match-end screen cleanly!
+    for (let i = 0; i < 65; i++) {
+      this.update(0.08, true);
+    }
+    this.pushHudSnapshot();
+    this.renderEngine.render();
+
+    return {
+      ok:
+        buyOk &&
+        sellOk &&
+        bug4ManualAimOk &&
+        airborneBlockedOk &&
+        stasisBlockedOk &&
+        bug5SymmetricBrushOk &&
+        t2InvulnInitially &&
+        nexusInvulnInitially &&
+        twinsVulnAfterInhib &&
+        nexusInvulnBeforeTwins &&
+        nexusVulnerableNow &&
+        this.winner === 'blue',
+      mode,
+      buyOk,
+      sellOk,
+      bug4ManualAimOk,
+      airborneBlockedOk,
+      stasisBlockedOk,
+      bug5SymmetricBrushOk,
+      t2InvulnInitially,
+      nexusInvulnInitially,
+      twinsVulnAfterInhib,
+      nexusInvulnBeforeTwins,
+      nexusVulnerableNow,
+      winner: this.winner,
     };
   }
 

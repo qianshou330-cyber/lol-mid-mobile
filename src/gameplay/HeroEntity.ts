@@ -1743,8 +1743,12 @@ export class HeroEntity implements CombatUnit {
     } else if (key === 'fiora_w_active') {
       const parried = this.getBuff('fiora_parried') > 0;
       this.setBuff('fiora_parried', 0);
-      const dx = Math.sin(this.facingYaw);
-      const dz = Math.cos(this.facingYaw);
+      const savedDx = this.getCounter('fiora_w_dx');
+      const savedDz = this.getCounter('fiora_w_dz');
+      const savedLen = Math.hypot(savedDx, savedDz);
+      const dx = savedLen > 0.01 ? savedDx / savedLen : Math.sin(this.facingYaw);
+      const dz = savedLen > 0.01 ? savedDz / savedLen : Math.cos(this.facingYaw);
+      this.facingYaw = Math.atan2(dx, dz);
       const dmg = 90 + this.getAttackDamage() * 0.65 + this.getAbilityPower() * 0.8 + (this.skillRanks.W - 1) * 35;
       if (near) {
         ctx.playSfx('skill_slash');

@@ -339,6 +339,7 @@ export interface RiftBaseGateSpec {
   team: Team;
   pos: THREE.Vector3;
   yaw: number;
+  span: number;
 }
 
 export const RIFT_BASE_GATE_SPOTS: RiftBaseGateSpec[] = RIFT_BASE_GATES.map((g) => ({
@@ -346,6 +347,7 @@ export const RIFT_BASE_GATE_SPOTS: RiftBaseGateSpec[] = RIFT_BASE_GATES.map((g) 
   team: g.team,
   pos: uvToRiftWorld(g.u, g.v),
   yaw: g.yaw,
+  span: g.span,
 }));
 
 function pointToSegDist2D(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {

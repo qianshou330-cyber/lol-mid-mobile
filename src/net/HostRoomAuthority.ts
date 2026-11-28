@@ -347,6 +347,9 @@ export class HostRoomAuthority {
             (s.team === cur.team || !this.allowMirrorHeroes),
         );
         if (!conflict) {
+          if (cur.heroId !== msg.heroId && !msg.skinId) {
+            cur.skinId = 'classic';
+          }
           cur.heroId = msg.heroId;
           // Auto-rebalance any AI bot on the same team holding the chosen hero
           const botDup = this.seats.find(
@@ -358,6 +361,7 @@ export class HostRoomAuthority {
             const free = roleRec.find((h) => !used.has(h)) ?? ALL_HEROES.find((h) => !used.has(h));
             if (free) {
               botDup.heroId = free;
+              botDup.skinId = 'classic';
               botDup.keystoneId = defaultKeystone(free);
             }
           }
@@ -496,6 +500,7 @@ export class HostRoomAuthority {
   private resetSeatToBot(seat: RoomSeat): void {
     seat.peerId = null;
     seat.displayName = `AI·${BOT_NAMES[seat.seatIndex % BOT_NAMES.length]}`;
+    seat.skinId = 'classic';
     seat.ready = true;
     seat.locked = true;
     seat.connected = false;

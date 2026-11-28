@@ -266,6 +266,15 @@ async function bootstrap(): Promise<void> {
           | 'ai_turret_siege_retreat'
           | 'perf_telemetry',
       ) => world.verifyV260Showcase(mode),
+      v261Audit: (
+        mode:
+          | 'all4_gates_audit'
+          | 'frame_gate_blue'
+          | 'frame_gate_red'
+          | 'full_map_walk_audit'
+          | 'audit_all_35_champions_skills'
+          | 'complete_match_lifecycle',
+      ) => world.verifyV261FullAudit(mode),
       getTouchDiagnostics: () => touchInput.getDiagnostics(),
       getRenderTelemetry: () => renderEngine.getRenderTelemetry(),
       getHeroAnimDiagnostics: () => world.verifyGetHeroAnimDiagnostics(),

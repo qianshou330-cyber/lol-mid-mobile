@@ -1041,7 +1041,7 @@ export class TibbersEntity extends BaseNpcUnit {
         const spd = 4.9 * this.getMoveSpeedMultiplier();
         this.position.x += (dx / len) * spd * dt;
         this.position.z += (dz / len) * spd * dt;
-        ctx.clampToArena(this.position, this.radius);
+        ctx.clampToArena(this.position, this.radius, this.team);
         moving = true;
       }
     }

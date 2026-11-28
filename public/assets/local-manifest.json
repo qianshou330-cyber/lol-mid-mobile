@@ -1,7 +1,7 @@
 {
-  "version": "v2.6.0",
-  "count": 1415,
-  "generatedAt": "2026-11-28T14:15:00.000000+00:00",
+  "version": "v2.6.1",
+  "count": 1416,
+  "generatedAt": "2026-11-28T15:09:19.099411+00:00",
   "files": [
     "./assets/audio/.gitkeep",
     "./assets/audio/announcer/ace.mp3",
@@ -801,6 +801,7 @@
     "./assets/ui/lobby/settings.png",
     "./assets/ui/lobby/spinner_large.png",
     "./assets/ui/lobby/summoner_icon.jpg",
+    "./assets/ui/lobby/yellow_essence.png",
     "./assets/ui/minimap/baron.png",
     "./assets/ui/minimap/blue_buff.png",
     "./assets/ui/minimap/camp.png",
