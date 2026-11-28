@@ -57,8 +57,8 @@ export const RIFT_CALIBRATED_PLANTS: readonly { id: string; kind: 'honeyfruit' |
 ];
 
 export const RIFT_BASE_GATES: readonly { id: string; team: 'blue' | 'red'; u: number; v: number; yaw: number }[] = [
-  { id: 'blue_gate_top', team: 'blue', u: 0.1420, v: 0.7040, yaw: 0.44 },
-  { id: 'blue_gate_bot', team: 'blue', u: 0.2940, v: 0.8580, yaw: 1.13 },
-  { id: 'red_gate_top', team: 'red', u: 0.7060, v: 0.1420, yaw: 1.13 },
-  { id: 'red_gate_bot', team: 'red', u: 0.8580, v: 0.2960, yaw: 0.44 },
+  { id: 'blue_gate_top', team: 'blue', u: 0.1420, v: 0.7040, yaw: -0.44 },
+  { id: 'blue_gate_bot', team: 'blue', u: 0.2940, v: 0.8580, yaw: -1.13 },
+  { id: 'red_gate_top', team: 'red', u: 0.7060, v: 0.1420, yaw: 2.01 },
+  { id: 'red_gate_bot', team: 'red', u: 0.8580, v: 0.2960, yaw: 2.70 },
 ];

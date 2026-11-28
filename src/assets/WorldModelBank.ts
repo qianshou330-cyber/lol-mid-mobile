@@ -213,6 +213,8 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/turret_aram_rubble.glb'),
         loadWorldGlb('./assets/world/poro.glb'),
         loadWorldGlb('./assets/world/aram_statue.glb'),
+        loadWorldGlb('./assets/world/ha_chains.glb'),
+        loadWorldGlb('./assets/world/ha_cutaway.glb'),
         loadSharedTexture('./assets/world/map/turret_aram_blue.webp'),
         loadSharedTexture('./assets/world/map/turret_aram_red.webp'),
       );
@@ -246,6 +248,8 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/plant_scryer.glb'),
         loadWorldGlb('./assets/world/banner_order.glb'),
         loadWorldGlb('./assets/world/banner_chaos.glb'),
+        loadWorldGlb('./assets/world/basedoor_order.glb'),
+        loadWorldGlb('./assets/world/basedoor_chaos.glb'),
         loadWorldGlb('./assets/world/sru_herald.glb'),
         loadWorldGlb('./assets/world/sightward.glb'),
       );
@@ -834,6 +838,40 @@ class WorldModelBankImpl {
       mat.color.setHex(team === 'blue' ? 0x93c5fd : 0xf43f5e);
     }
     group.scale.setScalar(0.72);
+    return group;
+  }
+
+  /** Official Riot 3D Summoner's Rift Base Energy Gate (SRUAP_Order_BaseDoor_RG / SRUAP_Chaos_BaseDoor_RG) */
+  public createBaseDoorVisual(team: Team): THREE.Group | null {
+    const key = team === 'blue' ? './assets/world/basedoor_order.glb' : './assets/world/basedoor_chaos.glb';
+    const tpl = glbTemplateCache.get(key);
+    if (!tpl) return null;
+    const { group } = instantiateTemplate(tpl, {
+      castShadow: false,
+      receiveShadow: true,
+    });
+    return group;
+  }
+
+  /** Official Riot 3D Howling Abyss Suspension Chains (ha_ap_chains) */
+  public createAramChainsVisual(): THREE.Group | null {
+    const tpl = glbTemplateCache.get('./assets/world/ha_chains.glb');
+    if (!tpl) return null;
+    const { group } = instantiateTemplate(tpl, {
+      castShadow: false,
+      receiveShadow: true,
+    });
+    return group;
+  }
+
+  /** Official Riot 3D Howling Abyss Bridge Chasm Cutaway Support (ha_ap_cutaway) */
+  public createAramCutawayVisual(): THREE.Group | null {
+    const tpl = glbTemplateCache.get('./assets/world/ha_cutaway.glb');
+    if (!tpl) return null;
+    const { group } = instantiateTemplate(tpl, {
+      castShadow: false,
+      receiveShadow: true,
+    });
     return group;
   }
 

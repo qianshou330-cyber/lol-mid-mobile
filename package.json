@@ -19,7 +19,8 @@
     "sync-v180-vfx": "node scripts/sync-v180-vfx-indicators.mjs",
     "sync-v181-audio": "node scripts/sync-v181-audio-mastering.mjs",
     "sync-v182-coven": "node scripts/sync-v182-coven-lobby-videos.mjs",
-    "sync-v190-map": "python3 scripts/sync-v190-1to1-map-overhaul.py"
+    "sync-v190-map": "python3 scripts/sync-v190-1to1-map-overhaul.py",
+    "sync-v192-walls": "python3 scripts/sync-v192-official-walls-gates.py"
   },
   "dependencies": {
     "pako": "^2.1.0",

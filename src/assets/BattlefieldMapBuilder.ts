@@ -130,7 +130,6 @@ function evaluateRiftElevation(wx: number, wz: number): number {
 
   const flags = getNavFlagsAtWorld(wx, wz);
   const depth = -d;
-  const wallT = smoothstep01(0.0, 2.55, depth);
   const isBaseWall = (flags & (NAV_FLAG_BASE_BLUE | NAV_FLAG_BASE_RED)) !== 0;
   const edgeExtra =
     Math.abs(wx) > 74 || Math.abs(wz) > 74
@@ -138,31 +137,36 @@ function evaluateRiftElevation(wx: number, wz: number): number {
       : 0;
 
   if (isBaseWall) {
-    // Architectural beveled stone fortress walls around Blue & Red Bases
-    return wallT * 2.15 + Math.min(0.28, Math.max(0, depth - 1.8) * 0.12) + edgeExtra;
+    // Crisp beveled architectural stone fortress walls around Blue & Red Bases
+    const fortT = smoothstep01(0.0, 1.85, depth);
+    return fortT * 2.32 + Math.min(0.32, Math.max(0, depth - 1.6) * 0.13) + edgeExtra;
   }
 
-  // Organic beveled mossy canyon cliffs & Baron/Dragon pit rims (~40deg isometric slope, zero texture stretch!)
+  // Sculpted mossy canyon cliffs & Baron/Dragon pit rims with clear readable stone strata
+  const cliffT = smoothstep01(0.0, 2.05, depth);
   const ripple =
     Math.sin(wx * 0.36 + wz * 0.27) * 0.11 +
     Math.cos(wx * 0.24 - wz * 0.45) * 0.09;
-  const plateau = Math.min(0.55, Math.max(0, depth - 2.2) * 0.12);
-  return wallT * (1.92 + ripple) + plateau + edgeExtra;
+  const plateau = Math.min(0.58, Math.max(0, depth - 1.9) * 0.13);
+  return cliffT * (2.08 + ripple) + plateau + edgeExtra;
 }
 
 /**
- * Builds the unified 1:1 3D Sculpted Elevated Summoner's Rift Terrain Geometry (96x96 grid, 1 draw call!)
- * with Riot's official sr_full_rift.webp mapped 1:1 on top and vertex-color ambient occlusion + cliff shading.
+ * Builds the unified 1:1 3D Sculpted Elevated Summoner's Rift Terrain Geometry (128x128 grid, 1 draw call!)
+ * with Riot's official sr_full_rift.webp mapped 1:1 on walkable flats, vertex-color ambient occlusion,
+ * and `aWallBiome` attribute driving world-space Tri-Planar Riot Official Stone Wall & Cliff facades on slopes!
  */
 function createSculptedRiftTerrainGeometry(): THREE.BufferGeometry {
-  // 96x96 grid (1.67 world-units/vertex, 18.4k tris) gives razor-sharp 1:1 3D cliffs at 60fps on mobile GPUs!
-  const segs = 96;
+  // 128x128 grid (1.25 world-units/vertex, 1 draw call) gives crisp beveled 3D base fortress walls & jungle cliffs at 60fps!
+  const segs = 128;
   const geo = new THREE.PlaneGeometry(RIFT_WORLD_SIZE, RIFT_WORLD_SIZE, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const count = pos.count;
   const colors = new Float32Array(count * 3);
+  // aWallBiome.x = Blue Order Demacian fortress wall weight, aWallBiome.y = Red Chaos Noxian fortress wall weight
+  const wallBiome = new Float32Array(count * 2);
 
   const baronCamp = RIFT_JUNGLE_CAMPS.find((c) => c.id === 'baron');
   const dragonCamp = RIFT_JUNGLE_CAMPS.find((c) => c.id === 'dragon');
@@ -181,43 +185,52 @@ function createSculptedRiftTerrainGeometry(): THREE.BufferGeometry {
     let g = 1.0;
     let b = 1.0;
 
+    // Smooth radial base-fortress wall mask so Order/Chaos carved stone wraps cleanly around the entire base perimeter
+    const distBlueNexus = Math.hypot(wx - RIFT_NEXUS_POS.blue.x, wz - RIFT_NEXUS_POS.blue.z);
+    const distRedNexus = Math.hypot(wx - RIFT_NEXUS_POS.red.x, wz - RIFT_NEXUS_POS.red.z);
+    const isBlueWall = (flags & NAV_FLAG_BASE_BLUE) !== 0 || (d < 0.4 && distBlueNexus < 42.5);
+    const isRedWall = (flags & NAV_FLAG_BASE_RED) !== 0 || (d < 0.4 && distRedNexus < 42.5);
+    wallBiome[i * 2] = isBlueWall ? 1.0 : 0.0;
+    wallBiome[i * 2 + 1] = isRedWall ? 1.0 : 0.0;
+
     if (d >= 0) {
-      const toeAo = 0.87 + 0.13 * smoothstep01(0.0, 1.4, d);
+      const toeAo = 0.88 + 0.12 * smoothstep01(0.0, 1.35, d);
       r = toeAo;
       g = toeAo;
       b = toeAo;
     } else {
       const depth = -d;
-      const slopeShade = depth < 2.0 ? 0.78 + 0.16 * (depth / 2.0) : 0.94;
+      const slopeShade = depth < 1.8 ? 0.91 + 0.11 * (depth / 1.8) : 1.01;
       r = slopeShade;
-      g = slopeShade * 1.02;
-      b = slopeShade * 0.98;
+      g = slopeShade * 1.01;
+      b = slopeShade * 0.99;
 
       if (baronCamp && Math.hypot(wx - baronCamp.pos.x, wz - baronCamp.pos.z) < 13.5) {
-        r *= 0.93;
+        r *= 0.94;
         g *= 0.90;
-        b *= 1.05;
+        b *= 1.07;
       } else if (dragonCamp && Math.hypot(wx - dragonCamp.pos.x, wz - dragonCamp.pos.z) < 13.0) {
-        r *= 1.03;
-        g *= 0.98;
+        r *= 1.06;
+        g *= 1.00;
         b *= 0.92;
-      } else if ((flags & NAV_FLAG_BASE_BLUE) !== 0) {
-        r *= 0.92;
-        g *= 0.99;
+      } else if (isBlueWall) {
+        r *= 0.96;
+        g *= 1.01;
         b *= 1.06;
-      } else if ((flags & NAV_FLAG_BASE_RED) !== 0) {
-        r *= 1.05;
-        g *= 0.92;
-        b *= 0.92;
+      } else if (isRedWall) {
+        r *= 1.07;
+        g *= 0.95;
+        b *= 0.93;
       }
     }
 
-    colors[i * 3] = Math.min(1.06, r);
-    colors[i * 3 + 1] = Math.min(1.06, g);
-    colors[i * 3 + 2] = Math.min(1.06, b);
+    colors[i * 3] = Math.min(1.08, r);
+    colors[i * 3 + 1] = Math.min(1.08, g);
+    colors[i * 3 + 2] = Math.min(1.08, b);
   }
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('aWallBiome', new THREE.BufferAttribute(wallBiome, 2));
   pos.needsUpdate = true;
   geo.computeVertexNormals();
   return geo;
@@ -469,30 +482,52 @@ function createMaskedRiverShaderMaterial(maskTex: THREE.DataTexture): THREE.Shad
   });
 }
 
-/** Builds a glowing 3D Summoner's Rift Base Energy Gate (stone pylons + animated translucent team energy curtain) */
+/**
+ * Builds Riot's Official 3D Summoner's Rift Base Energy Gate (SRUAP_Order_BaseDoor_RG / SRUAP_Chaos_BaseDoor_RG):
+ * - Official carved Demacian / Noxian stone rune sconces (basedoor_order.glb / basedoor_chaos.glb)
+ * - Official dual-scrolling Riot barrier textures (basedoor_*_barrier.webp + basedoor_*_barrier_mult.webp)
+ * - Official Riot ground threshold rune sigil (basedoor_order_groundglow_top/bottom.webp / basedoor_chaos_arearing.webp)
+ */
 function createBaseEnergyGateVisual(
   team: 'blue' | 'red',
+  gateIndex: number,
+  isInline: boolean,
   animatedShaders: THREE.ShaderMaterial[],
 ): THREE.Group {
   const g = new THREE.Group();
   const isBlue = team === 'blue';
-  const stoneMat = makeMat(isBlue ? 0x6f8498 : 0x69545c, { roughness: 0.76, metalness: 0.22 });
-  const trimMat = makeMat(isBlue ? 0xc8aa6e : 0xb45309, { roughness: 0.38, metalness: 0.68 });
-  const orbColor = isBlue ? 0x38bdf8 : 0xf43f5e;
-  const orbMat = new THREE.MeshBasicMaterial({ color: orbColor });
+  const span = 6.4;
 
-  const span = 5.4;
-  for (const side of [-1, 1]) {
-    const xOff = side * (span * 0.5);
-    const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.0, 0.95), stoneMat);
-    pylon.position.set(xOff, 1.5, 0);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.28, 1.18), trimMat);
-    cap.position.set(xOff, 3.06, 0);
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), orbMat);
-    crystal.position.set(xOff, 3.55, 0);
-    g.add(pylon, cap, crystal);
+  // 1. Official Riot 3D BaseDoor Stone Rune Sconces (basedoor_order.glb / basedoor_chaos.glb)
+  const officialDoor = worldModelBank.createBaseDoorVisual(team);
+  if (officialDoor) {
+    officialDoor.position.set(0, 0.02, 0);
+    g.add(officialDoor);
   }
 
+  // 2. Official Riot Scrolling Energy Barrier Curtain (dual-layer Riot official barrier + mult textures!)
+  const barrierTex = !isInline
+    ? loadMapTex(
+        isBlue ? './assets/vfx/map/basedoor_order_barrier.webp' : './assets/vfx/map/basedoor_chaos_barrier.webp',
+        { repeatX: 1, repeatY: 1 },
+      )
+    : undefined;
+  const multTex = !isInline
+    ? loadMapTex(
+        isBlue ? './assets/vfx/map/basedoor_order_barrier_mult.webp' : './assets/vfx/map/basedoor_chaos_barrier_mult.webp',
+        { repeatX: 1, repeatY: 1 },
+      )
+    : undefined;
+  if (barrierTex) {
+    barrierTex.wrapS = THREE.RepeatWrapping;
+    barrierTex.wrapT = THREE.ClampToEdgeWrapping;
+  }
+  if (multTex) {
+    multTex.wrapS = THREE.RepeatWrapping;
+    multTex.wrapT = THREE.RepeatWrapping;
+  }
+
+  const accentHex = isBlue ? 0x38bdf8 : 0xf43f5e;
   const barrierMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -500,7 +535,10 @@ function createBaseEnergyGateVisual(
     blending: THREE.AdditiveBlending,
     uniforms: {
       uTime: { value: 0 },
-      uColor: { value: new THREE.Color(orbColor) },
+      uColor: { value: new THREE.Color(accentHex) },
+      uBarrierTex: { value: barrierTex ?? null },
+      uMultTex: { value: multTex ?? null },
+      uHasTex: { value: barrierTex && multTex ? 1.0 : 0.0 },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -512,39 +550,78 @@ function createBaseEnergyGateVisual(
     fragmentShader: `
       uniform float uTime;
       uniform vec3 uColor;
+      uniform sampler2D uBarrierTex;
+      uniform sampler2D uMultTex;
+      uniform float uHasTex;
       varying vec2 vUv;
       void main() {
-        float bands = 0.5 + 0.5 * sin(vUv.y * 18.0 - uTime * 3.4);
-        float chev = 0.5 + 0.5 * sin(vUv.x * 24.0 + sin(vUv.y * 8.0 + uTime * 2.0));
         float edgeV = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
-        float edgeH = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
-        float alpha = edgeV * edgeH * (0.24 + 0.24 * bands + 0.14 * chev);
-        vec3 col = mix(uColor, vec3(1.0), 0.22 * bands);
-        gl_FragColor = vec4(col, alpha);
+        float edgeH = smoothstep(0.0, 0.09, vUv.x) * smoothstep(1.0, 0.91, vUv.x);
+        if (uHasTex > 0.5) {
+          vec4 b1 = texture2D(uBarrierTex, vec2(vUv.x * 1.4 + uTime * 0.16, vUv.y));
+          vec4 b2 = texture2D(uBarrierTex, vec2(vUv.x * 1.15 - uTime * 0.11 + 0.35, vUv.y));
+          vec4 m1 = texture2D(uMultTex, vec2(vUv.x * 1.8 - uTime * 0.22, vUv.y - uTime * 0.28));
+          vec3 col = (b1.rgb * 0.78 + b2.rgb * 0.45) * (0.55 + 0.75 * m1.rgb);
+          float luma = max(col.r, max(col.g, col.b));
+          float alpha = clamp(luma * (0.45 + 0.55 * b1.a) * edgeV * edgeH * 1.15, 0.0, 0.85);
+          gl_FragColor = vec4(mix(uColor, col, 0.75) * 1.18, alpha);
+        } else {
+          float bands = 0.5 + 0.5 * sin(vUv.y * 16.0 - uTime * 3.0);
+          gl_FragColor = vec4(uColor, edgeV * edgeH * (0.28 + 0.22 * bands));
+        }
       }
     `,
   });
   animatedShaders.push(barrierMat);
 
-  const curtain = new THREE.Mesh(new THREE.PlaneGeometry(span - 0.5, 2.5), barrierMat);
+  const curtain = new THREE.Mesh(new THREE.PlaneGeometry(span - 0.55, 2.55), barrierMat);
   curtain.position.set(0, 1.32, 0);
   g.add(curtain);
 
-  // Subtle glowing ground threshold line
-  const floorStrip = new THREE.Mesh(
-    new THREE.PlaneGeometry(span - 0.3, 0.55),
+  // 3. Official Riot Ground Threshold Rune Glow (basedoor_order_groundglow_top/bottom or chaos_arearing)
+  const floorTexPath = isBlue
+    ? gateIndex % 2 === 0
+      ? './assets/vfx/map/basedoor_order_groundglow_top.webp'
+      : './assets/vfx/map/basedoor_order_groundglow_bottom.webp'
+    : './assets/vfx/map/basedoor_chaos_arearing.webp';
+  const floorTex = !isInline ? loadMapTex(floorTexPath) : undefined;
+  const floorDecal = new THREE.Mesh(
+    new THREE.PlaneGeometry(span + 0.6, isBlue ? 3.2 : 1.85),
     new THREE.MeshBasicMaterial({
-      color: orbColor,
+      color: isBlue ? 0x9be7ff : 0xff7b89,
+      map: floorTex,
       transparent: true,
-      opacity: 0.42,
+      opacity: isBlue ? 0.78 : 0.72,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
   );
-  floorStrip.rotation.x = -Math.PI / 2;
-  floorStrip.position.y = 0.05;
-  g.add(floorStrip);
+  floorDecal.rotation.x = -Math.PI / 2;
+  floorDecal.position.y = 0.055;
+  g.add(floorDecal);
+
+  // 4. Twin Subtle Official Sconce Aura Glows at left & right Riot carved stone pillars
+  const sconceGlowTex = !isInline
+    ? loadMapTex(isBlue ? './assets/vfx/map/basedoor_order_glow.webp' : './assets/vfx/map/basedoor_chaos_glow.webp')
+    : undefined;
+  if (sconceGlowTex) {
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: isBlue ? 0x7dd3fc : 0xfb7185,
+      map: sconceGlowTex,
+      transparent: true,
+      opacity: 0.52,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    for (const side of [-1, 1]) {
+      const aura = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 2.35), glowMat);
+      aura.rotation.x = -Math.PI / 2;
+      aura.position.set(side * (span * 0.48), 0.06, 0);
+      g.add(aura);
+    }
+  }
 
   return g;
 }
@@ -648,7 +725,7 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
   const brushCardGeo = createCrossedFoliageCardGeo(1.65, 1.35, 0.14);
 
   if (isAram) {
-    // ===== HOWLING ABYSS (Official ARAM Bridge + Guardian Statues + Snow Turrets + Poros!) =====
+    // ===== HOWLING ABYSS (Official ARAM Bridge + Carved Stone Walls + 3D Chains/Cutaways + Guardian Statues + Poros!) =====
     const abyssFloor = new THREE.Mesh(
       new THREE.PlaneGeometry(160, 160),
       makeMat(0x0b1829, { roughness: 0.96, metalness: 0.05 }),
@@ -663,9 +740,20 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     const baseTex = !isInline
       ? loadMapTex('./assets/world/map/aram_base_ground.webp', { repeatX: 1, repeatY: 1 })
       : undefined;
-    const wallTex = !isInline
-      ? loadMapTex('./assets/world/map/aram_lane_walls.webp', { repeatX: 7, repeatY: 1 })
+    const aramStoneWallTex = !isInline
+      ? loadMapTex('./assets/world/map/aram_lane_walls_stone.webp', { repeatX: 1, repeatY: 1 })
       : undefined;
+    if (aramStoneWallTex) {
+      aramStoneWallTex.wrapS = THREE.RepeatWrapping;
+      aramStoneWallTex.wrapT = THREE.ClampToEdgeWrapping;
+    }
+    const aramPillarTex = !isInline
+      ? loadMapTex('./assets/world/map/aram_pillar_stone.webp', { repeatX: 2, repeatY: 1 })
+      : undefined;
+    if (aramPillarTex) {
+      aramPillarTex.wrapS = THREE.RepeatWrapping;
+      aramPillarTex.wrapT = THREE.ClampToEdgeWrapping;
+    }
 
     const deck = new THREE.Mesh(
       new THREE.BoxGeometry(LANE_HALF_WIDTH * 2.15, 2.2, LANE_HALF_LENGTH * 2.25),
@@ -695,86 +783,139 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
       laneGroup.add(baseInst);
     }
 
-    const wallMat = makeMat(0xdce8f5, { map: wallTex, roughness: 0.8, metalness: 0.14 });
-    const trimStoneMat = makeMat(0xb4c7dc, { map: wallTex, roughness: 0.76, metalness: 0.18 });
-    const iceRuneMat = makeMat(0x38bdf8, { emissive: 0x0284c7, emissiveIntensity: 0.7, roughness: 0.35 });
+    // Build beveled architectural Freljord bridge parapet mapped cleanly onto Riot's aram_lane_walls_stone.webp!
+    const bridgeLen = LANE_HALF_LENGTH * 2.2;
+    const repeatU = 11.0;
+    const profile: [number, number, number][] = [
+      // [localX (inner->top->outer), y, v (0=base trim, 0.16..0.78=stone bricks, 0.78..1.0=carved coping)]
+      [-0.96, 0.0, 0.01],
+      [-0.82, 0.24, 0.16],
+      [-0.78, 1.24, 0.77],
+      [-0.96, 1.40, 0.86],
+      [-0.80, 1.62, 0.98],
+      [0.80, 1.62, 0.98],
+      [0.98, 1.40, 0.86],
+      [0.82, 1.24, 0.77],
+      [0.88, 0.0, 0.01],
+    ];
+    const pPositions: number[] = [];
+    const pUvs: number[] = [];
+    const pIndices: number[] = [];
+    const z0 = -bridgeLen * 0.5;
+    const z1 = bridgeLen * 0.5;
+    let pv = 0;
+    for (let i = 0; i < profile.length - 1; i++) {
+      const [xA, yA, vA] = profile[i];
+      const [xB, yB, vB] = profile[i + 1];
+      pPositions.push(xA, yA, z0, xB, yB, z0, xB, yB, z1, xA, yA, z1);
+      pUvs.push(0, vA, 0, vB, repeatU, vB, repeatU, vA);
+      pIndices.push(pv, pv + 2, pv + 1, pv, pv + 3, pv + 2);
+      pv += 4;
+    }
+    const carvedParapetGeo = new THREE.BufferGeometry();
+    carvedParapetGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPositions, 3));
+    carvedParapetGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pUvs, 2));
+    carvedParapetGeo.setIndex(pIndices);
+    carvedParapetGeo.computeVertexNormals();
 
-    const parapetInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(1.75, 1.55, LANE_HALF_LENGTH * 2.2),
-      wallMat,
-      2,
-    );
-    const ledgeInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(1.98, 0.24, LANE_HALF_LENGTH * 2.2),
-      trimStoneMat,
-      2,
-    );
-    const runeInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.12, 0.14, LANE_HALF_LENGTH * 2.15),
-      iceRuneMat,
-      2,
-    );
+    const wallMat = makeMat(0xecf3fa, { map: aramStoneWallTex, roughness: 0.78, metalness: 0.14 });
+    const parapetInst = new THREE.InstancedMesh(carvedParapetGeo, wallMat, 2);
     parapetInst.receiveShadow = true;
-    ledgeInst.receiveShadow = true;
 
     [-1, 1].forEach((side, idx) => {
-      dummy.rotation.set(0, 0, 0);
+      dummy.position.set(side * (LANE_HALF_WIDTH + 0.96), 0, 0);
+      dummy.rotation.set(0, side < 0 ? Math.PI : 0, 0);
       dummy.scale.set(1, 1, 1);
-      dummy.position.set(side * (LANE_HALF_WIDTH + 0.9), 0.72, 0);
       dummy.updateMatrix();
       parapetInst.setMatrixAt(idx, dummy.matrix);
-
-      dummy.position.set(side * (LANE_HALF_WIDTH + 0.9), 1.58, 0);
-      dummy.updateMatrix();
-      ledgeInst.setMatrixAt(idx, dummy.matrix);
-
-      dummy.position.set(side * (LANE_HALF_WIDTH + 0.06), 1.15, 0);
-      dummy.updateMatrix();
-      runeInst.setMatrixAt(idx, dummy.matrix);
     });
     parapetInst.instanceMatrix.needsUpdate = true;
-    ledgeInst.instanceMatrix.needsUpdate = true;
-    runeInst.instanceMatrix.needsUpdate = true;
-    laneGroup.add(parapetInst, ledgeInst, runeInst);
+    laneGroup.add(parapetInst);
 
+    // Sculpted Octagonal Freljord Bridge Piers (official aram_pillar_stone.webp + glowing Riot rune braziers, ZERO boxes/octahedrons!)
     const pillarZList = [-24, -12, 0, 12, 24];
     const pCount = pillarZList.length * 2;
-    const pillarInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.45, 2.8, 1.45), wallMat, pCount);
-    const capInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.68, 0.24, 1.68), trimStoneMat, pCount);
-    const flameInst = new THREE.InstancedMesh(
-      new THREE.OctahedronGeometry(0.4, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffffff }),
-      pCount,
-    );
-    const cBlue = new THREE.Color(0x38bdf8);
-    const cRed = new THREE.Color(0xf97316);
-    const cMid = new THREE.Color(0x7dd3fc);
+    const pillarMat = makeMat(0xe2edf8, { map: aramPillarTex, roughness: 0.74, metalness: 0.2 });
+    const brazierCupMat = makeMat(0x526478, { map: aramPillarTex, roughness: 0.62, metalness: 0.42 });
+    const pillarInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.68, 0.88, 2.55, 8), pillarMat, pCount);
+    const brazierInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.84, 0.56, 0.36, 8), brazierCupMat, pCount);
+    pillarInst.receiveShadow = true;
+
+    const blueFlameTex = !isInline ? loadMapTex('./assets/vfx/map/basedoor_order_glow.webp') : undefined;
+    const redFlameTex = !isInline ? loadMapTex('./assets/vfx/map/basedoor_chaos_glow.webp') : undefined;
+    const flameCardGeo = createCrossedFoliageCardGeo(1.35, 1.45, 0.04);
+    const blueFlameMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      map: blueFlameTex,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const redFlameMat = new THREE.MeshBasicMaterial({
+      color: 0xfb923c,
+      map: redFlameTex,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
 
     let pIdx = 0;
     for (const side of [-1, 1]) {
       for (const pz of pillarZList) {
-        dummy.rotation.set(0, 0, 0);
+        const px = side * (LANE_HALF_WIDTH + 1.18);
+        dummy.rotation.set(0, Math.PI / 8, 0);
         dummy.scale.set(1, 1, 1);
-        dummy.position.set(side * (LANE_HALF_WIDTH + 1.15), 1.4, pz);
+        dummy.position.set(px, 1.25, pz);
         dummy.updateMatrix();
         pillarInst.setMatrixAt(pIdx, dummy.matrix);
 
-        dummy.position.set(side * (LANE_HALF_WIDTH + 1.15), 2.86, pz);
+        dummy.position.set(px, 2.68, pz);
         dummy.updateMatrix();
-        capInst.setMatrixAt(pIdx, dummy.matrix);
+        brazierInst.setMatrixAt(pIdx, dummy.matrix);
 
-        dummy.position.set(side * (LANE_HALF_WIDTH + 1.15), 3.45, pz);
-        dummy.updateMatrix();
-        flameInst.setMatrixAt(pIdx, dummy.matrix);
-        flameInst.setColorAt(pIdx, pz < 0 ? cBlue : pz > 0 ? cRed : cMid);
+        const brazierFire = new THREE.Mesh(flameCardGeo, pz > 0 ? redFlameMat : blueFlameMat);
+        brazierFire.position.set(px, 2.74, pz);
+        laneGroup.add(brazierFire);
         pIdx++;
       }
     }
     pillarInst.instanceMatrix.needsUpdate = true;
-    capInst.instanceMatrix.needsUpdate = true;
-    flameInst.instanceMatrix.needsUpdate = true;
-    if (flameInst.instanceColor) flameInst.instanceColor.needsUpdate = true;
-    laneGroup.add(pillarInst, capInst, flameInst);
+    brazierInst.instanceMatrix.needsUpdate = true;
+    laneGroup.add(pillarInst, brazierInst);
+
+    // Official Riot 3D Giant Howling Abyss Suspension Chains (ha_chains.glb) flanking the chasm!
+    for (const [s, t, yaw] of [
+      [-14.0, -(LANE_HALF_WIDTH + 2.3), Math.PI * 0.5],
+      [14.0, -(LANE_HALF_WIDTH + 2.3), Math.PI * 0.5],
+      [-14.0, LANE_HALF_WIDTH + 2.3, -Math.PI * 0.5],
+      [14.0, LANE_HALF_WIDTH + 2.3, -Math.PI * 0.5],
+    ] as [number, number, number][]) {
+      const chain = worldModelBank.createAramChainsVisual();
+      if (chain) {
+        chain.position.set(t, -1.05, s);
+        chain.rotation.y = yaw;
+        laneGroup.add(chain);
+      }
+    }
+
+    // Official Riot 3D Bridge Under-Chasm Cutaway Rock Supports (ha_cutaway.glb)
+    for (const [s, t, yaw] of [
+      [-18.5, -(LANE_HALF_WIDTH + 2.05), Math.PI * 0.5],
+      [-10.5, LANE_HALF_WIDTH + 2.05, -Math.PI * 0.5],
+      [8.0, -(LANE_HALF_WIDTH + 2.05), Math.PI * 0.5],
+      [18.5, LANE_HALF_WIDTH + 2.05, -Math.PI * 0.5],
+    ] as [number, number, number][]) {
+      const cut = worldModelBank.createAramCutawayVisual();
+      if (cut) {
+        cut.position.set(t, -2.05, s);
+        cut.rotation.y = yaw;
+        laneGroup.add(cut);
+      }
+    }
 
     for (const [s, t, yaw] of [
       [-14.5, -(LANE_HALF_WIDTH + 2.5), Math.PI * 0.5],
@@ -843,26 +984,55 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     laneGroup.add(brushInst);
     brushClusters.push({ worldPos: clusterWorld, radius: 2.5, blades, phaseOffset: 0, rustle: 0 });
 
-    // ARAM Official Freljord Bridge Health Relic Altar Pads (s = -10.5 and s = +10.5)
+    // ARAM Official Riot Freljord Health Relic Shrines (ha_relic_halo + ha_relic_cylinder + ha_relic_spark — ZERO BoxGeometry green cross!)
     const aramRelicOrbs: THREE.Object3D[] = [];
     const relicRingTex = vfxTextureBank.get('./assets/vfx/indicators/scuttle_shrine_sigil.webp')
       ?? vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
+    const relicHaloTex = !isInline ? loadMapTex('./assets/vfx/map/ha_relic_halo.webp') : undefined;
+    const relicCylTex = !isInline ? loadMapTex('./assets/vfx/map/ha_relic_cylinder.webp') : undefined;
+    const relicSparkTex = !isInline ? loadMapTex('./assets/vfx/map/ha_relic_spark.webp') : undefined;
+    if (relicCylTex) {
+      relicCylTex.wrapS = THREE.RepeatWrapping;
+      relicCylTex.wrapT = THREE.ClampToEdgeWrapping;
+    }
+
     for (const [idx, sRelic] of ([-10.5, 10.5] as number[]).entries()) {
       const altar = new THREE.Group();
       altar.position.set(0, 0.04, sRelic);
 
       const pedestal = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.35, 1.55, 0.12, 16),
-        makeMat(0x28435e, { roughness: 0.55, metalness: 0.42 }),
+        new THREE.CylinderGeometry(1.38, 1.62, 0.14, 16),
+        makeMat(0xd2e4f4, { map: baseTex, roughness: 0.65, metalness: 0.25 }),
       );
-      pedestal.position.y = 0.04;
+      pedestal.position.y = 0.05;
       altar.add(pedestal);
 
       const glowRing = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.2, 3.2),
+        new THREE.PlaneGeometry(3.55, 3.55),
         new THREE.MeshBasicMaterial({
           color: 0x34d399,
           map: relicRingTex ?? undefined,
+          transparent: true,
+          opacity: 0.84,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      glowRing.rotation.x = -Math.PI / 2;
+      glowRing.position.y = 0.13;
+      altar.add(glowRing);
+      animatedRings.push(glowRing);
+
+      // Official Riot volumetric Health Relic aura (rising energy column + crossed official halos + spark crystal)
+      const orbGroup = new THREE.Group();
+      orbGroup.position.y = 1.05;
+
+      const beamCyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.92, 1.15, 2.25, 20, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0x6ee7b7,
+          map: relicCylTex,
           transparent: true,
           opacity: 0.72,
           blending: THREE.AdditiveBlending,
@@ -870,28 +1040,37 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
           depthWrite: false,
         }),
       );
-      glowRing.rotation.x = -Math.PI / 2;
-      glowRing.position.y = 0.12;
-      altar.add(glowRing);
-      animatedRings.push(glowRing);
+      beamCyl.position.y = 0.20;
 
-      const orbGroup = new THREE.Group();
-      orbGroup.position.y = 1.05;
-      const crossV = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.92, 0.32),
-        makeMat(0x4ade80, { emissive: 0x10b981, emissiveIntensity: 0.9, roughness: 0.2 }),
-      );
-      const crossH = new THREE.Mesh(
-        new THREE.BoxGeometry(0.92, 0.32, 0.32),
-        makeMat(0x4ade80, { emissive: 0x10b981, emissiveIntensity: 0.9, roughness: 0.2 }),
-      );
-      const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(0.68, 0.06, 6, 18),
-        new THREE.MeshBasicMaterial({ color: 0xa7f3d0 }),
-      );
-      orbGroup.add(crossV, crossH, halo);
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: 0x86efac,
+        map: relicHaloTex,
+        transparent: true,
+        opacity: 0.94,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const haloA = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.75), haloMat);
+      const haloB = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.75), haloMat);
+      haloB.rotation.y = Math.PI * 0.5;
+
+      const sparkMat = new THREE.MeshBasicMaterial({
+        color: 0xd1fae5,
+        map: relicSparkTex,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const sparkA = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), sparkMat);
+      const sparkB = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), sparkMat);
+      sparkB.rotation.y = Math.PI * 0.5;
+
+      orbGroup.add(beamCyl, haloA, haloB, sparkA, sparkB);
       altar.add(orbGroup);
-      poroNodes.push({ obj: orbGroup, baseY: 1.05, phase: idx * Math.PI + 0.6 });
+      poroNodes.push({ obj: orbGroup, baseY: 0.95, phase: idx * Math.PI + 0.6 });
       aramRelicOrbs.push(orbGroup);
 
       laneGroup.add(altar);
@@ -914,7 +1093,7 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     );
   }
 
-  // ===== FULL 3-LANE 1:1 OFFICIAL SUMMONER'S RIFT (TOP / MID / BOT + SCULPTED 3D TERRAIN + RIVER + JUNGLE!) =====
+  // ===== FULL 3-LANE 1:1 OFFICIAL SUMMONER'S RIFT (TOP / MID / BOT + TRI-PLANAR OFFICIAL WALLS + 3D BASEDOORS!) =====
   // 1. Seamless textured outer canyon & forest valley skirt beyond [-80, +80]
   const outerTerrainTex = !isInline
     ? loadMapTex('./assets/world/map/sr_cliff_stone.webp', { repeatX: 20, repeatY: 20 })
@@ -931,10 +1110,34 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
   outerSkirt.position.y = -0.18;
   group.add(outerSkirt);
 
-  // 2. Single-pass 1:1 Sculpted 3D Elevated Official Summoner's Rift Terrain (160x160 grid, 1 draw call!)
-  //    Maps our healed 2560x2560 Riot sr_full_rift.webp 1:1 onto real elevated jungle walls, Baron/Dragon
-  //    pit canyons, Alcove pillars, and Blue/Red Base Fortress Walls, while keeping lanes & jungle flush at y = 0!
+  // 2. Single-pass 1:1 Sculpted 3D Summoner's Rift Terrain (128x128 grid, 1 draw call!)
+  //    - Walkable flats stay 100% pure Riot 2560x2560 sr_full_rift.webp
+  //    - Steep 3D Base Fortress Walls & Jungle/River Cliff slopes seamlessly project Riot's Official Hand-Painted
+  //      Stone Masonry (sr_wall_order_stone.webp / sr_wall_chaos_stone.webp) & Cliff Rock (sr_cliff_stone.webp)
+  //      in world-space Tri-Planar coordinates — ZERO stretched blurry slopes!
   const fullSrTex = !isInline ? loadMapTex('./assets/world/map/sr_full_rift.webp') : undefined;
+  const cliffFacadeTex = !isInline
+    ? loadMapTex('./assets/world/map/sr_cliff_stone.webp', { repeatX: 1, repeatY: 1 })
+    : undefined;
+  const orderWallFacadeTex = !isInline
+    ? loadMapTex('./assets/world/map/sr_wall_order_stone.webp', { repeatX: 1, repeatY: 1 })
+    : undefined;
+  const chaosWallFacadeTex = !isInline
+    ? loadMapTex('./assets/world/map/sr_wall_chaos_stone.webp', { repeatX: 1, repeatY: 1 })
+    : undefined;
+  if (cliffFacadeTex) {
+    cliffFacadeTex.wrapS = THREE.RepeatWrapping;
+    cliffFacadeTex.wrapT = THREE.RepeatWrapping;
+  }
+  if (orderWallFacadeTex) {
+    orderWallFacadeTex.wrapS = THREE.RepeatWrapping;
+    orderWallFacadeTex.wrapT = THREE.ClampToEdgeWrapping;
+  }
+  if (chaosWallFacadeTex) {
+    chaosWallFacadeTex.wrapS = THREE.RepeatWrapping;
+    chaosWallFacadeTex.wrapT = THREE.ClampToEdgeWrapping;
+  }
+
   const terrainMat = new THREE.MeshStandardMaterial({
     color: 0xf7f8f4,
     map: fullSrTex,
@@ -942,6 +1145,77 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     roughness: 0.91,
     metalness: 0.02,
   });
+
+  if (cliffFacadeTex && orderWallFacadeTex && chaosWallFacadeTex) {
+    terrainMat.customProgramCacheKey = () => 'sr-triplanar-official-walls-v192';
+    terrainMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uCliffStoneMap = { value: cliffFacadeTex };
+      shader.uniforms.uOrderWallMap = { value: orderWallFacadeTex };
+      shader.uniforms.uChaosWallMap = { value: chaosWallFacadeTex };
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          attribute vec2 aWallBiome;
+          varying vec3 vRiftWPos;
+          varying vec3 vRiftWNorm;
+          varying vec2 vWallBiome;`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vec4 rWp = modelMatrix * vec4(transformed, 1.0);
+          vRiftWPos = rWp.xyz;
+          vRiftWNorm = normalize(mat3(modelMatrix) * objectNormal);
+          vWallBiome = aWallBiome;`,
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform sampler2D uCliffStoneMap;
+          uniform sampler2D uOrderWallMap;
+          uniform sampler2D uChaosWallMap;
+          varying vec3 vRiftWPos;
+          varying vec3 vRiftWNorm;
+          varying vec2 vWallBiome;`,
+        )
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec3 rNorm = normalize(vRiftWNorm);
+          float rSlope = smoothstep(0.975, 0.72, abs(rNorm.y)) * smoothstep(0.04, 0.26, vRiftWPos.y);
+          if (rSlope > 0.01) {
+            vec2 rBlend = abs(rNorm.xz);
+            rBlend /= max(0.0001, rBlend.x + rBlend.y);
+            float uWX = vRiftWPos.z * 0.18;
+            float uWZ = vRiftWPos.x * 0.18;
+            // Stratified wall V: 0.02 = grounded foundation (y=0), 0.98 = sunlit stone coping (y=2.4)
+            float vFort = clamp(vRiftWPos.y / 2.40, 0.02, 0.98);
+            float vCliff = vRiftWPos.y * 0.34;
+
+            vec3 cliffCol = (texture2D(uCliffStoneMap, vec2(uWX, vCliff)).rgb * rBlend.x
+                           + texture2D(uCliffStoneMap, vec2(uWZ, vCliff)).rgb * rBlend.y) * 1.32;
+            vec3 orderCol = (texture2D(uOrderWallMap, vec2(uWX, vFort)).rgb * rBlend.x
+                           + texture2D(uOrderWallMap, vec2(uWZ, vFort)).rgb * rBlend.y) * 1.18;
+            vec3 chaosCol = (texture2D(uChaosWallMap, vec2(uWX, vFort)).rgb * rBlend.x
+                           + texture2D(uChaosWallMap, vec2(uWZ, vFort)).rgb * rBlend.y) * 1.24;
+
+            vec3 wallCol = mix(cliffCol, orderCol, clamp(vWallBiome.x, 0.0, 1.0));
+            wallCol = mix(wallCol, chaosCol, clamp(vWallBiome.y, 0.0, 1.0));
+
+            // Crisp architectural stone coping rim highlight along wall crest
+            float crestGlow = smoothstep(1.45, 2.15, vRiftWPos.y) * smoothstep(2.75, 2.15, vRiftWPos.y);
+            wallCol += vec3(0.055, 0.058, 0.052) * crestGlow;
+
+            diffuseColor.rgb = mix(diffuseColor.rgb, wallCol, rSlope * 0.92);
+          }`,
+        );
+    };
+  }
+
   const sculptedTerrain = new THREE.Mesh(createSculptedRiftTerrainGeometry(), terrainMat);
   sculptedTerrain.receiveShadow = true;
   group.add(sculptedTerrain);
@@ -954,13 +1228,13 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
   riverMesh.position.y = 0.022;
   group.add(riverMesh);
 
-  // 4. All 4 Glowing 3D Summoner's Rift Base Energy Gates (2 Blue Order + 2 Red Chaos)
-  for (const gate of RIFT_BASE_GATE_SPOTS) {
-    const gateMesh = createBaseEnergyGateVisual(gate.team, animatedShaders);
+  // 4. All 4 Official Riot 3D Summoner's Rift Base Energy Gates (2 Blue Order + 2 Red Chaos)
+  RIFT_BASE_GATE_SPOTS.forEach((gate, gateIdx) => {
+    const gateMesh = createBaseEnergyGateVisual(gate.team, gateIdx, isInline, animatedShaders);
     gateMesh.position.set(gate.pos.x, 0, gate.pos.z);
     gateMesh.rotation.y = gate.yaw;
     group.add(gateMesh);
-  }
+  });
 
   // 4.2 Official Riot 3D Base Victory Banners (banner_order.glb / banner_chaos.glb) on painted Base Banner sockets!
   const bannerSpecs: { team: 'blue' | 'red'; u: number; v: number; yaw: number }[] = [

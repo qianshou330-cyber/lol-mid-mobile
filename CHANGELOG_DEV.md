@@ -6,6 +6,73 @@
 
 ---
 
+## [v1.9.2] - 2026-11-28
+**主题：召唤师峡谷 & 嚎哭深渊围墙、基地大门与冰桥护栏 1:1 官方素材全面替换（彻底清零 `BoxGeometry` / `OctahedronGeometry` 占位符，落地 Riot 官方 3D 基地大门、世界空间三平面官方手绘石墙/悬崖立面与大乱斗官方 3D 锁链/雕石护栏/治疗遗物）**
+
+### Architecture & Official Asset Pipeline (`scripts/sync-v192-official-walls-gates.py`)
+- **新增官方围墙/基地门/冰桥资产同步管线** `scripts/sync-v192-official-walls-gates.py`（`package.json` 注册 `npm run sync-v192-walls`），从 Riot CommunityDragon 官方库同步、转码并校验 **20 项自托管官方资产**（总增量仅 **`+860 KB`**，重建 `public/assets/local-manifest.json` 至 **`1,015` 项**、`113.6 MB`，升级 `public/sw.js` 缓存至 `rift-moba-assets-v10`）：
+  1. **召唤师峡谷官方 3D 基地能量门（`.skn -> .glb`）与屏障/地面符文 VFX**：
+     - `public/assets/world/basedoor_order.glb`（`220.9 KB`，源自 `assets/shared/particles/sruap_order_basedoor_rg.skn` + `sruap_order_basedoor.png`，归一化跨度 `X=[-3.40, 3.40]`, `Y=[0, 3.66]`）；
+     - `public/assets/world/basedoor_chaos.glb`（`160.0 KB`，源自 `assets/maps/particles/default/sruap_chaos_basedoor_rg.skn` + `sruap_chaos_basedoor.png`，归一化跨度 `X=[-3.40, 3.40]`, `Y=[0, 3.82]`）；
+     - 官方双层流动屏障与门禁符文贴图 `public/assets/vfx/map/basedoor_{order,chaos}_{barrier,barrier_mult,glow}.webp`、`basedoor_order_groundglow_{top,bottom}.webp`、`basedoor_chaos_arearing.webp`。
+  2. **召唤师峡谷官方手绘红蓝城墙立面无缝贴图**（从 Riot 2048×2048 官方城墙贴图集 `_chunk_base_south_walls_b` / `_chunk_base_north_walls_b` 提取纯不透明石砖条带，通过 `make_seamless_x_strip()` 水平 22% 羽化叠接与 `compose_stratified_wall()` 自上而下分层拼接）：
+     - `public/assets/world/map/sr_wall_order_stone.webp`（`15.3 KB`，蓝方德玛西亚青苔压顶 + 雕石砌块 + 青岩基座）；
+     - `public/assets/world/map/sr_wall_chaos_stone.webp`（`18.5 KB`，红方诺克萨斯裂石压顶 + 暗曜砌砖 + 铁灰基座）。
+  3. **嚎哭深渊（大乱斗）官方 3D 巨型锁链/断崖支撑 + 雕石护栏贴图 + 官方治疗遗物 VFX**：
+     - `public/assets/world/ha_chains.glb`（`128.8 KB`，源自 `ha_ap_chains.skn` + `.png`，22u 巨型弗雷尔卓德铁链）；
+     - `public/assets/world/ha_cutaway.glb`（`77.2 KB`，源自 `ha_ap_cutaway.skn` + `.png`，桥外断崖石柱支撑）；
+     - `public/assets/world/map/aram_lane_walls_stone.webp`（`38.6 KB`，精准裁切自官方 `structure_lane_walls.png`）与 `aram_pillar_stone.webp`（`7.1 KB`，源自 `structure_lane_walls2.png` 雕柱+黄铜环）；
+     - `public/assets/vfx/map/ha_relic_{halo,cylinder,spark}.webp`（源自官方 `ha_ap_healthrelic/skins/base/particles/`）。
+
+### 3D Map Rendering Upgrades (`WorldModelBank.ts` / `BattlefieldMapBuilder.ts` / `riftNavData.ts`)
+- **`src/assets/WorldModelBank.ts`**：在 `preload('mid')` 并行预载 `basedoor_order.glb` / `basedoor_chaos.glb`，在 `preload('aram')` 并行预载 `ha_chains.glb` / `ha_cutaway.glb`，并新增共享 GPU 几何体与材质的实例化工厂 `createBaseDoorVisual(team)`、`createAramChainsVisual()`、`createAramCutawayVisual()`。
+- **召唤师峡谷 4 座官方 3D 基地能量门**（`src/assets/BattlefieldMapBuilder.ts`）：彻底删除 `createBaseEnergyGateVisual()` 中的 `BoxGeometry` 灰方柱与 `OctahedronGeometry` 菱形占位符，改由 Riot 官方 3D 秩序/混沌门座模型 + 双层反向滚动官方能量屏障着色器（`basedoor_*_barrier` × `barrier_mult`）+ 官方地面门禁符文光晕 + 双侧符文光晕共同构成。
+- **单 DrawCall 128×128 地形 + 世界空间三平面（Tri-Planar）官方石墙/悬崖立面着色器**（`src/assets/BattlefieldMapBuilder.ts`）：
+  - `createSculptedRiftTerrainGeometry()` 网格精度升至 `128×128` 并新增 `aWallBiome` 顶点属性（区分蓝方德玛西亚城墙 / 红方诺克萨斯城墙 / 野区与龙坑苔岩悬崖）；
+  - `terrainMat.onBeforeCompile` 注入轻量三平面坡度混合片元着色器（`rSlope = smoothstep(0.975, 0.72, abs(rNorm.y)) * smoothstep(0.04, 0.26, vRiftWPos.y)`）：所有可行走平地（`normal.y == 1, y == 0`）保持 100% 原版 `sr_full_rift.webp` 清晰地表，所有城墙与龙坑/野区陡崖立面按世界坐标投影官方分层石墙或手绘岩壁贴图并辅以墙顶石沿高光，彻底消除斜坡俯视像素拉伸模糊。
+- **嚎哭深渊（大乱斗）冰桥全面官方化**（`src/assets/BattlefieldMapBuilder.ts`）：
+  - 彻底删除 `BoxGeometry` 黑方块护栏、`OctahedronGeometry` 菱形火盆与 `BoxGeometry` 绿色十字治疗遗物；
+  - 新增带斜角城垛剖面与精确外向法线绕序的 `carvedParapetGeo` 单批次 `InstancedMesh` 护栏（映射 `aram_lane_walls_stone.webp`）、八棱雕石灯柱 + 火盆杯 + 官方光晕火焰（映射 `aram_pillar_stone.webp` + `basedoor_*_glow.webp`）、桥外两侧悬挂官方 3D 巨型铁链 `ha_chains.glb` 与桥下断崖岩柱 `ha_cutaway.glb`，以及官方 `ha_relic_halo/cylinder/spark` 立体翡翠光柱治疗遗物祭坛。
+
+### Root-Cause Bug Fixes（自动化审计 + 两轮逐图目视审校闭环）
+1. **GLB 2.0 JSON Chunk 尾部空字节（`0x00`）导致 3 个新官模静默加载失败**：
+   - **Root Cause**：首轮 `sync-v192-official-walls-gates.py` 对 GLB 的 `JSON` chunk 调用了以 `\x00` 补齐 4 字节对齐的 `pad4()`；glTF 2.0 规范明确要求 JSON chunk 必须以 ASCII 空格 `0x20` 填充（仅 BIN chunk 用 `0x00`），导致 `GLTFLoader.parse()` 内部 `JSON.parse()` 抛出语法异常并静默回退 `null`，`basedoor_order.glb`、`basedoor_chaos.glb`、`ha_chains.glb` 首轮未渲染。
+   - **Fix**：修正为严格 `0x20` 空格对齐并在导出阶段强制执行 `assert b"\x00" not in json_bytes` + `json.loads()` 自检；复测后全部 4 座基地大门官模与大乱斗巨型锁链完整渲染。
+2. **`local-manifest.json` 的 `files` 字段类型退化引发 14 条可选模型 404 探测**：
+   - **Root Cause**：`rebuild_manifest()` 首版将 `files` 写为 `{ path: bytes }` 对象字典而非 `AssetLoader.ts` 预期的字符串数组 `[ path, ... ]`，导致清单校验失效并触发对不存在 `/assets/models/*.glb` 的额外请求。
+   - **Fix**：恢复标准清单格式 `{"version":"1.9.2","generatedAt":...,"count":1015,"files":[...]}`，复测全流程降至 **0 HTTP 404**。
+3. **召唤师峡谷 4 座基地大门 `yaw` 符号镜像翻转**：
+   - **Root Cause**：`src/config/riftNavData.ts` 中原 `RIFT_BASE_GATES` 沿用了未取反的 `atan2(dz, dx)`（`+0.44 / +1.13`），而在 Three.js 右手坐标系中 `rotation.y = yaw` 将局部 `+X` 映射至 `(+cos(yaw), 0, -sin(yaw))`（需取 `-atan2(dz, dx)`），导致首轮能量门斜穿城墙而非顺着墙体缺口对齐。
+   - **Fix**：通过解析 `160×160` `RIFT_NAV_FLAGS_ZLIB_B64` 门洞两侧墙体像素精确校准四门朝向为 `-0.44 / -1.13 / 2.01 / 2.70`，令 4 座官方 3D 基地大门严丝合缝卡入官方涂绘石座与弧形城墙缺口。
+4. **龙坑/野区悬崖三平面坡度阈值偏陡导致首轮混合权重仅 13%**：
+   - **Root Cause**：野区与龙坑斜坡法线 `normal.y ≈ 0.83`，原 `smoothstep(0.92, 0.56, abs(rNorm.y))` 在 `0.83` 处输出仅 `0.16`，致使小龙坑及蓝 Buff 岩壁仍大量透出拉伸糊化的俯视底图。
+   - **Fix**：收紧城墙与悬崖倒角高度曲线（`1.85u / 2.05u` 过渡宽度）并将三平面坡度曲线调优为 `smoothstep(0.975, 0.72, abs(rNorm.y))` + 合理提亮石墙/岩壁反照率，确保可行走地面 100% 零干扰的同时让龙坑与野区峭壁呈现锐利岩层质感。
+
+### Verification & Test Screenshots
+- **构建与子路径校验**：`npm run build` 0 报错（`tsc --noEmit && vite build`，`8.93s`）；`dist/` 零绝对 `/assets/` 路径（`CLEAN_SUBPATH_URLS`）；4 个新 GLB 均通过 JSON 0x20 对齐与解析校验。
+- **自动化 CDP 实机验收（`verify_v192_official_walls_gates.mjs`）**：
+  - 全量断言 **100% PASS**：**13 / 13** 项 v1.9.2 核心官方新资产均 `HTTP 200` 加载成功、**0 HTTP 404**、**0 WebGL Shader 警告**、**0 控制台报错**；
+  - 召唤师峡谷物理与门禁零回归：`baseGateCount = 4`、`blueGateAllowsAlly = true`、`blueGateBlocksEnemy = true`、`wallBlocked = true`、`flashWallHopOk = true`、`sim10sMinHeroSdf = 1.19`；
+  - 嚎哭深渊治疗遗物实机触发验证：`healed = true`、`hpDelta = +166`、`cooldownAfter = 40s`。
+
+| 修复前（v1.9.0 蓝方占位灰柱与菱形） | 修复后（v1.9.2 Riot 官方 3D 秩序大门 + 德玛西亚三平面石城墙） |
+| :---: | :---: |
+| ![v1.9.0 蓝方占位大门](./docs/releases/v1.9.0/01_blue_base_gates_t3_banners.jpg) | ![v1.9.2 蓝方官方3D大门与石城墙](./docs/releases/v1.9.2/01_blue_base_official_basedoor_walls.jpg) |
+
+| 红方高地近景：Riot 官方 3D 混沌大门 + 诺克萨斯三平面暗石城墙 | 小龙坑近景：官方三平面苔岩峭壁立面（零拉伸糊墙）与炼狱亚龙 |
+| :---: | :---: |
+| ![v1.9.2 红方官方3D大门与石城墙](./docs/releases/v1.9.2/02_red_base_official_basedoor_walls.jpg) | ![v1.9.2 小龙坑三平面苔岩峭壁](./docs/releases/v1.9.2/03_mid_river_dragon_triplanar_cliffs.jpg) |
+
+| 蓝 Buff 野区近景：立体野区石墙走廊质感与潜行草丛 | 嚎哭深渊近景：官方雕石护栏 + 3D 巨型锁链 + 官方治疗遗物光柱 |
+| :---: | :---: |
+| ![v1.9.2 蓝Buff野区立体岩壁](./docs/releases/v1.9.2/04_jungle_blue_buff_stone_walls.jpg) | ![v1.9.2 嚎哭深渊官方护栏锁链与治疗遗物](./docs/releases/v1.9.2/05_aram_official_walls_chains_relic.jpg) |
+
+| 修复前（v1.9.0 大乱斗方块护栏与绿十字） | 手机横屏 852×393（灵动岛安全区）蓝方下路官方 3D 大门实景 |
+| :---: | :---: |
+| ![v1.9.0 大乱斗占位护栏与绿十字](./docs/releases/v1.9.0/07_aram_health_relics_bridge.jpg) | ![v1.9.2 灵动岛852x393蓝方下路大门实景](./docs/releases/v1.9.2/06_mobile_852_island_basedoor_combat.jpg) |
+
+---
+
 ## [v1.9.1] - 2026-11-28
 **主题：大厅界面 1:1 复刻国服《英雄联盟手游 / Wild Rift》原版按钮与排序（保留 2021 魔女全系动态视频背景，彻底去除多余宣传文案）**
 
