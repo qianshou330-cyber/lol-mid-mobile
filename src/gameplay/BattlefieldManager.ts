@@ -1630,6 +1630,27 @@ export class BattlefieldManager {
     }
   }
 
+  public spawnTestMinion(
+    team: Team,
+    lane: LaneId,
+    pos: THREE.Vector3,
+    kind: 'melee' | 'caster' | 'siege' = 'melee',
+  ): MinionEntity {
+    const waypoints = getRiftLaneWaypoints(lane, team);
+    const m = new MinionEntity(
+      `minion_${this.unitSeq++}`,
+      team,
+      lane,
+      kind,
+      pos.clone(),
+      waypoints,
+      this.elapsedSec,
+    );
+    this.scene.add(m.root);
+    this.minions.push(m);
+    return m;
+  }
+
   public dispose(): void {
     for (const t of this.turrets) t.dispose(this.scene);
     this.turrets.length = 0;

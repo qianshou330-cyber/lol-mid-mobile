@@ -21,6 +21,16 @@ import {
   updatePlayerSettings,
   type LobbyBgThemeId,
 } from '../config/playerProfile';
+import {
+  CHROMA_SKIN_DIAMOND_COST,
+  EPIC_3D_SKIN_DIAMOND_COST,
+  getSkinDiamondCost,
+  getSkinTierLabel,
+  isSkinUnlocked,
+  purchaseSkinWithDiamonds,
+  redeemYellowDiamondCdk,
+  resolveOwnedSkinId,
+} from '../config/skinEconomy';
 import { getWildRiftProfile } from '../config/wildriftMeta';
 import { HERO_LIST, getHeroConfig } from '../heroes/heroRegistry';
 import { buildInviteLink, roomClient } from '../net/RoomClient';
@@ -31,7 +41,7 @@ import {
   type MatchLaunchPayload,
   type RoomStateSnapshot,
 } from '../net/protocol';
-import type { HeroConfig, HeroId, SkillSlot } from '../types/hero';
+import type { HeroConfig, HeroId, SkinOption, SkillSlot } from '../types/hero';
 import type {
   ItemCategory,
   KeystoneId,
@@ -74,7 +84,8 @@ type HomeDrawer =
   | 'missions'
   | 'backpack'
   | 'chat'
-  | 'store';
+  | 'store'
+  | 'cdk';
 
 const ALL_ROLES: RoleSlotId[] = ['top', 'roam', 'mid', 'bot_adc', 'bot_sup'];
 
@@ -86,7 +97,7 @@ const SVG_VIDEO_THEME = `<svg viewBox="0 0 20 20" width="14" height="14" fill="n
 const SVG_CN_PROFILE_CARD = `<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M4.5 3.5h15a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19V5a1.5 1.5 0 0 1 1.5-1.5zm5 4.2a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2zm0 6.7c-2.4 0-4.3 1.2-4.6 2.9h9.2c-.3-1.7-2.2-2.9-4.6-2.9zm5.4-5.4h3.6v1.6h-3.6V9zm0 3.2h3.6v1.6h-3.6v-1.6z"/></svg>`;
 const SVG_CN_GRID_4 = `<svg viewBox="0 0 22 22" width="16" height="16" fill="currentColor"><rect x="2.5" y="2.5" width="7.2" height="7.2" rx="1.2"/><rect x="12.3" y="2.5" width="7.2" height="7.2" rx="1.2"/><rect x="2.5" y="12.3" width="7.2" height="7.2" rx="1.2"/><rect x="12.3" y="12.3" width="7.2" height="7.2" rx="1.2"/></svg>`;
 const SVG_CN_BLUE_MOTE = `<svg viewBox="0 0 20 26" width="15" height="20" fill="none"><defs><linearGradient id="wrBmG" x1="10" y1="1" x2="10" y2="25" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#9cf4ff"/><stop offset="45%" stop-color="#2fd4ff"/><stop offset="100%" stop-color="#0d7cc4"/></linearGradient></defs><polygon points="10,1 17.5,12.5 10,25 2.5,12.5" fill="url(#wrBmG)" stroke="#b8f8ff" stroke-width="0.9"/><polygon points="10,1 14,12.5 10,25 10,12.5" fill="rgba(255,255,255,0.28)"/></svg>`;
-const SVG_CN_WILD_CORE = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><defs><linearGradient id="wrWcG" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#f8e6b0"/><stop offset="100%" stop-color="#b8934e"/></linearGradient></defs><circle cx="12" cy="12" r="9.2" stroke="url(#wrWcG)" stroke-width="2"/><polygon points="12,5.6 16.2,12 12,18.4 7.8,12" fill="url(#wrWcG)"/><polygon points="12,8.4 14,12 12,15.6 10,12" fill="#0d1726"/></svg>`;
+const SVG_CN_YELLOW_DIAMOND = `<svg viewBox="0 0 24 24" width="19" height="19" fill="none"><defs><linearGradient id="wrYdG" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FFF5B8"/><stop offset="45%" stop-color="#FFD43B"/><stop offset="100%" stop-color="#D97706"/></linearGradient></defs><polygon points="12,2 21,9.5 12,22 3,9.5" fill="url(#wrYdG)" stroke="#FEF08A" stroke-width="1.2" stroke-linejoin="round"/><polygon points="12,2 16.5,9.5 12,22 12,9.5" fill="rgba(255,255,255,0.26)"/><polyline points="3,9.5 21,9.5" stroke="#FEF9C3" stroke-width="0.9" opacity="0.8"/><polyline points="12,2 8.2,9.5 12,22" stroke="#FDE047" stroke-width="0.8" opacity="0.7"/></svg>`;
 const SVG_CN_PLUS = `<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><path d="M9 2.5v13M2.5 9h13"/></svg>`;
 const SVG_CN_GEAR = `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19.43 12.98c.04-.32.07-.64.07-.98s-.03-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1a.49.49 0 0 0-.61.22l-2 3.46a.49.49 0 0 0 .12.64l2.11 1.65c-.04.32-.07.65-.07.98s.03.66.07.98l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46a.5.5 0 0 0 .61.22l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.04.24.25.42.49.42h4c.24 0 .45-.18.49-.42l.38-2.65c.61-.25 1.17-.58 1.69-.98l2.49 1a.5.5 0 0 0 .61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>`;
 const SVG_CN_MAIL = `<svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h15A1.5 1.5 0 0 1 21 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-13zm2.1.6L12 11.4l6.9-5.3H5.1zm13.9 2.1-6.4 4.9a1 1 0 0 1-1.2 0L5 8.2V18h14V8.2z"/></svg>`;
@@ -98,7 +109,7 @@ const SVG_CN_BATTERY = `<svg viewBox="0 0 22 12" width="18" height="10" fill="no
 const SVG_CN_EVENT_CHEST = `<svg viewBox="0 0 64 56" width="54" height="48" fill="none"><defs><linearGradient id="wrChG" x1="12" y1="6" x2="52" y2="50" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#fae49e"/><stop offset="50%" stop-color="#c99b44"/><stop offset="100%" stop-color="#7c5b22"/></linearGradient><linearGradient id="wrChT" x1="16" y1="14" x2="48" y2="48" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#19788f"/><stop offset="100%" stop-color="#0b2e44"/></linearGradient></defs><circle cx="10" cy="10" r="3" fill="#45e6d0" opacity="0.55"/><circle cx="54" cy="13" r="4.5" fill="#2cc2b8" opacity="0.4"/><rect x="11" y="11" width="42" height="38" rx="4" fill="url(#wrChT)" stroke="url(#wrChG)" stroke-width="2.5"/><path d="M11 19h42" stroke="url(#wrChG)" stroke-width="2.5"/><path d="M22 6h20l3 6H19l3-6z" fill="url(#wrChG)"/><circle cx="32" cy="33" r="11" fill="#0b283c" stroke="url(#wrChG)" stroke-width="2.2"/><path d="M28 27h4.2l-1.5 9.2h5.2l-.6 2.8h-8.5L28 27z" fill="#fae59f"/><circle cx="17" cy="15" r="1.6" fill="#fff2c2"/><circle cx="47" cy="15" r="1.6" fill="#fff2c2"/></svg>`;
 const SVG_CN_MISSION_JAR = `<svg viewBox="0 0 36 36" width="28" height="28" fill="none"><defs><linearGradient id="wrMjG" x1="8" y1="6" x2="28" y2="30" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#7df796"/><stop offset="55%" stop-color="#22b561"/><stop offset="100%" stop-color="#0c5433"/></linearGradient></defs><rect x="8" y="9" width="20" height="21" rx="4" fill="url(#wrMjG)" stroke="#d9c07c" stroke-width="1.8"/><rect x="11" y="5" width="14" height="4.5" rx="1.5" fill="#d9c07c"/><path d="M12 18.5h12M18 13.5v10" stroke="#e4ffea" stroke-width="2.2" stroke-linecap="round"/><circle cx="24.5" cy="12.5" r="1.8" fill="#d4ffe0" opacity="0.8"/></svg>`;
 const SVG_CN_COMMUNITY = `<svg viewBox="0 0 42 42" width="34" height="34" fill="none"><defs><linearGradient id="wrCmG" x1="8" y1="4" x2="34" y2="38" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#fce9ad"/><stop offset="55%" stop-color="#c9a152"/><stop offset="100%" stop-color="#745520"/></linearGradient></defs><polygon points="21,4 37,21 21,38 5,21" fill="rgba(12,24,40,0.86)" stroke="url(#wrCmG)" stroke-width="2"/><polygon points="21,8 30,21 21,34 12,21" fill="rgba(34,76,112,0.55)" stroke="#ebd392" stroke-width="1.2"/><path d="M17.5 14h7v14h-7z" fill="url(#wrCmG)"/><polygon points="21,9.5 25,14 17,14" fill="#fff3c4"/><rect x="19.7" y="17.5" width="2.6" height="7" fill="#102135"/></svg>`;
-const SVG_CN_TOPUP = `<svg viewBox="0 0 42 42" width="34" height="34" fill="none"><defs><linearGradient id="wrTpB" x1="21" y1="4" x2="21" y2="38" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#a5f3ff"/><stop offset="45%" stop-color="#22b8ff"/><stop offset="100%" stop-color="#0b5cc2"/></linearGradient></defs><polygon points="21,4 35,19 21,38 7,19" fill="url(#wrTpB)" stroke="#d9c07a" stroke-width="1.8"/><polygon points="21,4 28,19 21,38 14,19" fill="rgba(255,255,255,0.22)"/><polygon points="21,11 26,19 21,28 16,19" fill="#d9fbff" opacity="0.55"/></svg>`;
+const SVG_CN_TOPUP = `<svg viewBox="0 0 42 42" width="34" height="34" fill="none"><defs><linearGradient id="wrTpY" x1="21" y1="4" x2="21" y2="38" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FFF5B8"/><stop offset="45%" stop-color="#FACC15"/><stop offset="100%" stop-color="#D97706"/></linearGradient></defs><polygon points="21,4 35,19 21,38 7,19" fill="url(#wrTpY)" stroke="#FEF08A" stroke-width="1.8"/><polygon points="21,4 28,19 21,38 14,19" fill="rgba(255,255,255,0.28)"/><polygon points="21,11 26,19 21,28 16,19" fill="#FEF9C3" opacity="0.6"/></svg>`;
 const SVG_CN_RECRUIT_FLAG = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none"><path d="M4.5 2.5h11v14.8l-5.5-2.8-5.5 2.8V2.5z" stroke="#d8c79e" stroke-width="1.6" fill="rgba(216,199,158,0.12)"/><path d="M10 6v5M7.5 8.5h5" stroke="#efe2bf" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 const SVG_CN_ROBOT = `<svg viewBox="0 0 28 28" width="22" height="22" fill="none"><circle cx="14" cy="14" r="12" fill="rgba(16,82,102,0.55)" stroke="#55e6f5" stroke-width="1.4"/><line x1="14" y1="4.5" x2="14" y2="8" stroke="#75f4ff" stroke-width="1.6" stroke-linecap="round"/><circle cx="14" cy="4.3" r="1.4" fill="#aefaff"/><rect x="7" y="8.5" width="14" height="10.5" rx="3.2" fill="#0e3b4e" stroke="#62ecfa" stroke-width="1.5"/><circle cx="11.2" cy="13.8" r="1.7" fill="#7cf7ff"/><circle cx="16.8" cy="13.8" r="1.7" fill="#7cf7ff"/><path d="M11.3 17h5.4" stroke="#7cf7ff" stroke-width="1.3" stroke-linecap="round"/></svg>`;
 const SVG_CN_STORE_COINS = `<svg viewBox="0 0 22 20" width="18" height="16" fill="currentColor"><ellipse cx="8.5" cy="5.5" rx="5.2" ry="2.2"/><path d="M3.3 8.2v2.4c0 1.2 2.3 2.2 5.2 2.2s5.2-1 5.2-2.2V8.2c-1.1.9-3.1 1.4-5.2 1.4s-4.1-.5-5.2-1.4z"/><path d="M3.3 12.6V15c0 1.2 2.3 2.2 5.2 2.2s5.2-1 5.2-2.2v-2.4c-1.1.9-3.1 1.4-5.2 1.4s-4.1-.5-5.2-1.4z"/><ellipse cx="15.2" cy="11.4" rx="4.2" ry="1.8" opacity="0.9"/><path d="M11 13.7v2c0 1 1.9 1.8 4.2 1.8s4.2-.8 4.2-1.8v-2c-.9.7-2.5 1.1-4.2 1.1s-3.3-.4-4.2-1.1z" opacity="0.9"/></svg>`;
@@ -291,6 +302,17 @@ export class HeroSelectUI {
     { tag: '系统', text: '已加入综合频道' },
   ];
 
+  // v2.6.0 Yellow Diamond CDK Redemption & Skin Store state
+  private cdkInput = '';
+  private cdkFeedback = '';
+  private cdkFeedbackOk = false;
+  private storeFilter: 'all' | 'epic' | 'chroma' | 'owned' = 'all';
+  private storeFeedback = '';
+  private storeFeedbackOk = false;
+  private skinDraftNotice = '';
+  private skinDraftNoticeOk = false;
+  private onlinePreviewSkinId: string | null = null;
+
   constructor(
     container: HTMLElement,
     initialQuality: QualityLevel,
@@ -388,24 +410,36 @@ export class HeroSelectUI {
 
   private launchOnlineMatch(payload: MatchLaunchPayload): void {
     this.stage3d.unmount();
-    const myPeerId = loadPlayerProfile().clientId;
+    const prof = loadPlayerProfile();
+    const myPeerId = prof.clientId;
     const mySlot = payload.roster.find((r) => r.peerId === myPeerId) ?? payload.roster[0];
     const oppSlot = payload.roster.find((r) => r.team !== mySlot.team) ?? payload.roster[1] ?? mySlot;
     const isHost = payload.hostPeerId === myPeerId;
+    const safeMySkin = resolveOwnedSkinId(mySlot.heroId, mySlot.skinId, prof);
     this.onEnterRift({
       playerHeroId: mySlot.heroId,
       enemyHeroId: oppSlot.heroId,
-      playerSkinId: mySlot.skinId,
+      playerSkinId: safeMySkin,
       playerLane: mySlot.lane,
       playerRole: mySlot.role,
       secondarySummoner: mySlot.secondarySummoner,
       mapTheme: payload.mapTheme,
       quality: this.quality,
-      roster: payload.roster.map((r) => ({ ...r })),
+      roster: payload.roster.map((r) => ({
+        ...r,
+        skinId: r.peerId === myPeerId ? safeMySkin : r.isHuman ? r.skinId ?? 'classic' : 'classic',
+      })),
       localPlayerUid: mySlot.uid,
       netRole: isHost ? 'host' : 'guest',
       roomCode: payload.roomCode,
     });
+  }
+
+  public openDrawer(drawer: HomeDrawer): void {
+    this.phase = 'home';
+    this.bgPickerOpen = false;
+    this.homeDrawer = drawer;
+    this.render();
   }
 
   public show(keepOnlineRoom = false): void {
@@ -527,7 +561,9 @@ export class HeroSelectUI {
    * across all 10 official heroes and all 5 Wild Rift roles (Top / Jungle / Mid / Bot ADC / Support)!
    */
   private rebuildRoster(): void {
-    const myNick = loadPlayerProfile().nickname;
+    const prof = loadPlayerProfile();
+    const myNick = prof.nickname;
+    const safePlayerSkin = resolveOwnedSkinId(this.playerHeroId, this.playerSkinId, prof);
     if (this.mapTheme === 'aram') {
       if (this.secondarySummoner === 'smite') {
         this.secondarySummoner = 'ignite';
@@ -544,7 +580,7 @@ export class HeroSelectUI {
           lane: 'mid',
           heroId: this.playerHeroId,
           isHuman: true,
-          skinId: this.playerSkinId,
+          skinId: safePlayerSkin,
           secondarySummoner: this.secondarySummoner,
           keystoneId: this.playerKeystone,
         },
@@ -556,6 +592,7 @@ export class HeroSelectUI {
           lane: 'mid',
           heroId: oppId,
           isHuman: false,
+          skinId: 'classic',
           secondarySummoner: 'ignite',
           keystoneId: getRecommendedKeystone(oppId),
         },
@@ -598,7 +635,7 @@ export class HeroSelectUI {
           lane: meta.lane,
           heroId: this.playerHeroId,
           isHuman: true,
-          skinId: this.playerSkinId,
+          skinId: safePlayerSkin,
           secondarySummoner: this.secondarySummoner,
           keystoneId: this.playerKeystone,
         });
@@ -612,13 +649,14 @@ export class HeroSelectUI {
           lane: meta.lane,
           heroId: botHero,
           isHuman: false,
+          skinId: 'classic',
           secondarySummoner: meta.defaultSummoner,
           keystoneId: getRecommendedKeystone(botHero),
         });
       }
     }
 
-    // Red Team (5): 5 AI opponents filling all 5 roles with remaining unique champions
+    // Red Team (5): 5 AI opponents filling all 5 roles with remaining unique champions (all classic default skins)
     let redSeq = 0;
     for (const role of ALL_ROLES) {
       const meta = ROLE_META[role];
@@ -631,6 +669,7 @@ export class HeroSelectUI {
         lane: meta.lane,
         heroId: hid,
         isHuman: false,
+        skinId: 'classic',
         secondarySummoner: meta.defaultSummoner,
         keystoneId: getRecommendedKeystone(hid),
       });
@@ -859,18 +898,35 @@ export class HeroSelectUI {
             this.draftPlayerPicked = true;
             const rec = ROLE_META[this.playerRole].recommendedHeroes[0] ?? 'yasuo';
             this.playerHeroId = rec;
+            this.playerSkinId = 'classic';
             this.playerKeystone = getRecommendedKeystone(rec);
           }
-          this.lockPlayerDraftPick();
+          this.lockPlayerDraftPick(true);
         } else {
-          this.launchOfflineMatch();
+          this.launchOfflineMatch(true);
         }
       }
     }, 1000);
   }
 
-  private lockPlayerDraftPick(): void {
+  private lockPlayerDraftPick(fromAutoTimer = false): void {
     if (!this.draftPlayerPicked || this.draftPlayerLocked) return;
+    if (!isSkinUnlocked(this.playerHeroId, this.playerSkinId)) {
+      if (fromAutoTimer) {
+        this.playerSkinId = 'classic';
+        this.skinDraftNotice = '';
+      } else {
+        const hero = getHeroConfig(this.playerHeroId);
+        const sk = hero.skins?.find((s) => s.id === this.playerSkinId);
+        const cost = sk ? getSkinDiamondCost(sk) : CHROMA_SKIN_DIAMOND_COST;
+        audioManager.playSfx('ui_cancel');
+        this.skinDraftNoticeOk = false;
+        this.skinDraftNotice = `【${sk?.name ?? '该皮肤'}】尚未解锁（需 ${cost} 黄钻），请点击下方黄钻解锁或切回「经典」原始皮肤再锁定！`;
+        this.render();
+        return;
+      }
+    }
+    this.skinDraftNotice = '';
     this.draftPlayerLocked = true;
     this.draftStage = 'finalizing';
     this.draftTimerSec = 5;
@@ -889,7 +945,23 @@ export class HeroSelectUI {
     this.render();
   }
 
-  private launchOfflineMatch(): void {
+  private launchOfflineMatch(fromAutoTimer = false): void {
+    if (!isSkinUnlocked(this.playerHeroId, this.playerSkinId)) {
+      if (fromAutoTimer) {
+        this.playerSkinId = 'classic';
+      } else {
+        const hero = getHeroConfig(this.playerHeroId);
+        const sk = hero.skins?.find((s) => s.id === this.playerSkinId);
+        const cost = sk ? getSkinDiamondCost(sk) : CHROMA_SKIN_DIAMOND_COST;
+        audioManager.playSfx('ui_cancel');
+        this.skinDraftNoticeOk = false;
+        this.skinDraftNotice = `【${sk?.name ?? '该皮肤'}】尚未解锁（需 ${cost} 黄钻），请解锁或切换回「经典」原始皮肤后再进入峡谷！`;
+        this.render();
+        return;
+      }
+    }
+    const safeSkin = resolveOwnedSkinId(this.playerHeroId, this.playerSkinId);
+    this.playerSkinId = safeSkin;
     this.clearTimers();
     this.stage3d.unmount();
     this.draftShow3dModal = false;
@@ -897,7 +969,7 @@ export class HeroSelectUI {
     this.onEnterRift({
       playerHeroId: this.playerHeroId,
       enemyHeroId: this.enemyHeroId,
-      playerSkinId: this.playerSkinId,
+      playerSkinId: safeSkin,
       playerLane: ROLE_META[this.playerRole].lane,
       playerRole: this.playerRole,
       secondarySummoner: this.secondarySummoner,
@@ -1031,10 +1103,10 @@ export class HeroSelectUI {
               ${SVG_CN_BLUE_MOTE}
               <span>${blueMotes}</span>
             </div>
-            <div class="wr-cn-currency-item" title="点券">
-              ${SVG_CN_WILD_CORE}
-              <span>0</span>
-              <button id="btn-top-plus" type="button" class="wr-cn-plus-btn" title="商城与装备库" aria-label="前往商城">
+            <div class="wr-cn-currency-item wr-yellow-diamond-item" title="黄钻（点击 + 通过 CDK 兑换获取，用于解锁炫彩与 3D 皮肤）">
+              ${SVG_CN_YELLOW_DIAMOND}
+              <span id="wr-yellow-diamond-count">${playerProf.yellowDiamonds}</span>
+              <button id="btn-top-plus" type="button" class="wr-cn-plus-btn" title="CDK 兑换黄钻" aria-label="CDK 兑换黄钻">
                 ${SVG_CN_PLUS}
               </button>
             </div>
@@ -1130,9 +1202,9 @@ export class HeroSelectUI {
               <span class="wr-cn-promo-ico">${SVG_CN_COMMUNITY}</span>
               <span>微社区</span>
             </button>
-            <button id="btn-right-topup" type="button" class="wr-cn-promo-btn" title="首充与商城">
+            <button id="btn-right-topup" type="button" class="wr-cn-promo-btn" title="通过 CDK 兑换黄钻">
               <span class="wr-cn-promo-ico">${SVG_CN_TOPUP}</span>
-              <span>首充</span>
+              <span>黄钻CDK</span>
             </button>
           </div>
 
@@ -1219,6 +1291,7 @@ export class HeroSelectUI {
         ${this.homeDrawer === 'missions' ? this.buildMissionsDrawerHtml() : ''}
         ${this.homeDrawer === 'backpack' ? this.buildBackpackDrawerHtml() : ''}
         ${this.homeDrawer === 'store' ? this.buildStoreDrawerHtml() : ''}
+        ${this.homeDrawer === 'cdk' ? this.buildCdkDrawerHtml() : ''}
         ${this.homeDrawer === 'chat' ? this.buildChatDrawerHtml() : ''}
       </div>
     `;
@@ -1259,6 +1332,8 @@ export class HeroSelectUI {
       audioManager.playSfx('ui_click');
       this.bgPickerOpen = false;
       if (drawer === 'friends') this.onlineError = '';
+      if (drawer === 'store') this.storeFeedback = '';
+      if (drawer === 'cdk') this.cdkFeedback = '';
       this.homeDrawer = this.homeDrawer === drawer ? 'none' : drawer;
       this.render();
     };
@@ -1290,7 +1365,11 @@ export class HeroSelectUI {
     });
 
     // Top-center & Top-right 5 Icons
-    this.container.querySelector('#btn-top-plus')?.addEventListener('click', () => toggleDrawer('store'));
+    this.container.querySelector('#btn-top-plus')?.addEventListener('click', () => toggleDrawer('cdk'));
+    this.container.querySelector('.wr-yellow-diamond-item')?.addEventListener('click', (ev) => {
+      if ((ev.target as HTMLElement).closest('#btn-top-plus')) return;
+      toggleDrawer('cdk');
+    });
     this.container.querySelector('#btn-open-settings')?.addEventListener('click', () => toggleDrawer('settings'));
     this.container.querySelector('#btn-open-mail')?.addEventListener('click', () => toggleDrawer('mail'));
     this.container.querySelector('#btn-open-notices')?.addEventListener('click', () => toggleDrawer('events'));
@@ -1304,7 +1383,7 @@ export class HeroSelectUI {
 
     // Right Promo + Friends Quick Rail
     this.container.querySelector('#btn-right-community')?.addEventListener('click', () => toggleDrawer('events'));
-    this.container.querySelector('#btn-right-topup')?.addEventListener('click', () => toggleDrawer('store'));
+    this.container.querySelector('#btn-right-topup')?.addEventListener('click', () => toggleDrawer('cdk'));
     this.container.querySelector('#btn-right-friends-rail')?.addEventListener('click', () => toggleDrawer('friends'));
 
     // Bottom-Left Recruit + Chat Strip
@@ -1378,6 +1457,7 @@ export class HeroSelectUI {
   ): string {
     const skins = hero.skins;
     if (!skins || skins.length <= 1) return '';
+    const prof = loadPlayerProfile();
     return `
       <div class="wr-skin-strip ${isStageOverlay ? 'stage-overlay' : ''}" role="radiogroup" aria-label="${hero.name} 皮肤选择">
         <span class="wr-skin-strip-label">皮肤</span>
@@ -1386,15 +1466,76 @@ export class HeroSelectUI {
             .map((sk) => {
               const active = sk.id === selectedSkinId;
               const isFullMesh = (sk.lolSkinIndex ?? 0) > 0;
+              const unlocked = isSkinUnlocked(hero.id, sk.id, prof);
+              const cost = getSkinDiamondCost(sk);
               const dotColor = sk.badgeColor ?? (sk.id === 'classic' ? '#C8AA6E' : '#38BDF8');
+              const titleText = unlocked
+                ? `${sk.name}（已拥有）`
+                : `${sk.name}（未解锁 · 需 ${cost} 黄钻，点击可试穿预览）`;
               return `
-                <button type="button" class="wr-skin-pill ${active ? 'active' : ''} ${isFullMesh ? 'epic' : ''}" data-${attrName}="${sk.id}" title="${sk.name}">
+                <button
+                  type="button"
+                  class="wr-skin-pill ${active ? 'active' : ''} ${isFullMesh ? 'epic' : ''} ${unlocked ? 'owned' : 'locked'}"
+                  data-${attrName}="${sk.id}"
+                  data-skin-locked="${unlocked ? '0' : '1'}"
+                  title="${titleText}"
+                >
                   <i class="wr-skin-dot" style="background:${dotColor}"></i>
                   <span>${sk.id === 'classic' ? '经典' : sk.name}</span>
-                  ${isFullMesh ? '<em>3D</em>' : ''}
+                  ${
+                    !unlocked
+                      ? `<em class="wr-skin-lock-tag">🔒${cost}◆</em>`
+                      : isFullMesh
+                        ? '<em>3D</em>'
+                        : ''
+                  }
                 </button>`;
             })
             .join('')}
+        </div>
+      </div>`;
+  }
+
+  private buildSkinUnlockBarHtml(
+    hero: HeroConfig,
+    selectedSkinId: string,
+    context: 'gallery' | 'draft' | 'online_draft',
+  ): string {
+    const prof = loadPlayerProfile();
+    const sk = hero.skins?.find((s) => s.id === selectedSkinId);
+    const showNotice = context !== 'gallery' && Boolean(this.skinDraftNotice);
+    const isLocked = Boolean(sk && sk.id !== 'classic' && !isSkinUnlocked(hero.id, sk.id, prof));
+    if (!isLocked && !showNotice) return '';
+    if (!isLocked && showNotice) {
+      return `
+        <div class="wr-skin-unlock-bar ${this.skinDraftNoticeOk ? 'ok' : 'warn'}" id="wr-skin-unlock-bar">
+          <span class="wr-skin-unlock-msg">${this.skinDraftNotice}</span>
+        </div>`;
+    }
+    const cost = getSkinDiamondCost(sk!);
+    const tierLabel = getSkinTierLabel(sk!);
+    const enough = prof.yellowDiamonds >= cost;
+    const msg =
+      showNotice && this.skinDraftNotice
+        ? this.skinDraftNotice
+        : `🔒 试穿中：<b>${sk!.name}</b>（${tierLabel} · 需 <b>${cost}</b> 黄钻，当前 <b>${prof.yellowDiamonds}</b> ◆）`;
+    return `
+      <div class="wr-skin-unlock-bar ${enough ? 'can-buy' : 'locked'}" id="wr-skin-unlock-bar">
+        <span class="wr-skin-unlock-msg">${msg}</span>
+        <div class="wr-skin-unlock-actions">
+          <button
+            type="button"
+            class="wr-skin-buy-btn ${enough ? 'ready' : 'short'}"
+            data-inline-unlock-hero="${hero.id}"
+            data-inline-unlock-skin="${sk!.id}"
+          >
+            ◆ ${cost} 解锁
+          </button>
+          ${
+            context === 'gallery'
+              ? `<button type="button" class="wr-skin-cdk-link" data-jump-drawer="cdk">CDK 兑黄钻</button>`
+              : `<button type="button" class="wr-skin-classic-btn" data-revert-classic="${context}">切回经典</button>`
+          }
         </div>
       </div>`;
   }
@@ -1407,12 +1548,20 @@ export class HeroSelectUI {
     const active = getHeroConfig(this.galleryHeroId);
     const prof = getWildRiftProfile(this.galleryHeroId);
     const roleInfo = ROLE_META[prof.primaryPosition];
+    const playerProf = loadPlayerProfile();
     return `
       <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
         <div class="wr-sheet-modal wr-gallery-modal" role="dialog" aria-label="英雄图鉴">
           <div class="wr-modal-header">
             <h2>英雄图鉴 · 官方 3D 模型观摩 (${HERO_LIST.length})</h2>
-            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+            <div class="wr-modal-header-right">
+              <button type="button" class="wr-diamond-pill" data-jump-drawer="cdk" title="点击通过 CDK 兑换黄钻">
+                ${SVG_CN_YELLOW_DIAMOND}
+                <span>${playerProf.yellowDiamonds}</span>
+                <em>+ CDK</em>
+              </button>
+              <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+            </div>
           </div>
           <div class="wr-draft-filter-bar wr-gallery-filter-bar" role="tablist" aria-label="按分路筛选图鉴英雄">
             <button type="button" class="wr-filter-chip ${this.galleryFilterRole === 'all' ? 'active' : ''}" data-gallery-filter="all">
@@ -1461,6 +1610,9 @@ export class HeroSelectUI {
               <div class="wr-gallery-3d-wrap">
                 <div id="gallery-stage-3d" class="wr-stage-3d-host"></div>
                 ${this.buildSkinStripHtml(active, this.gallerySkinId, 'gallery-skin', true)}
+              </div>
+              <div id="gallery-skin-unlock-slot">
+                ${this.buildSkinUnlockBarHtml(active, this.gallerySkinId, 'gallery')}
               </div>
               <p class="wr-champ-insp-quote">“${prof.quote}” — ${prof.playstyleTip}</p>
               <div class="wr-champ-skill-grid">
@@ -1553,6 +1705,37 @@ export class HeroSelectUI {
     `;
   }
 
+  private bindInlineSkinUnlockInGallery(): void {
+    const slot = this.container.querySelector<HTMLElement>('#gallery-skin-unlock-slot');
+    if (!slot) return;
+    slot.querySelector<HTMLButtonElement>('[data-inline-unlock-skin]')?.addEventListener('click', (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      const hid = btn.dataset.inlineUnlockHero as HeroId;
+      const sid = btn.dataset.inlineUnlockSkin ?? 'classic';
+      const hero = getHeroConfig(hid);
+      const res = purchaseSkinWithDiamonds(hero, sid);
+      if (res.ok) {
+        audioManager.playSfx('lockin_click');
+        this.gallerySkinId = sid;
+        this.render();
+      } else {
+        audioManager.playSfx('ui_cancel');
+        this.cdkFeedback = res.message;
+        this.cdkFeedbackOk = false;
+        this.homeDrawer = 'cdk';
+        this.stage3d.unmount();
+        this.render();
+      }
+    });
+    slot.querySelector<HTMLButtonElement>('[data-jump-drawer]')?.addEventListener('click', (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      audioManager.playSfx('ui_click');
+      this.stage3d.unmount();
+      this.homeDrawer = btn.dataset.jumpDrawer as HomeDrawer;
+      this.render();
+    });
+  }
+
   private bindHomeDrawerEvents(): void {
     const close = () => {
       this.homeDrawer = 'none';
@@ -1570,6 +1753,7 @@ export class HeroSelectUI {
       if (host) {
         this.stage3d.mount(host, this.galleryHeroId, this.gallerySkinId);
       }
+      this.bindInlineSkinUnlockInGallery();
       this.container.querySelectorAll<HTMLButtonElement>('[data-gallery-skin]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const sid = btn.dataset.gallerySkin ?? 'classic';
@@ -1578,9 +1762,75 @@ export class HeroSelectUI {
           this.container.querySelectorAll<HTMLButtonElement>('[data-gallery-skin]').forEach((el) => {
             el.classList.toggle('active', el.dataset.gallerySkin === sid);
           });
+          const active = getHeroConfig(this.galleryHeroId);
+          const slot = this.container.querySelector<HTMLElement>('#gallery-skin-unlock-slot');
+          if (slot) {
+            slot.innerHTML = this.buildSkinUnlockBarHtml(active, sid, 'gallery');
+            this.bindInlineSkinUnlockInGallery();
+          }
           void this.stage3d.loadChampion(this.galleryHeroId, sid);
         });
       });
+    }
+
+    if (this.homeDrawer === 'store') {
+      this.container.querySelectorAll<HTMLButtonElement>('[data-store-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.storeFilter = btn.dataset.storeFilter as 'all' | 'epic' | 'chroma' | 'owned';
+          audioManager.playSfx('ui_click');
+          this.render();
+        });
+      });
+      this.container.querySelectorAll<HTMLButtonElement>('[data-buy-skin]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const [hid, sid] = (btn.dataset.buySkin ?? '').split(':');
+          if (!hid || !sid) return;
+          const hero = getHeroConfig(hid as HeroId);
+          const res = purchaseSkinWithDiamonds(hero, sid);
+          this.storeFeedback = res.message;
+          this.storeFeedbackOk = res.ok;
+          audioManager.playSfx(res.ok ? 'lockin_click' : 'ui_cancel');
+          this.render();
+        });
+      });
+      this.container.querySelectorAll<HTMLButtonElement>('[data-try-skin]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const [hid, sid] = (btn.dataset.trySkin ?? '').split(':');
+          if (!hid || !sid) return;
+          this.galleryHeroId = hid as HeroId;
+          this.gallerySkinId = sid;
+          this.galleryFilterRole = 'all';
+          this.homeDrawer = 'champions';
+          audioManager.playSfx('ui_click');
+          this.render();
+        });
+      });
+    }
+
+    if (this.homeDrawer === 'cdk') {
+      const inp = this.container.querySelector<HTMLInputElement>('#wr-cdk-input');
+      const doRedeem = () => {
+        const raw = inp?.value ?? this.cdkInput;
+        this.cdkInput = raw;
+        const res = redeemYellowDiamondCdk(raw);
+        this.cdkFeedback = res.message;
+        this.cdkFeedbackOk = res.ok;
+        if (res.ok) {
+          this.cdkInput = '';
+          audioManager.playSfx('lockin_click');
+        } else {
+          audioManager.playSfx('ui_cancel');
+        }
+        this.render();
+      };
+      inp?.addEventListener('input', () => {
+        this.cdkInput = inp.value.toUpperCase();
+        inp.value = this.cdkInput;
+      });
+      inp?.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') doRedeem();
+      });
+      this.container.querySelector('#btn-redeem-cdk')?.addEventListener('click', doRedeem);
     }
 
     this.container.querySelectorAll<HTMLButtonElement>('.wr-mode-card[data-pick-mode]').forEach((btn) => {
@@ -2111,32 +2361,177 @@ export class HeroSelectUI {
   }
 
   private buildStoreDrawerHtml(): string {
+    const prof = loadPlayerProfile();
+    const allSkins: Array<{ hero: HeroConfig; skin: SkinOption; isEpic: boolean; cost: number; owned: boolean }> = [];
+    for (const hero of HERO_LIST) {
+      for (const skin of hero.skins ?? []) {
+        if (skin.id === 'classic') continue;
+        const isEpic = (skin.lolSkinIndex ?? 0) > 0;
+        allSkins.push({
+          hero,
+          skin,
+          isEpic,
+          cost: getSkinDiamondCost(skin),
+          owned: isSkinUnlocked(hero.id, skin.id, prof),
+        });
+      }
+    }
+    // Sort 3D Epic skins first, then Official Chromas
+    allSkins.sort((a, b) => Number(b.isEpic) - Number(a.isEpic));
+    const ownedCount = allSkins.filter((s) => s.owned).length;
+    const epicCount = allSkins.filter((s) => s.isEpic).length;
+    const chromaCount = allSkins.length - epicCount;
+
+    const visibleSkins = allSkins.filter((item) => {
+      if (this.storeFilter === 'epic') return item.isEpic;
+      if (this.storeFilter === 'chroma') return !item.isEpic;
+      if (this.storeFilter === 'owned') return item.owned;
+      return true;
+    });
+
     return `
       <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
-        <div class="wr-sheet-modal wr-cn-modal" role="dialog" aria-label="峡谷商城">
+        <div class="wr-sheet-modal wr-cn-modal wr-store-modal" role="dialog" aria-label="黄钻皮肤商城">
           <div class="wr-modal-header">
-            <h2>峡谷商城 · 全内容免费解锁体验</h2>
+            <div>
+              <h2>峡谷黄钻皮肤商城 · 炫彩与 3D 史诗皮肤 (${ownedCount}/${allSkins.length})</h2>
+              <small style="font-size:11px;color:#93a6bd;">全部 35 英雄默认配备原始皮肤；炫彩 (${CHROMA_SKIN_DIAMOND_COST}◆) 与 3D 史诗皮肤 (${EPIC_3D_SKIN_DIAMOND_COST}◆) 需使用黄钻永久解锁</small>
+            </div>
+            <div class="wr-modal-header-right">
+              <button type="button" class="wr-diamond-pill" id="btn-store-open-cdk" data-jump-drawer="cdk" title="前往 CDK 兑换黄钻">
+                ${SVG_CN_YELLOW_DIAMOND}
+                <span id="wr-store-diamond-count">${prof.yellowDiamonds}</span>
+                <em>CDK 获取</em>
+              </button>
+              <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+            </div>
+          </div>
+
+          <div class="wr-armory-tabs wr-store-tabs">
+            <button type="button" class="wr-armory-tab ${this.storeFilter === 'all' ? 'active' : ''}" data-store-filter="all">全部皮肤 (${allSkins.length})</button>
+            <button type="button" class="wr-armory-tab ${this.storeFilter === 'epic' ? 'active' : ''}" data-store-filter="epic">3D 史诗 (${epicCount}) · ${EPIC_3D_SKIN_DIAMOND_COST}◆</button>
+            <button type="button" class="wr-armory-tab ${this.storeFilter === 'chroma' ? 'active' : ''}" data-store-filter="chroma">官方炫彩 (${chromaCount}) · ${CHROMA_SKIN_DIAMOND_COST}◆</button>
+            <button type="button" class="wr-armory-tab ${this.storeFilter === 'owned' ? 'active' : ''}" data-store-filter="owned">已解锁 (${ownedCount})</button>
+          </div>
+
+          ${
+            this.storeFeedback
+              ? `<div class="wr-cdk-feedback ${this.storeFeedbackOk ? 'ok' : 'err'}" id="wr-store-feedback">
+                  <span>${this.storeFeedback}</span>
+                  ${!this.storeFeedbackOk ? `<button type="button" class="wr-skin-cdk-link" data-jump-drawer="cdk">立即 CDK 兑黄钻</button>` : ''}
+                </div>`
+              : ''
+          }
+
+          <div class="wr-store-skin-grid">
+            ${
+              visibleSkins.length === 0
+                ? `<div class="wr-store-empty">当前分类暂无皮肤，请切换其他分页或前往 CDK 兑换黄钻解锁心仪皮肤！</div>`
+                : visibleSkins
+                    .map(({ hero, skin, isEpic, cost, owned }) => {
+                      const imgSrc = skin.cardPath || getHeroAvatarCandidates(hero)[0] || hero.avatarPath;
+                      const dotColor = skin.badgeColor ?? (isEpic ? '#F59E0B' : '#38BDF8');
+                      const canAfford = prof.yellowDiamonds >= cost;
+                      return `
+                        <div class="wr-store-skin-card ${owned ? 'owned' : 'locked'} ${isEpic ? 'epic' : 'chroma'}" data-skin-card="${hero.id}:${skin.id}">
+                          <div class="wr-store-skin-media">
+                            <img src="${imgSrc}" alt="${hero.name} ${skin.name}" loading="lazy" />
+                            <span class="wr-store-tier-badge ${isEpic ? 'epic' : 'chroma'}">${isEpic ? '3D 史诗' : '官方炫彩'}</span>
+                            <span class="wr-store-lock-badge ${owned ? 'owned' : 'locked'}">${owned ? '✓ 已解锁' : `🔒 ${cost} 黄钻`}</span>
+                          </div>
+                          <div class="wr-store-skin-meta">
+                            <div class="wr-store-skin-name">
+                              <i class="wr-skin-dot" style="background:${dotColor}"></i>
+                              <strong>${hero.name} · ${skin.name}</strong>
+                            </div>
+                            <div class="wr-store-skin-actions">
+                              <button type="button" class="wr-store-try-btn" data-try-skin="${hero.id}:${skin.id}">3D 试穿</button>
+                              ${
+                                owned
+                                  ? `<span class="wr-store-owned-chip">已永久拥有</span>`
+                                  : `<button type="button" class="wr-store-buy-btn ${canAfford ? 'ready' : 'short'}" data-buy-skin="${hero.id}:${skin.id}">◆ ${cost} 解锁</button>`
+                              }
+                            </div>
+                          </div>
+                        </div>`;
+                    })
+                    .join('')
+            }
+          </div>
+        </div>
+      </div>`;
+  }
+
+  private buildCdkDrawerHtml(): string {
+    const prof = loadPlayerProfile();
+    const recent = [...prof.redeemedCdks].reverse().slice(0, 8);
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-mode-modal wr-cn-modal wr-cdk-modal" role="dialog" aria-label="黄钻 CDK 兑换中心">
+          <div class="wr-modal-header">
+            <h2>黄钻 CDK 兑换中心</h2>
             <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
           </div>
-          <div class="wr-cn-store-grid">
-            <div class="wr-cn-store-card">
-              <img src="./assets/ui/champions/ahri.png" alt="35英雄" />
-              <b>35 位全英雄已全部拥有</b>
-              <small>上单 / 中路 / 打野 / 射手 / 辅助五路均分，全部搭载官方 3D 骨骼模型与中文语音</small>
-              <button type="button" class="hex-btn primary" data-jump-drawer="champions">前往藏品查看</button>
+
+          <div class="wr-cdk-balance-card">
+            <div class="wr-cdk-balance-left">
+              ${SVG_CN_YELLOW_DIAMOND}
+              <div>
+                <small>当前账号黄钻余额</small>
+                <strong id="wr-cdk-diamond-balance">${prof.yellowDiamonds} <em>黄钻</em></strong>
+              </div>
             </div>
-            <div class="wr-cn-store-card">
-              <img src="./assets/ui/champions/yasuo.png" alt="备战装备" />
-              <b>官方完整备战装备库</b>
-              <small>查看全套官方装备属性、合成路径与金币性价比推荐</small>
-              <button type="button" class="hex-btn primary" data-jump-drawer="armory">前往备战库</button>
+            <button type="button" class="hex-btn primary" data-jump-drawer="store">前往皮肤商城</button>
+          </div>
+
+          <p class="wr-modal-desc">
+            全部 35 位英雄默认免费使用<b>原始经典皮肤</b>；15 款官方炫彩皮肤（<b>${CHROMA_SKIN_DIAMOND_COST} 黄钻</b>）与 4 款 3D 史诗皮肤（<b>${EPIC_3D_SKIN_DIAMOND_COST} 黄钻</b>）需使用黄钻解锁。<br/>
+            黄钻<b>仅支持通过 CDK 兑换获取</b>，支持官方新手礼包 CDK 与房主签发专属 CDK（每枚 CDK 单账号限领 1 次，离线加密验签即时到账）。
+          </p>
+
+          <div class="wr-cdk-input-row">
+            <input
+              id="wr-cdk-input"
+              type="text"
+              maxlength="24"
+              autocomplete="off"
+              spellcheck="false"
+              value="${this.cdkInput}"
+              placeholder="输入黄钻 CDK（如 WR26-XXXX-XXXX-XXXX）"
+            />
+            <button id="btn-redeem-cdk" type="button" class="hex-btn primary">立即兑换</button>
+          </div>
+
+          ${
+            this.cdkFeedback
+              ? `<div id="wr-cdk-feedback" class="wr-cdk-feedback ${this.cdkFeedbackOk ? 'ok' : 'err'}">${this.cdkFeedback}</div>`
+              : `<div id="wr-cdk-feedback" class="wr-cdk-feedback idle">请输入有效 CDK 兑换码（不区分大小写，自动忽略连字符）</div>`
+          }
+
+          <div class="wr-cdk-history">
+            <div class="wr-cdk-history-head">
+              <b>已兑换记录 (${prof.redeemedCdks.length})</b>
+              <small>已解锁皮肤：${prof.unlockedSkins.length} / 19</small>
             </div>
-            <div class="wr-cn-store-card">
-              <img src="./assets/video/coven/coven_all_poster.jpg" alt="魔女动态壁纸" />
-              <b>2021 魔女动态大厅珍藏包</b>
-              <small>7 套官方动态视频壁纸已解锁，点击立即更换展示英雄</small>
-              <button type="button" class="hex-btn primary" data-jump-drawer="backpack">切换动态背景</button>
-            </div>
+            ${
+              recent.length === 0
+                ? `<div class="wr-cdk-history-empty">暂无 CDK 兑换记录</div>`
+                : `<div class="wr-cdk-history-list">
+                    ${recent
+                      .map((r) => {
+                        const dt = new Date(r.redeemedAt);
+                        const timeStr = `${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+                        return `
+                          <div class="wr-cdk-history-row">
+                            <span class="wr-cdk-code">${r.code}</span>
+                            <span class="wr-cdk-label">${r.label}</span>
+                            <strong class="wr-cdk-amt">+${r.diamonds}◆</strong>
+                            <small>${timeStr}</small>
+                          </div>`;
+                      })
+                      .join('')}
+                  </div>`
+            }
           </div>
         </div>
       </div>`;
@@ -2521,7 +2916,8 @@ export class HeroSelectUI {
                 <h3>${inspectTitle}</h3>
                 <p>${inspectDesc}</p>
               </div>
-              ${hero ? this.buildSkinStripHtml(hero, mySeat.skinId || 'classic', 'odraft-skin') : ''}
+              ${hero ? this.buildSkinStripHtml(hero, this.onlinePreviewSkinId ?? mySeat.skinId ?? 'classic', 'odraft-skin') : ''}
+              ${hero ? this.buildSkinUnlockBarHtml(hero, this.onlinePreviewSkinId ?? mySeat.skinId ?? 'classic', 'online_draft') : ''}
             </div>
 
             <div class="wr-cs-loadout-bar draft-bottom-bar">
@@ -2550,7 +2946,8 @@ export class HeroSelectUI {
                     <button type="button" class="wr-close-btn" id="btn-close-draft-3d"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
                   </div>
                   <div id="draft-stage-3d" class="wr-stage-3d-host large"></div>
-                  ${this.buildSkinStripHtml(hero, mySeat.skinId || 'classic', 'odraft-skin', true)}
+                  ${this.buildSkinStripHtml(hero, this.onlinePreviewSkinId ?? mySeat.skinId ?? 'classic', 'odraft-skin', true)}
+                  ${this.buildSkinUnlockBarHtml(hero, this.onlinePreviewSkinId ?? mySeat.skinId ?? 'classic', 'online_draft')}
                 </div>
               </div>`
             : ''
@@ -2559,7 +2956,7 @@ export class HeroSelectUI {
 
     if (this.draftShow3dModal && hero) {
       const host = this.container.querySelector<HTMLElement>('#draft-stage-3d');
-      if (host) this.stage3d.mount(host, hero.id, mySeat.skinId);
+      if (host) this.stage3d.mount(host, hero.id, this.onlinePreviewSkinId ?? mySeat.skinId ?? 'classic');
       const close3d = () => {
         this.draftShow3dModal = false;
         this.stage3d.unmount();
@@ -2639,7 +3036,9 @@ export class HeroSelectUI {
         audioManager.unlock();
         audioManager.playChampionChooseVo(h);
         this.draftInspectSkill = 'P';
-        const defSkin = h.skins?.[0]?.id ?? 'classic';
+        this.onlinePreviewSkinId = null;
+        this.skinDraftNotice = '';
+        const defSkin = 'classic';
         roomClient.send({ type: 'update_pick', heroId: h.id, skinId: defSkin, keystoneId: getRecommendedKeystone(h.id), locked: false });
       });
       grid.appendChild(btn);
@@ -2647,15 +3046,53 @@ export class HeroSelectUI {
 
     this.container.querySelectorAll<HTMLButtonElement>('[data-odraft-skin]').forEach((b) => {
       b.addEventListener('click', () => {
+        if (!hero) return;
         const sid = b.dataset.odraftSkin ?? 'classic';
         audioManager.playSfx('ui_click');
-        roomClient.send({ type: 'update_pick', skinId: sid });
-        this.container.querySelectorAll<HTMLButtonElement>('[data-odraft-skin]').forEach((el) => {
-          el.classList.toggle('active', el.dataset.odraftSkin === sid);
-        });
-        if (this.draftShow3dModal && hero) {
-          void this.stage3d.loadChampion(hero.id, sid);
+        if (isSkinUnlocked(hero.id, sid)) {
+          this.onlinePreviewSkinId = null;
+          this.skinDraftNotice = '';
+          roomClient.send({ type: 'update_pick', skinId: sid });
+          this.container.querySelectorAll<HTMLButtonElement>('[data-odraft-skin]').forEach((el) => {
+            el.classList.toggle('active', el.dataset.odraftSkin === sid);
+          });
+          if (this.draftShow3dModal) {
+            void this.stage3d.loadChampion(hero.id, sid);
+          } else {
+            this.render();
+          }
+        } else {
+          // Locked skin: local try-on preview only (never broadcast unowned skin to room)
+          this.onlinePreviewSkinId = sid;
+          this.skinDraftNotice = '';
+          this.render();
         }
+      });
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-inline-unlock-skin]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const hid = b.dataset.inlineUnlockHero as HeroId;
+        const sid = b.dataset.inlineUnlockSkin ?? 'classic';
+        const res = purchaseSkinWithDiamonds(getHeroConfig(hid), sid);
+        this.skinDraftNotice = res.message;
+        this.skinDraftNoticeOk = res.ok;
+        audioManager.playSfx(res.ok ? 'lockin_click' : 'ui_cancel');
+        if (res.ok) {
+          this.onlinePreviewSkinId = null;
+          roomClient.send({ type: 'update_pick', skinId: sid });
+        }
+        this.render();
+      });
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-revert-classic="online_draft"]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.onlinePreviewSkinId = null;
+        this.skinDraftNotice = '';
+        audioManager.playSfx('ui_click');
+        roomClient.send({ type: 'update_pick', skinId: 'classic' });
+        this.render();
       });
     });
 
@@ -2681,6 +3118,13 @@ export class HeroSelectUI {
 
     this.container.querySelector('#btn-online-lock')?.addEventListener('click', () => {
       if (!mySeat.heroId) return;
+      if (this.onlinePreviewSkinId && hero && !isSkinUnlocked(hero.id, this.onlinePreviewSkinId)) {
+        audioManager.playSfx('ui_cancel');
+        this.skinDraftNoticeOk = false;
+        this.skinDraftNotice = '当前试穿皮肤尚未解锁，请使用黄钻解锁或点击「切回经典」后再锁定！';
+        this.render();
+        return;
+      }
       audioManager.playSfx('lockin_click');
       roomClient.send({ type: 'update_pick', locked: !mySeat.locked });
     });
@@ -3285,6 +3729,7 @@ export class HeroSelectUI {
                 <p>${inspectDesc}</p>
               </div>
               ${hero ? this.buildSkinStripHtml(hero, this.playerSkinId, 'draft-skin') : ''}
+              ${hero ? this.buildSkinUnlockBarHtml(hero, this.playerSkinId, 'draft') : ''}
             </div>
 
             <div class="wr-cs-loadout-bar draft-bottom-bar">
@@ -3327,6 +3772,7 @@ export class HeroSelectUI {
                   </div>
                   <div id="draft-stage-3d" class="wr-stage-3d-host large"></div>
                   ${this.buildSkinStripHtml(hero, this.playerSkinId, 'draft-skin', true)}
+                  ${this.buildSkinUnlockBarHtml(hero, this.playerSkinId, 'draft')}
                 </div>
               </div>`
             : ''
@@ -3435,7 +3881,8 @@ export class HeroSelectUI {
         this.draftPlayerPicked = true;
         this.playerHeroId = h.id;
         this.draftInspectSkill = 'P';
-        this.playerSkinId = h.skins?.[0]?.id ?? 'classic';
+        this.playerSkinId = 'classic';
+        this.skinDraftNotice = '';
         this.playerKeystone = getRecommendedKeystone(h.id);
         if (!this.summonerManuallyPicked && this.playerRole !== 'roam') {
           this.secondarySummoner =
@@ -3489,6 +3936,7 @@ export class HeroSelectUI {
     this.container.querySelector('#btn-back-lobby')?.addEventListener('click', () => {
       this.clearTimers();
       this.draftShow3dModal = false;
+      this.skinDraftNotice = '';
       this.stage3d.unmount();
       audioManager.playSfx('ui_cancel');
       if (isFullRift) this.enterRoleSelectPhase();
@@ -3503,14 +3951,36 @@ export class HeroSelectUI {
       btn.addEventListener('click', () => {
         const sid = btn.dataset.draftSkin ?? 'classic';
         this.playerSkinId = sid;
+        this.skinDraftNotice = '';
         audioManager.playSfx('ui_click');
         this.rebuildRoster();
-        this.container.querySelectorAll<HTMLButtonElement>('[data-draft-skin]').forEach((el) => {
-          el.classList.toggle('active', el.dataset.draftSkin === sid);
-        });
-        if (this.draftShow3dModal && hero) {
-          void this.stage3d.loadChampion(hero.id, this.playerSkinId);
+        this.render();
+      });
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-inline-unlock-skin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const hid = btn.dataset.inlineUnlockHero as HeroId;
+        const sid = btn.dataset.inlineUnlockSkin ?? 'classic';
+        const res = purchaseSkinWithDiamonds(getHeroConfig(hid), sid);
+        this.skinDraftNotice = res.message;
+        this.skinDraftNoticeOk = res.ok;
+        audioManager.playSfx(res.ok ? 'lockin_click' : 'ui_cancel');
+        if (res.ok) {
+          this.playerSkinId = sid;
+          this.rebuildRoster();
         }
+        this.render();
+      });
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-revert-classic="draft"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.playerSkinId = 'classic';
+        this.skinDraftNotice = '';
+        audioManager.playSfx('ui_click');
+        this.rebuildRoster();
+        this.render();
       });
     });
 

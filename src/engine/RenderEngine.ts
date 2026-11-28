@@ -15,8 +15,12 @@ export class RenderEngine {
   private readonly cameraOffset = new THREE.Vector3(0, 16.4, 14.0);
   private resizeObserver: ResizeObserver;
 
-  // Auto-60fps Dynamic Resolution Governor
+  // Auto-60fps Frame-Time Governor v2 + Smart Shadow Cadence
   private dynamicDprScale = 1.0;
+  private dynamicParticleScale = 1.0;
+  private baseShadowStride = 1;
+  private shadowStride = 1;
+  private shadowFrameCounter = 0;
   private govTimer = 0;
   private govFrames = 0;
   private lastAppliedDpr = 1.0;
@@ -35,8 +39,9 @@ export class RenderEngine {
     this.camera.position.copy(this.cameraTarget).add(this.cameraOffset);
     this.camera.lookAt(this.cameraTarget);
 
+    const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     this.renderer = new THREE.WebGLRenderer({
-      antialias: QUALITY_PRESETS[initialQuality].antialias,
+      antialias: QUALITY_PRESETS[initialQuality].antialias && !(isTouchDevice && (window.devicePixelRatio || 1) >= 2),
       powerPreference: 'high-performance',
       alpha: false,
       stencil: false,
@@ -44,8 +49,9 @@ export class RenderEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.24;
-    // Fast PCFShadowMap (4x faster than PCFSoftShadowMap on mobile tiled GPUs)
+    // Fast PCFShadowMap + explicit cadence control (eliminates redundant static shadow-pass rasterization)
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.setSize(w, h, false);
 
     container.innerHTML = '';
@@ -103,13 +109,13 @@ export class RenderEngine {
   }
 
   public getParticleBudget(): number {
-    return QUALITY_PRESETS[this.quality].particleBudget;
+    return Math.max(32, Math.round(QUALITY_PRESETS[this.quality].particleBudget * this.dynamicParticleScale));
   }
 
   private applyEffectivePixelRatio(): void {
     const preset = QUALITY_PRESETS[this.quality];
     const baseDpr = Math.min(window.devicePixelRatio || 1, preset.maxDpr);
-    const effective = Math.max(0.75, Math.min(1.5, baseDpr * this.dynamicDprScale));
+    const effective = Math.max(0.72, Math.min(1.5, baseDpr * this.dynamicDprScale));
     if (Math.abs(effective - this.lastAppliedDpr) > 0.03) {
       this.lastAppliedDpr = effective;
       this.renderer.setPixelRatio(effective);
@@ -120,6 +126,11 @@ export class RenderEngine {
   public applyQuality(level: QualityLevel): void {
     this.quality = level;
     this.dynamicDprScale = 1.0;
+    this.dynamicParticleScale = 1.0;
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    this.baseShadowStride = level === 'high' && !isTouch ? 1 : 2;
+    this.shadowStride = this.baseShadowStride;
+    this.shadowFrameCounter = 0;
     this.govTimer = 0;
     this.govFrames = 0;
     const preset = QUALITY_PRESETS[level];
@@ -141,27 +152,78 @@ export class RenderEngine {
   }
 
   /**
-   * Gentle Auto-60fps Dynamic Resolution Governor:
-   * monitors rolling 1.8s frame rate and smoothly steps DPR down toward 0.80x if FPS < 50,
-   * then recovers back to 1.0x when steady >= 57 FPS.
+   * Frame-Time Governor v2 (60fps+ target = 16.67ms):
+   * monitors rolling 1.2s frame rate and progressively adjusts DPR (down to 0.72),
+   * shadow update cadence (30Hz), and particle budget to prevent frame drops during 5v5 fights,
+   * recovering smoothly once steady >= 59 FPS.
    */
   public tickDynamicGovernor(rawDt: number): void {
     if (rawDt <= 0 || rawDt > 0.5) return;
     this.govTimer += rawDt;
     this.govFrames++;
-    if (this.govTimer < 1.8) return;
+    if (this.govTimer < 1.2) return;
 
     const avgFps = this.govFrames / this.govTimer;
     this.govTimer = 0;
     this.govFrames = 0;
 
-    if (avgFps < 50 && this.dynamicDprScale > 0.8) {
-      this.dynamicDprScale = Math.max(0.8, this.dynamicDprScale - 0.08);
-      this.applyEffectivePixelRatio();
-    } else if (avgFps >= 57 && this.dynamicDprScale < 1.0) {
-      this.dynamicDprScale = Math.min(1.0, this.dynamicDprScale + 0.05);
-      this.applyEffectivePixelRatio();
+    if (avgFps < 54) {
+      if (this.dynamicDprScale > 0.72) {
+        this.dynamicDprScale = Math.max(0.72, this.dynamicDprScale - 0.07);
+        this.applyEffectivePixelRatio();
+      }
+      if (avgFps < 50 && this.shadowStride < 2) {
+        this.shadowStride = 2;
+      }
+      if (avgFps < 46 && this.dynamicParticleScale > 0.65) {
+        this.dynamicParticleScale = 0.65;
+      }
+    } else if (avgFps >= 59) {
+      if (this.dynamicParticleScale < 1.0) {
+        this.dynamicParticleScale = Math.min(1.0, this.dynamicParticleScale + 0.15);
+      }
+      if (this.shadowStride > this.baseShadowStride) {
+        this.shadowStride = this.baseShadowStride;
+      }
+      if (this.dynamicDprScale < 1.0) {
+        this.dynamicDprScale = Math.min(1.0, this.dynamicDprScale + 0.05);
+        this.applyEffectivePixelRatio();
+      }
     }
+  }
+
+  /** Pre-compiles scene WebGL shaders during loading screen to eliminate first-fight hitches */
+  public prewarmShaders(): void {
+    try {
+      this.renderer.shadowMap.needsUpdate = this.renderer.shadowMap.enabled;
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      // Non-fatal on restricted headless drivers
+    }
+  }
+
+  public getRenderTelemetry(): {
+    calls: number;
+    triangles: number;
+    geometries: number;
+    textures: number;
+    shadowStride: number;
+    effectiveDpr: number;
+    dynamicDprScale: number;
+    particleBudget: number;
+    shadowAutoUpdate: boolean;
+  } {
+    return {
+      calls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
+      shadowStride: this.shadowStride,
+      effectiveDpr: Number(this.lastAppliedDpr.toFixed(2)),
+      dynamicDprScale: Number(this.dynamicDprScale.toFixed(2)),
+      particleBudget: this.getParticleBudget(),
+      shadowAutoUpdate: this.renderer.shadowMap.autoUpdate,
+    };
   }
 
   private peekTarget: { x: number; z: number } | null = null;
@@ -263,6 +325,13 @@ export class RenderEngine {
   }
 
   public render(): void {
+    if (this.renderer.shadowMap.enabled && this.sunLight.castShadow) {
+      this.shadowFrameCounter++;
+      if (this.shadowFrameCounter >= this.shadowStride) {
+        this.shadowFrameCounter = 0;
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+    }
     this.renderer.render(this.scene, this.camera);
   }
 

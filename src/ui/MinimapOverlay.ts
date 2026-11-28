@@ -101,6 +101,9 @@ export class MinimapOverlay {
 
   /** Pre-clipped circular offscreen official Riot hero portraits keyed by `${heroId}_${tone}` */
   private readonly portraitCache = new Map<string, HTMLCanvasElement>();
+  /** Pre-baked 64x64 radial feather stamp (replaces 40+ per-frame CanvasRadialGradient allocations!) */
+  private readonly visionStampCanvas: HTMLCanvasElement;
+  private lastRenderAtMs = 0;
 
   constructor(canvas: HTMLCanvasElement, callbacks: MinimapCallbacks = {}) {
     this.canvas = canvas;
@@ -116,6 +119,16 @@ export class MinimapOverlay {
     this.fogCanvas.width = canvas.width;
     this.fogCanvas.height = canvas.height;
     this.fogCtx = this.fogCanvas.getContext('2d')!;
+
+    this.visionStampCanvas = document.createElement('canvas');
+    this.visionStampCanvas.width = 64;
+    this.visionStampCanvas.height = 64;
+    const vctx = this.visionStampCanvas.getContext('2d')!;
+    const stampGrad = vctx.createRadialGradient(32, 32, 17.6, 32, 32, 32);
+    stampGrad.addColorStop(0, 'rgba(0,0,0,1)');
+    stampGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    vctx.fillStyle = stampGrad;
+    vctx.fillRect(0, 0, 64, 64);
 
     this.srImg.onload = () => {
       this.srLoaded = true;
@@ -349,8 +362,16 @@ export class MinimapOverlay {
     visionSources?: readonly MinimapVisionCircle[],
     pings?: readonly MinimapPingRipple[],
     cameraFocus?: { x: number; z: number },
+    force = false,
   ): void {
-    if (this.backdropDirty || this.cachedTheme !== theme) {
+    const nowMs = performance.now();
+    const themeChanged = this.cachedTheme !== theme;
+    if (!force && !this.backdropDirty && !themeChanged && nowMs - this.lastRenderAtMs < 96) {
+      return;
+    }
+    this.lastRenderAtMs = nowMs;
+
+    if (this.backdropDirty || themeChanged) {
       this.rebuildBackdrop(theme);
     }
 
@@ -370,7 +391,7 @@ export class MinimapOverlay {
       return this.mirroredView ? h - y : y;
     };
 
-    // 0. Wild Rift Fog of War shadow overlay with feathered vision punch-outs (Summoner's Rift)
+    // 0. Wild Rift Fog of War shadow overlay with pre-baked 64x64 feathered vision stamps (zero GC!)
     if (theme === 'mid' && visionSources && visionSources.length > 0) {
       const fctx = this.fogCtx;
       fctx.globalCompositeOperation = 'source-over';
@@ -385,13 +406,7 @@ export class MinimapOverlay {
         const vx = mapX(vs.x);
         const vy = mapY(vs.z);
         const vr = vs.radius * pxPerWorld;
-        const grad = fctx.createRadialGradient(vx, vy, vr * 0.55, vx, vy, vr);
-        grad.addColorStop(0, 'rgba(0,0,0,1)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        fctx.fillStyle = grad;
-        fctx.beginPath();
-        fctx.arc(vx, vy, vr, 0, Math.PI * 2);
-        fctx.fill();
+        fctx.drawImage(this.visionStampCanvas, vx - vr, vy - vr, vr * 2, vr * 2);
       }
       fctx.globalCompositeOperation = 'source-over';
       ctx.drawImage(this.fogCanvas, 0, 0);

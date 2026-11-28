@@ -203,6 +203,66 @@ export class HUDManager {
     lastSpellId: string;
   }> = {} as never;
 
+  // v2.6.0 Zero-GC Persistent Pooled DOM Nodes (never destroy/recreate innerHTML mid-combat!)
+  private targetBarNodes: {
+    avImg: HTMLImageElement;
+    lvlEl: HTMLElement;
+    fillEl: HTMLElement;
+    shieldEl: HTMLElement;
+    hpTextEl: HTMLElement;
+    lastSrc: string;
+  } | null = null;
+
+  private readonly allyMonitorPool = new Map<
+    string,
+    {
+      slotEl: HTMLElement;
+      imgEl: HTMLImageElement;
+      respawnEl: HTMLElement;
+      ultEl: HTMLElement;
+      hpFillEl: HTMLElement;
+      lastSrc: string;
+    }
+  >();
+
+  private readonly buffTilePool = new Map<
+    string,
+    {
+      btnEl: HTMLButtonElement;
+      imgEl: HTMLImageElement;
+      veilEl: HTMLElement;
+      badgeEl: HTMLElement;
+      lastSrc: string;
+      lastClass: string;
+      title: string;
+      desc: string;
+      accent: string;
+    }
+  >();
+
+  private readonly quickBuyPool = new Map<
+    string,
+    {
+      btnEl: HTMLButtonElement;
+      imgEl: HTMLImageElement;
+      nameEl: HTMLElement;
+      costEl: HTMLElement;
+      itemRef: ItemConfig;
+    }
+  >();
+
+  private readonly portraitLockPool = new Map<
+    string,
+    {
+      btnEl: HTMLButtonElement;
+      imgEl: HTMLImageElement;
+      hpFillEl: HTMLElement;
+      lockTagEl: HTMLElement;
+      lastSrc: string;
+      uid: string;
+    }
+  >();
+
   constructor(container: HTMLElement, touchInput: TouchInputManager, callbacks: HudCallbacks) {
     this.container = container;
     this.touchInput = touchInput;
@@ -353,7 +413,7 @@ export class HUDManager {
           <img class="shop-coin-img" src="./assets/ui/hud/gold.png" alt="G" />
           <span id="shop-gold-tag">500G</span>
         </button>
-        <div id="hud-quick-buy" class="hud-quick-buy hud-interactive"></div>
+        <div id="hud-quick-buy" class="hud-quick-buy"></div>
       </div>
       <div id="shop-drawer" class="shop-drawer hud-interactive hidden"></div>
 
@@ -730,22 +790,28 @@ export class HUDManager {
     });
 
     // Wire Warding Totem (饰品眼), Boot Enchant Active (附魔主动技), Summon Rift Herald (先锋之眼) & Quick Ping buttons
-    this.elWardBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.callbacks.onPlaceWard();
-    });
-    this.elEnchantBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.callbacks.onBootEnchant?.();
-    });
-    this.elHeraldBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.callbacks.onSummonHerald?.();
-    });
-    this.elMasteryBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.callbacks.onMasteryEmote?.();
-    });
+    // Multi-touch safe: fire on pointerdown with preventDefault() so tapping while moving NEVER cancels the left joystick!
+    const bindInstantTouchAction = (btn: HTMLButtonElement, fn: () => void) => {
+      btn.addEventListener(
+        'pointerdown',
+        (e: PointerEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          fn();
+        },
+        { passive: false },
+      );
+      btn.addEventListener('click', (e) => {
+        if (e.detail === 0) {
+          e.stopPropagation();
+          fn();
+        }
+      });
+    };
+    bindInstantTouchAction(this.elWardBtn, () => this.callbacks.onPlaceWard());
+    bindInstantTouchAction(this.elEnchantBtn, () => this.callbacks.onBootEnchant?.());
+    bindInstantTouchAction(this.elHeraldBtn, () => this.callbacks.onSummonHerald?.());
+    bindInstantTouchAction(this.elMasteryBtn, () => this.callbacks.onMasteryEmote?.());
 
     // Wild Rift Smart Ping: single tap sends button ping immediately; press & drag >18px opens 4-Way Ping Wheel!
     let wheelActive = false;
@@ -776,20 +842,25 @@ export class HUDManager {
     };
 
     this.container.querySelectorAll<HTMLButtonElement>('#hud-ping-bar .ping-btn[data-ping]').forEach((btn) => {
-      btn.addEventListener('pointerdown', (e) => {
-        e.stopPropagation();
-        wheelPointerId = e.pointerId;
-        wheelStartX = e.clientX;
-        wheelStartY = e.clientY;
-        wheelFallbackKind = btn.dataset.ping as PingKind;
-        wheelActive = false;
-        wheelSelected = null;
-        try {
-          btn.setPointerCapture(e.pointerId);
-        } catch {
-          /* ignore */
-        }
-      });
+      btn.addEventListener(
+        'pointerdown',
+        (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          wheelPointerId = e.pointerId;
+          wheelStartX = e.clientX;
+          wheelStartY = e.clientY;
+          wheelFallbackKind = btn.dataset.ping as PingKind;
+          wheelActive = false;
+          wheelSelected = null;
+          try {
+            btn.setPointerCapture(e.pointerId);
+          } catch {
+            /* ignore */
+          }
+        },
+        { passive: false },
+      );
       btn.addEventListener('pointermove', (e) => {
         if (wheelPointerId !== e.pointerId) return;
         const dx = e.clientX - wheelStartX;
@@ -1272,7 +1343,7 @@ export class HUDManager {
     const hero = getHeroConfig(snap.playerHeroId);
     const c = this.hudCache;
 
-    // Wild Rift 1:1 Top-Left Ally Status Portraits beside Minimap (5v5 Summoner's Rift)
+    // Wild Rift 1:1 Top-Left Ally Status Portraits beside Minimap (Persistent Pooled DOM — ZERO innerHTML!)
     const allies = snap.theme === 'mid' ? (snap.allyMonitors ?? []) : [];
     const allyKey = allies
       .map((a) => `${a.uid}:${Math.round(a.hpRatio * 20)}:${a.ultReady ? 1 : 0}:${a.alive ? 1 : 0}:${a.respawnSec}`)
@@ -1280,30 +1351,63 @@ export class HUDManager {
     if (allyKey !== c.allyKey) {
       c.allyKey = allyKey;
       if (allies.length === 0) {
-        this.elAllyMonitors.innerHTML = '';
         this.elAllyMonitors.classList.add('hidden');
+        for (const node of this.allyMonitorPool.values()) node.slotEl.classList.add('hidden');
       } else {
         this.elAllyMonitors.classList.remove('hidden');
-        this.elAllyMonitors.innerHTML = allies
-          .map((a) => {
-            const cfg = getHeroConfig(a.heroId);
-            const av = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
-            const pct = Math.max(0, Math.min(100, Math.round(a.hpRatio * 100)));
-            return `
-              <div class="ally-mon-slot ${a.alive ? '' : 'dead'}" title="${cfg.name}${a.ultReady ? ' · 大招就绪' : ''}">
-                <div class="ally-mon-av-wrap">
-                  <img src="${av}" alt="${cfg.name}" />
-                  ${!a.alive && a.respawnSec > 0 ? `<span class="ally-mon-respawn">${a.respawnSec}</span>` : ''}
-                  <i class="ally-mon-ult ${a.ultReady && a.alive ? 'ready' : ''}"></i>
-                </div>
-                <span class="ally-mon-hp"><i style="width:${pct}%"></i></span>
-              </div>`;
-          })
-          .join('');
+        const activeUids = new Set<string>();
+        for (let i = 0; i < allies.length; i++) {
+          const a = allies[i];
+          activeUids.add(a.uid);
+          const cfg = getHeroConfig(a.heroId);
+          const av = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
+          const pct = Math.max(0, Math.min(100, Math.round(a.hpRatio * 100)));
+          let node = this.allyMonitorPool.get(a.uid);
+          if (!node) {
+            const slotEl = document.createElement('div');
+            slotEl.className = 'ally-mon-slot';
+            const avWrap = document.createElement('div');
+            avWrap.className = 'ally-mon-av-wrap';
+            const imgEl = document.createElement('img');
+            imgEl.alt = cfg.name;
+            imgEl.draggable = false;
+            const respawnEl = document.createElement('span');
+            respawnEl.className = 'ally-mon-respawn hidden';
+            const ultEl = document.createElement('i');
+            ultEl.className = 'ally-mon-ult';
+            avWrap.append(imgEl, respawnEl, ultEl);
+            const hpTrack = document.createElement('span');
+            hpTrack.className = 'ally-mon-hp';
+            const hpFillEl = document.createElement('i');
+            hpTrack.appendChild(hpFillEl);
+            slotEl.append(avWrap, hpTrack);
+            this.elAllyMonitors.appendChild(slotEl);
+            node = { slotEl, imgEl, respawnEl, ultEl, hpFillEl, lastSrc: '' };
+            this.allyMonitorPool.set(a.uid, node);
+          }
+          node.slotEl.classList.remove('hidden');
+          node.slotEl.classList.toggle('dead', !a.alive);
+          node.slotEl.title = `${cfg.name}${a.ultReady ? ' · 大招就绪' : ''}`;
+          if (node.lastSrc !== av) {
+            node.lastSrc = av;
+            node.imgEl.src = av;
+          }
+          const showRespawn = !a.alive && a.respawnSec > 0;
+          node.respawnEl.classList.toggle('hidden', !showRespawn);
+          if (showRespawn) {
+            const rs = String(a.respawnSec);
+            if (node.respawnEl.textContent !== rs) node.respawnEl.textContent = rs;
+          }
+          node.ultEl.classList.toggle('ready', a.ultReady && a.alive);
+          node.hpFillEl.style.width = `${pct}%`;
+        }
+        for (const [uid, node] of this.allyMonitorPool.entries()) {
+          if (!activeUids.has(uid)) node.slotEl.classList.add('hidden');
+        }
       }
     }
 
-    // Wild Rift 1:1 Top-Center Locked/Active Enemy Target Status Bar
+    // Wild Rift 1:1 Top-Center Locked/Active Enemy Target Status Bar (Persistent Pooled DOM — ZERO innerHTML!)
     const tgt = snap.lockedTargetInfo ?? null;
     const tgtKey = tgt ? `${tgt.uid}:${tgt.hp}:${tgt.maxHp}:${tgt.shield}:${tgt.level}` : '';
     if (tgtKey !== c.targetKey) {
@@ -1311,23 +1415,53 @@ export class HUDManager {
       if (!tgt) {
         this.elTargetBar.classList.add('hidden');
       } else {
+        if (!this.targetBarNodes) {
+          this.elTargetBar.innerHTML = '';
+          const avWrap = document.createElement('div');
+          avWrap.className = 'wr-tgt-av-wrap';
+          const avImg = document.createElement('img');
+          avImg.draggable = false;
+          const lvlEl = document.createElement('span');
+          lvlEl.className = 'wr-tgt-lvl';
+          avWrap.append(avImg, lvlEl);
+          const barCol = document.createElement('div');
+          barCol.className = 'wr-tgt-bar-col';
+          const track = document.createElement('div');
+          track.className = 'wr-tgt-track';
+          const fillEl = document.createElement('div');
+          fillEl.className = 'wr-tgt-fill';
+          const shieldEl = document.createElement('div');
+          shieldEl.className = 'wr-tgt-shield hidden';
+          const hpTextEl = document.createElement('span');
+          hpTextEl.className = 'wr-tgt-hp-text';
+          track.append(fillEl, shieldEl, hpTextEl);
+          barCol.appendChild(track);
+          this.elTargetBar.append(avWrap, barCol);
+          this.targetBarNodes = { avImg, lvlEl, fillEl, shieldEl, hpTextEl, lastSrc: '' };
+        }
         this.elTargetBar.classList.remove('hidden');
         const tCfg = getHeroConfig(tgt.heroId);
         const tAv = getHeroAvatarCandidates(tCfg)[0] ?? tCfg.avatarPath;
         const hpPct = Math.max(0, Math.min(100, (tgt.hp / Math.max(1, tgt.maxHp)) * 100));
         const shieldPct = Math.max(0, Math.min(100 - hpPct, (tgt.shield / Math.max(1, tgt.maxHp)) * 100));
-        this.elTargetBar.innerHTML = `
-          <div class="wr-tgt-av-wrap">
-            <img src="${tAv}" alt="${tgt.name}" />
-            <span class="wr-tgt-lvl">${tgt.level}</span>
-          </div>
-          <div class="wr-tgt-bar-col">
-            <div class="wr-tgt-track">
-              <div class="wr-tgt-fill" style="width:${hpPct.toFixed(1)}%"></div>
-              ${shieldPct > 0.5 ? `<div class="wr-tgt-shield" style="left:${hpPct.toFixed(1)}%;width:${shieldPct.toFixed(1)}%"></div>` : ''}
-              <span class="wr-tgt-hp-text">${tgt.hp}/${tgt.maxHp}</span>
-            </div>
-          </div>`;
+        const tn = this.targetBarNodes;
+        if (tn.lastSrc !== tAv) {
+          tn.lastSrc = tAv;
+          tn.avImg.src = tAv;
+          tn.avImg.alt = tgt.name;
+        }
+        const lvlStr = String(tgt.level);
+        if (tn.lvlEl.textContent !== lvlStr) tn.lvlEl.textContent = lvlStr;
+        tn.fillEl.style.width = `${hpPct.toFixed(1)}%`;
+        if (shieldPct > 0.5) {
+          tn.shieldEl.classList.remove('hidden');
+          tn.shieldEl.style.left = `${hpPct.toFixed(1)}%`;
+          tn.shieldEl.style.width = `${shieldPct.toFixed(1)}%`;
+        } else {
+          tn.shieldEl.classList.add('hidden');
+        }
+        const hpText = `${tgt.hp}/${tgt.maxHp}`;
+        if (tn.hpTextEl.textContent !== hpText) tn.hpTextEl.textContent = hpText;
       }
     }
 
@@ -1338,7 +1472,7 @@ export class HUDManager {
       bindImageWithFallback(this.elPassiveImg, getPassiveIconCandidates(hero, snap.passiveReady));
     }
 
-    // Minimap update throttled cleanly with Fog of War, Jungle/Dragon/Baron icons, Pings & Camera box!
+    // Minimap update throttled cleanly at 10Hz inside MinimapOverlay with pre-baked feather vision stamp!
     if (!this.minimapCollapsed) {
       c.minimapTick = (c.minimapTick + 1) % 2;
       if (c.minimapTick === 1) {
@@ -1398,32 +1532,98 @@ export class HUDManager {
       if (this.elHeraldTimer.textContent !== ht) this.elHeraldTimer.textContent = ht;
     }
 
-    // Wild Rift 1:1 Official Square Status Icon Tray (Passive + Keystone Rune + Core Items + Active Jungle/Epic/Brush Buffs)
+    // Wild Rift 1:1 Official Square Status Icon Tray (Persistent Pooled DOM — ZERO innerHTML mid-combat!)
     const statusList = snap.statusIcons ?? [];
     const buffKey = statusList
       .map((it) => `${it.id}:${it.iconPath}:${it.badgeText ?? ''}:${Math.round((it.cooldownRatio ?? 0) * 20)}:${it.accent ?? ''}`)
       .join('|');
     if (buffKey !== c.buffKey) {
       c.buffKey = buffKey;
-      this.elBuffStrip.innerHTML = '';
-      for (const item of statusList) {
-        const tile = document.createElement('button');
-        tile.type = 'button';
-        tile.className = `status-icon-tile kind-${item.kind} hud-interactive${item.accent ? ` accent-${item.accent}` : ''}`;
-        tile.title = `${item.title}：${item.desc}`;
-        tile.dataset.statusId = item.id;
+      const activeIds = new Set<string>();
+      for (let i = 0; i < statusList.length; i++) {
+        const item = statusList[i];
+        activeIds.add(item.id);
+        let node = this.buffTilePool.get(item.id);
+        if (!node) {
+          const btnEl = document.createElement('button');
+          btnEl.type = 'button';
+          btnEl.dataset.statusId = item.id;
+          const imgEl = document.createElement('img');
+          imgEl.draggable = false;
+          const veilEl = document.createElement('span');
+          veilEl.className = 'status-cd-veil hidden';
+          const badgeEl = document.createElement('span');
+          badgeEl.className = 'status-badge hidden';
+          btnEl.append(imgEl, veilEl, badgeEl);
+          const created = {
+            btnEl,
+            imgEl,
+            veilEl,
+            badgeEl,
+            lastSrc: '',
+            lastClass: '',
+            title: item.title,
+            desc: item.desc,
+            accent: item.accent ?? '',
+          };
+          const showTip = () => {
+            audioManager.playSfx('ui_click');
+            this.showAnnouncement(
+              `${created.title}：${created.desc}`,
+              created.accent === 'elder' || created.accent === 'baron' ? 'gold' : 'blue',
+            );
+          };
+          btnEl.addEventListener(
+            'pointerdown',
+            (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              showTip();
+            },
+            { passive: false },
+          );
+          btnEl.addEventListener('click', (ev) => {
+            if (ev.detail === 0) {
+              ev.stopPropagation();
+              showTip();
+            }
+          });
+          this.elBuffStrip.appendChild(btnEl);
+          node = created;
+          this.buffTilePool.set(item.id, node);
+        }
+        node.title = item.title;
+        node.desc = item.desc;
+        node.accent = item.accent ?? '';
+        const cls = `status-icon-tile kind-${item.kind} hud-interactive${item.accent ? ` accent-${item.accent}` : ''}`;
+        if (node.lastClass !== cls) {
+          node.lastClass = cls;
+          node.btnEl.className = cls;
+        } else {
+          node.btnEl.classList.remove('hidden');
+        }
+        node.btnEl.title = `${item.title}：${item.desc}`;
+        if (node.lastSrc !== item.iconPath) {
+          node.lastSrc = item.iconPath;
+          node.imgEl.src = item.iconPath;
+          node.imgEl.alt = item.title;
+        }
         const cdPct = item.cooldownRatio ? Math.max(0, Math.min(100, Math.round(item.cooldownRatio * 100))) : 0;
-        tile.innerHTML = `
-          <img src="${item.iconPath}" alt="${item.title}" draggable="false" />
-          ${cdPct > 0 ? `<span class="status-cd-veil" style="height:${cdPct}%"></span>` : ''}
-          ${item.badgeText ? `<span class="status-badge">${item.badgeText}</span>` : ''}
-        `;
-        tile.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          audioManager.playSfx('ui_click');
-          this.showAnnouncement(`${item.title}：${item.desc}`, item.accent === 'elder' || item.accent === 'baron' ? 'gold' : 'blue');
-        });
-        this.elBuffStrip.appendChild(tile);
+        if (cdPct > 0) {
+          node.veilEl.classList.remove('hidden');
+          node.veilEl.style.height = `${cdPct}%`;
+        } else {
+          node.veilEl.classList.add('hidden');
+        }
+        if (item.badgeText) {
+          node.badgeEl.classList.remove('hidden');
+          if (node.badgeEl.textContent !== item.badgeText) node.badgeEl.textContent = item.badgeText;
+        } else {
+          node.badgeEl.classList.add('hidden');
+        }
+      }
+      for (const [id, node] of this.buffTilePool.entries()) {
+        if (!activeIds.has(id)) node.btnEl.classList.add('hidden');
       }
     }
 
@@ -1491,24 +1691,56 @@ export class HUDManager {
     const qbKey = `${snap.canUseShop}|${affordableQuickIds.join(',')}|${snap.ownedItemIds.join(',')}`;
     if (qbKey !== c.quickBuyKey) {
       c.quickBuyKey = qbKey;
-      this.elQuickBuyWrap.innerHTML = '';
+      const activeQuick = new Set<string>();
       for (const id of affordableQuickIds) {
         const it = ITEM_BY_ID.get(id);
         if (!it) continue;
+        activeQuick.add(id);
         const plan = resolveItemPurchase(it, snap.ownedItemIds);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'quick-buy-pill';
-        btn.title = `一键${plan.consumedIndices.length > 0 ? '合成' : '购买'} ${it.name} (${plan.effectiveCost}G)`;
-        btn.innerHTML = `
-          <img src="${it.localIconPath}" alt="${it.name}" />
-          <div class="qb-meta">
-            <b>${it.name}</b>
-            <small>${plan.effectiveCost}G</small>
-          </div>
-        `;
-        btn.addEventListener('click', () => this.callbacks.onBuyItem(it));
-        this.elQuickBuyWrap.appendChild(btn);
+        let node = this.quickBuyPool.get(id);
+        if (!node) {
+          const btnEl = document.createElement('button');
+          btnEl.type = 'button';
+          btnEl.className = 'quick-buy-pill';
+          const imgEl = document.createElement('img');
+          imgEl.src = it.localIconPath;
+          imgEl.alt = it.name;
+          imgEl.draggable = false;
+          const metaEl = document.createElement('div');
+          metaEl.className = 'qb-meta';
+          const nameEl = document.createElement('b');
+          nameEl.textContent = it.name;
+          const costEl = document.createElement('small');
+          metaEl.append(nameEl, costEl);
+          btnEl.append(imgEl, metaEl);
+          const created = { btnEl, imgEl, nameEl, costEl, itemRef: it };
+          btnEl.addEventListener(
+            'pointerdown',
+            (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              this.callbacks.onBuyItem(created.itemRef);
+            },
+            { passive: false },
+          );
+          btnEl.addEventListener('click', (ev) => {
+            if (ev.detail === 0) {
+              ev.stopPropagation();
+              this.callbacks.onBuyItem(created.itemRef);
+            }
+          });
+          this.elQuickBuyWrap.appendChild(btnEl);
+          node = created;
+          this.quickBuyPool.set(id, node);
+        }
+        node.itemRef = it;
+        node.btnEl.classList.remove('hidden');
+        node.btnEl.title = `一键${plan.consumedIndices.length > 0 ? '合成' : '购买'} ${it.name} (${plan.effectiveCost}G)`;
+        const costTxt = `${plan.effectiveCost}G`;
+        if (node.costEl.textContent !== costTxt) node.costEl.textContent = costTxt;
+      }
+      for (const [id, node] of this.quickBuyPool.entries()) {
+        if (!activeQuick.has(id)) node.btnEl.classList.add('hidden');
       }
     }
 
@@ -1521,30 +1753,65 @@ export class HUDManager {
       }
     }
 
-    // Wild Rift Enemy Champion Portrait Lock Column
+    // Wild Rift Enemy Champion Portrait Lock Column (Persistent Pooled DOM — never breaks touch target!)
     const pKey = snap.nearbyEnemyPortraits
       .map((p) => `${p.uid}:${Math.round(p.hpRatio * 20)}:${p.locked ? 1 : 0}`)
       .join('|');
     if (pKey !== c.portraitKey) {
       c.portraitKey = pKey;
-      this.elPortraitLocks.innerHTML = '';
+      const activePortraits = new Set<string>();
       for (const ep of snap.nearbyEnemyPortraits) {
+        activePortraits.add(ep.uid);
         const cfg = getHeroConfig(ep.heroId);
         const avatarSrc = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `portrait-lock-btn ${ep.locked ? 'locked' : ''}`;
-        btn.title = `${ep.locked ? '取消锁定' : '锁定攻击'} ${ep.name}`;
-        btn.innerHTML = `
-          <img src="${avatarSrc}" alt="${ep.name}" />
-          <span class="portrait-hp-track"><i style="width:${(ep.hpRatio * 100).toFixed(0)}%"></i></span>
-          ${ep.locked ? '<em class="portrait-lock-tag">锁定</em>' : ''}
-        `;
-        btn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          this.callbacks.onToggleTargetLock(ep.uid);
-        });
-        this.elPortraitLocks.appendChild(btn);
+        let node = this.portraitLockPool.get(ep.uid);
+        if (!node) {
+          const btnEl = document.createElement('button');
+          btnEl.type = 'button';
+          btnEl.className = 'portrait-lock-btn';
+          const imgEl = document.createElement('img');
+          imgEl.alt = ep.name;
+          imgEl.draggable = false;
+          const track = document.createElement('span');
+          track.className = 'portrait-hp-track';
+          const hpFillEl = document.createElement('i');
+          track.appendChild(hpFillEl);
+          const lockTagEl = document.createElement('em');
+          lockTagEl.className = 'portrait-lock-tag hidden';
+          lockTagEl.textContent = '锁定';
+          btnEl.append(imgEl, track, lockTagEl);
+          const created = { btnEl, imgEl, hpFillEl, lockTagEl, lastSrc: '', uid: ep.uid };
+          btnEl.addEventListener(
+            'pointerdown',
+            (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              this.callbacks.onToggleTargetLock(created.uid);
+            },
+            { passive: false },
+          );
+          btnEl.addEventListener('click', (ev) => {
+            if (ev.detail === 0) {
+              ev.stopPropagation();
+              this.callbacks.onToggleTargetLock(created.uid);
+            }
+          });
+          this.elPortraitLocks.appendChild(btnEl);
+          node = created;
+          this.portraitLockPool.set(ep.uid, node);
+        }
+        node.btnEl.classList.remove('hidden');
+        node.btnEl.classList.toggle('locked', ep.locked);
+        node.btnEl.title = `${ep.locked ? '取消锁定' : '锁定攻击'} ${ep.name}`;
+        if (node.lastSrc !== avatarSrc) {
+          node.lastSrc = avatarSrc;
+          node.imgEl.src = avatarSrc;
+        }
+        node.hpFillEl.style.width = `${(ep.hpRatio * 100).toFixed(0)}%`;
+        node.lockTagEl.classList.toggle('hidden', !ep.locked);
+      }
+      for (const [uid, node] of this.portraitLockPool.entries()) {
+        if (!activePortraits.has(uid)) node.btnEl.classList.add('hidden');
       }
     }
 

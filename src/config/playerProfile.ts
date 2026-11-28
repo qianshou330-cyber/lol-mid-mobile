@@ -46,12 +46,25 @@ export interface MatchHistoryRecord {
   isMultiplayer: boolean;
 }
 
+export interface RedeemedCdkRecord {
+  code: string;
+  diamonds: number;
+  label: string;
+  redeemedAt: number;
+}
+
 export interface PlayerProfile {
   clientId: string;
   nickname: string;
   settings: PlayerSettings;
   history: MatchHistoryRecord[];
   customRelayUrl: string;
+  /** Yellow Diamonds (黄钻) earned via CDK redemption, used to permanently unlock chroma & epic skins */
+  yellowDiamonds: number;
+  /** Permanently unlocked skins in `${heroId}:${skinId}` format (classic skins are always unlocked by default) */
+  unlockedSkins: string[];
+  /** Redeemed CDK records (normalized uppercase without dashes) to strictly prevent duplicate claims */
+  redeemedCdks: RedeemedCdkRecord[];
 }
 
 const STORAGE_KEY = 'lol_mid_mobile_profile_v2';
@@ -97,6 +110,9 @@ function defaultProfile(): PlayerProfile {
     },
     history: [],
     customRelayUrl: '',
+    yellowDiamonds: 0,
+    unlockedSkins: [],
+    redeemedCdks: [],
   };
 }
 
@@ -107,8 +123,6 @@ function resolveTabClientId(persistedId: string): string {
   try {
     const existing = window.sessionStorage.getItem(TAB_ID_SESSION_KEY);
     if (existing && existing.length >= 6) return existing;
-    // Claim persistedId if no other live tab currently holds it; otherwise allocate a fresh per-tab peer ID
-    // so two tabs on the same PC can P2P connect seamlessly without self-peer collision!
     const rawHb = window.localStorage.getItem(ACTIVE_PRIMARY_KEY);
     const hb = rawHb ? Number(rawHb) : 0;
     const anotherTabActive = Number.isFinite(hb) && Date.now() - hb < 8000;
@@ -160,6 +174,22 @@ export function loadPlayerProfile(): PlayerProfile {
       },
       history: Array.isArray(parsed.history) ? parsed.history.slice(0, 20) : [],
       customRelayUrl: typeof parsed.customRelayUrl === 'string' ? parsed.customRelayUrl.trim() : '',
+      yellowDiamonds:
+        typeof parsed.yellowDiamonds === 'number' && Number.isFinite(parsed.yellowDiamonds) && parsed.yellowDiamonds >= 0
+          ? Math.floor(parsed.yellowDiamonds)
+          : 0,
+      unlockedSkins: Array.isArray(parsed.unlockedSkins)
+        ? Array.from(new Set(parsed.unlockedSkins.filter((s): s is string => typeof s === 'string' && s.includes(':'))))
+        : [],
+      redeemedCdks: Array.isArray(parsed.redeemedCdks)
+        ? parsed.redeemedCdks.filter(
+            (r): r is RedeemedCdkRecord =>
+              Boolean(r) &&
+              typeof r.code === 'string' &&
+              typeof r.diamonds === 'number' &&
+              typeof r.redeemedAt === 'number',
+          )
+        : [],
     };
     cachedProfile = merged;
     return merged;
@@ -208,3 +238,38 @@ export function appendMatchHistory(record: MatchHistoryRecord): PlayerProfile {
   savePlayerProfile(prof);
   return prof;
 }
+
+export function addYellowDiamonds(amount: number): PlayerProfile {
+  const prof = loadPlayerProfile();
+  if (amount > 0 && Number.isFinite(amount)) {
+    prof.yellowDiamonds = Math.max(0, Math.floor(prof.yellowDiamonds + amount));
+    savePlayerProfile(prof);
+  }
+  return prof;
+}
+
+export function recordRedeemedCdk(record: RedeemedCdkRecord): PlayerProfile {
+  const prof = loadPlayerProfile();
+  prof.yellowDiamonds = Math.max(0, Math.floor(prof.yellowDiamonds + record.diamonds));
+  prof.redeemedCdks = [record, ...prof.redeemedCdks.filter((r) => r.code !== record.code)].slice(0, 80);
+  savePlayerProfile(prof);
+  return prof;
+}
+
+export function spendYellowDiamondsAndUnlockSkin(
+  skinKey: string,
+  cost: number,
+): { ok: boolean; reason?: string; profile: PlayerProfile } {
+  const prof = loadPlayerProfile();
+  if (prof.unlockedSkins.includes(skinKey)) {
+    return { ok: true, profile: prof };
+  }
+  if (prof.yellowDiamonds < cost) {
+    return { ok: false, reason: 'insufficient_diamonds', profile: prof };
+  }
+  prof.yellowDiamonds = Math.max(0, Math.floor(prof.yellowDiamonds - cost));
+  prof.unlockedSkins = [...prof.unlockedSkins, skinKey];
+  savePlayerProfile(prof);
+  return { ok: true, profile: prof };
+}
+

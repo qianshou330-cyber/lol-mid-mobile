@@ -1,7 +1,7 @@
 {
-  "version": "v2.5.0",
+  "version": "v2.6.0",
   "count": 1415,
-  "generatedAt": "2026-11-28T12:33:30.701300+00:00",
+  "generatedAt": "2026-11-28T14:15:00.000000+00:00",
   "files": [
     "./assets/audio/.gitkeep",
     "./assets/audio/announcer/ace.mp3",

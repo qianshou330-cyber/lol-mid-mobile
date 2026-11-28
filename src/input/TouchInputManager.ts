@@ -59,8 +59,19 @@ export class TouchInputManager {
   private readonly joystickKnob: HTMLElement;
 
   private movePointerId: number | null = null;
+  private moveFallbackTouchId: number | null = null;
+  private moveTouchId: number | null = null;
+  private moveSawNativeTouch = false;
   private moveOriginX = 0;
   private moveOriginY = 0;
+  private lastMoveVecX = 0;
+  private lastMoveVecZ = 0;
+  private moveLastEventMs = 0;
+  private pointerCancelRecoveredCount = 0;
+
+  /** Physical active touches keyed by Touch.identifier for spurious pointercancel recovery */
+  private activeTouches = new Map<number, { x: number; y: number }>();
+  private watchdogTimer: number | null = null;
 
   private aimPointerId: number | null = null;
   private aimSlot: SkillSlot | null = null;
@@ -79,6 +90,9 @@ export class TouchInputManager {
   private sensitivity = 1.0;
   private mirroredView = false;
 
+  private static readonly EXACT_CONTROL_SELECTOR =
+    'button, a, select, input, textarea, [role="button"], #hud-minimap-canvas, .minimap-panel, .quick-buy-pill, .shop-drawer, .scoreboard-modal, .hud-settings-modal, .hud-exit-modal, .hud-chat-menu, .hud-surrender-card, .hero-vital-panel';
+
   constructor(callbacks: TouchInputCallbacks) {
     this.callbacks = callbacks;
     this.joystickLayer = document.getElementById('joystick-layer')!;
@@ -88,14 +102,32 @@ export class TouchInputManager {
     window.addEventListener('pointerdown', this.onWindowPointerDown, { passive: false });
     window.addEventListener('pointermove', this.onWindowPointerMove, { passive: false });
     window.addEventListener('pointerup', this.onWindowPointerUp, { passive: false });
-    window.addEventListener('pointercancel', this.onWindowPointerUp, { passive: false });
+    window.addEventListener('pointercancel', this.onWindowPointerCancel, { passive: false });
+
+    // Native physical TouchEvent reconciliation prevents browser multi-touch pointercancel from killing joystick
+    window.addEventListener('touchstart', this.onWindowTouchStart, { passive: true });
+    window.addEventListener('touchmove', this.onWindowTouchMove, { passive: true });
+    window.addEventListener('touchend', this.onWindowTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', this.onWindowTouchEnd, { passive: true });
+
+    window.addEventListener('resize', this.onWindowResize);
+    window.addEventListener('blur', this.onWindowBlur);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+  }
+
+  private isMoveActive(): boolean {
+    return this.movePointerId !== null || this.moveFallbackTouchId !== null;
   }
 
   private shouldShowIdleGuide(): boolean {
     if (!this.enabled) return false;
     if (this.joystickMode === 'fixed') return true;
     const hudEl = document.getElementById('hud-layer');
-    return Boolean(hudEl && hudEl.classList.contains('hud-wr-minimal') && !hudEl.classList.contains('hidden'));
+    if (hudEl && hudEl.classList.contains('hud-wr-minimal') && !hudEl.classList.contains('hidden')) {
+      return true;
+    }
+    const isTouchLike = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 960;
+    return isTouchLike && Boolean(hudEl && !hudEl.classList.contains('hidden'));
   }
 
   public setEnabled(enabled: boolean): void {
@@ -114,7 +146,7 @@ export class TouchInputManager {
   }
 
   public refreshIdleGuide(): void {
-    if (this.movePointerId !== null) return;
+    if (this.isMoveActive()) return;
     if (this.shouldShowIdleGuide()) {
       this.showFixedJoystickIdle(this.joystickMode !== 'fixed');
     } else {
@@ -167,6 +199,139 @@ export class TouchInputManager {
   private mapDir(dx: number, dz: number): { x: number; z: number } {
     return this.mirroredView ? { x: -dx, z: -dz } : { x: dx, z: dz };
   }
+
+  private startWatchdog(): void {
+    if (this.watchdogTimer !== null) return;
+    this.watchdogTimer = window.setInterval(() => {
+      if (!this.isMoveActive()) {
+        this.stopWatchdog();
+        return;
+      }
+      if (this.moveFallbackTouchId !== null && !this.activeTouches.has(this.moveFallbackTouchId)) {
+        this.releaseMovementJoystick();
+        return;
+      }
+      if (
+        this.movePointerId !== null &&
+        this.moveSawNativeTouch &&
+        this.activeTouches.size === 0 &&
+        performance.now() - this.moveLastEventMs > 450
+      ) {
+        this.releaseMovementJoystick();
+      }
+    }, 150);
+  }
+
+  private stopWatchdog(): void {
+    if (this.watchdogTimer !== null) {
+      window.clearInterval(this.watchdogTimer);
+      this.watchdogTimer = null;
+    }
+  }
+
+  private findNearestLeftZoneTouch(refX: number, refY: number): { id: number; x: number; y: number } | null {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    let bestId: number | null = null;
+    let bestDist = Infinity;
+    let bestPt: { x: number; y: number } | null = null;
+    for (const [tid, pt] of this.activeTouches.entries()) {
+      if (pt.x > w * 0.56 || pt.y < h * 0.14) continue;
+      const d = Math.hypot(pt.x - refX, pt.y - refY);
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = tid;
+        bestPt = pt;
+      }
+    }
+    return bestId !== null && bestPt ? { id: bestId, x: bestPt.x, y: bestPt.y } : null;
+  }
+
+  private releaseMovementJoystick(): void {
+    this.movePointerId = null;
+    this.moveFallbackTouchId = null;
+    this.moveTouchId = null;
+    this.moveSawNativeTouch = false;
+    this.stopWatchdog();
+    if (this.shouldShowIdleGuide()) {
+      this.showFixedJoystickIdle(this.joystickMode !== 'fixed');
+    } else {
+      this.joystickLayer.classList.add('hidden');
+      this.joystickBase.classList.remove('idle-guide');
+    }
+    this.lastMoveVecX = 0;
+    this.lastMoveVecZ = 0;
+    this.callbacks.onMoveVector(0, 0);
+  }
+
+  private onWindowTouchStart = (e: TouchEvent): void => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      this.activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+    }
+    if (this.movePointerId !== null && this.moveTouchId === null) {
+      const match = this.findNearestLeftZoneTouch(this.moveOriginX, this.moveOriginY);
+      if (match) {
+        this.moveTouchId = match.id;
+        this.moveSawNativeTouch = true;
+      }
+    }
+  };
+
+  private onWindowTouchMove = (e: TouchEvent): void => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      this.activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      if (this.enabled && this.moveFallbackTouchId === t.identifier) {
+        this.moveLastEventMs = performance.now();
+        this.updateMoveFromPoint(t.clientX, t.clientY);
+      }
+    }
+  };
+
+  private onWindowTouchEnd = (e: TouchEvent): void => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      this.activeTouches.delete(t.identifier);
+      if (this.moveFallbackTouchId === t.identifier) {
+        this.releaseMovementJoystick();
+      } else if (this.moveTouchId === t.identifier) {
+        this.moveTouchId = null;
+      }
+    }
+  };
+
+  private onWindowResize = (): void => {
+    if (!this.enabled) return;
+    if (!this.isMoveActive()) {
+      this.refreshIdleGuide();
+      return;
+    }
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const pad = 58;
+    this.moveOriginX = Math.max(pad, Math.min(w * 0.48, this.moveOriginX));
+    this.moveOriginY = Math.max(h * 0.24, Math.min(h - pad, this.moveOriginY));
+    this.joystickBase.style.left = `${this.moveOriginX}px`;
+    this.joystickBase.style.top = `${this.moveOriginY}px`;
+  };
+
+  private onWindowBlur = (): void => {
+    if (!this.enabled) return;
+    this.activeTouches.clear();
+    if (this.isMoveActive() || this.aimPointerId !== null || this.attackPointers.size > 0) {
+      this.resetAll();
+      if (this.shouldShowIdleGuide()) {
+        this.showFixedJoystickIdle(this.joystickMode !== 'fixed');
+      }
+    }
+  };
+
+  private onVisibilityChange = (): void => {
+    if (document.hidden) {
+      this.onWindowBlur();
+    }
+  };
 
   public bindSkillButton(el: HTMLElement, slot: SkillSlot): void {
     el.addEventListener(
@@ -299,24 +464,39 @@ export class TouchInputManager {
     // Prevent joystick spawn when Shop, Scoreboard, Settings, or Victory overlay is open
     if (this.isAnyBlockingOverlayOpen()) return;
 
-    // Only dynamically spawn left joystick when touching empty left-lower arena surface
-    if (this.movePointerId !== null) return;
+    // Only dynamically spawn left joystick when touching empty left-side arena surface
+    if (this.isMoveActive()) return;
     const target = e.target instanceof Element ? e.target : null;
-    if (target?.closest('button, select, input, textarea, .hud-interactive, .hero-vital-panel')) return;
+    if (target?.closest(TouchInputManager.EXACT_CONTROL_SELECTOR)) return;
 
     const w = window.innerWidth;
     const h = window.innerHeight;
-    if (e.clientX < w * 0.5 && e.clientY > h * 0.22) {
+    if (e.clientX < w * 0.52 && e.clientY > h * 0.16) {
       e.preventDefault();
       this.movePointerId = e.pointerId;
+      this.moveFallbackTouchId = null;
+      this.moveLastEventMs = performance.now();
+      const matchedTouch = this.findNearestLeftZoneTouch(e.clientX, e.clientY);
+      this.moveTouchId = matchedTouch ? matchedTouch.id : null;
+      this.moveSawNativeTouch = Boolean(matchedTouch);
+
+      // Capture pointer on the canvas surface when possible so edge drags never lose pointermove
+      if (target && target instanceof HTMLElement && typeof target.setPointerCapture === 'function') {
+        try {
+          target.setPointerCapture(e.pointerId);
+        } catch {
+          // Synthetic events or non-capturable elements safely ignored
+        }
+      }
+
       if (this.joystickMode === 'fixed') {
         const anchor = this.getFixedAnchor();
         this.moveOriginX = anchor.x;
         this.moveOriginY = anchor.y;
       } else {
-        const pad = 64;
-        this.moveOriginX = Math.max(pad, Math.min(w * 0.44, e.clientX));
-        this.moveOriginY = Math.max(h * 0.34, Math.min(h - pad, e.clientY));
+        const pad = 58;
+        this.moveOriginX = Math.max(pad, Math.min(w * 0.46, e.clientX));
+        this.moveOriginY = Math.max(h * 0.28, Math.min(h - pad, e.clientY));
       }
 
       this.joystickLayer.classList.remove('hidden');
@@ -324,9 +504,12 @@ export class TouchInputManager {
       this.joystickBase.style.left = `${this.moveOriginX}px`;
       this.joystickBase.style.top = `${this.moveOriginY}px`;
       this.joystickKnob.style.transform = 'translate(-50%, -50%)';
+      this.startWatchdog();
       if (this.joystickMode === 'fixed') {
         this.updateMoveFromPoint(e.clientX, e.clientY);
       } else {
+        this.lastMoveVecX = 0;
+        this.lastMoveVecZ = 0;
         this.callbacks.onMoveVector(0, 0);
       }
     }
@@ -347,6 +530,8 @@ export class TouchInputManager {
     const effectiveRadius = (JOYSTICK_MAX_RADIUS * 0.65) / this.sensitivity;
     const strength = dist < 6 ? 0 : Math.min(1, clamped / Math.max(16, effectiveRadius));
     const mapped = this.mapDir(nx * strength, ny * strength);
+    this.lastMoveVecX = mapped.x;
+    this.lastMoveVecZ = mapped.z;
     this.callbacks.onMoveVector(mapped.x, mapped.z);
   }
 
@@ -355,6 +540,7 @@ export class TouchInputManager {
 
     if (e.pointerId === this.movePointerId) {
       e.preventDefault();
+      this.moveLastEventMs = performance.now();
       this.updateMoveFromPoint(e.clientX, e.clientY);
     }
 
@@ -398,33 +584,92 @@ export class TouchInputManager {
     }
   };
 
-  private onWindowPointerUp = (e: PointerEvent): void => {
-    // 1. Release independent attack pointer if matched
-    const atkEntry = this.attackPointers.get(e.pointerId);
-    if (atkEntry) {
-      this.attackPointers.delete(e.pointerId);
-      atkEntry.el.classList.remove('pressed');
-      if (this.attackPointers.size === 0) {
-        this.callbacks.onAutoAttackEnd();
+  private releaseAttackPointer(pointerId: number): void {
+    const atkEntry = this.attackPointers.get(pointerId);
+    if (!atkEntry) return;
+    this.attackPointers.delete(pointerId);
+    atkEntry.el.classList.remove('pressed');
+    if (this.attackPointers.size === 0) {
+      this.callbacks.onAutoAttackEnd();
+    } else {
+      const lastRemaining = Array.from(this.attackPointers.values()).pop();
+      if (lastRemaining) {
+        this.callbacks.onAutoAttackStart(lastRemaining.mode);
+      }
+    }
+  }
+
+  private onWindowPointerCancel = (e: PointerEvent): void => {
+    // 1. Release attack pointer safely
+    this.releaseAttackPointer(e.pointerId);
+
+    // 2. Spurious multi-touch pointercancel recovery for movement joystick!
+    if (e.pointerId === this.movePointerId) {
+      const surviving =
+        (this.moveTouchId !== null && this.activeTouches.has(this.moveTouchId)
+          ? { id: this.moveTouchId, ...this.activeTouches.get(this.moveTouchId)! }
+          : this.findNearestLeftZoneTouch(this.moveOriginX, this.moveOriginY));
+
+      if (surviving) {
+        // Physical thumb is STILL down! Keep joystick visible & seamlessly continue via TouchEvent!
+        this.pointerCancelRecoveredCount++;
+        this.movePointerId = null;
+        this.moveFallbackTouchId = surviving.id;
+        this.moveTouchId = surviving.id;
+        this.moveLastEventMs = performance.now();
+        this.joystickLayer.classList.remove('hidden');
+        this.joystickBase.classList.remove('idle-guide');
+        this.updateMoveFromPoint(surviving.x, surviving.y);
       } else {
-        // Keep auto-attacking using the remaining held attack button mode
-        const lastRemaining = Array.from(this.attackPointers.values()).pop();
-        if (lastRemaining) {
-          this.callbacks.onAutoAttackStart(lastRemaining.mode);
-        }
+        this.releaseMovementJoystick();
       }
     }
 
+    // 3. Cancel aim cleanly without misfiring skills
+    if (e.pointerId === this.aimPointerId) {
+      if (this.aimSlot) {
+        const slot = this.aimSlot;
+        const aim = this.currentAim ?? {
+          slot,
+          dirX: 0,
+          dirZ: 0,
+          distanceRatio: 0,
+          isQuickTap: false,
+          isCancelling: true,
+        };
+        aim.isCancelling = true;
+        this.aimPointerId = null;
+        this.aimSlot = null;
+        this.currentAim = null;
+        this.setCancelZoneVisible(false, false);
+        this.callbacks.onSkillRelease(slot, aim);
+      } else if (this.aimSummonerSlot) {
+        const slot = this.aimSummonerSlot;
+        const aim = this.currentSummonerAim ?? {
+          slot,
+          dirX: 0,
+          dirZ: 0,
+          distanceRatio: 0,
+          isQuickTap: false,
+          isCancelling: true,
+        };
+        aim.isCancelling = true;
+        this.aimPointerId = null;
+        this.aimSummonerSlot = null;
+        this.currentSummonerAim = null;
+        this.setCancelZoneVisible(false, false);
+        this.callbacks.onSummonerRelease(slot, aim);
+      }
+    }
+  };
+
+  private onWindowPointerUp = (e: PointerEvent): void => {
+    // 1. Release independent attack pointer if matched
+    this.releaseAttackPointer(e.pointerId);
+
     // 2. Release movement joystick pointer
     if (e.pointerId === this.movePointerId) {
-      this.movePointerId = null;
-      if (this.shouldShowIdleGuide()) {
-        this.showFixedJoystickIdle(this.joystickMode !== 'fixed');
-      } else {
-        this.joystickLayer.classList.add('hidden');
-        this.joystickBase.classList.remove('idle-guide');
-      }
-      this.callbacks.onMoveVector(0, 0);
+      this.releaseMovementJoystick();
     }
 
     // 3. Release skill or summoner aiming pointer
@@ -483,8 +728,38 @@ export class TouchInputManager {
     this.cancelZoneEl.classList.toggle('active', active);
   }
 
+  public getDiagnostics(): {
+    enabled: boolean;
+    active: boolean;
+    movePointerId: number | null;
+    moveFallbackTouchId: number | null;
+    joystickVisible: boolean;
+    isIdleGuide: boolean;
+    lastMoveVecX: number;
+    lastMoveVecZ: number;
+    pointerCancelRecoveredCount: number;
+    activeTouchCount: number;
+  } {
+    return {
+      enabled: this.enabled,
+      active: this.isMoveActive(),
+      movePointerId: this.movePointerId,
+      moveFallbackTouchId: this.moveFallbackTouchId,
+      joystickVisible: !this.joystickLayer.classList.contains('hidden'),
+      isIdleGuide: this.joystickBase.classList.contains('idle-guide'),
+      lastMoveVecX: Number(this.lastMoveVecX.toFixed(3)),
+      lastMoveVecZ: Number(this.lastMoveVecZ.toFixed(3)),
+      pointerCancelRecoveredCount: this.pointerCancelRecoveredCount,
+      activeTouchCount: this.activeTouches.size,
+    };
+  }
+
   public resetAll(): void {
     this.movePointerId = null;
+    this.moveFallbackTouchId = null;
+    this.moveTouchId = null;
+    this.moveSawNativeTouch = false;
+    this.stopWatchdog();
     this.aimPointerId = null;
     this.aimSlot = null;
     this.aimSummonerSlot = null;
@@ -495,7 +770,10 @@ export class TouchInputManager {
     }
     this.attackPointers.clear();
     this.joystickLayer.classList.add('hidden');
+    this.joystickBase.classList.remove('idle-guide');
     this.setCancelZoneVisible(false, false);
+    this.lastMoveVecX = 0;
+    this.lastMoveVecZ = 0;
     this.callbacks.onMoveVector(0, 0);
     this.callbacks.onAutoAttackEnd();
   }
@@ -505,6 +783,13 @@ export class TouchInputManager {
     window.removeEventListener('pointerdown', this.onWindowPointerDown);
     window.removeEventListener('pointermove', this.onWindowPointerMove);
     window.removeEventListener('pointerup', this.onWindowPointerUp);
-    window.removeEventListener('pointercancel', this.onWindowPointerUp);
+    window.removeEventListener('pointercancel', this.onWindowPointerCancel);
+    window.removeEventListener('touchstart', this.onWindowTouchStart);
+    window.removeEventListener('touchmove', this.onWindowTouchMove);
+    window.removeEventListener('touchend', this.onWindowTouchEnd);
+    window.removeEventListener('touchcancel', this.onWindowTouchEnd);
+    window.removeEventListener('resize', this.onWindowResize);
+    window.removeEventListener('blur', this.onWindowBlur);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
   }
 }

@@ -5,6 +5,7 @@ import { dataDragonService } from './assets/DataDragonService';
 import { KEYSTONE_BY_ID, getRecommendedKeystone } from './config/keystones';
 import { loadPlayerProfile, updatePlayerSettings, type PlayerSettings } from './config/playerProfile';
 import { ROLE_META } from './config/riftMap';
+import { resolveOwnedSkinId } from './config/skinEconomy';
 import { RenderEngine } from './engine/RenderEngine';
 import { GameWorld } from './gameplay/GameWorld';
 import { getHeroConfig } from './heroes/heroRegistry';
@@ -187,7 +188,7 @@ async function bootstrap(): Promise<void> {
         world.verifyCastSkill(slot, targetKind),
       stepSim: (sec = 0.45, dt = 0.03) => {
         const steps = Math.max(1, Math.round(sec / dt));
-        for (let i = 0; i < steps; i++) world.update(dt);
+        for (let i = 0; i < steps; i++) world.update(dt, i < steps - 1);
         if (world.playerHero) {
           overheadOverlay.update(
             renderEngine.camera,
@@ -256,6 +257,17 @@ async function bootstrap(): Promise<void> {
           | 'yasuo_windwall_and_tornado'
           | 'combat_impacts',
       ) => world.verifyV250Showcase(mode),
+      v260Showcase: (
+        mode:
+          | 'airwall_walk_audit'
+          | 'ai_no_stuck_roam'
+          | 'ai_turret_siege_wait'
+          | 'ai_turret_siege_push'
+          | 'ai_turret_siege_retreat'
+          | 'perf_telemetry',
+      ) => world.verifyV260Showcase(mode),
+      getTouchDiagnostics: () => touchInput.getDiagnostics(),
+      getRenderTelemetry: () => renderEngine.getRenderTelemetry(),
       getHeroAnimDiagnostics: () => world.verifyGetHeroAnimDiagnostics(),
       previewPingWheel: (dir: import('./types/game').PingKind | null, cx?: number, cy?: number) =>
         hudManager.previewPingWheel(dir, cx, cy),
@@ -345,6 +357,8 @@ async function bootstrap(): Promise<void> {
         : '嚎哭深渊 · 极地大乱斗';
   };
 
+  let verifyLoopPaused = false;
+
   if (new URLSearchParams(window.location.search).get('verify') === '1') {
     const v = (window as unknown as Record<string, Record<string, unknown>>).__RIFT_VERIFY__;
     if (v) {
@@ -387,11 +401,42 @@ async function bootstrap(): Promise<void> {
       };
       v.getLobbyVideoState = () => heroSelect.getLobbyVideoState();
       v.setLobbyBgTheme = (id: import('./config/playerProfile').LobbyBgThemeId) => heroSelect.setLobbyBgTheme(id);
+      v.openLobbyDrawer = (d: 'cdk' | 'store' | 'champions' | 'none') => heroSelect.openDrawer(d);
+      v.setVerifyPauseLoop = (paused: boolean) => {
+        verifyLoopPaused = Boolean(paused);
+      };
+      v.renderFrame = () => {
+        renderEngine.render();
+        if (world.playerHero) {
+          overheadOverlay.update(
+            renderEngine.camera,
+            world.getAllUnits(),
+            world.vfx.getPopups(),
+            world.playerHero.getAttackDamage(),
+          );
+        }
+      };
     }
   }
 
   const startMatchFlow = async (payload: HeroSelectStartPayload) => {
-    lastStartPayload = payload;
+    const prof = loadPlayerProfile();
+    const localUid = payload.localPlayerUid ?? payload.roster.find((r) => r.isHuman)?.uid;
+    const safePlayerSkin = resolveOwnedSkinId(payload.playerHeroId, payload.playerSkinId, prof);
+    const safePayload: HeroSelectStartPayload = {
+      ...payload,
+      playerSkinId: safePlayerSkin,
+      roster: payload.roster.map((slot) => ({
+        ...slot,
+        skinId:
+          slot.uid === localUid
+            ? resolveOwnedSkinId(slot.heroId, slot.skinId ?? safePlayerSkin, prof)
+            : slot.isHuman
+              ? slot.skinId ?? 'classic'
+              : 'classic',
+      })),
+    };
+    lastStartPayload = safePayload;
     inActiveMatch = false;
     audioManager.stopBgm();
     heroSelect.hide();
@@ -400,22 +445,22 @@ async function bootstrap(): Promise<void> {
     desktopInput.setEnabled(false);
     overheadOverlay.clear();
 
-    renderVsLoadingCards(payload);
+    renderVsLoadingCards(safePayload);
     loadingOverlay.classList.remove('hidden');
     updateCardLoadingBars(17);
     loadingDetail.textContent =
-      payload.mapTheme === 'mid' ? '正在加载 5V5 召唤师峡谷与双方 10 名英雄...' : '正在加载嚎哭深渊与英雄模型...';
+      safePayload.mapTheme === 'mid' ? '正在加载 5V5 召唤师峡谷与双方 10 名英雄...' : '正在加载嚎哭深渊与英雄模型...';
 
-    world.setQuality(payload.quality);
+    world.setQuality(safePayload.quality);
 
-    await world.startMatch(payload.playerHeroId, payload.enemyHeroId, payload.mapTheme, {
-      playerSkinId: payload.playerSkinId,
-      playerLane: payload.playerLane,
-      playerRole: payload.playerRole,
-      secondarySummoner: payload.secondarySummoner,
-      roster: payload.roster,
-      localPlayerUid: payload.localPlayerUid,
-      netRole: payload.netRole ?? 'offline',
+    await world.startMatch(safePayload.playerHeroId, safePayload.enemyHeroId, safePayload.mapTheme, {
+      playerSkinId: safePayload.playerSkinId,
+      playerLane: safePayload.playerLane,
+      playerRole: safePayload.playerRole,
+      secondarySummoner: safePayload.secondarySummoner,
+      roster: safePayload.roster,
+      localPlayerUid: safePayload.localPlayerUid,
+      netRole: safePayload.netRole ?? 'offline',
       onProgress: (pct, text) => {
         updateCardLoadingBars(pct);
         loadingDetail.textContent = text;
@@ -514,14 +559,16 @@ async function bootstrap(): Promise<void> {
     const dt = (now - prevTime) / 1000;
     prevTime = now;
 
-    world.update(dt);
-    if (world.playerHero) {
-      overheadOverlay.update(
-        renderEngine.camera,
-        world.getAllUnits(),
-        world.vfx.getPopups(),
-        world.playerHero.getAttackDamage(),
-      );
+    if (!verifyLoopPaused) {
+      world.update(dt);
+      if (world.playerHero) {
+        overheadOverlay.update(
+          renderEngine.camera,
+          world.getAllUnits(),
+          world.vfx.getPopups(),
+          world.playerHero.getAttackDamage(),
+        );
+      }
     }
 
     requestAnimationFrame(loop);

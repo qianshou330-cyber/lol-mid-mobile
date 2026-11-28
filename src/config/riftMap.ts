@@ -15,6 +15,7 @@ import {
 } from './riftNavData';
 import {
   clampToRiftNavGrid,
+  findRiftPath,
   hasRiftLineOfSight,
   hitsRiftWall,
   resolveRiftBlink,
@@ -395,7 +396,14 @@ export function hitsRiftCliff(pos: THREE.Vector3, radius = 0.6): boolean {
   return hitsRiftWall(pos, radius);
 }
 
-export { hasRiftLineOfSight, resolveRiftBlink, sampleRiftSdf, sampleRiftSdfGradient, steerDirectionAroundRiftWalls };
+export {
+  findRiftPath,
+  hasRiftLineOfSight,
+  resolveRiftBlink,
+  sampleRiftSdf,
+  sampleRiftSdfGradient,
+  steerDirectionAroundRiftWalls,
+};
 
 export interface RiftJungleCampSpec {
   id: string;

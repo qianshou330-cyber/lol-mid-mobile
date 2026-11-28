@@ -264,7 +264,11 @@ export class HeroEntity implements CombatUnit {
   private model: LoadedHeroModel | null = null;
   public animator: AnimationController | null = null;
   private heroMats: THREE.MeshStandardMaterial[] = [];
+  private stealthMaterials: THREE.Material[] = [];
+  private lastVisualOpacity = 1.0;
+  private animLodAccum = 0;
   private hitFlashTimer = 0;
+  public static stealthTraverseCount = 0;
   private shieldBubble: THREE.Mesh;
   private statusAuraRing: THREE.Mesh;
 
@@ -391,7 +395,10 @@ export class HeroEntity implements CombatUnit {
     this.root.add(loaded.root);
     this.animator = new AnimationController(loaded, this.config.animationMap);
     this.heroMats = [];
+    this.stealthMaterials = [];
+    this.lastVisualOpacity = 1.0;
     const seen = new Set<THREE.Material>();
+    const seenStealth = new Set<THREE.Material>();
     loaded.root.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -422,8 +429,16 @@ export class HeroEntity implements CombatUnit {
             seen.add(targetMat);
             this.heroMats.push(targetMat);
           }
+          if (!seenStealth.has(targetMat)) {
+            seenStealth.add(targetMat);
+            this.stealthMaterials.push(targetMat);
+          }
           nextMats.push(targetMat);
         } else {
+          if (!seenStealth.has(m)) {
+            seenStealth.add(m);
+            this.stealthMaterials.push(m);
+          }
           nextMats.push(m);
         }
       }
@@ -479,6 +494,8 @@ export class HeroEntity implements CombatUnit {
 
   public detachModel(): void {
     this.heroMats = [];
+    this.stealthMaterials = [];
+    this.lastVisualOpacity = 1.0;
     this.hitFlashTimer = 0;
     if (this.animator) {
       this.animator.dispose();
@@ -1666,13 +1683,22 @@ export class HeroEntity implements CombatUnit {
     this.root.position.set(this.position.x, this.airborneHeight, this.position.z);
     this.root.rotation.y = this.facingYaw;
 
-    // Skip visual ring/stealth/skeletal GPU matrix updates for distant off-screen heroes (5v5 60fps!)
+    // Skip visual ring/stealth/skeletal GPU matrix updates for distant off-screen heroes (5v5 60fps+ LOD!)
     this.tickHitFlash(dt);
     if (nearCam) {
       this.shieldBubble.visible = this.shield > 0;
       this.updateAuraRing();
       this.updateStealthVisual();
-      this.animator?.update(dt);
+      if (this.isHuman || ctx.isNearCamera(this.position, 24)) {
+        this.animLodAccum = 0;
+        this.animator?.update(dt);
+      } else {
+        this.animLodAccum += dt;
+        if (this.animLodAccum >= 0.032) {
+          this.animator?.update(this.animLodAccum);
+          this.animLodAccum = 0;
+        }
+      }
     }
   }
 
@@ -1877,10 +1903,13 @@ export class HeroEntity implements CombatUnit {
     const stealthed = this.isStealthed();
     const untarget = this.isUntargetable() && !this.isInStasis();
     const desiredOpacity = untarget ? 0.15 : stealthed ? 0.35 : this.brushConcealedFromEnemy ? 0.46 : this.inBrush ? 0.72 : 1.0;
+    if (Math.abs(desiredOpacity - this.lastVisualOpacity) < 0.005) return;
+    this.lastVisualOpacity = desiredOpacity;
+    HeroEntity.stealthTraverseCount++;
 
-    this.model.root.traverse((c) => {
-      const m = (c as THREE.Mesh).material;
-      if (!m || Array.isArray(m)) return;
+    const mats = this.stealthMaterials;
+    for (let i = 0; i < mats.length; i++) {
+      const m = mats[i];
       if (desiredOpacity < 1) {
         m.transparent = true;
         m.opacity = desiredOpacity;
@@ -1888,7 +1917,7 @@ export class HeroEntity implements CombatUnit {
         m.opacity = 1;
         m.transparent = false;
       }
-    });
+    }
   }
 
   public dispose(): void {

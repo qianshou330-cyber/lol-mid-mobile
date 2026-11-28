@@ -1126,12 +1126,13 @@ class WorldModelBankImpl {
     const tpl = glbTemplateCache.get('./assets/world/sr_official_mapgeo.glb');
     if (!tpl) return null;
     const { group } = instantiateTemplate(tpl, {
-      castShadow: true,
+      castShadow: false,
       receiveShadow: true,
     });
     group.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
+      mesh.castShadow = false;
       mesh.frustumCulled = true;
       const isHorizon = mesh.name.includes('SR_Horizon') || Boolean(mesh.parent?.name.includes('SR_Horizon'));
       if (isHorizon) {

@@ -154,6 +154,7 @@ export interface CombatContext {
   getAlliedHero(team: Team): CombatUnit | null;
   getLocalPlayerHero(): CombatUnit | null;
   getAliveTurrets(team: Team): CombatUnit[];
+  getTurretCurrentTarget(turretUid: string): CombatUnit | null;
   getAliveStructures(team: Team): CombatUnit[];
   getJungleMonsters(): CombatUnit[];
   getActivePingOrder(team: Team): ActivePingOrder | null;

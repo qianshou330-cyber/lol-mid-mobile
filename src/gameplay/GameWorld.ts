@@ -50,6 +50,7 @@ import {
   RIFT_LANE_CLASH_CENTER,
   RIFT_PLANT_SPOTS,
   clampToRiftArena,
+  findRiftPath,
   getAramBrushIndex,
   getDistanceToSpecificLane,
   getMinDistanceToMinionLanes,
@@ -231,6 +232,10 @@ export class GameWorld implements CombatContext {
   private activeAudioOrigin: THREE.Vector3 | null = null;
   private activeSkillCastAudio: { heroId: string; slot: 'Q' | 'W' | 'E' | 'R'; consumed: boolean } | null = null;
   private readonly stereoCamRight = new THREE.Vector3();
+  private readonly tmpCamFocusVec = new THREE.Vector3();
+  private readonly tmpVisionPosVec = new THREE.Vector3();
+  private visionSyncAccum = 0;
+  private visionDirty = true;
   private spatialFilteredCount = 0;
 
   private running = false;
@@ -516,6 +521,10 @@ export class GameWorld implements CombatContext {
     opts?.onProgress?.(100, '欢迎来到召唤师峡谷！');
     this.vfx.setCullCenter(this.playerHero.position, 38);
     this.renderEngine.followTarget(this.playerHero.position, 1, true);
+    this.visionDirty = true;
+    this.visionSyncAccum = 0;
+    this.updateFogAndVision();
+    this.renderEngine.prewarmShaders();
     this.running = true;
     this.pushHudSnapshot();
 
@@ -1687,6 +1696,7 @@ export class GameWorld implements CombatContext {
       p.wardCooldown = WARD_COOLDOWN_SEC;
     }
     this.jungle.placeWard(p.uid, p.team, targetPos);
+    this.visionDirty = true;
     const wardColor = p.team === 'blue' ? 0x38bdf8 : 0xf43f5e;
     this.vfx.spawnRing(targetPos, 0.3, 4.2, wardColor, 0.45, './assets/vfx/common/ring.webp');
     if (this.netRole === 'host') {
@@ -1971,8 +1981,8 @@ export class GameWorld implements CombatContext {
       const vc = vr.team === 'blue' ? blueVc : redVc;
       const bSet = vr.team === 'blue' ? blueBrushes : redBrushes;
       vc.push({ x: vr.x, z: vr.z, radius: vr.radius });
-      const vrPos = new THREE.Vector3(vr.x, 0, vr.z);
-      const bIdx = isRift ? getRiftBrushIndex(vrPos) : getAramBrushIndex(vrPos);
+      this.tmpVisionPosVec.set(vr.x, 0, vr.z);
+      const bIdx = isRift ? getRiftBrushIndex(this.tmpVisionPosVec) : getAramBrushIndex(this.tmpVisionPosVec);
       if (bIdx >= 0) bSet.add(bIdx);
     }
 
@@ -2057,23 +2067,22 @@ export class GameWorld implements CombatContext {
     return inVisionCircle();
   }
 
-  public update(rawDt: number): void {
+  public update(rawDt: number, skipRender = false): void {
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
     this.fpsSmoothed += (1 / Math.max(rawDt, 0.001) - this.fpsSmoothed) * 0.08;
 
     if (!this.running || !this.playerHero || !this.battlefield) {
-      this.renderEngine.render();
+      if (!skipRender) this.renderEngine.render();
       return;
     }
 
     const camFocus = this.renderEngine.getCameraFocus();
-    this.vfx.setCullCenter(new THREE.Vector3(camFocus.x, 0, camFocus.z), 34);
+    this.tmpCamFocusVec.set(camFocus.x, 0, camFocus.z);
+    this.vfx.setCullCenter(this.tmpCamFocusVec, 34);
+    this.vfx.setParticleBudget(this.renderEngine.getParticleBudget());
 
     // Guest multiplayer client: smoothly interpolate authoritative Host snapshots at 60fps
     if (this.netRole === 'guest') {
-      for (let i = 0; i < this.pingRipples.length - 1 + 1; i++) {
-        // handled below
-      }
       for (let i = this.pingRipples.length - 1; i >= 0; i--) {
         this.pingRipples[i].age += dt;
         if (this.pingRipples[i].age >= this.pingRipples[i].duration) this.pingRipples.splice(i, 1);
@@ -2095,7 +2104,7 @@ export class GameWorld implements CombatContext {
           }
         }
         h.root.visible = h.alive && !h.fogHidden;
-        if (this.isNearCamera(h.position, 42)) h.animator?.update(dt);
+        if (this.isNearCamera(h.position, 32)) h.animator?.update(dt);
         if (h.alive) heroPosList.push(h.position);
       }
       for (const mp of this.guestMinionPool.values()) {
@@ -2107,7 +2116,12 @@ export class GameWorld implements CombatContext {
         mp.group.position.x += dx * alpha;
         mp.group.position.z += dz * alpha;
       }
-      this.updateFogAndVision();
+      this.visionSyncAccum += dt;
+      if (this.visionDirty || this.visionSyncAccum >= 0.066) {
+        this.visionSyncAccum = 0;
+        this.visionDirty = false;
+        this.updateFogAndVision();
+      }
       this.updateLaneGuidance(dt);
       if (this.activeAimSlot || this.activeSummonerSlot) {
         this.updateCastIndicatorVisual();
@@ -2218,8 +2232,13 @@ export class GameWorld implements CombatContext {
         }
       }
 
-      // Update Fog of War & Vision before heroes/minions refresh visibility!
-      this.updateFogAndVision();
+      // Update Fog of War & Vision at 15Hz (66ms) or immediately when marked dirty (ward placed/unit death)!
+      this.visionSyncAccum += dt;
+      if (this.visionDirty || this.visionSyncAccum >= 0.066) {
+        this.visionSyncAccum = 0;
+        this.visionDirty = false;
+        this.updateFogAndVision();
+      }
 
       // Desktop MOBA Right-Click-to-Move steering (auto-stops on arrival, death, or manual directional override)
       if (this.playerMoveTarget) {
@@ -2332,7 +2351,7 @@ export class GameWorld implements CombatContext {
     this.vfx.update(dt);
     this.renderEngine.followTarget(this.playerHero.position, this.nexusCinematic.isActive() ? cinDt : dt);
     this.renderEngine.tickDynamicGovernor(rawDt);
-    this.renderEngine.render();
+    if (!skipRender) this.renderEngine.render();
 
     this.hudSyncTimer += dt;
     if (this.hudSyncTimer >= 0.08) {
@@ -2666,6 +2685,17 @@ export class GameWorld implements CombatContext {
   public isStructureInvulnerable(unit: CombatUnit): boolean {
     if (!this.battlefield || !isStructureKind(unit.kind)) return false;
     return this.battlefield.isStructureInvulnerable(unit);
+  }
+
+  public getTurretCurrentTarget(turretUid: string): CombatUnit | null {
+    if (!this.battlefield) return null;
+    for (let i = 0; i < this.battlefield.turrets.length; i++) {
+      const t = this.battlefield.turrets[i];
+      if (t.uid === turretUid) {
+        return t.alive ? t.currentTarget : null;
+      }
+    }
+    return null;
   }
 
   private updateAramHealthRelics(dt: number): void {
@@ -6476,6 +6506,370 @@ export class GameWorld implements CombatContext {
       ok: true,
       mode,
       enemyHitFlash: Number(enemyHitFlash.toFixed(3)),
+    };
+  }
+
+  /**
+   * v2.6.0 Verification Harness:
+   * - airwall_walk_audit: walks previously-sealed Red Blue-Buff/Gromp/Wolves, Mid Banana & Base Gate paths
+   * - ai_no_stuck_roam: steps 15s of full 10-hero 5v5 Rift sim and asserts zero stuck AI bots
+   * - ai_turret_siege_wait: asserts BOTH Blue Allied AI & Red Enemy AI hold calmly outside enemy turret without minions
+   * - ai_turret_siege_push: spawns allied minions into turret range and asserts BOTH Blue & Red AI enter and damage turret
+   * - ai_turret_siege_retreat: clears tanking minions and asserts BOTH Blue & Red AI withdraw outside turret within 1.2s
+   * - perf_telemetry: verifies mapgeo castShadow=false, zero stealth traverse over 30 walking frames, and render info
+   */
+  public verifyV260Showcase(
+    mode:
+      | 'airwall_walk_audit'
+      | 'ai_no_stuck_roam'
+      | 'ai_turret_siege_wait'
+      | 'ai_turret_siege_push'
+      | 'ai_turret_siege_retreat'
+      | 'perf_telemetry',
+  ): Record<string, unknown> {
+    if (!this.playerHero || !this.battlefield) return { ok: false, reason: 'not_started' };
+    const p = this.playerHero;
+    const bf = this.battlefield;
+
+    if (mode === 'airwall_walk_audit') {
+      const legs: Array<{
+        name: string;
+        fromUv: [number, number];
+        toUv: [number, number];
+        team: Team;
+        expectReach: boolean;
+      }> = [
+        { name: 'red_bluebuff_to_mid', fromUv: [0.75, 0.56], toUv: [0.50, 0.50], team: 'blue', expectReach: true },
+        { name: 'red_gromp_to_wolves', fromUv: [0.84, 0.54], toUv: [0.76, 0.44], team: 'blue', expectReach: true },
+        { name: 'mid_banana_to_river', fromUv: [0.45, 0.41], toUv: [0.42, 0.34], team: 'blue', expectReach: true },
+        { name: 'blue_gate_ally_pass', fromUv: [0.165, 0.675], toUv: [0.118, 0.735], team: 'blue', expectReach: true },
+        { name: 'blue_gate_enemy_block', fromUv: [0.165, 0.675], toUv: [0.118, 0.735], team: 'red', expectReach: false },
+      ];
+
+      const results: Array<{ name: string; reached: boolean; endDist: number; pathWaypoints: number; ok: boolean }> = [];
+      for (const leg of legs) {
+        const start = uvToRiftWorld(leg.fromUv[0], leg.fromUv[1]);
+        const goal = uvToRiftWorld(leg.toUv[0], leg.toUv[1]);
+        const isGateDirectCheck = leg.name.startsWith('blue_gate_');
+        const path = isGateDirectCheck ? [goal] : findRiftPath(start, goal, leg.team);
+        const cur = start.clone();
+        const targets = path && path.length > 0 ? path : [goal];
+        let wpIdx = 0;
+        for (let step = 0; step < 180; step++) {
+          if (wpIdx >= targets.length) break;
+          const wp = targets[wpIdx];
+          const dx = wp.x - cur.x;
+          const dz = wp.z - cur.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.75) {
+            wpIdx++;
+            continue;
+          }
+          cur.x += (dx / dist) * 0.42;
+          cur.z += (dz / dist) * 0.42;
+          clampToRiftArena(cur, 0.72, leg.team);
+        }
+        const endDist = cur.distanceTo(goal);
+        const reached = endDist <= 2.2;
+        results.push({
+          name: leg.name,
+          reached,
+          endDist: Number(endDist.toFixed(2)),
+          pathWaypoints: path ? path.length : 0,
+          ok: reached === leg.expectReach,
+        });
+      }
+
+      // Position player in the newly opened Red Blue-Buff jungle camp center for visual verification!
+      const redBlueSpot = uvToRiftWorld(0.755, 0.545);
+      p.alive = true;
+      p.hp = p.maxHp;
+      p.position.copy(redBlueSpot);
+      p.root.position.copy(p.position);
+      this.visionDirty = true;
+      this.updateFogAndVision();
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(p.position, 0.016, true);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+
+      return {
+        ok: results.every((r) => r.ok),
+        mode,
+        results,
+      };
+    }
+
+    if (mode === 'ai_no_stuck_roam') {
+      const aiHeroes = this.heroes.filter((h) => !h.isHuman);
+      const startPos = new Map<string, THREE.Vector3>();
+      for (const h of aiHeroes) {
+        startPos.set(h.uid, h.position.clone());
+      }
+      // Step 14s of live 10-hero Rift simulation
+      for (let i = 0; i < 280; i++) {
+        this.update(0.05, true);
+      }
+      const report = aiHeroes.map((h) => {
+        const sp = startPos.get(h.uid)!;
+        const netMove = h.position.distanceTo(sp);
+        return {
+          uid: h.uid,
+          team: h.team,
+          role: h.role,
+          heroId: h.config.id,
+          netMove: Number(netMove.toFixed(2)),
+          sdf: Number(sampleRiftSdf(h.position.x, h.position.z).toFixed(2)),
+        };
+      });
+      const stuckBots = report.filter((r) => r.netMove < 4.5);
+      return {
+        ok: stuckBots.length === 0,
+        mode,
+        botCount: report.length,
+        stuckCount: stuckBots.length,
+        stuckBots,
+        report,
+      };
+    }
+
+    // Shared dual-team Mid T1 setup for ai_turret_siege_wait / push / retreat
+    const redT1 = bf.turrets.find((t) => t.team === 'red' && t.lane === 'mid' && t.tier === 1) ?? bf.turrets.find((t) => t.team === 'red');
+    const blueT1 = bf.turrets.find((t) => t.team === 'blue' && t.lane === 'mid' && t.tier === 1) ?? bf.turrets.find((t) => t.team === 'blue');
+    const blueBot = this.heroes.find((h) => h.team === 'blue' && !h.isHuman && h.role !== 'roam') ?? this.heroes.find((h) => h.team === 'blue' && !h.isHuman);
+    const redBot = this.heroes.find((h) => h.team === 'red' && !h.isHuman && h.role === 'mid') ?? this.heroes.find((h) => h.team === 'red' && !h.isHuman);
+    if (!redT1 || !blueT1 || !blueBot || !redBot) {
+      return { ok: false, mode, reason: 'missing_turrets_or_bots' };
+    }
+
+    if (mode === 'ai_turret_siege_wait') {
+      // Clear minions & push other heroes back to fountain so Blue Bot -> Red T1 and Red Bot -> Blue T1 are isolated
+      for (const m of bf.minions) {
+        m.alive = false;
+        m.hp = 0;
+      }
+      for (const h of this.heroes) {
+        h.alive = true;
+        h.hp = h.maxHp;
+        h.respawnTimer = 0;
+        if (h === blueBot) {
+          // Reassign blueBot to mid lane temporarily so it marches down mid toward Red T1
+          h.assignedLane = 'mid';
+          h.role = 'mid';
+          // Approach direction from Blue side toward Red T1 (-x, +z)
+          h.position.set(redT1.position.x - 10.6, 0, redT1.position.z + 10.6);
+          clampToRiftArena(h.position, h.radius, h.team);
+          h.root.position.copy(h.position);
+        } else if (h === redBot) {
+          h.assignedLane = 'mid';
+          h.role = 'mid';
+          // Approach direction from Red side toward Blue T1 (+x, -z)
+          h.position.set(blueT1.position.x + 10.6, 0, blueT1.position.z - 10.6);
+          clampToRiftArena(h.position, h.radius, h.team);
+          h.root.position.copy(h.position);
+        } else {
+          const f = this.getFountainPosition(h.team);
+          h.position.copy(f);
+          h.root.position.copy(f);
+          if (h === p) {
+            p.moveInputX = 0;
+            p.moveInputZ = 0;
+          }
+        }
+      }
+      redT1.alive = true;
+      redT1.hp = redT1.maxHp;
+      redT1.currentTarget = null;
+      blueT1.alive = true;
+      blueT1.hp = blueT1.maxHp;
+      blueT1.currentTarget = null;
+
+      let blueMinDist = Infinity;
+      let redMinDist = Infinity;
+      const blueHpBefore = blueBot.hp;
+      const redHpBefore = redBot.hp;
+      for (let i = 0; i < 60; i++) {
+        // Keep minions cleared during wait test so wave spawn doesn't enter mid
+        for (const m of bf.minions) {
+          if (m.lane === 'mid') {
+            m.alive = false;
+            m.hp = 0;
+          }
+        }
+        this.update(0.05, true);
+        blueMinDist = Math.min(blueMinDist, blueBot.position.distanceTo(redT1.position));
+        redMinDist = Math.min(redMinDist, redBot.position.distanceTo(blueT1.position));
+      }
+
+      const blueEndDist = blueBot.position.distanceTo(redT1.position);
+      const redEndDist = redBot.position.distanceTo(blueT1.position);
+      // Frame camera cleanly between Blue Allied AI waiting outside turret and Red Mid T1, then refresh nearCam visibility!
+      const focusMid = new THREE.Vector3(
+        blueBot.position.x * 0.54 + redT1.position.x * 0.46,
+        0,
+        blueBot.position.z * 0.54 + redT1.position.z * 0.46,
+      );
+      this.renderEngine.setCameraPeekTarget(focusMid.x, focusMid.z);
+      this.renderEngine.followTarget(focusMid, 0.016, true);
+      this.visionDirty = true;
+      this.updateFogAndVision();
+      this.update(0.016, true);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+
+      const safeThreshold = TURRET_STATS.attackRange + 0.5;
+      return {
+        ok: blueMinDist >= safeThreshold && redMinDist >= safeThreshold && blueBot.hp >= blueHpBefore && redBot.hp >= redHpBefore,
+        mode,
+        turretAttackRange: TURRET_STATS.attackRange,
+        blueBot: {
+          uid: blueBot.uid,
+          hero: blueBot.config.id,
+          minDist: Number(blueMinDist.toFixed(2)),
+          endDist: Number(blueEndDist.toFixed(2)),
+          tookTurretHit: blueBot.hp < blueHpBefore,
+        },
+        redBot: {
+          uid: redBot.uid,
+          hero: redBot.config.id,
+          minDist: Number(redMinDist.toFixed(2)),
+          endDist: Number(redEndDist.toFixed(2)),
+          tookTurretHit: redBot.hp < redHpBefore,
+        },
+      };
+    }
+
+    if (mode === 'ai_turret_siege_push') {
+      // Spawn 3 healthy Blue minions inside Red T1 range + 3 healthy Red minions inside Blue T1 range!
+      const redHpStart = redT1.hp;
+      const blueHpStart = blueT1.hp;
+      for (let k = 0; k < 3; k++) {
+        const bPos = new THREE.Vector3(redT1.position.x - 3.2 - k * 0.9, 0, redT1.position.z + 3.2 + (k - 1) * 0.9);
+        clampToRiftArena(bPos, 0.6, 'blue');
+        const bm = bf.spawnTestMinion('blue', 'mid', bPos, k === 0 ? 'siege' : 'melee');
+        bm.hp = bm.maxHp;
+
+        const rPos = new THREE.Vector3(blueT1.position.x + 3.2 + k * 0.9, 0, blueT1.position.z - 3.2 - (k - 1) * 0.9);
+        clampToRiftArena(rPos, 0.6, 'red');
+        const rm = bf.spawnTestMinion('red', 'mid', rPos, k === 0 ? 'siege' : 'melee');
+        rm.hp = rm.maxHp;
+      }
+
+      let blueMinDist = Infinity;
+      let redMinDist = Infinity;
+      for (let i = 0; i < 80; i++) {
+        this.update(0.05, true);
+        blueMinDist = Math.min(blueMinDist, blueBot.position.distanceTo(redT1.position));
+        redMinDist = Math.min(redMinDist, redBot.position.distanceTo(blueT1.position));
+      }
+
+      const redT1Dmg = Math.round(redHpStart - redT1.hp);
+      const blueT1Dmg = Math.round(blueHpStart - blueT1.hp);
+      const focusMid = new THREE.Vector3(
+        (blueBot.position.x + redT1.position.x) * 0.5,
+        0,
+        (blueBot.position.z + redT1.position.z) * 0.5,
+      );
+      this.visionDirty = true;
+      this.updateFogAndVision();
+      this.renderEngine.setCameraPeekTarget(focusMid.x, focusMid.z);
+      this.renderEngine.followTarget(focusMid, 0.016, true);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+
+      return {
+        ok:
+          blueMinDist <= TURRET_STATS.attackRange + 0.5 &&
+          redMinDist <= TURRET_STATS.attackRange + 0.5 &&
+          redT1Dmg > 150 &&
+          blueT1Dmg > 150,
+        mode,
+        blueBotEnteredDist: Number(blueMinDist.toFixed(2)),
+        redBotEnteredDist: Number(redMinDist.toFixed(2)),
+        redT1DamageDealt: redT1Dmg,
+        blueT1DamageDealt: blueT1Dmg,
+      };
+    }
+
+    if (mode === 'ai_turret_siege_retreat') {
+      // Kill all tanking minions around both mid turrets so turrets switch aggro / no tanking minions remain!
+      for (const m of bf.minions) {
+        if (m.lane === 'mid') {
+          m.alive = false;
+          m.hp = 0;
+        }
+      }
+      // Step 1.2s (24 ticks @ 0.05s) and verify BOTH Blue Allied AI & Red Enemy AI immediately withdraw outside turret range!
+      for (let i = 0; i < 24; i++) {
+        for (const m of bf.minions) {
+          if (m.lane === 'mid') {
+            m.alive = false;
+            m.hp = 0;
+          }
+        }
+        this.update(0.05, true);
+      }
+      const blueEndDist = blueBot.position.distanceTo(redT1.position);
+      const redEndDist = redBot.position.distanceTo(blueT1.position);
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(p.position, 0.016, true);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+      return {
+        ok: blueEndDist >= TURRET_STATS.attackRange + 0.4 && redEndDist >= TURRET_STATS.attackRange + 0.4,
+        mode,
+        turretAttackRange: TURRET_STATS.attackRange,
+        blueBotRetreatDist: Number(blueEndDist.toFixed(2)),
+        redBotRetreatDist: Number(redEndDist.toFixed(2)),
+      };
+    }
+
+    // perf_telemetry: audit mapgeo castShadow=false, zero stealth material writes during 30 steady walking frames, and render info!
+    let mapgeoMeshCount = 0;
+    let mapgeoCastShadowCount = 0;
+    if (this.mapRoot) {
+      this.mapRoot.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const isMapgeo =
+          mesh.name.includes('SR_') ||
+          mesh.name.includes('MapGeo') ||
+          Boolean(mesh.parent?.name.includes('SR_')) ||
+          (mesh.geometry?.attributes?.position?.count ?? 0) > 1500;
+        if (isMapgeo) {
+          mapgeoMeshCount++;
+          if (mesh.castShadow) mapgeoCastShadowCount++;
+        }
+      });
+    }
+
+    // Place player cleanly on mid lane outside brush, step 1 settle frame, then measure 30 steady walking frames!
+    p.alive = true;
+    p.hp = p.maxHp;
+    p.position.set(-4.0, 0, 4.0);
+    p.root.position.copy(p.position);
+    p.moveInputX = 0.65;
+    p.moveInputZ = -0.65;
+    this.visionDirty = true;
+    this.updateFogAndVision();
+    this.update(0.016, true);
+    const stealthBefore = HeroEntity.stealthTraverseCount;
+    for (let i = 0; i < 30; i++) {
+      this.update(0.016, true);
+    }
+    const stealthDelta = HeroEntity.stealthTraverseCount - stealthBefore;
+    p.moveInputX = 0;
+    p.moveInputZ = 0;
+    this.pushHudSnapshot();
+    this.renderEngine.render();
+
+    return {
+      ok: mapgeoCastShadowCount === 0 && stealthDelta === 0,
+      mode,
+      mapgeoMeshCount,
+      mapgeoCastShadowCount,
+      stealthTraverseDelta30Frames: stealthDelta,
+      renderTelemetry: this.renderEngine.getRenderTelemetry(),
     };
   }
 

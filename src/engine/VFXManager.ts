@@ -28,6 +28,7 @@ export class VFXManager {
   private readonly spritePool: THREE.Sprite[] = [];
   private readonly popups: DamagePopup[] = [];
   private readonly sharedUnitQuad: THREE.PlaneGeometry;
+  private readonly sharedUnitRing: THREE.RingGeometry;
   private popupSeq = 1;
   private maxParticles = 110;
   private cullCenter: THREE.Vector3 | null = null;
@@ -42,6 +43,8 @@ export class VFXManager {
 
     this.sharedUnitQuad = new THREE.PlaneGeometry(2, 2);
     this.sharedUnitQuad.userData = { shared: true };
+    this.sharedUnitRing = new THREE.RingGeometry(0.72, 1.0, 24);
+    this.sharedUnitRing.userData = { shared: true };
 
     // Wild Rift bright golden-orange ground target lock ring under active enemy target
     this.lockRing = new THREE.Mesh(
@@ -376,8 +379,7 @@ export class VFXManager {
       return;
     }
 
-    // Fallback ring if texture not yet loaded
-    const geo = new THREE.RingGeometry(0.72, 1.0, 24);
+    // Fallback ring if texture not yet loaded (uses pre-allocated sharedUnitRing — zero geometry GC!)
     const mat = new THREE.MeshBasicMaterial({
       color,
       side: THREE.DoubleSide,
@@ -386,7 +388,7 @@ export class VFXManager {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(this.sharedUnitRing, mat);
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(pos.x, 0.08, pos.z);
     mesh.scale.setScalar(startRadius);

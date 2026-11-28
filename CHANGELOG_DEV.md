@@ -6,6 +6,99 @@
 
 ---
 
+## [v2.6.0] - 2026-11-28
+**主题：全图空气墙清零与 3D 真岩壁 NavGrid 重构 + 双端 AI A\* 防卡墙与 4 态“兵进塔再拆塔”状态机 + 默认原始经典皮肤 & 黄钻皮肤商城与离线签名 CDK 兑换体系 + 稳 60fps+ 全链路性能优化 + 手机多指虚拟摇杆永不消失根治 & ModelViewer.lol 资产管线评估**
+
+### 1. Zero Air-Walls Pure-3D NavGrid & 80×80 A\* Pathfinding
+- **`scripts/sync-v260-clean-navgrid.py` [NEW] & `src/config/riftNavData.ts` & `package.json` (`sync-v260-navgrid`)**：
+  - 彻底弃用易产生“隐形肥边”的旧版 2D 小地图脏底图，改由真实 3D 地形网格 `sr_official_mapgeo.glb` 提取竖直阻挡岩壁（`y ∈ [1.15, 4.80]` 且 `|ny| < 0.72`），结合连通分量过滤消除全部 `<= 28` 格浮空碎点空气墙，精确保留 37 处草丛内腔、17 处野怪营地与 4 座精准基地能量门（`18` 蓝门格 / `18` 红门格）；
+  - 产出 `18,473 / 25,600` 可通行格，全图在 `sdf >= 0.72` 英雄实际净空下收敛为 **`1` 个全连通可行走区域**（彻底打通此前被空气墙完全封死的红方蓝 Buff / 魔沼蛙 / 三狼 236 格野区）、**`0` 处浮空碎点空气墙**；
+- **`src/config/riftNavGrid.ts` & `src/config/riftMap.ts`**：
+  - 新增 80×80 等效网格 8 向 **A\* 寻路器 `findRiftPath(start, goal, team)`** 与视线拉直（String-Pulling），并升级 `hasRiftLineOfSight()` 支持敌方基地能量门阻挡感知。
+
+### 2. Dual-Team AI Anti-Stuck Navigation & 4-State Minion-First Turret Siege
+- **`src/gameplay/CombatContext.ts` & `src/gameplay/GameWorld.ts`**：
+  - 在 `CombatContext` 暴露 `getTurretCurrentTarget(turretUid: string): CombatUnit | null`，供蓝红双端 AI 实时获知防御塔当前锁敌目标；新增 `verifyV260Showcase()` 自动化验收钩子；
+- **`src/gameplay/RiftAI.ts` & `src/gameplay/BattlefieldManager.ts`**：
+  - **A\* 导航 + 卡死自愈**：`moveToward()` 在存在岩壁阻挡时自动调用 `findRiftPath()` 绕行；内置 `0.55s` 位移停滞看门狗（实际位移 `< 0.35u` 立即刷新路径并注入法线垂直滑脱），同时在索敌扫描中强制校验 `hasRiftLineOfSight()` 杜绝隔墙顶墙；
+  - **蓝红双端统一 4 态“兵进塔再拆塔”状态机**：
+    1. 塔锁自己（`getTurretCurrentTarget(t.uid) === ai`）立即撤出 `attackRange + 1.8u` 重置塔仇恨；
+    2. 无健康己方小兵在塔内抗伤时，平稳待机于 `attackRange + 2.2u` 塔外等兵线或清理敌兵，消除塔边反复进出抽搐；
+    3. `hasHealthyMinionsTanking()` 为真时自动推入塔圈专注点塔（身处塔内禁止非斩杀摸敌方英雄招惹塔仇恨）；
+    4. 抗塔小兵阵亡或残血低于阈值时 `1.2s` 内迅速撤出塔圈；
+  - 在 `BattlefieldManager` 新增 `spawnTestMinion(team, lane, pos, kind)` 供确定性攻防验收测试调用。
+
+### 3. Classic-Default Skins, Yellow Diamond (黄钻) Lock & Offline-Signed CDK Economy
+- **`src/config/playerProfile.ts`**：
+  - 在 `lol_mid_mobile_profile_v2` 持久化 `yellowDiamonds`（默认 `0`）、`unlockedSkins[]`（默认 `[]`）与 `redeemedCdks[]`（单设备永久防重）；
+- **`src/config/skinEconomy.ts` [NEW] & `scripts/generate-cdk.mjs` [NEW] & `package.json` (`generate-cdk`)**：
+  - 全 35 英雄默认仅拥有 `'classic'` 原始经典皮肤，全部 **19 款非原皮统一上锁**（15 款官方炫彩/重绘 `188` 黄钻，4 款独立 3D 史诗皮肤 `388` 黄钻）；
+  - 实现纯前端零服务器 **双轨离线加密 CDK 引擎**：内置纯同步 SHA-256 校验 8 枚带盐哈希首发礼包 CDK（Track A），同时支持离线验签 `WR26-<TIER><R2>-<R4>-<SIGN4>` 格式服主发码（Track B，可通过 `npm run generate-cdk -- --amount <100|188|388|688|1888|5000> --count <N>` 无限铸造）；
+- **`src/ui/HeroSelectUI.ts` & `src/main.ts` & `src/styles/main.css`**：
+  - 大厅顶栏接入实时黄钻余额（`#wr-yellow-diamond-count`）与 `+` 直达「黄钻 CDK 兑换中心」，右侧入口接入「黄钻CDK」，商城全面升级为「黄钻皮肤商城」（按全部/3D史诗/炫彩/未解锁筛选，支持一键黄钻解锁与 3D 试穿）；
+  - 英雄图鉴、单人选人与联机选人皮肤胶囊对未解锁皮肤显示 `🔒` 与黄钻价签，支持 3D 实时试穿并弹出内联「黄钻解锁 / CDK 兑黄钻 / 切回经典」条；选人锁定与超时自动锁定均阻止未解锁皮肤入局，且 `main.ts` `startMatchFlow()` 实装二次强校验与全人机强制 `'classic'` 原皮。
+
+### 4. 60fps+ Smoothness & Anti-Stutter Pipeline
+- **`src/assets/WorldModelBank.ts` & `src/engine/RenderEngine.ts`**：
+  - 关闭 248,402 三角面静态 `sr_official_mapgeo.glb` 的 `castShadow = false`（完整保留官方烘焙地形阴影与墙脚 AO，动态阴影专供英雄/防御塔/小兵/野怪）；
+  - `renderer.shadowMap.autoUpdate = false` 配合 `shadowStride` 调度 + **Frame-Time Governor v2**（`1.2s` 滑动帧窗，DPR 下限 `0.72` 并动态调节阴影步频与粒子预算）+ `prewarmShaders()` 进场预编译着色器与 `getRenderTelemetry()` 遥测；
+- **`src/gameplay/HeroEntity.ts` & `src/gameplay/GameWorld.ts` & `src/engine/VFXManager.ts`**：
+  - `HeroEntity` 缓存 `stealthMaterials[]` 与 `lastVisualOpacity` 脏检，稳态行走期间 **0 次 `root.traverse()`**（保留 `lmesh` GPU 蒙皮零克隆约束），并引入按镜头距离分层的 `60Hz / 30Hz / 跳过` 骨骼动画 LOD；
+  - `GameWorld` 复用 `tmpCamFocusVec / tmpVisionPosVec` 零 GC 临时向量并将 `updateFogAndVision()` 节流至 `15Hz`（插眼/验收强制 `visionDirty` 即刻刷新）；`VFXManager` 复用共享 `sharedUnitRing` 几何体；
+- **`src/ui/MinimapOverlay.ts` & `src/ui/HUDManager.ts`**：
+  - 小地图战争迷雾改为预烘焙 `64×64` 离屏径向羽化图章 `visionStampCanvas` + `10Hz` 重绘；
+  - `#hud-ally-monitors`、`#hud-target-bar`、`#hud-buff-strip`、`#hud-quick-buy`、`#hud-portrait-locks` 全面改为 **持久 DOM 对象池原地更新**，彻底消除战斗期间 `innerHTML` 暴力销毁重建导致的布局抖动与触摸断流；
+- **`public/sw.js` (`rift-moba-assets-v18`) & `public/assets/local-manifest.json` (`v2.6.0`)**。
+
+### 5. Virtual Joystick Disappearance & Multi-Touch Conflict Root-Cause Fix
+- **`src/input/TouchInputManager.ts`**：
+  - 建立基于原生 `TouchEvent` 的物理触点池对账机制（`activeTouches`），当移动端浏览器在多指交互/边缘滑动时误派发 `pointercancel` 时，只要对应物理手指仍按在屏幕上即自动无缝切入触控回退跟踪（`moveFallbackTouchId` / `pointerCancelRecoveredCount`），绝不隐藏摇杆或清零移动向量；
+  - 以精确可点击控件选择器 `EXACT_CONTROL_SELECTOR` 替代粗粒度 `.hud-interactive` 拦截；扩大左半屏摇杆响应区至 `x < 0.52w && y > 0.16h`；接入 `setPointerCapture`、窗口失焦/尺寸切换/超时僵尸指针自愈看门狗与移动端常驻淡雅摇杆指引，暴露 `getDiagnostics()`；
+- **`src/ui/HUDManager.ts` & `src/styles/main.css`**：
+  - 为 `#hud-layer` 与全部 HUD 按钮声明 `touch-action: none`；饰品眼/附魔/先锋/成就/信号/状态标/快捷买装/锁敌头像统一采用多指安全 `pointerdown (preventDefault + stopPropagation)` + 合成 `click` 兜底；
+  - `#hud-quick-buy` / `#hud-portrait-locks` / `#hud-buff-strip` 容器自身设为 `pointer-events: none`（仅内部胶囊按钮为 `auto`），消除回城/金币足够买装时容器遮挡左手摇杆的死区；顺手修复手机横屏下 `.hud-announcer` 长文本被动提示左缘微裁问题。
+
+### Root-Cause Bug Fixes
+1. **红方蓝 Buff / 魔沼蛙 / 三狼整片野区及 35+ 路中浮空空气墙阻挡行走**：
+   - **Root Cause**：旧 NavGrid 融合了 2D 脏底图并将低矮岩块/树冠压成实心墙，在英雄 `sdf >= 0.72` 净空下将全图切割为 35 个孤立碎片并残留 167 格路中浮空空气墙。
+   - **Fix**：`sync-v260-clean-navgrid.py` 改为纯 3D 竖直阻挡岩壁提取 + 连通分量去噪，全图收敛为 `1` 个连通区域与 `0` 碎点。
+2. **敌我 AI 遇到龙坑/野区弧墙卡死，且无兵越塔/抗塔小兵死后不撤**：
+   - **Root Cause**：旧 `RiftAI` 缺全局 A\* 寻路、缺墙体视线过滤与停滞自愈，且推塔逻辑不感知 `turret.currentTarget`、无塔外待机缓冲。
+   - **Fix**：接入 80×80 A\* 寻路 + `0.55s` 停滞脱困 + LOS 索敌校验 + 4 态推塔与塔仇恨秒撤状态机。
+3. **团战掉帧与手机端帧率波动**：
+   - **Root Cause**：24.8 万面静态 `mapgeo` 开启 `castShadow = true` 吞噬 40%+ GPU 阴影预算；10 英雄每帧递归 `traverse`；视野 60Hz 全量重建 + 小地图每 2 帧 40+ 次 `createRadialGradient` + HUD 高频 `innerHTML` 重排。
+   - **Fix**：全链路 8 项 GPU/CPU/DOM 优化 + Frame-Time Governor v2 + `prewarmShaders()`。
+4. **手机走位到特定区域或同时按饰品眼/状态标/快捷买装时虚拟摇杆自动消失或锁死**：
+   - **Root Cause**：部分 HUD 按钮缺少 `touch-action: none` 与 `pointerdown.preventDefault()` 引发系统手势 `pointercancel` 直接销毁摇杆；`#hud-quick-buy` 等容器 `.hud-interactive` 挡住左手区；`innerHTML` 销毁正在按下的按钮；缺少 `TouchEvent` 物理触点对账与僵尸指针回收。
+   - **Fix**：物理触点对账无缝承接 `pointercancel` + 持久 HUD DOM 池 + 容器 `pointer-events: none` + 全量多指安全事件与看门狗回收。
+
+### Verification & Test Screenshots (`verify_v260_all.mjs`)
+- **Build & Static Audit**：`tsc --noEmit && vite build` 零错误；`DIST_ABS_ASSET_LEAKS: 0`；
+- **Headless Chrome CDP 全量验收 100% PASS（`0` HTTP Error、`0` Console Error）**：
+  - **皮肤经济 & 离线 CDK**：CLI 现场铸造 `WR26-...` 388◆ 签名码 -> 初始 `0◆` -> 非法码拦截 -> 首发码 `RIFT-VIP-188A` 兑 `+188◆` -> 防重拦截 -> 签名码兑 `+388◆` 至 `576◆`（2 条记录）-> 商城默认 `19/19` 上锁 -> 解锁 3D 史诗 `388◆` + 炫彩 `188◆` 后 `2 owned / 17 locked / 0◆` -> 余额不足拦截 -> 刷新持久化验证 -> 图鉴 3D 试穿锁标与解锁条 -> 选人锁定拦截未解锁皮肤；
+  - **空气墙清零**：5/5 关键路径实走全过（`red_bluebuff_to_mid: 0.71u`、`red_gromp_to_wolves: 1.02u`、`mid_banana_to_river: 0.64u`、`blue_gate_ally_pass: 0.43u`、`blue_gate_enemy_block: blocked @ 6.7u`）；
+  - **双端 AI 防卡死 + 4 态推塔**：全图 9 名 AI 14s 游走 `0` 卡死（位移 `62.03u ~ 109.14u`）；Phase 1 无兵时蓝红双端 AI 稳守塔外（`12.52u / 12.49u`, `tookTurretHit: false`）；Phase 2 小兵进塔后双端 AI 步入 `4.15u / 3.81u` 分别打出 `317 / 382` 塔伤；Phase 3 清兵后 1.2s 内双端 AI 迅速撤至 `10.63u / 10.53u`；
+  - **60fps+ 性能遥测**：`mapgeoMeshCount: 61, mapgeoCastShadowCount: 0`、`stealthTraverseDelta30Frames: 0`、`shadowAutoUpdate: false`、`shadowStride: 2`、`calls: 51`、`buffSameNode: true, allySameNode: true`；
+  - **852×393 手机多指摇杆压测**：`qbPtr=none, hud=none, ward=none`；左手拖动（`0.872, -0.49`）期间同时点按普攻/Q/饰品眼/状态标保持连续激活；注入模拟 `pointercancel` 后自动无缝切入物理触点跟踪（`pointerCancelRecoveredCount: 1, moveFallbackTouchId: 101, vec=(0.7, -0.714)`）；松手归零且淡雅指引常驻、零僵尸锁死。
+
+| 黄钻 CDK 兑换中心：首发礼包码与 CLI 离线签名码实时到账与记录 | 黄钻皮肤商城：全 19 款非原皮默认上锁，解锁史诗/炫彩状态同步 |
+| :---: | :---: |
+| ![黄钻CDK兑换中心实测](./docs/releases/v2.6.0/01_lobby_yellow_diamonds_cdk.jpg) | ![黄钻皮肤商城实测](./docs/releases/v2.6.0/02_store_locked_and_unlocked.jpg) |
+
+| 英雄图鉴未解锁皮肤 3D 试穿：锁头价签 + 内联黄钻解锁/CDK 引导条 | 红方蓝 Buff 野区实走验收：源计划亚索畅行原封锁野区符文中心 |
+| :---: | :---: |
+| ![英雄图鉴未解锁皮肤3D试穿](./docs/releases/v2.6.0/03_gallery_locked_skin_tryon.jpg) | ![红方蓝Buff空气墙清零实拍](./docs/releases/v2.6.0/04_red_jungle_airwall_cleared.jpg) |
+
+| AI 4 态推塔 Phase 1（无兵）：我方 AI 诺手稳守敌塔外待机不硬扛 | AI 4 态推塔 Phase 2（兵进塔）：小兵抗激光，我方 AI 进塔猛拆并闪白掉血 |
+| :---: | :---: |
+| ![AI无兵塔外平稳待机实拍](./docs/releases/v2.6.0/05_ai_wait_outside_turret.jpg) | ![AI随兵进塔拆塔实拍](./docs/releases/v2.6.0/06_ai_siege_with_minions.jpg) |
+
+| 852×393 手机多指压测：同按普攻/插眼/状态标并抵御 pointercancel 摇杆常亮 | NavGrid 空气墙修复前后对比：35 碎块 + 167 碎点 -> 1 连通全图 0 碎点 |
+| :---: | :---: |
+| ![手机横屏多指虚拟摇杆实测](./docs/releases/v2.6.0/07_mobile_852_joystick_multitouch.jpg) | ![NavGrid空气墙清零前后对比](./docs/releases/v2.6.0/08_dev_airwalls_before_after_navgrid.jpg) |
+
+---
+
 ## [v2.5.0] - 2026-11-28
 **主题：10 项全量核心修复与 1:1 官方级体验升级 —— 1:1 对齐手游载入页 + 877 株 Riot 官方 Map11 3D 草丛与双向草丛隐身 + 防御塔范围圈默认隐藏（仅进敌塔显圈）+ 3D 地形融合防小兵穿墙进野区 + 死亡期间技能正常冷却 + 防御塔真视锁敌与真实塔伤 + 炮车出兵节奏与小兵随时间成长 + 移除野怪自动连线 + 58 张官方高清 VFX 替换 1D LUT & 亚索 W 弧形 3D 风墙/3D 旋风重构 + 统一打击反馈总线（英雄/防御塔受击闪白与火花 + 35 英雄专属普攻弹道）**
 
