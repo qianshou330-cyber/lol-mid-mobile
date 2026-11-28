@@ -1,5 +1,5 @@
 // Versioned Service Worker for fast repeat loads & offline-resilient asset caching
-const CACHE_NAME = 'rift-moba-assets-v7';
+const CACHE_NAME = 'rift-moba-assets-v8';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -20,6 +20,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  // Pass through HTTP Byte-Range requests natively so iOS Safari / Mobile Chrome <video> streaming (206) always works!
+  if (req.headers.has('range')) return;
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;

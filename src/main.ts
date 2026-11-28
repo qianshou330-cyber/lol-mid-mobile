@@ -336,6 +336,8 @@ async function bootstrap(): Promise<void> {
       v.hideLoading = () => {
         loadingOverlay.classList.add('hidden');
       };
+      v.getLobbyVideoState = () => heroSelect.getLobbyVideoState();
+      v.setLobbyBgTheme = (id: import('./config/playerProfile').LobbyBgThemeId) => heroSelect.setLobbyBgTheme(id);
     }
   }
 

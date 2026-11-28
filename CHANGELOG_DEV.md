@@ -6,6 +6,48 @@
 
 ---
 
+## [v1.8.2] - 2026-11-27
+**主题：大厅官方「魔女 2021」动态背景视频系统 — 直采 CommunityDragon 7 部官方动态循环转码 H.264 跨端自托管、零遮挡电影级构图、多主题即时切换与持久化、Service Worker Byte-Range 透传及切页零残留解码释放**
+
+### Architecture & Official 2021 Coven Animated Video Pipeline
+- **新增官方 2021 魔女全系动态视频同步与跨端转码管线** `scripts/sync-v182-coven-lobby-videos.mjs`（`package.json` 新增 `npm run sync-v182-coven`）：
+  - 直接从 `https://universe.communitydragon.org/events/2021/coven/videos/` 拉取全部 **7 部官方无缝循环动态原画**（`All.webm` / `Ahri.webm` / `Ashe.webm` / `Malphite.webm` / `Evelynn.webm` / `Cassiopeia.webm` / `Warwick.webm`）；
+  - 统一转码为全端兼容（iOS Safari / 微信内置浏览器 / Android / 桌面端）的 **H.264 Main Profile (`yuv420p`, `1280×720`, `25fps`, `-crf 23`, `-an` 剥离 `-91dB` 静音音轨, `-movflags +faststart`)** `.mp4`，并同步抽取每部视频的首帧高清 `.jpg` 垫底海报至 `public/assets/video/coven/`（7 部视频合计仅 **`5.03 MB`** + 7 张海报 **`349.8 KB`**）；
+  - 重建 `public/assets/local-manifest.json`（自托管官方资产由 964 项增至 **978 项**，version `1.8.2`）；升级 `public/sw.js` 缓存至 `rift-moba-assets-v8`。
+
+### Core Implementation & Root-Cause Bug Prevention
+1. **大厅动态视频主舞台 + 多主题切换器 + 无遮挡构图**（`src/ui/HeroSelectUI.ts` / `src/styles/main.css` / `src/config/playerProfile.ts` / `src/main.ts`）：
+   - `PlayerSettings` 新增持久化字段 `lobbyBgTheme: LobbyBgThemeId`（默认 `'coven_all'` 魔女全员动态主视觉），支持在 7 部官方魔女 2021 动态视频（`魔女降临·全员` / `魔女·阿狸` / `魔女·艾希` / `古神·墨菲特` / `魔女·伊芙琳` / `魔女·卡西奥佩娅` / `古神·沃里克`）与 `召唤师峡谷·经典` 之间一键切换并落盘 `localStorage`；
+   - 双层零黑屏渲染：底层立即绘制同构图 JPG 海报，顶层 `<video id="wr-home-bg-video" autoplay loop muted playsinline webkit-playsinline preload="auto">` 在 `loadeddata/playing` 后通过 `.is-playing` 420ms 平滑淡入，首触兜底重试 `play()`；
+   - 动态视频模式下（`.wr-home-root.has-live-video`），将原先居中会遮挡阿狸/伊芙琳面部的圆形纹章与标题优雅收敛至左下角 `.wr-home-centerpiece.live-corner`，并精细调校 `.wr-home-vignette` 使中心画面 100% 通透生动；
+   - 顶部右侧新增极细金线平切风格主题切换按钮 `#btn-toggle-bg-picker` 与毛玻璃弹窗 `#wr-bg-picker-popover`（桌面端 2×4 网格，手机横屏自动切换为 4×2 宽屏无滚动完整 `16:9` 缩略图阵列）。
+2. **源素材瑕疵与跨端播放隐患前置根治**：
+   - *源片顶缘三角装饰缺口*：单人角色 `.webm` 原片顶部中心残留约 22px 活动官网页眉紫色三角缺口；转码脚本对 6 部单人片统一执行 `crop=iw:ih-24:0:24` 精准裁切后再缩放 `1280×720`，彻底消除边缘穿帮。
+   - *iOS Safari `<video>` 无法播放 VP9 `.webm` 与 Service Worker 拦截 `Range` 请求*：全量转码 `H.264 Main Profile yuv420p +faststart`，并在 `public/sw.js` 入口添加 `if (req.headers.has('range')) return;` 透传 HTTP `206 Partial Content` 字节范围流式请求。
+   - *局内 3D 渲染零解码占用*：`HeroSelectUI` 新增 `releaseLobbyVideo()`，在离开 `'home'` 进入组队/选人/对局或 `hide()` 时立刻 `pause()` + 清空 `src` + `load()` 彻底释放硬件视频解码器，并监听 `visibilitychange` 切后台自动暂停。
+   - *手机横屏弹窗缩略图纵向压扁*：初轮 `852×393` 目视审计发现 2 列 4 行在 `393px` 高度下挤压缩略图纵横比；为 `.wr-bg-opt-thumb` 添加 `flex-shrink: 0`、`.wr-bg-picker-grid` 添加 `align-content: start`，并在 `@media (max-width: 900px), (max-height: 450px)` 切换为 4 列 × 2 行宽屏布局，实测 8 张完整 `16:9` 缩略图一屏无滚动完整呈现。
+
+### Verification & Test Screenshots（7 部动态视频全检 + 双端 CDP 实机验收 0 报错）
+- `npm run build`（`tsc --noEmit && vite build`）0 报错，`CLEAN_SUBPATH_URLS` 通过。
+- 自动化脚本 `verify_v182_coven_lobby_video.mjs` 全量验证：**0 报错、0 HTTP 404、0 破图、0 越界裁切、0 重叠**：
+  - 全部 7 部动态视频均实测达到 `readyState >= 2`、`videoWidth=1280`、`videoHeight=720`、`paused=false`、`isPlayingClass=true`，且 650ms 内帧时间真实推进 `advanceSec = 0.59~1.07s`；
+  - 切换 `coven_ahri` 后写入 `localStorage` 并在 `Page.reload()` 刷新后自动恢复播放；
+  - 进入组队房间后 `getLobbyVideoState()` 实测 `hasVideoEl=false, paused=true`（零后台解码残留），返回大厅自动恢复循环。
+
+| 桌面端（1280×720）：默认「魔女降临 · 全员」官方动态背景（零面部遮挡） | 桌面端：极细金线毛玻璃主题切换弹窗（7 动态 + 1 经典） |
+| :---: | :---: |
+| ![魔女全员动态背景](./docs/releases/v1.8.2/01_coven_all_1280.jpg) | ![动态背景主题切换](./docs/releases/v1.8.2/02_theme_picker_1280.jpg) |
+
+| 桌面端：一键切换「魔女 · 阿狸」官方动态循环（已裁切顶缘瑕疵） | 桌面端：一键切换「古神 · 墨菲特」官方月蚀动态循环 |
+| :---: | :---: |
+| ![魔女阿狸动态背景](./docs/releases/v1.8.2/03_coven_ahri_1280.jpg) | ![古神墨菲特动态背景](./docs/releases/v1.8.2/04_coven_malphite_1280.jpg) |
+
+| 手机横屏（667×375）：魔女全员全屏流畅播放，构图清晰零裁切 | 手机横屏（852×393）：魔女艾希动态背景 + 4×2 宽屏完整 16:9 切换面板 |
+| :---: | :---: |
+| ![手机横屏魔女全员](./docs/releases/v1.8.2/05_coven_all_mobile_667.jpg) | ![手机横屏4x2切换面板](./docs/releases/v1.8.2/06_coven_ashe_picker_852.jpg) |
+
+---
+
 ## [v1.8.1] - 2026-11-27
 **主题：全系统深度体检与 16 项根因 BUG 修复 — 音频与语音架构级重构（WebAudio 3 总线动态限幅 + iOS 防静音 + 151 份音频 EBU R128 响度母带 + 补齐 25 英雄中文击杀语音与大招招牌音效 + 空间距离衰减）、战斗结算防双杀/失败技能事务回滚/剑姬格挡与沉默回城修复、红方视角与联机客机同步补全、连续对局水晶爆炸共享 GPU 纹理保护**
 

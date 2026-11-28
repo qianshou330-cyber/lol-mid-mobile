@@ -3,6 +3,15 @@ import type { MapTheme, QualityLevel, RoleSlotId } from '../types/game';
 
 export type JoystickMode = 'dynamic' | 'fixed';
 export type TargetPriorityMode = 'low_hp' | 'nearest';
+export type LobbyBgThemeId =
+  | 'coven_all'
+  | 'coven_ahri'
+  | 'coven_ashe'
+  | 'coven_malphite'
+  | 'coven_evelynn'
+  | 'coven_cassiopeia'
+  | 'coven_warwick'
+  | 'classic_rift';
 
 export interface PlayerSettings {
   joystickMode: JoystickMode;
@@ -13,6 +22,7 @@ export interface PlayerSettings {
   targetPriority: TargetPriorityMode;
   redSideMirrorCamera: boolean;
   preferredQuality?: QualityLevel;
+  lobbyBgTheme: LobbyBgThemeId;
 }
 
 export interface MatchHistoryRecord {
@@ -80,6 +90,7 @@ function defaultProfile(): PlayerProfile {
       muted: false,
       targetPriority: 'low_hp',
       redSideMirrorCamera: true,
+      lobbyBgTheme: 'coven_all',
     },
     history: [],
     customRelayUrl: '',

@@ -10283,5 +10283,279 @@ body.cinematic-nexus #joystick-layer {
   }
 }
 
+/* ============================================================================
+ * v1.8.2 OFFICIAL 2021 COVEN ANIMATED LOBBY BACKGROUND VIDEO & THEME SWITCHER
+ * ============================================================================ */
+.wr-home-root.has-live-video .wr-home-splash.client-home-bg.live-poster {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.95) saturate(1.06) contrast(1.02);
+  animation: none;
+  transform: none;
+}
+
+.wr-home-bg-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.42s ease;
+  filter: brightness(0.98) saturate(1.08) contrast(1.03);
+  will-change: opacity;
+}
+.wr-home-bg-video.is-playing {
+  opacity: 1;
+}
+
+/* Calibrated cinema scrim: keeps Coven champions bright & crisp in the center, readable bars at top/bottom/lower-left */
+.wr-home-root.client-home-1to1.has-live-video .wr-home-vignette {
+  background:
+    linear-gradient(180deg, rgba(6, 8, 18, 0.72) 0%, rgba(6, 8, 18, 0.04) 20%, rgba(6, 8, 18, 0.02) 70%, rgba(6, 7, 16, 0.86) 100%),
+    radial-gradient(ellipse 52% 46% at 12% 86%, rgba(10, 6, 22, 0.74) 0%, transparent 74%);
+}
+
+/* Unobstructed cinema framing: tuck title cleanly to bottom-left so live Coven heroes are 100% visible */
+.wr-home-root.client-home-1to1 .wr-home-centerpiece.live-corner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  text-align: left;
+  padding: 0 calc(22px + var(--safe-left)) 18px;
+  pointer-events: none;
+}
+.wr-home-root.client-home-1to1 .wr-home-centerpiece.live-corner .wr-client-brand-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.wr-home-root.client-home-1to1 .wr-home-centerpiece.live-corner .wr-arch-title-row {
+  justify-content: flex-start;
+  gap: 8px;
+}
+.wr-home-root.client-home-1to1 .wr-home-centerpiece.live-corner .wr-gold-wing.left {
+  width: 22px;
+  background: linear-gradient(90deg, #e5c37a, rgba(212, 182, 108, 0.65));
+}
+.wr-home-root.client-home-1to1 .wr-home-centerpiece.live-corner .wr-gold-wing.right {
+  width: 44px;
+}
+.wr-home-root.client-home-1to1 .wr-home-centerpiece.live-corner .wr-season-kicker {
+  color: #e6c6ff;
+  text-shadow: 0 1px 8px rgba(15, 4, 30, 0.96), 0 0 12px rgba(192, 132, 252, 0.45);
+}
+.wr-home-root.client-home-1to1 .wr-home-centerpiece.live-corner h1 {
+  font-size: 28px;
+  letter-spacing: 5px;
+  margin: 0;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.95), 0 0 20px rgba(139, 92, 246, 0.28);
+}
+.wr-home-root.client-home-1to1 .wr-home-centerpiece.live-corner .wr-flow-caption {
+  font-size: 11.5px;
+  color: rgba(235, 226, 248, 0.88);
+}
+
+/* Sleek Top-Right Background Theme Trigger Button (Wild Rift Hairline Flat Style) */
+.wr-bg-theme-btn {
+  height: 28px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(200, 170, 110, 0.36);
+  border-radius: 2px;
+  background: rgba(12, 14, 28, 0.62);
+  color: #ebd9b4;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+.wr-bg-theme-btn:hover,
+.wr-bg-theme-btn.active {
+  border-color: rgba(216, 152, 255, 0.85);
+  background: rgba(44, 18, 68, 0.72);
+  color: #f6e7ff;
+}
+
+/* Sleek Translucent Theme Picker Popover */
+.wr-bg-picker-popover {
+  position: absolute;
+  top: calc(56px + var(--safe-top));
+  right: calc(18px + var(--safe-right));
+  z-index: 28;
+  width: 348px;
+  max-height: calc(100% - 124px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 12, 24, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(200, 170, 110, 0.45);
+  border-radius: 3px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68);
+  overflow: hidden;
+}
+.wr-bg-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 11px;
+  border-bottom: 1px solid rgba(200, 170, 110, 0.22);
+  background: linear-gradient(90deg, rgba(64, 22, 92, 0.42), rgba(14, 22, 40, 0.4));
+}
+.wr-bg-picker-head strong {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  color: #ecd49d;
+}
+.wr-bg-picker-close {
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: #c8bdd6;
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.wr-bg-picker-close:hover {
+  color: #ffffff;
+}
+.wr-bg-picker-grid {
+  padding: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 7px;
+  overflow-y: auto;
+}
+.wr-bg-option {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 1px solid rgba(200, 170, 110, 0.22);
+  border-radius: 2px;
+  background: rgba(16, 18, 32, 0.78);
+  color: #ede6d6;
+  cursor: pointer;
+  text-align: left;
+  overflow: hidden;
+  transition: border-color 0.16s ease, transform 0.14s ease;
+}
+.wr-bg-option:hover {
+  border-color: rgba(216, 152, 255, 0.78);
+  transform: translateY(-1px);
+}
+.wr-bg-option.active {
+  border-color: #e5c37a;
+  box-shadow: 0 0 0 1px rgba(229, 195, 122, 0.45), 0 0 14px rgba(192, 132, 252, 0.32);
+}
+.wr-bg-opt-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: #090b14;
+}
+.wr-bg-opt-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.wr-bg-live-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: rgba(126, 34, 206, 0.88);
+  border: 1px solid rgba(233, 213, 255, 0.65);
+  color: #faf5ff;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+}
+.wr-bg-live-dot.static {
+  background: rgba(15, 39, 64, 0.88);
+  border-color: rgba(125, 211, 252, 0.55);
+  color: #bae6fd;
+}
+.wr-bg-opt-meta {
+  padding: 5px 7px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.wr-bg-opt-meta b {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f5efe0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wr-bg-opt-meta small {
+  font-size: 9.5px;
+  color: rgba(203, 196, 218, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Mobile Landscape Responsive Tuning (667x375 & 852x393) */
+@media (max-width: 900px), (max-height: 450px) {
+  .wr-home-root.client-home-1to1 .wr-home-centerpiece.live-corner {
+    padding: 0 calc(12px + var(--safe-left)) 10px;
+  }
+  .wr-home-root.client-home-1to1 .wr-home-centerpiece.live-corner h1 {
+    font-size: 19px;
+    letter-spacing: 3px;
+  }
+  .wr-home-root.client-home-1to1 .wr-home-centerpiece.live-corner .wr-flow-caption {
+    font-size: 9.5px;
+  }
+  .wr-bg-theme-btn {
+    height: 24px;
+    padding: 0 7px;
+    font-size: 10px;
+  }
+  .wr-bg-picker-popover {
+    top: calc(44px + var(--safe-top));
+    right: calc(10px + var(--safe-right));
+    width: min(560px, calc(100vw - 24px));
+    max-height: calc(100% - 94px);
+  }
+  .wr-bg-picker-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 7px;
+  }
+  .wr-bg-opt-meta {
+    padding: 4px 6px;
+  }
+  .wr-bg-opt-meta b {
+    font-size: 9.5px;
+  }
+  .wr-bg-opt-meta small {
+    display: none;
+  }
+}
+
+
 
 

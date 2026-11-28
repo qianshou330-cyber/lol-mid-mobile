@@ -15,7 +15,12 @@ import {
 } from '../config/items';
 import { AI_BOT_NAMES, ROLE_META } from '../config/riftMap';
 import { KEYSTONE_LIST, getRecommendedKeystone } from '../config/keystones';
-import { loadPlayerProfile, updatePlayerNickname } from '../config/playerProfile';
+import {
+  loadPlayerProfile,
+  updatePlayerNickname,
+  updatePlayerSettings,
+  type LobbyBgThemeId,
+} from '../config/playerProfile';
 import { getWildRiftProfile } from '../config/wildriftMeta';
 import { HERO_LIST, getHeroConfig } from '../heroes/heroRegistry';
 import { buildInviteLink, resolveRelayUrl, roomClient } from '../net/RoomClient';
@@ -55,6 +60,106 @@ const ALL_ROLES: RoleSlotId[] = ['top', 'roam', 'mid', 'bot_adc', 'bot_sup'];
 
 const SVG_SOUND_ON = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 6.8a4.5 4.5 0 0 1 0 6.4M15.8 4.6a7.6 7.6 0 0 1 0 10.8" stroke-linecap="round"/></svg>`;
 const SVG_SOUND_OFF = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 7.5l4 5m0-5l-4 5" stroke-linecap="round"/></svg>`;
+const SVG_VIDEO_THEME = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.2" y="4.2" width="15.6" height="11.6" rx="1.6"/><polygon points="8.3,7.3 13.4,10 8.3,12.7" fill="currentColor" stroke="none"/></svg>`;
+
+export interface LobbyBgThemeMeta {
+  id: LobbyBgThemeId;
+  label: string;
+  shortLabel: string;
+  sub: string;
+  kicker: string;
+  videoPath: string | null;
+  posterPath: string | null;
+  objectPos: string;
+}
+
+/** Official Riot 2021 Coven animated event videos (universe.communitydragon.org/events/2021/coven/) */
+const LOBBY_BG_THEMES: LobbyBgThemeMeta[] = [
+  {
+    id: 'coven_all',
+    label: '魔女降临 · 全员',
+    shortLabel: '魔女全员',
+    sub: '2021 魔女全员动态主视觉',
+    kicker: 'LEAGUE OF LEGENDS · COVEN 2021',
+    videoPath: './assets/video/coven/coven_all.mp4',
+    posterPath: './assets/video/coven/coven_all_poster.jpg',
+    objectPos: 'center 28%',
+  },
+  {
+    id: 'coven_ahri',
+    label: '魔女 · 阿狸',
+    shortLabel: '魔女阿狸',
+    sub: '九尾妖狐 · 暗紫灵球动态',
+    kicker: 'COVEN AHRI · 2021',
+    videoPath: './assets/video/coven/coven_ahri.mp4',
+    posterPath: './assets/video/coven/coven_ahri_poster.jpg',
+    objectPos: '54% 24%',
+  },
+  {
+    id: 'coven_ashe',
+    label: '魔女 · 艾希',
+    shortLabel: '魔女艾希',
+    sub: '寒冰射手 · 星环魔弓动态',
+    kicker: 'COVEN ASHE · 2021',
+    videoPath: './assets/video/coven/coven_ashe.mp4',
+    posterPath: './assets/video/coven/coven_ashe_poster.jpg',
+    objectPos: '52% 24%',
+  },
+  {
+    id: 'coven_malphite',
+    label: '古神 · 墨菲特',
+    shortLabel: '古神墨菲特',
+    sub: '熔岩巨兽 · 月蚀古神动态',
+    kicker: 'OLD GOD MALPHITE · 2021',
+    videoPath: './assets/video/coven/coven_malphite.mp4',
+    posterPath: './assets/video/coven/coven_malphite_poster.jpg',
+    objectPos: '46% 30%',
+  },
+  {
+    id: 'coven_evelynn',
+    label: '魔女 · 伊芙琳',
+    shortLabel: '魔女伊芙琳',
+    sub: '痛苦之拥 · 猩红魔雾动态',
+    kicker: 'COVEN EVELYNN · 2021',
+    videoPath: './assets/video/coven/coven_evelynn.mp4',
+    posterPath: './assets/video/coven/coven_evelynn_poster.jpg',
+    objectPos: '50% 24%',
+  },
+  {
+    id: 'coven_cassiopeia',
+    label: '魔女 · 卡西奥佩娅',
+    shortLabel: '魔女蛇女',
+    sub: '魔蛇之拥 · 石化王冠动态',
+    kicker: 'COVEN CASSIOPEIA · 2021',
+    videoPath: './assets/video/coven/coven_cassiopeia.mp4',
+    posterPath: './assets/video/coven/coven_cassiopeia_poster.jpg',
+    objectPos: '56% 24%',
+  },
+  {
+    id: 'coven_warwick',
+    label: '古神 · 沃里克',
+    shortLabel: '古神狼人',
+    sub: '祖安怒兽 · 猩红林影动态',
+    kicker: 'OLD GOD WARWICK · 2021',
+    videoPath: './assets/video/coven/coven_warwick.mp4',
+    posterPath: './assets/video/coven/coven_warwick_poster.jpg',
+    objectPos: '56% 34%',
+  },
+  {
+    id: 'classic_rift',
+    label: '召唤师峡谷 · 经典',
+    shortLabel: '经典峡谷',
+    sub: '原版手绘峡谷全景与海克斯微光',
+    kicker: 'LEAGUE OF LEGENDS · WILD RIFT',
+    videoPath: null,
+    posterPath: null,
+    objectPos: 'center 42%',
+  },
+];
+
+function getLobbyBgThemeMeta(id: LobbyBgThemeId): LobbyBgThemeMeta {
+  return LOBBY_BG_THEMES.find((t) => t.id === id) ?? LOBBY_BG_THEMES[0];
+}
 
 /** SVG polyline tactical paths in 0..100 normalized Rift minimap coordinates */
 /** Calibrated to official pos_map_south.png (512x288) isometric Summoner's Rift island */
@@ -135,6 +240,11 @@ export class HeroSelectUI {
   private transitionTimeout: number | null = null;
   private draftTurnTimeout: number | null = null;
 
+  // Official 2021 Coven animated lobby background video state
+  private lobbyBgTheme: LobbyBgThemeId = 'coven_all';
+  private bgPickerOpen = false;
+  private activeLobbyVideo: HTMLVideoElement | null = null;
+
   constructor(
     container: HTMLElement,
     initialQuality: QualityLevel,
@@ -143,7 +253,19 @@ export class HeroSelectUI {
     this.container = container;
     this.quality = initialQuality;
     this.onEnterRift = onEnterRift;
+    this.lobbyBgTheme = loadPlayerProfile().settings.lobbyBgTheme ?? 'coven_all';
     this.friendRelayInput = resolveRelayUrl();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        const vid = this.activeLobbyVideo;
+        if (!vid) return;
+        if (document.hidden) {
+          vid.pause();
+        } else if (this.phase === 'home' && !this.container.classList.contains('hidden')) {
+          void vid.play().catch(() => {});
+        }
+      });
+    }
     this.bindRoomClientEvents();
     this.rebuildRoster();
     this.render();
@@ -249,9 +371,59 @@ export class HeroSelectUI {
 
   public hide(): void {
     this.clearTimers();
+    this.releaseLobbyVideo();
+    this.bgPickerOpen = false;
     this.stage3d.unmount();
     audioManager.stopBgm();
     this.container.classList.add('hidden');
+  }
+
+  private releaseLobbyVideo(): void {
+    const vid = this.activeLobbyVideo;
+    if (!vid) return;
+    this.activeLobbyVideo = null;
+    try {
+      vid.pause();
+      vid.removeAttribute('src');
+      vid.load();
+    } catch {
+      // ignore video teardown errors
+    }
+  }
+
+  public setLobbyBgTheme(themeId: LobbyBgThemeId): void {
+    const meta = getLobbyBgThemeMeta(themeId);
+    this.lobbyBgTheme = meta.id;
+    this.bgPickerOpen = false;
+    updatePlayerSettings({ lobbyBgTheme: meta.id });
+    if (this.phase === 'home' && !this.container.classList.contains('hidden')) {
+      this.render();
+    }
+  }
+
+  public getLobbyVideoState(): {
+    themeId: LobbyBgThemeId;
+    hasVideoEl: boolean;
+    paused: boolean;
+    readyState: number;
+    currentTime: number;
+    videoWidth: number;
+    videoHeight: number;
+    src: string;
+    isPlayingClass: boolean;
+  } {
+    const vid = this.activeLobbyVideo;
+    return {
+      themeId: this.lobbyBgTheme,
+      hasVideoEl: Boolean(vid),
+      paused: vid ? vid.paused : true,
+      readyState: vid ? vid.readyState : 0,
+      currentTime: vid ? Number(vid.currentTime.toFixed(3)) : 0,
+      videoWidth: vid ? vid.videoWidth : 0,
+      videoHeight: vid ? vid.videoHeight : 0,
+      src: vid ? vid.getAttribute('src') ?? '' : '',
+      isPlayingClass: Boolean(vid && vid.classList.contains('is-playing')),
+    };
   }
 
   private clearTimers(): void {
@@ -678,6 +850,10 @@ export class HeroSelectUI {
     if (!needsStage3d) {
       this.stage3d.unmount();
     }
+    if (this.phase !== 'home') {
+      this.releaseLobbyVideo();
+      this.bgPickerOpen = false;
+    }
     if (this.phase === 'home') {
       this.renderHomeLobby();
     } else if (this.phase === 'online_room') {
@@ -694,21 +870,48 @@ export class HeroSelectUI {
   }
 
   /* ============================================================================
-   * 1. 1:1 OFFICIAL LOL / WILD RIFT CLIENT HOME LOBBY (Zero Hero Pre-Selection!)
+   * 1. 1:1 OFFICIAL LOL / WILD RIFT CLIENT HOME LOBBY (2021 Coven Animated Video!)
    * ============================================================================ */
   private renderHomeLobby(): void {
+    this.releaseLobbyVideo();
     const playerProf = loadPlayerProfile();
     const totalGames = playerProf.history.length;
     const wins = playerProf.history.filter((h) => h.won).length;
     const winPct = totalGames > 0 ? Math.round((wins / totalGames) * 100) : 62;
     const isFullRift = this.mapTheme === 'mid';
+    const bgTheme = getLobbyBgThemeMeta(this.lobbyBgTheme);
+    const isLiveVideo = Boolean(bgTheme.videoPath);
+    const classicBgSrc = isFullRift
+      ? './assets/ui/client/sr_parties_bg.jpg'
+      : './assets/ui/client/aram_parties_bg.jpg';
 
     this.container.innerHTML = `
-      <div class="wr-home-root client-home-1to1">
-        <!-- 1:1 官方召唤师峡谷/嚎哭深渊手绘山谷全景背景 + 柔光海克斯雾效 -->
+      <div class="wr-home-root client-home-1to1 ${isLiveVideo ? 'has-live-video' : ''}">
+        <!-- 官方动态视频主舞台（2021 魔女全系动态循环 + 秒出海报垫底零黑屏） -->
         <div class="wr-home-stage">
-          <img class="wr-home-splash client-home-bg" src="${isFullRift ? './assets/ui/client/sr_parties_bg.jpg' : './assets/ui/client/aram_parties_bg.jpg'}" alt="召唤师峡谷" />
-          <video class="wr-home-magic-vid" src="./assets/video/lobby_bg_magic.mp4" autoplay loop muted playsinline></video>
+          <img
+            class="wr-home-splash client-home-bg ${isLiveVideo ? 'live-poster' : ''}"
+            src="${isLiveVideo ? bgTheme.posterPath! : classicBgSrc}"
+            style="object-position:${bgTheme.objectPos}"
+            alt="${isLiveVideo ? bgTheme.label : '召唤师峡谷'}"
+          />
+          ${
+            isLiveVideo
+              ? `<video
+                  id="wr-home-bg-video"
+                  class="wr-home-bg-video"
+                  src="${bgTheme.videoPath}"
+                  poster="${bgTheme.posterPath}"
+                  style="object-position:${bgTheme.objectPos}"
+                  autoplay
+                  loop
+                  muted
+                  playsinline
+                  webkit-playsinline
+                  preload="auto"
+                ></video>`
+              : `<video class="wr-home-magic-vid" src="./assets/video/lobby_bg_magic.mp4" autoplay loop muted playsinline webkit-playsinline></video>`
+          }
           <div class="wr-home-vignette"></div>
         </div>
 
@@ -743,22 +946,66 @@ export class HeroSelectUI {
               <button type="button" class="select-pill ${this.quality === 'medium' ? 'active' : ''}" data-q="medium">中</button>
               <button type="button" class="select-pill ${this.quality === 'high' ? 'active' : ''}" data-q="high">高</button>
             </div>
+            <button
+              id="btn-toggle-bg-picker"
+              type="button"
+              class="wr-bg-theme-btn ${this.bgPickerOpen ? 'active' : ''}"
+              title="切换大厅官方动态背景视频（魔女 2021 全系列）"
+            >
+              ${SVG_VIDEO_THEME}
+              <span class="wr-bg-theme-btn-text">${bgTheme.shortLabel}</span>
+            </button>
             <button id="wr-home-mute" type="button" class="wr-icon-flat-btn" title="开关声音与官方 BGM">
               ${audioManager.isMuted() ? SVG_SOUND_OFF : SVG_SOUND_ON}
             </button>
           </div>
         </header>
 
-        <!-- 中央开阔手绘峡谷主视觉 + 极细金线官方徽章（无厚重胶囊条） -->
-        <section class="wr-home-centerpiece" aria-label="召唤师峡谷客户端主页">
-          <div class="wr-client-crest-orbit">
-            <img class="wr-orbit-linework" src="./assets/ui/client/ring_splash_dashed.png" alt="" />
-            <img class="wr-orbit-map-emblem" src="${isFullRift ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png'}" alt="峡谷纹章" />
-          </div>
+        ${
+          this.bgPickerOpen
+            ? `
+          <aside id="wr-bg-picker-popover" class="wr-bg-picker-popover" aria-label="切换大厅动态背景">
+            <div class="wr-bg-picker-head">
+              <strong>官方动态背景 · COVEN 2021</strong>
+              <button id="btn-close-bg-picker" type="button" class="wr-bg-picker-close" aria-label="关闭">✕</button>
+            </div>
+            <div class="wr-bg-picker-grid">
+              ${LOBBY_BG_THEMES.map((t) => {
+                const thumb = t.posterPath ?? classicBgSrc;
+                const active = t.id === bgTheme.id;
+                return `
+                  <button type="button" class="wr-bg-option ${active ? 'active' : ''}" data-bg-theme="${t.id}">
+                    <div class="wr-bg-opt-thumb">
+                      <img src="${thumb}" alt="${t.label}" loading="lazy" />
+                      ${t.videoPath ? '<span class="wr-bg-live-dot">动态</span>' : '<span class="wr-bg-live-dot static">经典</span>'}
+                    </div>
+                    <div class="wr-bg-opt-meta">
+                      <b>${t.label}</b>
+                      <small>${t.sub}</small>
+                    </div>
+                  </button>`;
+              }).join('')}
+            </div>
+          </aside>
+        `
+            : ''
+        }
+
+        <!-- 主视觉标题：动态视频模式下优雅退守左下不遮挡魔女人物面部；经典手绘模式居中展示纹章 -->
+        <section class="wr-home-centerpiece ${isLiveVideo ? 'live-corner' : ''}" aria-label="召唤师峡谷客户端主页">
+          ${
+            isLiveVideo
+              ? ''
+              : `
+            <div class="wr-client-crest-orbit">
+              <img class="wr-orbit-linework" src="./assets/ui/client/ring_splash_dashed.png" alt="" />
+              <img class="wr-orbit-map-emblem" src="${isFullRift ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png'}" alt="峡谷纹章" />
+            </div>`
+          }
           <div class="wr-client-brand-copy">
             <div class="wr-arch-title-row">
               <span class="wr-gold-wing left"></span>
-              <span class="wr-season-kicker">LEAGUE OF LEGENDS · WILD RIFT</span>
+              <span class="wr-season-kicker">${bgTheme.kicker}</span>
               <span class="wr-gold-wing right"></span>
             </div>
             <h1>${isFullRift ? '召唤师峡谷' : '嚎哭深渊'}</h1>
@@ -815,10 +1062,34 @@ export class HeroSelectUI {
       </div>
     `;
 
-    // Unlock official Home Lobby ambient BGM on first user click anywhere in lobby
+    // Bind & harden live background video autoplay across Desktop Chrome, Safari, iOS & WeChat
+    const bgVideo = this.container.querySelector<HTMLVideoElement>('#wr-home-bg-video');
+    if (bgVideo) {
+      this.activeLobbyVideo = bgVideo;
+      bgVideo.muted = true;
+      bgVideo.defaultMuted = true;
+      bgVideo.loop = true;
+      bgVideo.playsInline = true;
+      const markPlaying = () => {
+        if (this.activeLobbyVideo === bgVideo) {
+          bgVideo.classList.add('is-playing');
+        }
+      };
+      bgVideo.addEventListener('playing', markPlaying);
+      bgVideo.addEventListener('loadeddata', markPlaying, { once: true });
+      if (bgVideo.readyState >= 2) markPlaying();
+      void bgVideo.play().catch(() => {});
+    }
+
+    // Unlock official Home Lobby ambient BGM + retry live video play on first user touch
     const ensureLobbyBgm = () => {
       audioManager.unlock();
-      if (this.phase === 'home') audioManager.playBgm('home_lobby');
+      if (this.phase === 'home') {
+        audioManager.playBgm('home_lobby');
+        if (this.activeLobbyVideo && this.activeLobbyVideo.paused) {
+          void this.activeLobbyVideo.play().catch(() => {});
+        }
+      }
     };
     this.container.querySelector('.wr-home-root')?.addEventListener('pointerdown', ensureLobbyBgm, { once: true });
 
@@ -826,6 +1097,7 @@ export class HeroSelectUI {
     this.container.querySelector('#btn-edit-nickname')?.addEventListener('click', () => {
       ensureLobbyBgm();
       audioManager.playSfx('ui_click');
+      this.bgPickerOpen = false;
       this.homeDrawer = this.homeDrawer === 'nickname' ? 'none' : 'nickname';
       this.render();
     });
@@ -839,6 +1111,29 @@ export class HeroSelectUI {
       });
     });
 
+    this.container.querySelector('#btn-toggle-bg-picker')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      ensureLobbyBgm();
+      audioManager.playSfx('ui_click');
+      this.bgPickerOpen = !this.bgPickerOpen;
+      this.render();
+    });
+
+    this.container.querySelector('#btn-close-bg-picker')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_cancel');
+      this.bgPickerOpen = false;
+      this.render();
+    });
+
+    this.container.querySelectorAll<HTMLElement>('.wr-bg-option[data-bg-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ensureLobbyBgm();
+        audioManager.playSfx('ui_click');
+        const nextId = btn.dataset.bgTheme as LobbyBgThemeId;
+        this.setLobbyBgTheme(nextId);
+      });
+    });
+
     this.container.querySelector('#wr-home-mute')?.addEventListener('click', () => {
       audioManager.unlock();
       audioManager.toggleMute();
@@ -848,12 +1143,14 @@ export class HeroSelectUI {
     this.container.querySelector('#btn-open-mode')?.addEventListener('click', () => {
       ensureLobbyBgm();
       audioManager.playSfx('ui_click');
+      this.bgPickerOpen = false;
       this.homeDrawer = this.homeDrawer === 'mode' ? 'none' : 'mode';
       this.render();
     });
     this.container.querySelector('#btn-open-friends')?.addEventListener('click', () => {
       ensureLobbyBgm();
       audioManager.playSfx('ui_click');
+      this.bgPickerOpen = false;
       this.onlineError = '';
       this.homeDrawer = this.homeDrawer === 'friends' ? 'none' : 'friends';
       this.render();
@@ -861,18 +1158,21 @@ export class HeroSelectUI {
     this.container.querySelector('#btn-open-history')?.addEventListener('click', () => {
       ensureLobbyBgm();
       audioManager.playSfx('ui_click');
+      this.bgPickerOpen = false;
       this.homeDrawer = this.homeDrawer === 'history' ? 'none' : 'history';
       this.render();
     });
     this.container.querySelector('#btn-open-champions')?.addEventListener('click', () => {
       ensureLobbyBgm();
       audioManager.playSfx('ui_click');
+      this.bgPickerOpen = false;
       this.homeDrawer = this.homeDrawer === 'champions' ? 'none' : 'champions';
       this.render();
     });
     this.container.querySelector('#btn-open-armory')?.addEventListener('click', () => {
       ensureLobbyBgm();
       audioManager.playSfx('ui_click');
+      this.bgPickerOpen = false;
       this.homeDrawer = this.homeDrawer === 'armory' ? 'none' : 'armory';
       this.render();
     });
@@ -880,6 +1180,7 @@ export class HeroSelectUI {
     this.container.querySelector('#btn-home-play')?.addEventListener('click', () => {
       ensureLobbyBgm();
       audioManager.playSfx('play_click');
+      this.bgPickerOpen = false;
       this.homeDrawer = 'none';
       this.phase = 'room';
       this.rebuildRoster();
