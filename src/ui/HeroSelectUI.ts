@@ -54,13 +54,48 @@ export interface HeroSelectStartPayload {
 }
 
 type ClientPhase = 'home' | 'room' | 'matching' | 'match_found' | 'role_select' | 'draft' | 'online_room' | 'online_draft';
-type HomeDrawer = 'none' | 'mode' | 'champions' | 'armory' | 'friends' | 'history' | 'nickname';
+type HomeDrawer =
+  | 'none'
+  | 'mode'
+  | 'champions'
+  | 'armory'
+  | 'friends'
+  | 'history'
+  | 'nickname'
+  | 'settings'
+  | 'events'
+  | 'mail'
+  | 'missions'
+  | 'backpack'
+  | 'chat'
+  | 'store';
 
 const ALL_ROLES: RoleSlotId[] = ['top', 'roam', 'mid', 'bot_adc', 'bot_sup'];
 
 const SVG_SOUND_ON = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 6.8a4.5 4.5 0 0 1 0 6.4M15.8 4.6a7.6 7.6 0 0 1 0 10.8" stroke-linecap="round"/></svg>`;
 const SVG_SOUND_OFF = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5h3.5l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 7.5l4 5m0-5l-4 5" stroke-linecap="round"/></svg>`;
 const SVG_VIDEO_THEME = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.2" y="4.2" width="15.6" height="11.6" rx="1.6"/><polygon points="8.3,7.3 13.4,10 8.3,12.7" fill="currentColor" stroke="none"/></svg>`;
+
+/* 1:1 Wild Rift CN Home Lobby Crisp Vector Iconography */
+const SVG_CN_PROFILE_CARD = `<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M4.5 3.5h15a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19V5a1.5 1.5 0 0 1 1.5-1.5zm5 4.2a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2zm0 6.7c-2.4 0-4.3 1.2-4.6 2.9h9.2c-.3-1.7-2.2-2.9-4.6-2.9zm5.4-5.4h3.6v1.6h-3.6V9zm0 3.2h3.6v1.6h-3.6v-1.6z"/></svg>`;
+const SVG_CN_GRID_4 = `<svg viewBox="0 0 22 22" width="16" height="16" fill="currentColor"><rect x="2.5" y="2.5" width="7.2" height="7.2" rx="1.2"/><rect x="12.3" y="2.5" width="7.2" height="7.2" rx="1.2"/><rect x="2.5" y="12.3" width="7.2" height="7.2" rx="1.2"/><rect x="12.3" y="12.3" width="7.2" height="7.2" rx="1.2"/></svg>`;
+const SVG_CN_BLUE_MOTE = `<svg viewBox="0 0 20 26" width="15" height="20" fill="none"><defs><linearGradient id="wrBmG" x1="10" y1="1" x2="10" y2="25" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#9cf4ff"/><stop offset="45%" stop-color="#2fd4ff"/><stop offset="100%" stop-color="#0d7cc4"/></linearGradient></defs><polygon points="10,1 17.5,12.5 10,25 2.5,12.5" fill="url(#wrBmG)" stroke="#b8f8ff" stroke-width="0.9"/><polygon points="10,1 14,12.5 10,25 10,12.5" fill="rgba(255,255,255,0.28)"/></svg>`;
+const SVG_CN_WILD_CORE = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><defs><linearGradient id="wrWcG" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#f8e6b0"/><stop offset="100%" stop-color="#b8934e"/></linearGradient></defs><circle cx="12" cy="12" r="9.2" stroke="url(#wrWcG)" stroke-width="2"/><polygon points="12,5.6 16.2,12 12,18.4 7.8,12" fill="url(#wrWcG)"/><polygon points="12,8.4 14,12 12,15.6 10,12" fill="#0d1726"/></svg>`;
+const SVG_CN_PLUS = `<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><path d="M9 2.5v13M2.5 9h13"/></svg>`;
+const SVG_CN_GEAR = `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19.43 12.98c.04-.32.07-.64.07-.98s-.03-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1a.49.49 0 0 0-.61.22l-2 3.46a.49.49 0 0 0 .12.64l2.11 1.65c-.04.32-.07.65-.07.98s.03.66.07.98l-2.11 1.65a.5.5 0 0 0-.12.64l2 3.46a.5.5 0 0 0 .61.22l2.49-1c.52.4 1.08.73 1.69.98l.38 2.65c.04.24.25.42.49.42h4c.24 0 .45-.18.49-.42l.38-2.65c.61-.25 1.17-.58 1.69-.98l2.49 1a.5.5 0 0 0 .61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>`;
+const SVG_CN_MAIL = `<svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h15A1.5 1.5 0 0 1 21 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-13zm2.1.6L12 11.4l6.9-5.3H5.1zm13.9 2.1-6.4 4.9a1 1 0 0 1-1.2 0L5 8.2V18h14V8.2z"/></svg>`;
+const SVG_CN_CLIPBOARD = `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M15.5 3h-7A1.5 1.5 0 0 0 7 4.5V5H5.5A1.5 1.5 0 0 0 4 6.5v13A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 18.5 5H17v-.5A1.5 1.5 0 0 0 15.5 3zm-6.5 1.8h6V6H9V4.8zm6.4 6.1-4.1 4.4a.9.9 0 0 1-1.3 0l-1.9-2 1.3-1.3 1.2 1.3 3.5-3.7 1.3 1.3z"/></svg>`;
+const SVG_CN_CHAT = `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M4.5 4h15A1.5 1.5 0 0 1 21 5.5v10a1.5 1.5 0 0 1-1.5 1.5H9.2L5 20.8a.6.6 0 0 1-1-.45V17h-.5A1.5 1.5 0 0 1 2 15.5v-10A1.5 1.5 0 0 1 4.5 4zm3.5 5.4a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm4 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm4 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/></svg>`;
+const SVG_CN_FRIENDS = `<svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><circle cx="9.2" cy="8.5" r="3.3"/><path d="M3.2 18.4c.3-3.1 2.8-5.1 6-5.1s5.7 2 6 5.1H3.2z"/><circle cx="16.4" cy="9.4" r="2.6" opacity="0.88"/><path d="M15.4 13.7c2.4.3 4.3 1.8 4.7 4.5h-3.8c-.2-1.8-.9-3.4-1.9-4.5z" opacity="0.88"/></svg>`;
+const SVG_CN_WIFI = `<svg viewBox="0 0 20 15" width="16" height="12" fill="none" stroke="#45db6d" stroke-width="2" stroke-linecap="round"><path d="M2 5.4a11.5 11.5 0 0 1 16 0"/><path d="M5 8.8a7.2 7.2 0 0 1 10 0"/><circle cx="10" cy="12.2" r="1.4" fill="#45db6d" stroke="none"/></svg>`;
+const SVG_CN_BATTERY = `<svg viewBox="0 0 22 12" width="18" height="10" fill="none"><rect x="1" y="1.5" width="17.5" height="9" rx="1.6" stroke="#45db6d" stroke-width="1.4"/><rect x="3" y="3.5" width="11.5" height="5" rx="0.6" fill="#45db6d"/><rect x="19.3" y="4" width="1.8" height="4" rx="0.6" fill="#45db6d"/><path d="M9.8 3.2 7.5 6.4h2.1l-.7 2.4 2.6-3.3H9.4l.4-2.3z" fill="#071911"/></svg>`;
+const SVG_CN_EVENT_CHEST = `<svg viewBox="0 0 64 56" width="54" height="48" fill="none"><defs><linearGradient id="wrChG" x1="12" y1="6" x2="52" y2="50" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#fae49e"/><stop offset="50%" stop-color="#c99b44"/><stop offset="100%" stop-color="#7c5b22"/></linearGradient><linearGradient id="wrChT" x1="16" y1="14" x2="48" y2="48" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#19788f"/><stop offset="100%" stop-color="#0b2e44"/></linearGradient></defs><circle cx="10" cy="10" r="3" fill="#45e6d0" opacity="0.55"/><circle cx="54" cy="13" r="4.5" fill="#2cc2b8" opacity="0.4"/><rect x="11" y="11" width="42" height="38" rx="4" fill="url(#wrChT)" stroke="url(#wrChG)" stroke-width="2.5"/><path d="M11 19h42" stroke="url(#wrChG)" stroke-width="2.5"/><path d="M22 6h20l3 6H19l3-6z" fill="url(#wrChG)"/><circle cx="32" cy="33" r="11" fill="#0b283c" stroke="url(#wrChG)" stroke-width="2.2"/><path d="M28 27h4.2l-1.5 9.2h5.2l-.6 2.8h-8.5L28 27z" fill="#fae59f"/><circle cx="17" cy="15" r="1.6" fill="#fff2c2"/><circle cx="47" cy="15" r="1.6" fill="#fff2c2"/></svg>`;
+const SVG_CN_MISSION_JAR = `<svg viewBox="0 0 36 36" width="28" height="28" fill="none"><defs><linearGradient id="wrMjG" x1="8" y1="6" x2="28" y2="30" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#7df796"/><stop offset="55%" stop-color="#22b561"/><stop offset="100%" stop-color="#0c5433"/></linearGradient></defs><rect x="8" y="9" width="20" height="21" rx="4" fill="url(#wrMjG)" stroke="#d9c07c" stroke-width="1.8"/><rect x="11" y="5" width="14" height="4.5" rx="1.5" fill="#d9c07c"/><path d="M12 18.5h12M18 13.5v10" stroke="#e4ffea" stroke-width="2.2" stroke-linecap="round"/><circle cx="24.5" cy="12.5" r="1.8" fill="#d4ffe0" opacity="0.8"/></svg>`;
+const SVG_CN_COMMUNITY = `<svg viewBox="0 0 42 42" width="34" height="34" fill="none"><defs><linearGradient id="wrCmG" x1="8" y1="4" x2="34" y2="38" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#fce9ad"/><stop offset="55%" stop-color="#c9a152"/><stop offset="100%" stop-color="#745520"/></linearGradient></defs><polygon points="21,4 37,21 21,38 5,21" fill="rgba(12,24,40,0.86)" stroke="url(#wrCmG)" stroke-width="2"/><polygon points="21,8 30,21 21,34 12,21" fill="rgba(34,76,112,0.55)" stroke="#ebd392" stroke-width="1.2"/><path d="M17.5 14h7v14h-7z" fill="url(#wrCmG)"/><polygon points="21,9.5 25,14 17,14" fill="#fff3c4"/><rect x="19.7" y="17.5" width="2.6" height="7" fill="#102135"/></svg>`;
+const SVG_CN_TOPUP = `<svg viewBox="0 0 42 42" width="34" height="34" fill="none"><defs><linearGradient id="wrTpB" x1="21" y1="4" x2="21" y2="38" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#a5f3ff"/><stop offset="45%" stop-color="#22b8ff"/><stop offset="100%" stop-color="#0b5cc2"/></linearGradient></defs><polygon points="21,4 35,19 21,38 7,19" fill="url(#wrTpB)" stroke="#d9c07a" stroke-width="1.8"/><polygon points="21,4 28,19 21,38 14,19" fill="rgba(255,255,255,0.22)"/><polygon points="21,11 26,19 21,28 16,19" fill="#d9fbff" opacity="0.55"/></svg>`;
+const SVG_CN_RECRUIT_FLAG = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none"><path d="M4.5 2.5h11v14.8l-5.5-2.8-5.5 2.8V2.5z" stroke="#d8c79e" stroke-width="1.6" fill="rgba(216,199,158,0.12)"/><path d="M10 6v5M7.5 8.5h5" stroke="#efe2bf" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+const SVG_CN_ROBOT = `<svg viewBox="0 0 28 28" width="22" height="22" fill="none"><circle cx="14" cy="14" r="12" fill="rgba(16,82,102,0.55)" stroke="#55e6f5" stroke-width="1.4"/><line x1="14" y1="4.5" x2="14" y2="8" stroke="#75f4ff" stroke-width="1.6" stroke-linecap="round"/><circle cx="14" cy="4.3" r="1.4" fill="#aefaff"/><rect x="7" y="8.5" width="14" height="10.5" rx="3.2" fill="#0e3b4e" stroke="#62ecfa" stroke-width="1.5"/><circle cx="11.2" cy="13.8" r="1.7" fill="#7cf7ff"/><circle cx="16.8" cy="13.8" r="1.7" fill="#7cf7ff"/><path d="M11.3 17h5.4" stroke="#7cf7ff" stroke-width="1.3" stroke-linecap="round"/></svg>`;
+const SVG_CN_STORE_COINS = `<svg viewBox="0 0 22 20" width="18" height="16" fill="currentColor"><ellipse cx="8.5" cy="5.5" rx="5.2" ry="2.2"/><path d="M3.3 8.2v2.4c0 1.2 2.3 2.2 5.2 2.2s5.2-1 5.2-2.2V8.2c-1.1.9-3.1 1.4-5.2 1.4s-4.1-.5-5.2-1.4z"/><path d="M3.3 12.6V15c0 1.2 2.3 2.2 5.2 2.2s5.2-1 5.2-2.2v-2.4c-1.1.9-3.1 1.4-5.2 1.4s-4.1-.5-5.2-1.4z"/><ellipse cx="15.2" cy="11.4" rx="4.2" ry="1.8" opacity="0.9"/><path d="M11 13.7v2c0 1 1.9 1.8 4.2 1.8s4.2-.8 4.2-1.8v-2c-.9.7-2.5 1.1-4.2 1.1s-3.3-.4-4.2-1.1z" opacity="0.9"/></svg>`;
 
 export interface LobbyBgThemeMeta {
   id: LobbyBgThemeId;
@@ -244,6 +279,9 @@ export class HeroSelectUI {
   private lobbyBgTheme: LobbyBgThemeId = 'coven_all';
   private bgPickerOpen = false;
   private activeLobbyVideo: HTMLVideoElement | null = null;
+  private lobbyChatLines: { tag: string; sender?: string; text: string }[] = [
+    { tag: '系统', text: '已加入综合频道' },
+  ];
 
   constructor(
     container: HTMLElement,
@@ -870,24 +908,38 @@ export class HeroSelectUI {
   }
 
   /* ============================================================================
-   * 1. 1:1 OFFICIAL LOL / WILD RIFT CLIENT HOME LOBBY (2021 Coven Animated Video!)
+   * 1. 1:1 OFFICIAL WILD RIFT CN HOME LOBBY + 2021 COVEN ANIMATED VIDEO STAGE
    * ============================================================================ */
   private renderHomeLobby(): void {
     this.releaseLobbyVideo();
     const playerProf = loadPlayerProfile();
     const totalGames = playerProf.history.length;
     const wins = playerProf.history.filter((h) => h.won).length;
-    const winPct = totalGames > 0 ? Math.round((wins / totalGames) * 100) : 62;
+    const playerLevel = 4 + Math.min(95, wins);
+    const blueMotes = 468 + wins * 120;
+    const xpPct = Math.min(100, 34 + (totalGames % 5) * 15);
+    const missionPct = Math.min(100, 42 + Math.min(58, totalGames * 19));
     const isFullRift = this.mapTheme === 'mid';
     const bgTheme = getLobbyBgThemeMeta(this.lobbyBgTheme);
     const isLiveVideo = Boolean(bgTheme.videoPath);
     const classicBgSrc = isFullRift
       ? './assets/ui/client/sr_parties_bg.jpg'
       : './assets/ui/client/aram_parties_bg.jpg';
+    const lastChat = this.lobbyChatLines[this.lobbyChatLines.length - 1] ?? {
+      tag: '系统',
+      text: '已加入综合频道',
+    };
+
+    const quickFriends: { id: HeroId; avatar: string; name: string; status: 'online' | 'ingame' }[] = [
+      { id: 'yasuo', avatar: './assets/ui/champions/yasuo.png', name: '疾风剑豪', status: 'online' },
+      { id: 'ahri', avatar: './assets/ui/champions/ahri.png', name: '九尾妖狐', status: 'online' },
+      { id: 'jinx', avatar: './assets/ui/champions/jinx.png', name: '暴走萝莉', status: 'ingame' },
+      { id: 'lux', avatar: './assets/ui/champions/lux.png', name: '光辉女郎', status: 'ingame' },
+    ];
 
     this.container.innerHTML = `
-      <div class="wr-home-root client-home-1to1 ${isLiveVideo ? 'has-live-video' : ''}">
-        <!-- 官方动态视频主舞台（2021 魔女全系动态循环 + 秒出海报垫底零黑屏） -->
+      <div class="wr-home-root client-home-1to1 wr-cn-lobby ${isLiveVideo ? 'has-live-video' : ''}">
+        <!-- 官方 2021 魔女动态视频全屏背景舞台（海报秒出垫底，零黑屏） -->
         <div class="wr-home-stage">
           <img
             class="wr-home-splash client-home-bg ${isLiveVideo ? 'live-poster' : ''}"
@@ -912,59 +964,84 @@ export class HeroSelectUI {
                 ></video>`
               : `<video class="wr-home-magic-vid" src="./assets/video/lobby_bg_magic.mp4" autoplay loop muted playsinline webkit-playsinline></video>`
           }
-          <div class="wr-home-vignette"></div>
+          <div class="wr-home-vignette wr-cn-vignette"></div>
         </div>
 
-        <!-- 顶部无边框悬浮信息栏（零厚重圆角卡片） -->
-        <header class="wr-home-topbar">
-          <button id="btn-edit-nickname" type="button" class="wr-home-profile" title="点击修改召唤师昵称">
-            <div class="wr-avatar-crest">
-              <img class="wr-avatar-photo" src="./assets/ui/lobby/summoner_icon.jpg" alt="召唤师" />
-              <img class="wr-avatar-ring" src="./assets/ui/client/captain_icon_frame.png" alt="" />
-              <span class="wr-avatar-lvl">${40 + Math.min(59, wins)}</span>
-            </div>
-            <div class="wr-profile-meta">
-              <div class="wr-profile-name-row">
-                <strong>${playerProf.nickname}</strong>
-                <span class="wr-edit-tag">✎</span>
-              </div>
-              <div class="wr-rank-row">
-                <img class="wr-rank-emblem" src="./assets/ui/lobby/emblem_emerald.png" alt="翡翠" />
-                <span>璀璨翡翠 II · 胜率 ${winPct}%</span>
-              </div>
-            </div>
-          </button>
+        <!-- 1:1 顶部导航栏：左上头像等级经验 + 中央晶石点券 + 右上五图标与信号电量 -->
+        <header class="wr-cn-topbar">
+          <div class="wr-cn-topbar-hairline" aria-hidden="true"></div>
 
-          <div class="wr-topbar-right">
-            <div class="wr-currency-strip" title="蓝色精粹">
-              <img class="wr-be-ico" src="./assets/ui/lobby/be_currency.png" alt="精粹" />
-              <span>5,500</span>
-            </div>
-            <span class="wr-top-sep"></span>
-            <div class="wr-quality-tabs" id="init-quality-group" title="画质档位">
-              <button type="button" class="select-pill ${this.quality === 'low' ? 'active' : ''}" data-q="low">低</button>
-              <button type="button" class="select-pill ${this.quality === 'medium' ? 'active' : ''}" data-q="medium">中</button>
-              <button type="button" class="select-pill ${this.quality === 'high' ? 'active' : ''}" data-q="high">高</button>
-            </div>
-            <button
-              id="btn-toggle-bg-picker"
-              type="button"
-              class="wr-bg-theme-btn ${this.bgPickerOpen ? 'active' : ''}"
-              title="切换大厅官方动态背景视频（魔女 2021 全系列）"
-            >
-              ${SVG_VIDEO_THEME}
-              <span class="wr-bg-theme-btn-text">${bgTheme.shortLabel}</span>
+          <div class="wr-cn-profile-cluster">
+            <button id="btn-edit-nickname" type="button" class="wr-cn-avatar-btn" title="点击修改召唤师昵称">
+              <span class="wr-cn-avatar-ring-outer">
+                <span class="wr-cn-avatar-ring-inner">
+                  <img class="wr-cn-avatar-img" src="./assets/ui/lobby/summoner_icon.jpg" alt="召唤师头像" />
+                </span>
+              </span>
+              <span class="wr-cn-lvl-badge">${playerLevel}</span>
             </button>
-            <button id="wr-home-mute" type="button" class="wr-icon-flat-btn" title="开关声音与官方 BGM">
-              ${audioManager.isMuted() ? SVG_SOUND_OFF : SVG_SOUND_ON}
+
+            <div class="wr-cn-profile-right">
+              <div class="wr-cn-profile-top-row">
+                <button id="btn-edit-nickname-text" type="button" class="wr-cn-nick-btn" title="点击修改召唤师昵称">${playerProf.nickname}</button>
+                <div class="wr-cn-xp-bar" title="召唤师经验进度">
+                  <span class="wr-cn-xp-fill" style="width:${xpPct}%"></span>
+                </div>
+              </div>
+              <div class="wr-cn-sub-icons">
+                <button id="btn-open-profile-card" type="button" class="wr-cn-mini-icon-btn ${this.homeDrawer === 'history' ? 'active' : ''}" title="个人档案与历史战绩" aria-label="个人档案">
+                  ${SVG_CN_PROFILE_CARD}
+                </button>
+                <button id="btn-toggle-bg-picker" type="button" class="wr-cn-mini-icon-btn ${this.bgPickerOpen ? 'active' : ''}" title="切换大厅官方动态背景（魔女2021）" aria-label="切换动态背景">
+                  ${SVG_CN_GRID_4}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="wr-cn-currency-center">
+            <div class="wr-cn-currency-item" title="蓝色晶石">
+              ${SVG_CN_BLUE_MOTE}
+              <span>${blueMotes}</span>
+            </div>
+            <div class="wr-cn-currency-item" title="点券">
+              ${SVG_CN_WILD_CORE}
+              <span>0</span>
+              <button id="btn-top-plus" type="button" class="wr-cn-plus-btn" title="商城与装备库" aria-label="前往商城">
+                ${SVG_CN_PLUS}
+              </button>
+            </div>
+          </div>
+
+          <div class="wr-cn-top-right">
+            <button id="btn-open-settings" type="button" class="wr-cn-top-icon ${this.homeDrawer === 'settings' ? 'active' : ''}" title="设置（画质 / 声音 / 模式）" aria-label="设置">
+              ${SVG_CN_GEAR}
             </button>
+            <button id="btn-open-mail" type="button" class="wr-cn-top-icon has-dot ${this.homeDrawer === 'mail' ? 'active' : ''}" title="邮箱与版本通知" aria-label="邮箱">
+              ${SVG_CN_MAIL}
+              <i class="wr-cn-gold-dot"></i>
+            </button>
+            <button id="btn-open-notices" type="button" class="wr-cn-top-icon ${this.homeDrawer === 'events' ? 'active' : ''}" title="活动公告" aria-label="活动公告">
+              ${SVG_CN_CLIPBOARD}
+            </button>
+            <button id="btn-open-chat" type="button" class="wr-cn-top-icon ${this.homeDrawer === 'chat' ? 'active' : ''}" title="综合频道聊天" aria-label="聊天">
+              ${SVG_CN_CHAT}
+            </button>
+            <button id="btn-open-friends" type="button" class="wr-cn-top-icon ${this.homeDrawer === 'friends' ? 'active' : ''}" title="好友联机开黑" aria-label="好友">
+              ${SVG_CN_FRIENDS}
+            </button>
+            <span class="wr-cn-top-divider" aria-hidden="true"></span>
+            <div class="wr-cn-sys-status" title="网络通畅 · 电量充足" aria-hidden="true">
+              ${SVG_CN_WIFI}
+              ${SVG_CN_BATTERY}
+            </div>
           </div>
         </header>
 
         ${
           this.bgPickerOpen
             ? `
-          <aside id="wr-bg-picker-popover" class="wr-bg-picker-popover" aria-label="切换大厅动态背景">
+          <aside id="wr-bg-picker-popover" class="wr-bg-picker-popover wr-cn-bg-popover" aria-label="切换大厅动态背景">
             <div class="wr-bg-picker-head">
               <strong>官方动态背景 · COVEN 2021</strong>
               <button id="btn-close-bg-picker" type="button" class="wr-bg-picker-close" aria-label="关闭">✕</button>
@@ -991,66 +1068,116 @@ export class HeroSelectUI {
             : ''
         }
 
-        <!-- 主视觉标题：动态视频模式下优雅退守左下不遮挡魔女人物面部；经典手绘模式居中展示纹章 -->
-        <section class="wr-home-centerpiece ${isLiveVideo ? 'live-corner' : ''}" aria-label="召唤师峡谷客户端主页">
-          ${
-            isLiveVideo
-              ? ''
-              : `
-            <div class="wr-client-crest-orbit">
-              <img class="wr-orbit-linework" src="./assets/ui/client/ring_splash_dashed.png" alt="" />
-              <img class="wr-orbit-map-emblem" src="${isFullRift ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png'}" alt="峡谷纹章" />
-            </div>`
-          }
-          <div class="wr-client-brand-copy">
-            <div class="wr-arch-title-row">
-              <span class="wr-gold-wing left"></span>
-              <span class="wr-season-kicker">${bgTheme.kicker}</span>
-              <span class="wr-gold-wing right"></span>
-            </div>
-            <h1>${isFullRift ? '召唤师峡谷' : '嚎哭深渊'}</h1>
-            <p class="wr-flow-caption">${isFullRift ? '5V5 经典三路推塔 · 35 位官方全英雄 · 好友跨端开黑' : '极地大乱斗 · 35 位官方全英雄 · 极速团战'}</p>
-          </div>
-        </section>
+        <!-- 1:1 左侧三联活动/奖励/任务卡组 -->
+        <aside class="wr-cn-left-stack" aria-label="活动与任务快捷入口">
+          <button id="btn-left-events" type="button" class="wr-cn-event-card" title="查看进行中的活动">
+            <span class="wr-cn-event-crest">${SVG_CN_EVENT_CHEST}</span>
+            <span class="wr-cn-event-row">
+              <strong class="wr-cn-event-num">8</strong>
+              <span class="wr-cn-event-sep"></span>
+              <span class="wr-cn-event-label">活动进行中</span>
+            </span>
+          </button>
+          <button id="btn-left-rewards" type="button" class="wr-cn-reward-row" title="查看等级奖励">
+            <span class="wr-cn-reward-av">
+              <img src="./assets/ui/champions/ashe.png" alt="艾希" />
+            </span>
+            <span class="wr-cn-reward-txt">
+              <em>奖励</em>
+              <b>等级5</b>
+            </span>
+          </button>
+          <button id="btn-left-missions" type="button" class="wr-cn-mission-row" title="查看每日任务进度">
+            <span class="wr-cn-mission-ico">${SVG_CN_MISSION_JAR}</span>
+            <span class="wr-cn-mission-txt">
+              <b>任务</b>
+              <span class="wr-cn-mission-bar"><i style="width:${missionPct}%"></i></span>
+            </span>
+          </button>
+        </aside>
 
-        <!-- 底部通透贴边功能栏（左：极简金线分隔导航；右：锐利切角模式切换 + PLAY） -->
-        <footer class="wr-home-bottombar">
-          <nav class="wr-home-nav">
-            <button id="btn-open-friends" type="button" class="wr-nav-item friends-cta ${this.homeDrawer === 'friends' ? 'active' : ''}">
-              <img class="wr-nav-img-ico" src="./assets/ui/lobby/map_sr.png" alt="" />
-              <span>好友开黑</span>
+        <!-- 1:1 右侧微社区/首充 + 纵向好友头像快捷栏 -->
+        <aside class="wr-cn-right-stack" aria-label="社区福利与好友快捷列">
+          <div class="wr-cn-promo-row">
+            <button id="btn-right-community" type="button" class="wr-cn-promo-btn" title="微社区与活动">
+              <span class="wr-cn-promo-ico">${SVG_CN_COMMUNITY}</span>
+              <span>微社区</span>
             </button>
-            <span class="wr-nav-divider"></span>
-            <button id="btn-open-champions" type="button" class="wr-nav-item ${this.homeDrawer === 'champions' ? 'active' : ''}">
-              <img class="wr-nav-img-ico" src="./assets/ui/eog/helmet_emblem.png" alt="" />
-              <span>英雄图鉴<em>35</em></span>
+            <button id="btn-right-topup" type="button" class="wr-cn-promo-btn" title="首充与商城">
+              <span class="wr-cn-promo-ico">${SVG_CN_TOPUP}</span>
+              <span>首充</span>
             </button>
-            <span class="wr-nav-divider"></span>
-            <button id="btn-open-armory" type="button" class="wr-nav-item ${this.homeDrawer === 'armory' ? 'active' : ''}">
-              <img class="wr-nav-img-ico" src="./assets/ui/hud/shop_icon.png" alt="" />
-              <span>备战库</span>
+          </div>
+
+          <button id="btn-right-friends-rail" type="button" class="wr-cn-friends-rail" title="点击打开好友联机开黑">
+            <span class="wr-cn-rail-arrow" aria-hidden="true"></span>
+            ${quickFriends
+              .map(
+                (f) => `
+                <span class="wr-cn-rail-av" title="${f.name}">
+                  <img src="${f.avatar}" alt="${f.name}" />
+                  <i class="wr-cn-rail-dot ${f.status}"></i>
+                </span>`,
+              )
+              .join('')}
+          </button>
+        </aside>
+
+        <!-- 1:1 左下角招募图标 + 综合频道聊天条 -->
+        <div class="wr-cn-chat-strip">
+          <button id="btn-chat-recruit" type="button" class="wr-cn-recruit-btn" title="招募好友开黑" aria-label="招募好友">
+            ${SVG_CN_RECRUIT_FLAG}
+          </button>
+          <button id="btn-bottom-chat" type="button" class="wr-cn-chat-bar" title="点击打开综合频道聊天">
+            <span class="wr-cn-chat-tag">${lastChat.tag}</span>
+            <span class="wr-cn-chat-msg">${lastChat.sender ? `${lastChat.sender}: ${lastChat.text}` : lastChat.text}</span>
+          </button>
+        </div>
+
+        <!-- 1:1 右下角快速开始(人机入门)胶囊 + 标志性超大圆环「开始」球 -->
+        <div class="wr-cn-play-cluster">
+          <button id="btn-quick-start-ai" type="button" class="wr-cn-quick-pill" title="一键快速开始人机(入门)对战">
+            <span class="wr-cn-robot-badge">${SVG_CN_ROBOT}</span>
+            <strong>快速开始</strong>
+            <small>人机(入门)</small>
+          </button>
+          <button id="btn-home-play" type="button" class="wr-cn-start-orb" title="进入房间选择模式或组队开始">
+            <span class="wr-cn-start-outer-ring" aria-hidden="true"></span>
+            <span class="wr-cn-start-inner-sphere">
+              <span class="wr-cn-start-sheen" aria-hidden="true"></span>
+              <strong>开始</strong>
+            </span>
+          </button>
+        </div>
+
+        <!-- 1:1 底部 6 项导航栏（顺序严格一致：商城 | 藏品 | 备战 | 排行 | 背包 | 任务） -->
+        <footer class="wr-cn-bottombar">
+          <nav class="wr-cn-bottom-nav" aria-label="大厅底部导航">
+            <button id="btn-open-store" type="button" class="wr-cn-nav-tab ${this.homeDrawer === 'store' ? 'active' : ''}">
+              <span class="wr-cn-store-ico">${SVG_CN_STORE_COINS}</span>
+              <span>商城</span>
             </button>
-            <span class="wr-nav-divider"></span>
-            <button id="btn-open-history" type="button" class="wr-nav-item ${this.homeDrawer === 'history' ? 'active' : ''}">
-              <img class="wr-nav-img-ico" src="./assets/ui/lobby/emblem_emerald.png" alt="" />
-              <span>战绩<em>${totalGames}</em></span>
+            <span class="wr-cn-nav-sep" aria-hidden="true"></span>
+            <button id="btn-open-champions" type="button" class="wr-cn-nav-tab has-dot ${this.homeDrawer === 'champions' ? 'active' : ''}">
+              <span class="wr-cn-tab-text">藏品<i class="wr-cn-gold-dot"></i></span>
+            </button>
+            <span class="wr-cn-nav-sep" aria-hidden="true"></span>
+            <button id="btn-open-armory" type="button" class="wr-cn-nav-tab ${this.homeDrawer === 'armory' ? 'active' : ''}">
+              <span class="wr-cn-tab-text">备战</span>
+            </button>
+            <span class="wr-cn-nav-sep" aria-hidden="true"></span>
+            <button id="btn-open-history" type="button" class="wr-cn-nav-tab ${this.homeDrawer === 'history' ? 'active' : ''}">
+              <span class="wr-cn-tab-text">排行</span>
+            </button>
+            <span class="wr-cn-nav-sep" aria-hidden="true"></span>
+            <button id="btn-open-backpack" type="button" class="wr-cn-nav-tab ${this.homeDrawer === 'backpack' ? 'active' : ''}">
+              <span class="wr-cn-tab-text">背包</span>
+            </button>
+            <span class="wr-cn-nav-sep" aria-hidden="true"></span>
+            <button id="btn-open-missions" type="button" class="wr-cn-nav-tab ${this.homeDrawer === 'missions' ? 'active' : ''}">
+              <span class="wr-cn-tab-text">任务</span>
             </button>
           </nav>
-
-          <div class="wr-home-play-dock">
-            <button id="btn-open-mode" type="button" class="wr-mode-flat-btn" title="切换对战模式">
-              <img src="${isFullRift ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png'}" alt="" />
-              <span class="wr-mode-flat-text">
-                <b>${isFullRift ? '5V5 经典匹配' : '极地大乱斗'}</b>
-                <small>切换模式 ▾</small>
-              </span>
-            </button>
-            <button id="btn-home-play" type="button" class="wr-play-cta">
-              <span class="wr-play-cta-shine"></span>
-              <strong>开始</strong>
-              <small>PLAY</small>
-            </button>
-          </div>
         </footer>
 
         ${this.homeDrawer === 'mode' ? this.buildModeModalHtml() : ''}
@@ -1059,6 +1186,13 @@ export class HeroSelectUI {
         ${this.homeDrawer === 'friends' ? this.buildFriendsDrawerHtml() : ''}
         ${this.homeDrawer === 'history' ? this.buildHistoryDrawerHtml() : ''}
         ${this.homeDrawer === 'nickname' ? this.buildNicknameDrawerHtml() : ''}
+        ${this.homeDrawer === 'settings' ? this.buildSettingsDrawerHtml() : ''}
+        ${this.homeDrawer === 'events' ? this.buildEventsDrawerHtml() : ''}
+        ${this.homeDrawer === 'mail' ? this.buildMailDrawerHtml() : ''}
+        ${this.homeDrawer === 'missions' ? this.buildMissionsDrawerHtml() : ''}
+        ${this.homeDrawer === 'backpack' ? this.buildBackpackDrawerHtml() : ''}
+        ${this.homeDrawer === 'store' ? this.buildStoreDrawerHtml() : ''}
+        ${this.homeDrawer === 'chat' ? this.buildChatDrawerHtml() : ''}
       </div>
     `;
 
@@ -1093,38 +1227,32 @@ export class HeroSelectUI {
     };
     this.container.querySelector('.wr-home-root')?.addEventListener('pointerdown', ensureLobbyBgm, { once: true });
 
-    // Bind Home events
-    this.container.querySelector('#btn-edit-nickname')?.addEventListener('click', () => {
+    const toggleDrawer = (drawer: HomeDrawer) => {
       ensureLobbyBgm();
       audioManager.playSfx('ui_click');
       this.bgPickerOpen = false;
-      this.homeDrawer = this.homeDrawer === 'nickname' ? 'none' : 'nickname';
+      if (drawer === 'friends') this.onlineError = '';
+      this.homeDrawer = this.homeDrawer === drawer ? 'none' : drawer;
       this.render();
-    });
+    };
 
-    this.container.querySelectorAll('#init-quality-group .select-pill').forEach((el) => {
-      el.addEventListener('click', () => {
-        ensureLobbyBgm();
-        this.quality = (el as HTMLElement).dataset.q as QualityLevel;
-        audioManager.playSfx('ui_click');
-        this.render();
-      });
-    });
-
+    // Top-left Profile & Background Theme Picker
+    this.container.querySelector('#btn-edit-nickname')?.addEventListener('click', () => toggleDrawer('nickname'));
+    this.container.querySelector('#btn-edit-nickname-text')?.addEventListener('click', () => toggleDrawer('nickname'));
+    this.container.querySelector('#btn-open-profile-card')?.addEventListener('click', () => toggleDrawer('history'));
     this.container.querySelector('#btn-toggle-bg-picker')?.addEventListener('click', (ev) => {
       ev.stopPropagation();
       ensureLobbyBgm();
       audioManager.playSfx('ui_click');
+      this.homeDrawer = 'none';
       this.bgPickerOpen = !this.bgPickerOpen;
       this.render();
     });
-
     this.container.querySelector('#btn-close-bg-picker')?.addEventListener('click', () => {
       audioManager.playSfx('ui_cancel');
       this.bgPickerOpen = false;
       this.render();
     });
-
     this.container.querySelectorAll<HTMLElement>('.wr-bg-option[data-bg-theme]').forEach((btn) => {
       btn.addEventListener('click', () => {
         ensureLobbyBgm();
@@ -1134,47 +1262,44 @@ export class HeroSelectUI {
       });
     });
 
-    this.container.querySelector('#wr-home-mute')?.addEventListener('click', () => {
-      audioManager.unlock();
-      audioManager.toggleMute();
-      this.render();
-    });
+    // Top-center & Top-right 5 Icons
+    this.container.querySelector('#btn-top-plus')?.addEventListener('click', () => toggleDrawer('store'));
+    this.container.querySelector('#btn-open-settings')?.addEventListener('click', () => toggleDrawer('settings'));
+    this.container.querySelector('#btn-open-mail')?.addEventListener('click', () => toggleDrawer('mail'));
+    this.container.querySelector('#btn-open-notices')?.addEventListener('click', () => toggleDrawer('events'));
+    this.container.querySelector('#btn-open-chat')?.addEventListener('click', () => toggleDrawer('chat'));
+    this.container.querySelector('#btn-open-friends')?.addEventListener('click', () => toggleDrawer('friends'));
 
-    this.container.querySelector('#btn-open-mode')?.addEventListener('click', () => {
+    // Left 3-tier Stack
+    this.container.querySelector('#btn-left-events')?.addEventListener('click', () => toggleDrawer('events'));
+    this.container.querySelector('#btn-left-rewards')?.addEventListener('click', () => toggleDrawer('events'));
+    this.container.querySelector('#btn-left-missions')?.addEventListener('click', () => toggleDrawer('missions'));
+
+    // Right Promo + Friends Quick Rail
+    this.container.querySelector('#btn-right-community')?.addEventListener('click', () => toggleDrawer('events'));
+    this.container.querySelector('#btn-right-topup')?.addEventListener('click', () => toggleDrawer('store'));
+    this.container.querySelector('#btn-right-friends-rail')?.addEventListener('click', () => toggleDrawer('friends'));
+
+    // Bottom-Left Recruit + Chat Strip
+    this.container.querySelector('#btn-chat-recruit')?.addEventListener('click', () => toggleDrawer('friends'));
+    this.container.querySelector('#btn-bottom-chat')?.addEventListener('click', () => toggleDrawer('chat'));
+
+    // Bottom 6 Navigation Tabs
+    this.container.querySelector('#btn-open-store')?.addEventListener('click', () => toggleDrawer('store'));
+    this.container.querySelector('#btn-open-champions')?.addEventListener('click', () => toggleDrawer('champions'));
+    this.container.querySelector('#btn-open-armory')?.addEventListener('click', () => toggleDrawer('armory'));
+    this.container.querySelector('#btn-open-history')?.addEventListener('click', () => toggleDrawer('history'));
+    this.container.querySelector('#btn-open-backpack')?.addEventListener('click', () => toggleDrawer('backpack'));
+    this.container.querySelector('#btn-open-missions')?.addEventListener('click', () => toggleDrawer('missions'));
+
+    // Bottom-Right Quick Start AI & Primary Circular Play Orb
+    this.container.querySelector('#btn-quick-start-ai')?.addEventListener('click', () => {
       ensureLobbyBgm();
-      audioManager.playSfx('ui_click');
       this.bgPickerOpen = false;
-      this.homeDrawer = this.homeDrawer === 'mode' ? 'none' : 'mode';
-      this.render();
-    });
-    this.container.querySelector('#btn-open-friends')?.addEventListener('click', () => {
-      ensureLobbyBgm();
-      audioManager.playSfx('ui_click');
-      this.bgPickerOpen = false;
-      this.onlineError = '';
-      this.homeDrawer = this.homeDrawer === 'friends' ? 'none' : 'friends';
-      this.render();
-    });
-    this.container.querySelector('#btn-open-history')?.addEventListener('click', () => {
-      ensureLobbyBgm();
-      audioManager.playSfx('ui_click');
-      this.bgPickerOpen = false;
-      this.homeDrawer = this.homeDrawer === 'history' ? 'none' : 'history';
-      this.render();
-    });
-    this.container.querySelector('#btn-open-champions')?.addEventListener('click', () => {
-      ensureLobbyBgm();
-      audioManager.playSfx('ui_click');
-      this.bgPickerOpen = false;
-      this.homeDrawer = this.homeDrawer === 'champions' ? 'none' : 'champions';
-      this.render();
-    });
-    this.container.querySelector('#btn-open-armory')?.addEventListener('click', () => {
-      ensureLobbyBgm();
-      audioManager.playSfx('ui_click');
-      this.bgPickerOpen = false;
-      this.homeDrawer = this.homeDrawer === 'armory' ? 'none' : 'armory';
-      this.render();
+      this.homeDrawer = 'none';
+      this.mapTheme = 'mid';
+      this.rebuildRoster();
+      this.startMatchmaking();
     });
 
     this.container.querySelector('#btn-home-play')?.addEventListener('click', () => {
@@ -1187,7 +1312,7 @@ export class HeroSelectUI {
       this.render();
     });
 
-    // Bind active drawer inner events (including live 3D gallery stage if open)
+    // Bind active drawer inner events (including live 3D gallery stage, settings, chat & backpack)
     this.bindHomeDrawerEvents();
   }
 
@@ -1484,6 +1609,72 @@ export class HeroSelectUI {
         this.render();
       }
     });
+
+    // Settings drawer controls (Quality, Sound Mute, Default Mode, Open Coven Video Picker)
+    this.container.querySelectorAll('#init-quality-group .select-pill').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.quality = (el as HTMLElement).dataset.q as QualityLevel;
+        updatePlayerSettings({ preferredQuality: this.quality });
+        audioManager.playSfx('ui_click');
+        this.render();
+      });
+    });
+
+    this.container.querySelector('#wr-home-mute')?.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.toggleMute();
+      this.render();
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-settings-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.mapTheme = btn.dataset.settingsMode as MapTheme;
+        audioManager.playSfx('ui_click');
+        this.rebuildRoster();
+        this.render();
+      });
+    });
+
+    this.container.querySelector('#btn-settings-open-bg')?.addEventListener('click', () => {
+      audioManager.playSfx('ui_click');
+      this.homeDrawer = 'none';
+      this.bgPickerOpen = true;
+      this.render();
+    });
+
+    // Backpack live wallpaper switcher
+    this.container.querySelectorAll<HTMLButtonElement>('[data-backpack-bg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audioManager.playSfx('ui_click');
+        const nextId = btn.dataset.backpackBg as LobbyBgThemeId;
+        this.homeDrawer = 'none';
+        this.setLobbyBgTheme(nextId);
+      });
+    });
+
+    // Quick jump between drawers (e.g. Store -> Champions / Armory / Friends)
+    this.container.querySelectorAll<HTMLButtonElement>('[data-jump-drawer]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audioManager.playSfx('ui_click');
+        this.homeDrawer = btn.dataset.jumpDrawer as HomeDrawer;
+        this.render();
+      });
+    });
+
+    // Lobby global chat send
+    const sendLobbyChat = () => {
+      const inp = this.container.querySelector<HTMLInputElement>('#wr-lobby-chat-input');
+      const raw = (inp?.value ?? '').trim().replace(/[<>]/g, '').slice(0, 48);
+      if (!raw) return;
+      const nick = loadPlayerProfile().nickname;
+      this.lobbyChatLines = [...this.lobbyChatLines.slice(-18), { tag: '综合', sender: nick, text: raw }];
+      audioManager.playSfx('ui_click');
+      this.render();
+    };
+    this.container.querySelector('#btn-lobby-chat-send')?.addEventListener('click', sendLobbyChat);
+    this.container.querySelector<HTMLInputElement>('#wr-lobby-chat-input')?.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') sendLobbyChat();
+    });
   }
 
   private buildNicknameDrawerHtml(): string {
@@ -1580,6 +1771,250 @@ export class HeroSelectUI {
                     })
                     .join('')
             }
+          </div>
+        </div>
+      </div>`;
+  }
+
+  private buildSettingsDrawerHtml(): string {
+    const bgMeta = getLobbyBgThemeMeta(this.lobbyBgTheme);
+    const muted = audioManager.isMuted();
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-mode-modal wr-cn-modal" role="dialog" aria-label="系统设置">
+          <div class="wr-modal-header">
+            <h2>系统设置</h2>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+          </div>
+          <div class="wr-cn-settings-list">
+            <div class="wr-cn-setting-row">
+              <div class="wr-cn-setting-info">
+                <strong>画面质量</strong>
+                <small>切换 3D 峡谷渲染分辨率与特效档位</small>
+              </div>
+              <div class="wr-quality-tabs" id="init-quality-group">
+                <button type="button" class="select-pill ${this.quality === 'low' ? 'active' : ''}" data-q="low">低</button>
+                <button type="button" class="select-pill ${this.quality === 'medium' ? 'active' : ''}" data-q="medium">中</button>
+                <button type="button" class="select-pill ${this.quality === 'high' ? 'active' : ''}" data-q="high">高</button>
+              </div>
+            </div>
+
+            <div class="wr-cn-setting-row">
+              <div class="wr-cn-setting-info">
+                <strong>游戏声音与 BGM</strong>
+                <small>控制大厅音乐、技能音效与英雄语音</small>
+              </div>
+              <button id="wr-home-mute" type="button" class="wr-cn-setting-toggle ${muted ? 'muted' : ''}">
+                ${muted ? SVG_SOUND_OFF : SVG_SOUND_ON}
+                <span>${muted ? '已静音' : '已开启'}</span>
+              </button>
+            </div>
+
+            <div class="wr-cn-setting-row">
+              <div class="wr-cn-setting-info">
+                <strong>默认对战地图</strong>
+                <small>点击「开始」进入房间时的默认模式</small>
+              </div>
+              <div class="wr-quality-tabs">
+                <button type="button" class="select-pill ${this.mapTheme === 'mid' ? 'active' : ''}" data-settings-mode="mid">5V5 峡谷</button>
+                <button type="button" class="select-pill ${this.mapTheme === 'aram' ? 'active' : ''}" data-settings-mode="aram">大乱斗</button>
+              </div>
+            </div>
+
+            <div class="wr-cn-setting-row">
+              <div class="wr-cn-setting-info">
+                <strong>大厅动态视频壁纸</strong>
+                <small>当前：${bgMeta.label}</small>
+              </div>
+              <button id="btn-settings-open-bg" type="button" class="wr-cn-setting-toggle">
+                ${SVG_VIDEO_THEME}
+                <span>切换主题</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  private buildEventsDrawerHtml(): string {
+    const events = [
+      { badge: '热门', title: '2021 魔女降临 · 动态大厅全系免费解锁', desc: '全员 / 阿狸 / 艾希 / 墨菲特 / 伊芙琳 / 蛇女 / 沃里克 7 套官方动态视频随时切换' },
+      { badge: '福利', title: '35 位英雄五路均分全员免费畅玩', desc: '上单 / 中路 / 打野 / 射手 / 辅助各 7 位官方 3D 英雄全部开放试玩' },
+      { badge: '等级', title: '等级 5 专属里程碑 · 寒冰射手艾希', desc: '累计完成对局升级即可领取专属头像框与蓝色晶石奖励' },
+      { badge: '地图', title: '召唤师峡谷 1:1 地形全景开放', desc: '完整三路外/内/高地塔、基地门禁、双河道迅捷蟹与大小龙巢穴' },
+    ];
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-sheet-modal wr-cn-modal" role="dialog" aria-label="活动中心">
+          <div class="wr-modal-header">
+            <h2>活动中心（8 项活动进行中）</h2>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+          </div>
+          <div class="wr-cn-card-list">
+            ${events
+              .map(
+                (ev) => `
+              <div class="wr-cn-list-item">
+                <span class="wr-cn-pill-tag">${ev.badge}</span>
+                <div class="wr-cn-item-body">
+                  <b>${ev.title}</b>
+                  <small>${ev.desc}</small>
+                </div>
+              </div>`,
+              )
+              .join('')}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  private buildMailDrawerHtml(): string {
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-sheet-modal wr-cn-modal" role="dialog" aria-label="峡谷邮箱">
+          <div class="wr-modal-header">
+            <h2>召唤师邮箱</h2>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+          </div>
+          <div class="wr-cn-card-list">
+            <div class="wr-cn-list-item">
+              <span class="wr-cn-pill-tag">系统</span>
+              <div class="wr-cn-item-body">
+                <b>欢迎来到召唤师峡谷手游端 · 新大厅上线</b>
+                <small>保留 2021 魔女全系动态背景视频，全新国服原版大厅按钮与快捷入口已就绪，点击「快速开始」可直接开局人机对战。</small>
+              </div>
+            </div>
+            <div class="wr-cn-list-item">
+              <span class="wr-cn-pill-tag">奖励</span>
+              <div class="wr-cn-item-body">
+                <b>全英雄 35 位已自动发放至藏品</b>
+                <small>所有官方 3D 英雄、国服选人语音及 2021 魔女动态主题均已免解锁开放。</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  private buildMissionsDrawerHtml(): string {
+    const history = loadPlayerProfile().history;
+    const total = history.length;
+    const wins = history.filter((h) => h.won).length;
+    const missions = [
+      { title: '初入峡谷：完成 1 场 5V5 匹配或人机对局', cur: Math.min(1, total), max: 1, reward: '+150 晶石' },
+      { title: '胜利号角：累计获得 3 场对局胜利', cur: Math.min(3, wins), max: 3, reward: '+300 晶石' },
+      { title: '全能英雄：前往「藏品」观摩任意 3D 英雄', cur: 1, max: 1, reward: '已达成' },
+    ];
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-sheet-modal wr-cn-modal" role="dialog" aria-label="每日任务">
+          <div class="wr-modal-header">
+            <h2>任务中心</h2>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+          </div>
+          <div class="wr-cn-card-list">
+            ${missions
+              .map((m) => {
+                const pct = Math.round((m.cur / m.max) * 100);
+                return `
+                  <div class="wr-cn-list-item">
+                    <div class="wr-cn-item-body">
+                      <b>${m.title}</b>
+                      <div class="wr-cn-prog-track"><i style="width:${pct}%"></i></div>
+                    </div>
+                    <span class="wr-cn-reward-chip">${m.cur}/${m.max} · ${m.reward}</span>
+                  </div>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  private buildBackpackDrawerHtml(): string {
+    const classicBgSrc = this.mapTheme === 'mid' ? './assets/ui/client/sr_parties_bg.jpg' : './assets/ui/client/aram_parties_bg.jpg';
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-sheet-modal wr-cn-modal" role="dialog" aria-label="召唤师背包">
+          <div class="wr-modal-header">
+            <h2>召唤师背包 · 已解锁大厅动态背景 (${LOBBY_BG_THEMES.length})</h2>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+          </div>
+          <div class="wr-bg-picker-grid wr-cn-backpack-grid">
+            ${LOBBY_BG_THEMES.map((t) => {
+              const thumb = t.posterPath ?? classicBgSrc;
+              const active = t.id === this.lobbyBgTheme;
+              return `
+                <button type="button" class="wr-bg-option ${active ? 'active' : ''}" data-backpack-bg="${t.id}">
+                  <div class="wr-bg-opt-thumb">
+                    <img src="${thumb}" alt="${t.label}" loading="lazy" />
+                    ${t.videoPath ? '<span class="wr-bg-live-dot">动态</span>' : '<span class="wr-bg-live-dot static">经典</span>'}
+                  </div>
+                  <div class="wr-bg-opt-meta">
+                    <b>${t.label}</b>
+                    <small>${active ? '当前使用中' : '点击一键应用'}</small>
+                  </div>
+                </button>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  private buildStoreDrawerHtml(): string {
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-sheet-modal wr-cn-modal" role="dialog" aria-label="峡谷商城">
+          <div class="wr-modal-header">
+            <h2>峡谷商城 · 全内容免费解锁体验</h2>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+          </div>
+          <div class="wr-cn-store-grid">
+            <div class="wr-cn-store-card">
+              <img src="./assets/ui/champions/ahri.png" alt="35英雄" />
+              <b>35 位全英雄已全部拥有</b>
+              <small>上单 / 中路 / 打野 / 射手 / 辅助五路均分，全部搭载官方 3D 骨骼模型与中文语音</small>
+              <button type="button" class="hex-btn primary" data-jump-drawer="champions">前往藏品查看</button>
+            </div>
+            <div class="wr-cn-store-card">
+              <img src="./assets/ui/champions/yasuo.png" alt="备战装备" />
+              <b>官方完整备战装备库</b>
+              <small>查看全套官方装备属性、合成路径与金币性价比推荐</small>
+              <button type="button" class="hex-btn primary" data-jump-drawer="armory">前往备战库</button>
+            </div>
+            <div class="wr-cn-store-card">
+              <img src="./assets/video/coven/coven_all_poster.jpg" alt="魔女动态壁纸" />
+              <b>2021 魔女动态大厅珍藏包</b>
+              <small>7 套官方动态视频壁纸已解锁，点击立即更换展示英雄</small>
+              <button type="button" class="hex-btn primary" data-jump-drawer="backpack">切换动态背景</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  private buildChatDrawerHtml(): string {
+    return `
+      <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
+        <div class="wr-mode-modal wr-cn-modal" role="dialog" aria-label="综合频道聊天">
+          <div class="wr-modal-header">
+            <h2>综合频道</h2>
+            <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
+          </div>
+          <div class="wr-cn-chat-log">
+            ${this.lobbyChatLines
+              .map(
+                (line) => `
+              <div class="wr-cn-chat-row">
+                <span class="wr-cn-chat-tag">${line.tag}</span>
+                <span>${line.sender ? `<b>${line.sender}:</b> ` : ''}${line.text}</span>
+              </div>`,
+              )
+              .join('')}
+          </div>
+          <div class="wr-nick-row">
+            <input id="wr-lobby-chat-input" type="text" maxlength="48" placeholder="在综合频道发言..." />
+            <button id="btn-lobby-chat-send" type="button" class="hex-btn primary">发送</button>
           </div>
         </div>
       </div>`;

@@ -6,6 +6,49 @@
 
 ---
 
+## [v1.9.1] - 2026-11-28
+**主题：大厅界面 1:1 复刻国服《英雄联盟手游 / Wild Rift》原版按钮与排序（保留 2021 魔女全系动态视频背景，彻底去除多余宣传文案）**
+
+### Architecture & 1:1 Wild Rift CN Home Lobby Refactor
+- **UI 模板与交互重构**（`src/ui/HeroSelectUI.ts`）：
+  - 彻底移除旧版 `.wr-home-centerpiece` 中央/左下宣传文案（`LEAGUE OF LEGENDS · COVEN 2021` / `召唤师峡谷` / `5V5 经典三路推塔...`）及旧版顶栏画质/主题文字胶囊，保持画面中心 100% 通透展示官方 2021 魔女动态循环视频（`#wr-home-bg-video` + 全部 7 套魔女 MP4 + 经典峡谷选项 + `localStorage` 记忆 + 离屏释放 `releaseLobbyVideo()`）。
+  - 新增 19 枚精绘国服手游风格矢量图标常量（`SVG_CN_*`：蓝色晶石棱钻、点券金纹、齿轮、信封、公告板、聊天气泡、双人好友、翡翠 Wi-Fi/电量、金色活动宝箱、翡翠任务瓶、微社区金徽、首充蓝钻、招募小旗、AI 机器人头像、商城金币堆、名片与四宫格 `⊞`），确保 Retina 与移动端横屏零锯齿、零额外 HTTP 请求。
+  - **1:1 复刻全部 6 大区域与按钮排序**：
+    1. **顶栏（`.wr-cn-topbar`）**：左上双金环圆形头像 + 底部棱形等级徽章 + 昵称 + 细长蔚蓝经验条 + 细金横线下两枚小图标（名片 -> 历史战绩，四宫格 `⊞` `#btn-toggle-bg-picker` -> 2021 魔女动态背景选择器）；顶中蓝色晶石 + 点券 + `+`；顶右严格 5 枚顺序图标（`⚙ 设置`、`✉ 邮箱[金点]`、`📋 活动`、`💬 聊天`、`👥 好友`）+ 细竖线 + 绿色 Wi-Fi/电量状态。
+    2. **左侧三联卡组（`.wr-cn-left-stack`）**：突出金色宝箱顶徽的 `8 | 活动进行中` 金框主卡 + 贴附式艾希头像 `奖励 / 等级5` + 贴附式翡翠任务瓶 `任务` 与进度条。
+    3. **右侧快捷栏（`.wr-cn-right-stack`）**：顶部并排 `微社区` 与 `首充`；正下方带 `◀` 指示箭头的纵向半透 4 人好友头像快捷列（复用自托管官方英雄头像 `yasuo/ahri/jinx/lux` + 绿/青在线状态点，点击直达跨端联机开黑）。
+    4. **左下角聊天条（`.wr-cn-chat-strip`）**：招募 `+` 按钮 + 无边框右渐隐 `系统 | 已加入综合频道` 聊天预览条（支持实时发言并同步预览）。
+    5. **右下角核心开战区（`.wr-cn-play-cluster`）**：左侧青蓝光边 `快速开始 人机(入门)` 机器人胶囊（`#btn-quick-start-ai`，点击一键直入匹配队列），无缝嵌套右侧突出底栏之上的超大双金环蓝光圆形 **`开始`** 球（`#btn-home-play`，仅保留纯白「开始」二字，移除旧版 `PLAY` 副标）。
+    6. **底部 6 项导航栏（`.wr-cn-bottombar`）**：左起严格按 **`商城`（带金币图标）| `藏品`（右上金点，直达 35 英雄 3D 图鉴）| `备战`（官方装备库）| `排行`（历史战绩）| `背包`（8 套动态背景快捷切换）| `任务`（实时进度中心）** 均分排布。
+  - 扩展 `HomeDrawer` 状态联合类型并补齐 7 个轻量化功能弹窗（`settings` / `events` / `mail` / `missions` / `backpack` / `store` / `chat`），实现零死按钮：原顶栏「画质 低/中/高 (`#init-quality-group`)」「静音开关 (`#wr-home-mute`)」「默认地图切换」统一收纳至 `⚙ 系统设置` 弹窗。
+- **像素级样式与全端响应式适配**（`src/styles/main.css`）：
+  - 新增 `.wr-cn-lobby` 完整桌面端（`1280×720`）与移动端横屏（`max-width: 900px, max-height: 450px`）样式，全面兼容 `--safe-left / --safe-right / --safe-top / --safe-bottom` 灵动岛与刘海安全区。
+
+### Root-Cause Bug Fixes（实机截图逐帧目视审校闭环）
+1. **动态壁纸选择器弹窗底部遮挡底栏及副标题裁切**：首轮 `1280×720` 截图发现 `#wr-bg-picker-popover`（锚定于左上 `⊞` 下方 `top: 96px`）使用旧版 `max-height: calc(100% - 124px)` 导致底边越入 `.wr-cn-bottombar` 顶沿，且 4 行卡片在 Flex 压缩下导致 `<small>` 副标题底部被截断；修正 `.wr-cn-bg-popover` 为 `max-height: calc(100% - 166px - var(--safe-top) - var(--safe-bottom))` 并精简卡片为单行标题后，全部 8 套主题零滚动、零裁切、与底栏保持清晰安全间距。
+2. **左下聊天条右边界与右侧好友列视觉对齐**：移除 `.wr-cn-chat-bar` 原生 `1px` 四周边框改为无边框线性透明渐隐，并微调 `.wr-cn-promo-row` `padding-right` 使 `首充` 图标精确居中对齐下方 4 人好友列中轴线，与参考图完全一致。
+
+### Verification & Test Screenshots
+- **构建与子路径校验**：`npm run build` 0 报错（`tsc --noEmit && vite build`，耗时 `8.50s`）；`dist/` 零绝对 `/assets/` 路径（`CLEAN_SUBPATH_URLS`）。
+- **自动化 CDP 验收（`verify_v191_wildrift_1to1_lobby.mjs`）**：
+  - 全部断言 **100% PASS**，**0 HTTP 404**，**0 控制台错误**，**0 破图**，**0 越界裁切**，**0 非预期重叠**；
+  - 实测默认 `coven_all` 与切换 `coven_ahri` 视频均 `readyState=4`, `1280×720`, `paused=false`, `advanceSec >= 0.57s`；点击圆形「开始」进入组队房间后 `#wr-home-bg-video` 完整释放（`hasVideoEl=false, paused=true`）；点击「快速开始 人机(入门)」直入匹配队列（`#wr-queue-timer`）；
+  - 严格 DOM 校验通过：`hasCenterpiece=false`、`hasForbiddenIntro=false`、底栏顺序 `["商城","藏品","备战","排行","背包","任务"]`、顶右顺序 `["btn-open-settings","btn-open-mail","btn-open-notices","btn-open-chat","btn-open-friends"]`、`playText="开始"`（`132×132`, `borderRadius: 50%`）。
+
+| 1280×720 1:1 国服手游大厅 + 2021 魔女全员动态视频 | 点击 ⚙ 齿轮打开系统设置（画质 / 音效 / 地图 / 动态壁纸） |
+| :---: | :---: |
+| ![1280x720 1:1 国服大厅与魔女动态视频](./docs/releases/v1.9.1/01_lobby_1to1_coven_1280.jpg) | ![系统设置弹窗](./docs/releases/v1.9.1/02_lobby_settings_modal_1280.jpg) |
+
+| 点击左上 ⊞ 切换「魔女·阿狸」动态背景（零遮挡底栏） | 点击底栏「藏品」打开 35 位官方 3D 英雄图鉴 |
+| :---: | :---: |
+| ![魔女阿狸动态背景与壁纸选择器](./docs/releases/v1.9.1/03_lobby_coven_ahri_picker_1280.jpg) | ![35位官方3D英雄藏品图鉴](./docs/releases/v1.9.1/04_lobby_champions_35_1280.jpg) |
+
+| 手机横屏 667×375（iPhone SE）1:1 紧凑适配无重叠 | 手机横屏 852×393（灵动岛 44px 安全区）1:1 原版排版 |
+| :---: | :---: |
+| ![手机横屏667x375 1:1大厅](./docs/releases/v1.9.1/05_lobby_mobile_667_1to1.jpg) | ![灵动岛852x393 1:1大厅](./docs/releases/v1.9.1/06_lobby_mobile_852_island_1to1.jpg) |
+
+---
+
 ## [v1.9.0] - 2026-11-28
 **主题：召唤师峡谷 & 嚎哭深渊 1:1 官方地图全面重构 — 160×160 官方像素校准 SDF 导航网格、3D 雕刻立面峡谷地形与稀疏河道遮罩水体、30 座官方建筑（补齐 6 座 T3 高地塔）、4 座双向阵营水晶能量门、10 株全套交互野区果实（爆裂果实翻墙/占卜花扫图/蜜糖果实）、28 处潜行草丛、闪现/位移真翻墙、AI SDF 墙面避障寻路、嚎哭深渊治疗遗物与官方 CommunityDragon UX 升级小地图**
 
