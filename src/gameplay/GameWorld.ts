@@ -38,17 +38,21 @@ import { getRecommendedNextItems, ITEM_BY_ID } from '../config/items';
 import {
   LANE_LABELS,
   ROLE_META,
+  RIFT_BASE_GATE_SPOTS,
   RIFT_BRUSH_SPOTS,
   RIFT_FOUNTAINS,
   RIFT_JUNGLE_CAMPS,
-  RIFT_JUNGLE_CLIFFS,
   RIFT_LANE_CLASH_CENTER,
+  RIFT_PLANT_SPOTS,
   clampToRiftArena,
   getMinDistanceToMinionLanes,
   getRiftBrushIndex,
   getRiftHeroSpawn,
   getTeamRoleGuidancePath,
   hitsRiftCliff,
+  resolveRiftBlink,
+  sampleRiftSdf,
+  sampleRiftSdfGradient,
   uvToRiftWorld,
 } from '../config/riftMap';
 import type { TargetPriorityMode } from '../config/playerProfile';
@@ -228,6 +232,7 @@ export class GameWorld implements CombatContext {
   private fountainLaserTick = 0;
   private blueDragons = 0;
   private redDragons = 0;
+  private aramRelicCooldowns: [number, number] = [0, 0];
   private pingRipples: MinimapPingRipple[] = [];
   private pingSeq = 1;
   private activeTeamPing: Record<Team, ActivePingOrder | null> = { blue: null, red: null };
@@ -1269,9 +1274,13 @@ export class GameWorld implements CombatContext {
       this.vfx.spawnRing(fromPos, 0.35, 2.6, 0xfde047, 0.34, './assets/vfx/common/ring.webp');
       this.vfx.spawnBurst(fromPos, 0xfacc15, 14, 5.4, './assets/vfx/common/spark.webp');
 
-      hero.position.x += dirX * blinkDist;
-      hero.position.z += dirZ * blinkDist;
-      this.clampToArena(hero.position, hero.radius);
+      const desiredEnd = new THREE.Vector3(
+        hero.position.x + dirX * blinkDist,
+        0,
+        hero.position.z + dirZ * blinkDist,
+      );
+      const landed = this.resolveBlinkDestination(fromPos, desiredEnd, hero.radius, hero.team);
+      hero.position.copy(landed);
 
       if (this.battlefield) {
         for (const s of this.battlefield.getAllStructures()) {
@@ -1285,7 +1294,7 @@ export class GameWorld implements CombatContext {
             const nz = d > 0.01 ? dz / d : dirZ;
             hero.position.x = s.position.x + nx * minDist;
             hero.position.z = s.position.z + nz * minDist;
-            this.clampToArena(hero.position, hero.radius);
+            this.clampToArena(hero.position, hero.radius, hero.team);
           }
         }
       }
@@ -2011,6 +2020,9 @@ export class GameWorld implements CombatContext {
       this.jungle.update(dt, this.elapsedSec, this);
       this.battlefield.update(dt, this);
       this.updateFountainLasers(dt);
+      if (this.currentTheme === 'aram') {
+        this.updateAramHealthRelics(dt);
+      }
 
       // Broadcast any respawned lane Inhibitors (180s respawn!)
       const respawnedInhibs = this.battlefield.consumeRespawnedInhibitors();
@@ -2389,9 +2401,62 @@ export class GameWorld implements CombatContext {
     return this.battlefield.isStructureInvulnerable(unit);
   }
 
-  public clampToArena(pos: THREE.Vector3, radius = 0.6): { hitWall: boolean } {
+  private updateAramHealthRelics(dt: number): void {
+    const relicSpots: [number, THREE.Vector3][] = [
+      [0, laneToWorld(-10.5, 0)],
+      [1, laneToWorld(10.5, 0)],
+    ];
+    for (const [idx, pos] of relicSpots) {
+      if (this.aramRelicCooldowns[idx] > 0) {
+        this.aramRelicCooldowns[idx] = Math.max(0, this.aramRelicCooldowns[idx] - dt);
+        if (this.aramRelicCooldowns[idx] <= 0) {
+          this.mapHandle?.setAramRelicActive?.(idx, true);
+          if (this.isNearCamera(pos, 32)) {
+            this.vfx.spawnRing(pos, 0.4, 3.2, 0x34d399, 0.55, './assets/vfx/indicators/scuttle_shrine_sigil.webp');
+          }
+        }
+        continue;
+      }
+
+      // Check if any alive wounded hero steps onto the bridge Health Relic altar!
+      let triggerHero: HeroEntity | null = null;
+      for (let i = 0; i < this.heroes.length; i++) {
+        const h = this.heroes[i];
+        if (!h.alive || h.hp >= h.maxHp * 0.96) continue;
+        if (h.position.distanceTo(pos) <= 2.35) {
+          triggerHero = h;
+          break;
+        }
+      }
+      if (!triggerHero) continue;
+
+      this.aramRelicCooldowns[idx] = 40;
+      this.mapHandle?.setAramRelicActive?.(idx, false);
+
+      // Authentic Howling Abyss AoE restoration pulse healing all champions within 5.5u!
+      for (let i = 0; i < this.heroes.length; i++) {
+        const h = this.heroes[i];
+        if (!h.alive || h.position.distanceTo(pos) > 5.5) continue;
+        const healAmt = Math.round(h.maxHp * 0.18 + 65);
+        h.heal(healAmt);
+        if (h.config.stats.resourceType === 'mana') {
+          h.resource = Math.min(h.maxResource, h.resource + h.maxResource * 0.22);
+        }
+        if (this.isNearCamera(h.position, 32)) {
+          this.vfx.spawnPopup(h.position, `+${healAmt} 治疗遗物`, 'heal');
+        }
+      }
+      if (this.isNearCamera(pos, 32)) {
+        this.vfx.spawnRing(pos, 0.6, 5.5, 0x4ade80, 0.6, './assets/vfx/indicators/scuttle_shrine_sigil.webp');
+        this.vfx.spawnBurst(pos, 0x34d399, 18, 6.2, './assets/vfx/common/glow.webp');
+        this.playSfx('summoner_heal', undefined, pos);
+      }
+    }
+  }
+
+  public clampToArena(pos: THREE.Vector3, radius = 0.6, team?: Team): { hitWall: boolean } {
     if (this.currentTheme === 'mid') {
-      return clampToRiftArena(pos, radius);
+      return clampToRiftArena(pos, radius, team);
     }
 
     const lane = worldToLane(pos.x, pos.z);
@@ -2414,10 +2479,24 @@ export class GameWorld implements CombatContext {
     return { hitWall };
   }
 
+  public resolveBlinkDestination(
+    start: THREE.Vector3,
+    desiredEnd: THREE.Vector3,
+    radius = 0.6,
+    team?: Team,
+  ): THREE.Vector3 {
+    if (this.currentTheme === 'mid') {
+      return resolveRiftBlink(start, desiredEnd, radius, team);
+    }
+    const out = desiredEnd.clone();
+    this.clampToArena(out, radius, team);
+    return out;
+  }
+
   /**
-   * Solid hero-vs-structure & jungle-cliff collision with smooth tangent gliding!
-   * Prevents heroes from clipping inside Nexus/Inhibitor/Turret 3D meshes while guaranteeing
-   * holding a straight diagonal out of Blue Fountain glides effortlessly around Blue Nexus.
+   * Solid hero-vs-structure & 1:1 Summoner's Rift SDF wall collision with silky-smooth tangent gliding!
+   * Prevents heroes from clipping inside structures, jungle walls, pit cliffs, or enemy Base Energy Gates,
+   * while gliding smoothly along curved canyon corridors and around Blue/Red Nexus crystals.
    */
   public resolveHeroObstacles(
     pos: THREE.Vector3,
@@ -2425,6 +2504,7 @@ export class GameWorld implements CombatContext {
     moveX: number,
     moveZ: number,
     stepDist: number,
+    team?: Team,
   ): void {
     const pushCircle = (cx: number, cz: number, minDist: number): void => {
       const dx = pos.x - cx;
@@ -2437,14 +2517,13 @@ export class GameWorld implements CombatContext {
       pos.x = cx + nx * minDist;
       pos.z = cz + nz * minDist;
 
-      // Smooth tangential slip when pushing nearly dead-center against a circular structure/cliff
+      // Smooth tangential slip when pushing nearly dead-center against a circular structure
       const moveLen = Math.hypot(moveX, moveZ);
       if (moveLen > 0.1 && stepDist > 0) {
         const mx = moveX / moveLen;
         const mz = moveZ / moveLen;
         const dot = mx * nx + mz * nz;
         if (dot < -0.78) {
-          // Tangent +T = (nz, -nx); sign follows the component of moveDir along +T (default +1 if dead-center)
           const tDot = mx * nz - mz * nx;
           const sign = tDot >= 0 ? 1 : -1;
           const tx = nz * sign;
@@ -2452,7 +2531,6 @@ export class GameWorld implements CombatContext {
           const glide = stepDist * 0.82;
           pos.x += tx * glide;
           pos.z += tz * glide;
-          // Re-project cleanly onto the obstacle boundary
           const rdx = pos.x - cx;
           const rdz = pos.z - cz;
           const rDist = Math.hypot(rdx, rdz);
@@ -2474,9 +2552,25 @@ export class GameWorld implements CombatContext {
     }
 
     if (this.currentTheme === 'mid') {
-      for (let i = 0; i < RIFT_JUNGLE_CLIFFS.length; i++) {
-        const c = RIFT_JUNGLE_CLIFFS[i];
-        pushCircle(c.x, c.z, c.radius + radius);
+      const res = clampToRiftArena(pos, radius, team);
+      const moveLen = Math.hypot(moveX, moveZ);
+      if (res.hitWall && !res.blockedByGate && moveLen > 0.1 && stepDist > 0) {
+        const grad = { x: 0, z: 0 };
+        sampleRiftSdfGradient(pos.x, pos.z, grad);
+        const mx = moveX / moveLen;
+        const mz = moveZ / moveLen;
+        const dot = mx * grad.x + mz * grad.z;
+        if (dot < -0.15) {
+          // Project residual movement onto the SDF wall contour tangent for butter-smooth corridor sliding
+          const tx = mx - grad.x * dot;
+          const tz = mz - grad.z * dot;
+          const tLen = Math.hypot(tx, tz);
+          if (tLen > 0.08) {
+            pos.x += (tx / tLen) * stepDist * 0.45;
+            pos.z += (tz / tLen) * stepDist * 0.45;
+            clampToRiftArena(pos, radius, team);
+          }
+        }
       }
     }
   }
@@ -4163,6 +4257,16 @@ export class GameWorld implements CombatContext {
     this.renderEngine.setCameraPeekTarget(p.x, p.z);
     // Force immediate camera snap & entity visibility refresh at peek point!
     this.renderEngine.followTarget(p, 0.016, true);
+    if (this.battlefield) {
+      for (const t of this.battlefield.turrets) {
+        const near = this.isNearCamera(t.position, 36);
+        t.root.visible = near;
+        t.rangeRing.visible = t.alive && near;
+      }
+      for (const c of this.battlefield.coreStructures) {
+        c.root.visible = this.isNearCamera(c.position, 36);
+      }
+    }
     this.jungle.update(0.016, this.elapsedSec, this);
     this.pushHudSnapshot();
     this.renderEngine.render();
@@ -4341,6 +4445,222 @@ export class GameWorld implements CombatContext {
     };
   }
 
+  public verifyTriggerPing(kind: PingKind, u: number, v: number): void {
+    const p = uvToRiftWorld(u, v);
+    this.pingRipples.push({
+      id: this.pingSeq++,
+      kind,
+      x: p.x,
+      z: p.z,
+      age: 0.12,
+      duration: 5.0,
+    });
+    this.pushHudSnapshot();
+  }
+
+  public verifyTriggerPlant(plantId: string): { triggered: boolean; launchedCount?: number; revealCount?: number } {
+    const pl = this.jungle.plants.find((x) => x.id === plantId);
+    if (!pl || !this.playerHero) return { triggered: false };
+    pl.active = true;
+    pl.respawnTimer = 0;
+    const res = this.jungle.triggerPlant(pl, this.playerHero, this.heroes, this);
+    this.updateFogAndVision();
+    this.pushHudSnapshot();
+    this.renderEngine.render();
+    return res;
+  }
+
+  public verifyAramRelics(): { healed: boolean; hpDelta: number; cooldownAfter: number } {
+    if (this.currentTheme !== 'aram' || !this.playerHero) {
+      return { healed: false, hpDelta: 0, cooldownAfter: 0 };
+    }
+    const p = this.playerHero;
+    const savedPos = p.position.clone();
+    const relicPos = laneToWorld(-10.5, 0);
+    this.aramRelicCooldowns[0] = 0;
+    p.hp = Math.max(100, Math.round(p.maxHp * 0.55));
+    const beforeHp = p.hp;
+    p.position.copy(relicPos);
+    p.root.position.set(relicPos.x, 0, relicPos.z);
+    this.updateAramHealthRelics(0.05);
+    const hpDelta = Math.round(p.hp - beforeHp);
+    const cooldownAfter = this.aramRelicCooldowns[0];
+    p.position.copy(savedPos);
+    p.root.position.set(savedPos.x, 0, savedPos.z);
+    this.pushHudSnapshot();
+    this.renderEngine.render();
+    return { healed: hpDelta > 50 && cooldownAfter >= 39, hpDelta, cooldownAfter };
+  }
+
+  public verifyV190MapOverhaul(): {
+    structureCount: number;
+    turretCount: number;
+    t3Count: number;
+    inhibitorCount: number;
+    nexusCount: number;
+    campCount: number;
+    minCampSdf: number;
+    minNonRiverCampLaneDist: number;
+    brushCount: number;
+    plantCount: number;
+    baseGateCount: number;
+    wallBlocked: boolean;
+    wallClampSdf: number;
+    flashWallHopOk: boolean;
+    flashWallHopDist: number;
+    flashLandSdf: number;
+    blueGateAllowsAlly: boolean;
+    blueGateBlocksEnemy: boolean;
+    blastConeHopOk: boolean;
+    blastConeHopDist: number;
+    scryerRevealAdded: number;
+    t1PlatingPopped: boolean;
+    sim10sAliveHeroes: number;
+    sim10sMinHeroSdf: number;
+    sim10sActiveMinions: number;
+    sim10sHeroesMoved: number;
+  } {
+    if (!this.battlefield || !this.playerHero) {
+      throw new Error('Battlefield or playerHero not initialized');
+    }
+    const structs = this.battlefield.getAllStructures();
+    const t3Count = this.battlefield.turrets.filter((t) => t.tier === 3).length;
+
+    let minCampSdf = Infinity;
+    let minNonRiverCampLaneDist = Infinity;
+    for (const c of RIFT_JUNGLE_CAMPS) {
+      const s = sampleRiftSdf(c.pos.x, c.pos.z);
+      if (s < minCampSdf) minCampSdf = s;
+      if (c.side !== 'river') {
+        const ld = getMinDistanceToMinionLanes(c.pos.x, c.pos.z);
+        if (ld < minNonRiverCampLaneDist) minNonRiverCampLaneDist = ld;
+      }
+    }
+
+    // 1. Solid wall blocking check (Dragon Pit back wall center at u=0.712, v=0.742 is solid cliff!)
+    const wallTest = uvToRiftWorld(0.712, 0.742);
+    const wallClamp = clampToRiftArena(wallTest, 0.65, 'blue');
+    const wallClampSdf = Number(sampleRiftSdf(wallTest.x, wallTest.z).toFixed(2));
+
+    // 2. Over-the-wall Flash check: stand outside Dragon Pit back wall (0.742, 0.778) -> Flash NW into Dragon Pit (0.674, 0.708)
+    const flashStart = uvToRiftWorld(0.742, 0.778);
+    clampToRiftArena(flashStart, 0.65, 'blue');
+    const flashDesired = uvToRiftWorld(0.674, 0.708);
+    const flashLand = this.resolveBlinkDestination(flashStart, flashDesired, 0.65, 'blue');
+    const flashWallHopDist = Number(flashLand.distanceTo(flashStart).toFixed(2));
+    const flashLandSdf = Number(sampleRiftSdf(flashLand.x, flashLand.z).toFixed(2));
+    const flashWallHopOk = flashWallHopDist > 7.5 && flashLandSdf >= 0.45 && flashLand.distanceTo(flashDesired) < 3.5;
+
+    // 3. Base Energy Gate team filter check (Blue Top Base Gate)
+    const blueGate = RIFT_BASE_GATE_SPOTS.find((g) => g.team === 'blue')!;
+    const allyProbe = blueGate.pos.clone();
+    const allyRes = clampToRiftArena(allyProbe, 0.65, 'blue');
+    const enemyProbe = blueGate.pos.clone();
+    const enemyRes = clampToRiftArena(enemyProbe, 0.65, 'red');
+    const blueGateAllowsAlly = !allyRes.blockedByGate;
+    const blueGateBlocksEnemy = Boolean(enemyRes.blockedByGate);
+
+    // 4. Blast Cone over-the-wall launch check (blast_dragon -> launches NW straight OVER Dragon Pit back wall!)
+    const savedPlayerPos = this.playerHero.position.clone();
+    const blastPlant = this.jungle.plants.find((pl) => pl.id === 'blast_dragon')!;
+    blastPlant.active = true;
+    const startBlast = blastPlant.position.clone().add(new THREE.Vector3(-1.1, 0, -1.1));
+    clampToRiftArena(startBlast, this.playerHero.radius, 'blue');
+    this.playerHero.position.copy(startBlast);
+    this.playerHero.root.position.set(startBlast.x, 0, startBlast.z);
+    const blastRes = this.jungle.triggerPlant(blastPlant, this.playerHero, this.heroes, this);
+    const blastConeHopDist = Number(this.playerHero.position.distanceTo(startBlast).toFixed(2));
+    const blastConeHopOk = Boolean(blastRes.triggered && (blastRes.launchedCount ?? 0) >= 1 && blastConeHopDist >= 7.5);
+    // Restore plant active for screenshots
+    blastPlant.active = true;
+    blastPlant.respawnTimer = 0;
+
+    // 5. Scryer's Bloom vision reveal check
+    const revealsBefore = this.tempVisionReveals.length;
+    const scryPlant = this.jungle.plants.find((pl) => pl.kind === 'scryer')!;
+    scryPlant.active = true;
+    this.playerHero.position.copy(scryPlant.position.clone().add(new THREE.Vector3(-1.0, 0, 1.0)));
+    this.jungle.triggerPlant(scryPlant, this.playerHero, this.heroes, this);
+    const scryerRevealAdded = this.tempVisionReveals.length - revealsBefore;
+    scryPlant.active = true;
+    scryPlant.respawnTimer = 0;
+    this.playerHero.position.copy(savedPlayerPos);
+    this.playerHero.root.position.set(savedPlayerPos.x, 0, savedPlayerPos.z);
+
+    // 6. T1 Outer Turret Plating check
+    const redMidT1 = this.battlefield.turrets.find((t) => t.uid === 'red_mid_t1')!;
+    const savedHp = redMidT1.hp;
+    const savedPlates = redMidT1.platesRemaining;
+    const savedGold = this.playerHero.gold;
+    redMidT1.hp = Math.round(redMidT1.maxHp * 0.74);
+    const brokenPlates = this.battlefield.consumeTurretPlates(redMidT1, Math.min(this.elapsedSec, 120));
+    const t1PlatingPopped = brokenPlates >= 1 && redMidT1.platesRemaining === savedPlates - brokenPlates;
+    redMidT1.hp = savedHp;
+    redMidT1.platesRemaining = savedPlates;
+    this.playerHero.gold = savedGold;
+
+    // 7. 10-second live 5v5 AI + Minion simulation verifying smooth pathing & zero wall-clipping!
+    // Step full gameplay simulation 200x @ 0.05s without flooding the GPU command queue with 200 synchronous renders.
+    const initialHeroPos = this.heroes.map((h) => h.position.clone());
+    let sim10sMinHeroSdf = Infinity;
+    const simDt = 0.05;
+    for (let step = 0; step < 200; step++) {
+      this.elapsedSec += simDt;
+      this.rebuildUnitCache();
+      for (let i = 0; i < this.heroes.length; i++) {
+        const h = this.heroes[i];
+        const ai = this.aiControllers.get(h.uid);
+        if (ai) ai.update(simDt, h, this);
+        h.update(simDt, this);
+        if (h.alive) {
+          const s = sampleRiftSdf(h.position.x, h.position.z);
+          if (s < sim10sMinHeroSdf) sim10sMinHeroSdf = s;
+        }
+      }
+      this.jungle.update(simDt, this.elapsedSec, this);
+      this.battlefield.update(simDt, this);
+      this.projectiles.update(simDt, this);
+      this.updatePersistentZonesAndChannels(simDt);
+    }
+    this.updateFogAndVision();
+    this.pushHudSnapshot();
+    this.renderEngine.render();
+
+    let sim10sHeroesMoved = 0;
+    for (let i = 0; i < this.heroes.length; i++) {
+      if (this.heroes[i].position.distanceTo(initialHeroPos[i]) > 4.0) sim10sHeroesMoved++;
+    }
+
+    return {
+      structureCount: structs.length,
+      turretCount: this.battlefield.turrets.length,
+      t3Count,
+      inhibitorCount: this.battlefield.coreStructures.filter((c) => c.kind === 'inhibitor').length,
+      nexusCount: this.battlefield.coreStructures.filter((c) => c.kind === 'nexus').length,
+      campCount: RIFT_JUNGLE_CAMPS.length,
+      minCampSdf: Number(minCampSdf.toFixed(2)),
+      minNonRiverCampLaneDist: Number(minNonRiverCampLaneDist.toFixed(2)),
+      brushCount: RIFT_BRUSH_SPOTS.length,
+      plantCount: RIFT_PLANT_SPOTS.length,
+      baseGateCount: RIFT_BASE_GATE_SPOTS.length,
+      wallBlocked: wallClamp.hitWall,
+      wallClampSdf,
+      flashWallHopOk,
+      flashWallHopDist,
+      flashLandSdf,
+      blueGateAllowsAlly,
+      blueGateBlocksEnemy,
+      blastConeHopOk,
+      blastConeHopDist,
+      scryerRevealAdded,
+      t1PlatingPopped,
+      sim10sAliveHeroes: this.heroes.filter((h) => h.alive).length,
+      sim10sMinHeroSdf: Number(sim10sMinHeroSdf.toFixed(2)),
+      sim10sActiveMinions: this.battlefield.minions.length,
+      sim10sHeroesMoved,
+    };
+  }
+
   public pushHudSnapshot(): void {
     if (!this.playerHero) return;
     this.callbacks.onHudUpdate(this.buildHudSnapshot());
@@ -4348,6 +4668,7 @@ export class GameWorld implements CombatContext {
 
   public cleanupMatch(): void {
     this.running = false;
+    this.aramRelicCooldowns = [0, 0];
     this.activeAimSlot = null;
     this.activeAimState = null;
     this.activeSummonerSlot = null;

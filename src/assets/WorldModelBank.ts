@@ -242,6 +242,11 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/shopkeeper_blue.glb'),
         loadWorldGlb('./assets/world/shopkeeper_red.glb'),
         loadWorldGlb('./assets/world/plant_honeyfruit.glb'),
+        loadWorldGlb('./assets/world/plant_blastcone.glb'),
+        loadWorldGlb('./assets/world/plant_scryer.glb'),
+        loadWorldGlb('./assets/world/banner_order.glb'),
+        loadWorldGlb('./assets/world/banner_chaos.glb'),
+        loadWorldGlb('./assets/world/sru_herald.glb'),
         loadWorldGlb('./assets/world/sightward.glb'),
       );
     }
@@ -695,14 +700,22 @@ class WorldModelBankImpl {
   /** Official Riot 3D River Honeyfruit Plant (plant_honeyfruit.glb) with subtle healing aura ring */
   public createHoneyfruitVisual(): THREE.Group | null {
     const tpl = glbTemplateCache.get('./assets/world/plant_honeyfruit.glb');
-    if (!tpl) return null;
     const root = new THREE.Group();
-    const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
-    root.add(group);
+    if (tpl) {
+      const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
+      root.add(group);
+    } else {
+      const pod = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.58, 0),
+        new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x15803d, emissiveIntensity: 0.45 }),
+      );
+      pod.position.y = 0.65;
+      root.add(pod);
+    }
     const fruitTex = vfxTextureBank.get('./assets/vfx/indicators/scuttle_shrine_sigil.webp')
       ?? vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
     const ring = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.1, 2.1),
+      new THREE.PlaneGeometry(2.2, 2.2),
       new THREE.MeshBasicMaterial({
         color: 0x4ade80,
         map: fruitTex ?? undefined,
@@ -717,6 +730,111 @@ class WorldModelBankImpl {
     ring.position.y = 0.05;
     root.add(ring);
     return root;
+  }
+
+  /** Official Riot 3D Blast Cone Plant (plant_blastcone.glb) with official fiery blastcone_indicator.webp ring */
+  public createBlastConeVisual(): THREE.Group {
+    const tpl = glbTemplateCache.get('./assets/world/plant_blastcone.glb');
+    const root = new THREE.Group();
+    if (tpl) {
+      const { group } = instantiateTemplate(tpl, {
+        castShadow: false,
+        receiveShadow: true,
+        emissiveHex: 0xf97316,
+        emissiveIntensity: 0.22,
+      });
+      root.add(group);
+    } else {
+      const cone = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.62, 0),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.6 }),
+      );
+      cone.position.y = 0.68;
+      root.add(cone);
+    }
+    const blastTex = vfxTextureBank.get('./assets/vfx/indicators/blastcone_indicator.webp')
+      ?? vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
+    const ring = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 3.4),
+      new THREE.MeshBasicMaterial({
+        color: 0xfb923c,
+        map: blastTex ?? undefined,
+        transparent: true,
+        opacity: 0.66,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.06;
+    root.add(ring);
+    return root;
+  }
+
+  /** Official Riot 3D Scryer's Bloom Plant (plant_scryer.glb) with luminous cyan vision reveal ring */
+  public createScryerBloomVisual(): THREE.Group {
+    const tpl = glbTemplateCache.get('./assets/world/plant_scryer.glb');
+    const root = new THREE.Group();
+    if (tpl) {
+      const { group } = instantiateTemplate(tpl, {
+        castShadow: false,
+        receiveShadow: true,
+        emissiveHex: 0x38bdf8,
+        emissiveIntensity: 0.28,
+      });
+      root.add(group);
+    } else {
+      const bloom = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.58, 0),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.65 }),
+      );
+      bloom.position.y = 0.72;
+      root.add(bloom);
+    }
+    const scryTex = vfxTextureBank.get('./assets/vfx/indicators/scuttle_shrine_sigil.webp')
+      ?? vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
+    const ring = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 2.6),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        map: scryTex ?? undefined,
+        transparent: true,
+        opacity: 0.68,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.06;
+    root.add(ring);
+    return root;
+  }
+
+  public createJunglePlantVisual(kind: 'honeyfruit' | 'blastcone' | 'scryer'): THREE.Group {
+    if (kind === 'blastcone') return this.createBlastConeVisual();
+    if (kind === 'scryer') return this.createScryerBloomVisual();
+    return this.createHoneyfruitVisual()!;
+  }
+
+  /** Official Riot 3D Summoner's Rift Base Order/Chaos Victory Banner (banner_order.glb / banner_chaos.glb) */
+  public createBaseBannerVisual(team: Team): THREE.Group | null {
+    const path = team === 'blue' ? './assets/world/banner_order.glb' : './assets/world/banner_chaos.glb';
+    const tpl = glbTemplateCache.get(path);
+    if (!tpl) return null;
+    const { group, clonedMaterials } = instantiateTemplate(tpl, {
+      cloneMaterial: true,
+      castShadow: false,
+      receiveShadow: true,
+      emissiveHex: team === 'blue' ? 0x1e40af : 0x991b1b,
+      emissiveIntensity: 0.28,
+    });
+    for (const mat of clonedMaterials) {
+      mat.color.setHex(team === 'blue' ? 0x93c5fd : 0xf43f5e);
+    }
+    group.scale.setScalar(0.72);
+    return group;
   }
 
   /** Official Riot 3D Jungle Monster (Buffs, Gromp, Wolf, Raptor, Krug, Crab, Dragon, Baron Nashor) */

@@ -7,11 +7,13 @@ import {
   WARD_VISION_RADIUS,
 } from '../config/constants';
 import {
-  RIFT_HONEYFRUIT_SPOTS,
   RIFT_JUNGLE_CAMPS,
+  RIFT_PLANT_SPOTS,
   clampToRiftArena,
   isPointOnMinionLane,
+  resolveRiftBlink,
   type RiftJungleCampSpec,
+  type RiftPlantKind,
 } from '../config/riftMap';
 import { worldModelBank } from '../assets/WorldModelBank';
 import { vfxTextureBank } from '../assets/VfxTextureBank';
@@ -38,8 +40,9 @@ export interface PlacedWardEntity {
   mesh: THREE.Group;
 }
 
-export interface HoneyfruitPlant {
+export interface InteractiveJunglePlant {
   id: string;
+  kind: RiftPlantKind;
   position: THREE.Vector3;
   active: boolean;
   respawnTimer: number;
@@ -447,14 +450,15 @@ export class JungleMonsterEntity implements CombatUnit {
 
 /**
  * Manages all 16 official 3D Summoner's Rift Jungle Camps, River Speed/Vision Shrines,
- * River Honeyfruit plants, and Placed Stealth Wards (sightward.glb). Disabled cleanly in ARAM mode.
+ * all 10 Interactive Jungle Plants (Honeyfruit, Blast Cone, Scryer's Bloom),
+ * and Placed Stealth Wards (sightward.glb). Disabled cleanly in ARAM mode.
  */
 export class JungleManager {
   private readonly scene: THREE.Scene;
   public readonly monsters: JungleMonsterEntity[] = [];
   public readonly shrines: ScuttleShrine[] = [];
   public readonly wards: PlacedWardEntity[] = [];
-  public readonly honeyfruits: HoneyfruitPlant[] = [];
+  public readonly plants: InteractiveJunglePlant[] = [];
   private active = false;
   private wardSeq = 1;
   private announcedCrabWave = false;
@@ -475,19 +479,19 @@ export class JungleManager {
       const holo = m.getHologramObject();
       if (holo) this.scene.add(holo);
     }
-    for (let i = 0; i < RIFT_HONEYFRUIT_SPOTS.length; i++) {
-      const spot = RIFT_HONEYFRUIT_SPOTS[i];
-      const mesh = worldModelBank.createHoneyfruitVisual();
-      if (!mesh) continue;
+    for (let i = 0; i < RIFT_PLANT_SPOTS.length; i++) {
+      const spot = RIFT_PLANT_SPOTS[i];
+      const mesh = worldModelBank.createJunglePlantVisual(spot.kind);
       mesh.position.copy(spot.pos);
       this.scene.add(mesh);
-      this.honeyfruits.push({
+      this.plants.push({
         id: spot.id,
+        kind: spot.kind,
         position: spot.pos.clone(),
         active: true,
         respawnTimer: 0,
         mesh,
-        phase: i * 1.7,
+        phase: i * 1.45,
       });
     }
   }
@@ -559,6 +563,130 @@ export class JungleManager {
     disposeObject3D(w.mesh);
   }
 
+  /**
+   * Triggers any interactive Summoner's Rift Jungle Plant:
+   * - Honeyfruit: restores 24% Max HP + 20% resource
+   * - Blast Cone: fiery knockback launching nearby heroes 9.5u cleanly OVER adjacent pit/jungle walls via resolveRiftBlink!
+   * - Scryer's Bloom: sweeping 24u cyan vision wave punching live Fog of War holes for 8s and exposing enemies!
+   */
+  public triggerPlant(
+    pl: InteractiveJunglePlant,
+    actor: CombatUnit,
+    allHeroes: CombatUnit[],
+    ctx: CombatContext,
+  ): { triggered: boolean; launchedCount?: number; revealCount?: number } {
+    if (!pl.active) return { triggered: false };
+    const nearCam = ctx.isNearCamera(pl.position, 36);
+
+    if (pl.kind === 'honeyfruit') {
+      const healAmt = Math.round(actor.maxHp * 0.24);
+      actor.heal(healAmt);
+      pl.active = false;
+      pl.respawnTimer = 55;
+      pl.mesh.visible = false;
+      if (nearCam) {
+        ctx.vfx.spawnBurst(pl.position, 0x4ade80, 14, 4.8, './assets/vfx/common/glow.webp');
+        ctx.vfx.spawnPopup(actor.position, `+${healAmt} 蜜糖果实`, 'heal');
+        ctx.playSfx('summoner_heal', undefined, pl.position);
+      }
+      return { triggered: true };
+    }
+
+    if (pl.kind === 'blastcone') {
+      pl.active = false;
+      pl.respawnTimer = 65;
+      pl.mesh.visible = false;
+      let launchedCount = 0;
+
+      for (let k = 0; k < allHeroes.length; k++) {
+        const h = allHeroes[k];
+        if (!h.alive || h.isUntargetable()) continue;
+        const dx = h.position.x - pl.position.x;
+        const dz = h.position.z - pl.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 4.6) continue;
+
+        // Launch outward away from Blast Cone center (or along hero facing if dead-center) cleanly OVER walls!
+        let dirX = dist > 0.15 ? dx / dist : Math.sin(h.facingYaw);
+        let dirZ = dist > 0.15 ? dz / dist : Math.cos(h.facingYaw);
+        const norm = Math.hypot(dirX, dirZ) || 1;
+        dirX /= norm;
+        dirZ /= norm;
+
+        const desiredEnd = new THREE.Vector3(
+          h.position.x + dirX * 11.2,
+          0,
+          h.position.z + dirZ * 11.2,
+        );
+        const landed = resolveRiftBlink(h.position, desiredEnd, h.radius, h.team);
+        h.position.copy(landed);
+        h.getRootObject().position.set(landed.x, 0, landed.z);
+        h.addStatus({ id: 'blastcone_hop', type: 'knockup', duration: 0.42, value: 1 });
+        launchedCount++;
+
+        if (nearCam) {
+          ctx.vfx.spawnRing(landed, 0.35, 2.5, 0xfb923c, 0.42, './assets/vfx/indicators/blastcone_indicator.webp');
+          ctx.vfx.spawnPopup(landed, '爆裂果实弹跳!', 'gold');
+        }
+      }
+
+      if (nearCam) {
+        ctx.vfx.spawnRing(pl.position, 0.5, 5.4, 0xf97316, 0.48, './assets/vfx/indicators/blastcone_indicator.webp');
+        ctx.vfx.spawnBurst(pl.position, 0xfb923c, 22, 8.2, './assets/vfx/common/spark.webp');
+        ctx.playSfx('skill_impact', undefined, pl.position);
+      }
+      return { triggered: true, launchedCount };
+    }
+
+    // Scryer's Bloom (占卜花朵): sweeping 24u cyan vision cone away from actor toward river / enemy jungle
+    pl.active = false;
+    pl.respawnTimer = 75;
+    pl.mesh.visible = false;
+
+    let dx = pl.position.x - actor.position.x;
+    let dz = pl.position.z - actor.position.z;
+    let len = Math.hypot(dx, dz);
+    if (len < 0.15) {
+      // Point toward map center (river) if triggered dead-center
+      dx = -pl.position.x;
+      dz = -pl.position.z;
+      len = Math.hypot(dx, dz) || 1;
+    }
+    const dirX = dx / len;
+    const dirZ = dz / len;
+
+    // 4 overlapping Fog-of-War punch-out circles sweeping 24 world units ahead for 8.0 seconds!
+    const revealSteps = [6, 12, 18, 24];
+    for (const d of revealSteps) {
+      const rp = new THREE.Vector3(pl.position.x + dirX * d, 0, pl.position.z + dirZ * d);
+      ctx.revealVisionArea(actor.team, rp, 10.5, 8.0);
+      if (nearCam) {
+        ctx.vfx.spawnRing(rp, 0.6, 5.2, 0x38bdf8, 0.72, './assets/vfx/indicators/scuttle_shrine_sigil.webp');
+      }
+    }
+
+    // Highlight any enemy heroes caught inside the Scryer's Bloom cone
+    for (const enemy of ctx.getTeamHeroes(actor.team === 'blue' ? 'red' : 'blue')) {
+      if (!enemy.alive) continue;
+      const ex = enemy.position.x - pl.position.x;
+      const ez = enemy.position.z - pl.position.z;
+      const ed = Math.hypot(ex, ez);
+      if (ed <= 26 && (ex * dirX + ez * dirZ) / Math.max(0.1, ed) > 0.35) {
+        ctx.revealVisionArea(actor.team, enemy.position, 6.0, 5.0);
+        if (ctx.isNearCamera(enemy.position, 36)) {
+          ctx.vfx.spawnPopup(enemy.position, '占卜花显形!', 'status');
+        }
+      }
+    }
+
+    if (nearCam) {
+      ctx.vfx.spawnBurst(pl.position, 0x38bdf8, 20, 7.2, './assets/vfx/common/glow.webp');
+      ctx.vfx.spawnPopup(actor.position, '占卜花朵 · 照亮视野', 'status');
+      ctx.playSfx('ping_alert', undefined, pl.position);
+    }
+    return { triggered: true, revealCount: revealSteps.length };
+  }
+
   public update(dt: number, elapsedSec: number, ctx: CombatContext): void {
     if (!this.active) return;
 
@@ -583,42 +711,47 @@ export class JungleManager {
       }
     }
 
-    // Update interactive River Honeyfruit (蜜糖果实) plants
+    // Update all 10 official interactive Jungle Plants (Honeyfruit / Blast Cone / Scryer's Bloom)
     const allHeroes = [...ctx.getTeamHeroes('blue'), ...ctx.getTeamHeroes('red')];
-    for (let i = 0; i < this.honeyfruits.length; i++) {
-      const hf = this.honeyfruits[i];
-      if (!hf.active) {
-        hf.respawnTimer -= dt;
-        hf.mesh.visible = false;
-        if (hf.respawnTimer <= 0) {
-          hf.active = true;
-          hf.respawnTimer = 0;
+    for (let i = 0; i < this.plants.length; i++) {
+      const pl = this.plants[i];
+      if (!pl.active) {
+        pl.respawnTimer -= dt;
+        pl.mesh.visible = false;
+        if (pl.respawnTimer <= 0) {
+          pl.active = true;
+          pl.respawnTimer = 0;
         }
         continue;
       }
-      hf.phase += dt * 2.4;
-      const nearCam = ctx.isNearCamera(hf.position, 32);
-      hf.mesh.visible = nearCam;
+      pl.phase += dt * 2.4;
+      const nearCam = ctx.isNearCamera(pl.position, 34);
+      pl.mesh.visible = nearCam;
       if (nearCam) {
-        hf.mesh.position.y = Math.sin(hf.phase) * 0.06;
-        hf.mesh.rotation.y += dt * 0.45;
+        pl.mesh.position.y = Math.sin(pl.phase) * 0.06;
+        pl.mesh.rotation.y += dt * (pl.kind === 'scryer' ? 0.65 : 0.42);
       }
-      // Hero walks close to harvest instant HP & Mana recovery!
+
+      // Auto-interact when an alive hero steps right onto the plant (Honeyfruit requires <96% HP;
+      // Blast Cone & Scryer's Bloom trigger only on intentional close step <= 1.75u by human/local hero
+      // so AI roaming doesn't accidentally waste every Blast Cone!)
+      const localPlayer = ctx.getLocalPlayerHero();
       for (let k = 0; k < allHeroes.length; k++) {
         const h = allHeroes[k];
-        if (!h.alive || h.hp >= h.maxHp * 0.96) continue;
-        if (h.position.distanceTo(hf.position) <= 2.1) {
-          const healAmt = Math.round(h.maxHp * 0.24);
-          h.heal(healAmt);
-          hf.active = false;
-          hf.respawnTimer = 55;
-          hf.mesh.visible = false;
-          if (nearCam) {
-            ctx.vfx.spawnBurst(hf.position, 0x4ade80, 12, 4.6, './assets/vfx/common/glow.webp');
-            ctx.vfx.spawnPopup(h.position, `+${healAmt} 蜜糖果实`, 'heal');
-            ctx.playSfx('summoner_heal', undefined, hf.position);
+        if (!h.alive) continue;
+        if (pl.kind === 'honeyfruit') {
+          if (h.hp >= h.maxHp * 0.96) continue;
+          if (h.position.distanceTo(pl.position) <= 2.15) {
+            this.triggerPlant(pl, h, allHeroes, ctx);
+            break;
           }
-          break;
+        } else {
+          // Blast Cone & Scryer's Bloom: trigger when player hero steps directly onto plant (<= 1.75u)
+          if (localPlayer && h.uid !== localPlayer.uid) continue;
+          if (h.position.distanceTo(pl.position) <= 1.75) {
+            this.triggerPlant(pl, h, allHeroes, ctx);
+            break;
+          }
         }
       }
     }
@@ -704,6 +837,17 @@ export class JungleManager {
         });
       }
     }
+    for (let i = 0; i < this.plants.length; i++) {
+      const pl = this.plants[i];
+      if (!pl.active) continue;
+      out.push({
+        x: pl.position.x,
+        z: pl.position.z,
+        team: 'blue',
+        kind: 'plant',
+        plantKind: pl.kind,
+      });
+    }
     for (let i = 0; i < this.wards.length; i++) {
       const w = this.wards[i];
       if (w.team !== 'blue') continue;
@@ -724,11 +868,11 @@ export class JungleManager {
       m.dispose();
     }
     this.monsters.length = 0;
-    for (const hf of this.honeyfruits) {
-      this.scene.remove(hf.mesh);
-      disposeObject3D(hf.mesh);
+    for (const pl of this.plants) {
+      this.scene.remove(pl.mesh);
+      disposeObject3D(pl.mesh);
     }
-    this.honeyfruits.length = 0;
+    this.plants.length = 0;
     for (const s of this.shrines) {
       this.scene.remove(s.mesh);
       disposeObject3D(s.mesh);

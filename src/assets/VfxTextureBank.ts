@@ -27,6 +27,7 @@ const COMMON_VFX_PATHS = [
   './assets/vfx/indicators/baron_pit_sigil.webp',
   './assets/vfx/indicators/baron_spawn_wave.webp',
   './assets/vfx/indicators/scuttle_shrine_sigil.webp',
+  './assets/vfx/indicators/blastcone_indicator.webp',
 ];
 
 const HERO_VFX_PATHS: Partial<Record<HeroId, string[]>> = {

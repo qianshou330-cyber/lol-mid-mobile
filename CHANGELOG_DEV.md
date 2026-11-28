@@ -6,6 +6,70 @@
 
 ---
 
+## [v1.9.0] - 2026-11-28
+**主题：召唤师峡谷 & 嚎哭深渊 1:1 官方地图全面重构 — 160×160 官方像素校准 SDF 导航网格、3D 雕刻立面峡谷地形与稀疏河道遮罩水体、30 座官方建筑（补齐 6 座 T3 高地塔）、4 座双向阵营水晶能量门、10 株全套交互野区果实（爆裂果实翻墙/占卜花扫图/蜜糖果实）、28 处潜行草丛、闪现/位移真翻墙、AI SDF 墙面避障寻路、嚎哭深渊治疗遗物与官方 CommunityDragon UX 升级小地图**
+
+### Architecture & 1:1 Official Map Asset / NavGrid Pipeline
+- **新增 1:1 地图资源修复、官方 3D 道具转码与导航网格编译器** `scripts/sync-v190-1to1-map-overhaul.py`（`package.json` 注册 `npm run sync-v190-map`）：
+  - **底图瑕疵像素级修复**：修补 `public/assets/world/map/sr_full_rift.webp`（`2560×2560`）中原始 Riot 地块拼接残留的男爵坑紫红色缺口与抗锯齿紫晕（`20,430 px`）、小龙坑东南壁白色缺口（`1,335 px`）及四角裁切边缘接缝（`6 px`）；
+  - **官方小地图与 3D 地形统一仿射锁定**：采用精确校准参数（`MM_SCALE = 1.022`, `MM_DU = -0.010`, `MM_DV = 0.002`）从 CommunityDragon 官方 `assets/maps/info/map11/2dlevelminimap_base_baron1.png` 同步生成 1:1 对齐的 `public/assets/world/map/sr_minimap.webp`、`public/assets/world/map/aram_minimap.webp`，并编译输出 `160×160` 精确欧氏有符号距离场（Exact 2D Felzenszwalb-Huttenlocher EDT）+ 阵营门/河道/高地标志位压缩表 `src/config/riftNavData.ts`（`flags = 2.36 KB b64`, `sdf = 9.45 KB b64`）；
+  - **官方 CommunityDragon 3D 地图道具 `.skn -> .glb` 转码**：新增 `plant_blastcone.glb`（84.7 KB）、`plant_scryer.glb`（68.8 KB）、`banner_order.glb`（138.3 KB）、`banner_chaos.glb`（125.3 KB）与 `sru_herald.glb`（485.1 KB）；
+  - **官方 CommunityDragon `assets/ux/minimap/` 全套图标同步**：同步 `tower_v2.png`、`inhibitor_v2.png`、`nexus_v2.png`、`shop.png`、`jungle_plant.png`、`herald.png`、`ward_green.png`、全部 4 种信号图标 `ping_attack/retreat/omw/assist.png` 及爆裂果实地面预警环 `vfx/indicators/blastcone_indicator.webp`；
+  - 重建 `public/assets/local-manifest.json`（自托管官方资产增至 **995 项**，version `1.9.0`）；升级 `public/sw.js` 缓存至 `rift-moba-assets-v9`。
+
+### Core Gameplay, 3D Terrain & Navigation Systems
+1. **1:1 SDF 导航物理、双向基地能量门与真翻墙引擎**（`src/config/riftNavGrid.ts` / `src/config/riftMap.ts` / `src/gameplay/CombatContext.ts` / `src/gameplay/HeroEntity.ts` / `src/gameplay/GameWorld.ts` / `src/gameplay/RiftAI.ts`）：
+   - 解码 `pako.inflate()` 压缩的 `160×160` 双线性插值 SDF 与标志位，彻底替换旧版 12 圆形假悬崖（`RIFT_JUNGLE_CLIFFS`），实现全峡谷所有野区岩壁、大小龙坑、边路凹室石柱、红蓝基地弧形城墙的 1:1 实心阻挡与法向切线丝滑贴墙滑行（`clampToRiftNavGrid` / `resolveHeroObstacles`）；
+   - **双向阵营基地能量门（4 座）**：`NAV_FLAG_GATE_BLUE / NAV_FLAG_GATE_RED` 实现友方畅通穿越、敌方精准拦截推回；
+   - **英雄联盟原版翻墙机制（`resolveRiftBlink`）**：接入闪现（`F`）、全部英雄位移技能（`HeroEntity.dashState`）及爆裂果实弹射，严格遵循「过墙中线即弹出至对岸」规则，实测可干净翻越大龙坑、小龙坑、基地城墙与所有野区岩壁；
+   - **AI 1:1 墙面避障转向（`steerDirectionAroundRiftWalls`）**：接入 `RiftAIController`，10 秒 5v5 全图推演实测全部 10 名英雄无卡墙、无穿模（`sim10sMinHeroSdf = 1.19`）。
+2. **单 DrawCall 3D 雕刻峡谷地形 + 稀疏河道水体 + 完整地标**（`src/assets/BattlefieldMapBuilder.ts` / `src/assets/WorldModelBank.ts`）：
+   - `createSculptedRiftTerrainGeometry()`（`96×96` 精细网格，1 DrawCall）将 `sr_full_rift.webp` 1:1 映射到所有真实隆起的 3D 悬崖、龙坑岩壁与基地高墙，并烘焙顶点色环境光遮蔽（AO）与阵营/龙坑微调色，同时保持所有可行走地面严格 `y = 0` 贴合不浮空；
+   - `createMaskedRiverGeometry()` + `createRiverMaskDataTexture()` 仅在 `NAV_FLAG_RIVER` 区块生成稀疏河道三角面（削减 >90% 透明片元过绘），配合 3 遍高斯羽化遮罩、干燥大小龙坑内底及细腻斜向流水波纹，彻底消除旧版矩形水面溢出中路与基地的问题；
+   - 沿真实 SDF 崖顶自动栽植手绘松林树冠（自动避开红蓝石质城墙与龙坑视野），并部署 4 座发光 3D 基地能量门、4 座红蓝官方秩序/混沌基地战旗（精准落位官方涂绘石座）及 28 处单批次 `InstancedMesh` 潜行草丛。
+3. **30 座像素校准官方建筑 + 16 组重校准野怪 + 10 株全套交互果实 + 嚎哭深渊治疗遗物**（`src/config/riftMap.ts` / `src/gameplay/BattlefieldManager.ts` / `src/gameplay/JungleManager.ts` / `src/gameplay/GameWorld.ts`）：
+   - 补齐此前缺失的全部 **6 座 T3 基地高地防御塔**，全图达到 **30 座官方建筑**（22 塔 + 6 水晶 + 2 主枢纽），全部像素级对齐官方涂绘石座，并验证 T1 外塔 5 层镀层（`+80G/层`）；
+   - 重新校准 `blue_wolf`、`blue/red_gromp`、`blue/red_krug` 坐标至官方野区石槽中心（16 组野怪 `minCampSdf = 3.34`，非河道野怪距兵线最小距离 `10.64u`，零越界兵线）；
+   - `JungleManager` 升级支持全部 **10 株交互野区果实**：2 株蜜糖果实（回复）、4 株爆裂果实（`11.2u` 爆炸击退 + `resolveRiftBlink` 真实翻越大小龙坑与野区高墙）、4 株占卜花朵（向前方 24u 扇形 4 环穿透战争迷雾 8 秒并显形敌方英雄）；
+   - 嚎哭深渊（ARAM）新增桥面南北 2 座发光弗雷尔卓德治疗遗物祭坛（踩踏触发 `5.5u` 范围回复 `+18% MaxHP + 65` 与回蓝，40 秒刷新）。
+4. **官方 CommunityDragon UX 升级小地图**（`src/ui/MinimapOverlay.ts` / `src/types/game.ts`）：
+   - 全面换装官方 `tower_v2.png`、`inhibitor_v2.png`、`nexus_v2.png`，在红蓝泉水显示官方 `shop.png` 商店图标、在野区实时渲染存活果实的 `jungle_plant.png`，并在信号波纹中心渲染官方 `ping_attack/retreat/omw/assist.png` 图标。
+
+### Root-Cause Bug Fixes（两轮自动化 + 人工目视逐帧审图根因闭环）
+1. **爆裂果实默认选取导致首测翻墙测试偏航**：`verifyV190MapOverhaul` 原取首个 `blastcone`（`blast_baron` 位于男爵坑西北侧，向西北弹射撞外边界），同时 `9.5u` 距离偏短；现将爆裂果实弹射距离调优为 `11.2u`、`resolveRiftBlink` 前向搜寻扩展至 `6.5u`，并显式校验 `blast_dragon` 翻越龙坑后墙（实测稳定翻越 `11.20u`）。
+2. **首轮目视审计发现 4 处视觉瑕疵并当场闭环**：
+   - *河道边缘锯齿*：原 `-0.20` 河床凹陷与 `y=-0.025` 水面在 `96×96` 三角边处产生 Z-clip 阶梯；改为全可行走地面 `y=0` + 水面 `y=+0.022`（`polygonOffset`）+ 3 遍高斯羽化遮罩 + 干燥龙坑内底后彻底丝滑。
+   - *男爵坑残余抗锯齿紫晕 & 小龙坑后墙白缝*：扩大 `repair_sr_full_rift()` 检测阈值与 UV 范围，第二轮修补 `20,430` 紫晕像素与 `1,335` 白缝像素，实拍 100% 纯净虚空玄武岩。
+   - *T3 高地塔偏移石座中心*：通过红蓝基地底图放大十字准星审计，精准修正 `blue_mid_t3`、`red_top_t3`、`red_mid_t3`、`red_bot_t3` 坐标，实拍正中官方圆形石座。
+   - *混沌战旗白蓝贴图与比例偏大*：在 `WorldModelBank.createBaseBannerVisual` 接入阵营材质着色（蓝方德玛西亚蔚蓝 / 红方诺克萨斯绯红）与 `0.72×` 比例并落位官方涂绘战旗石座。
+3. **无头验证 200 帧同步渲染队列阻塞**：`verifyV190MapOverhaul()` 的 10 秒 5v5 推演改用纯逻辑步进 200 帧 + 末尾单次渲染，消除 200 帧同步 WebGL 指令洪峰，同时 `verifyPeekUv()` 补齐防御塔即时可见性刷新。
+
+### Verification & Test Screenshots（全量 1:1 指标 + 8 幕实机双端验收 0 报错）
+- `npm run build`（`tsc --noEmit && vite build`）0 报错，`CLEAN_SUBPATH_URLS` 通过。
+- 自动化 CDP 验收脚本 `verify_v190_1to1_map.mjs` 全部通过（**0 HTTP 404、0 控制台报错**）：
+  - `structureCount=30 (turretCount=22, t3Count=6, inhibitorCount=6, nexusCount=2)`；`campCount=16 (minCampSdf=3.34, minNonRiverCampLaneDist=10.64)`；`brushCount=28`、`plantCount=10`、`baseGateCount=4`；
+  - `wallBlocked=true`、`flashWallHopOk=true (15.61u, landSdf=4.16)`、`blueGateAllowsAlly=true`、`blueGateBlocksEnemy=true`、`blastConeHopOk=true (11.2u)`、`scryerRevealAdded=4`、`t1PlatingPopped=true`；
+  - `sim10sAliveHeroes=10`、`sim10sMinHeroSdf=1.19`、`sim10sActiveMinions=24`、`sim10sHeroesMoved=9`；
+  - ARAM 治疗遗物实测：`{"healed":true,"hpDelta":166,"cooldownAfter":40}`。
+
+| 蓝方高地全景：蓝方能量门 + 秩序战旗 + 正中石座的 T3 高地塔 + 中路水晶 + 升级小地图 | 中路与精确河道遮罩流水：3 遍高斯羽化零锯齿岸线 + 3D 雕刻河崖 + 河道草丛与迅捷蟹 |
+| :---: | :---: |
+| ![蓝方高地能量门与T3高地塔](./docs/releases/v1.9.0/01_blue_base_gates_t3_banners.jpg) | ![中路河道3D地形与羽化水体](./docs/releases/v1.9.0/02_mid_river_3d_terrain_brushes.jpg) |
+
+| 小龙坑 1:1 实景：干燥苔石坑底 + 炼狱亚龙 + 河口流水 + 迅捷蟹与蜜糖果实（白缝已 100% 清除） | 男爵坑 1:1 实景：纯净虚空玄武岩坑壁（紫晕 100% 清除）+ 纳什男爵 + 坑后爆裂果实 |
+| :---: | :---: |
+| ![小龙坑与河口生态](./docs/releases/v1.9.0/03_dragon_pit_blastcone_wallhop.jpg) | ![修复后纯净男爵坑与爆裂果实](./docs/releases/v1.9.0/04_baron_pit_healed_void_canyon.jpg) |
+
+| 蓝方野区 1:1 实景：3D 雕刻野区岩壁走廊 + 蓝 Buff 与魔沼蛙精准落位石槽 | 红方高地镜像全景：绯红能量门 + 混沌战旗 + 正中石座的红方 T3 高地塔与水晶 |
+| :---: | :---: |
+| ![蓝方野区1比1走廊与野怪](./docs/releases/v1.9.0/05_jungle_blue_gromp_wolf_1to1.jpg) | ![红方高地能量门与T3高地塔](./docs/releases/v1.9.0/06_red_base_fortress_gates.jpg) |
+
+| 嚎哭深渊（ARAM）升级实景：极地桥面发光治疗遗物祭坛 + 守护塔 + 魄罗 + 官方大乱斗小地图 | 手机横屏（852×393 灵动岛适配）：1:1 峡谷实机流畅游玩 + 升级小地图与官方信号图标 |
+| :---: | :---: |
+| ![嚎哭深渊治疗遗物与魄罗](./docs/releases/v1.9.0/07_aram_health_relics_bridge.jpg) | ![手机横屏852实机1比1峡谷](./docs/releases/v1.9.0/08_mobile_852_1to1_rift_play.jpg) |
+
+---
+
 ## [v1.8.2] - 2026-11-27
 **主题：大厅官方「魔女 2021」动态背景视频系统 — 直采 CommunityDragon 7 部官方动态循环转码 H.264 跨端自托管、零遮挡电影级构图、多主题即时切换与持久化、Service Worker Byte-Range 透传及切页零残留解码释放**
 

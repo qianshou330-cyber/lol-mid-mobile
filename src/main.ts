@@ -215,6 +215,10 @@ async function bootstrap(): Promise<void> {
         playBgm: (t: import('./assets/AudioManager').BgmTrackName | null) => audioManager.playBgm(t),
       },
       verifyCombatFixes: () => world.verifyV181CombatFixes(),
+      verifyMapOverhaul: () => world.verifyV190MapOverhaul(),
+      triggerPing: (kind: import('./types/game').PingKind, u: number, v: number) => world.verifyTriggerPing(kind, u, v),
+      triggerPlant: (plantId: string) => world.verifyTriggerPlant(plantId),
+      verifyAramRelics: () => world.verifyAramRelics(),
     };
   }
 

@@ -1,5 +1,5 @@
-import { LANE_HALF_LENGTH, SQRT1_2 } from '../config/constants';
-import { RIFT_WORLD_SIZE, riftWorldToUv, uvToRiftWorld } from '../config/riftMap';
+import { BLUE_FOUNTAIN_POS, LANE_HALF_LENGTH, RED_FOUNTAIN_POS, SQRT1_2 } from '../config/constants';
+import { RIFT_FOUNTAINS, RIFT_WORLD_SIZE, riftWorldToUv, uvToRiftWorld } from '../config/riftMap';
 import { HERO_LIST } from '../heroes/heroRegistry';
 import type { HeroId } from '../types/hero';
 import type {
@@ -19,8 +19,9 @@ export interface MinimapCallbacks {
  * Authentic Wild Rift corner minimap backed 100% by official Riot textures:
  * - Official 3-lane Rift map (sr_minimap.webp) & Howling Abyss (aram_minimap.webp)
  * - Smooth offscreen Fog of War shadow mask with real-time allied vision punch-outs
- * - Official Riot icons for Turrets, Inhibitors, Nexuses, Jungle Camps, Dragon, Baron & Stealth Wards
- * - Cached circular Official Riot Champion Portraits for all 10 Heroes
+ * - Official CommunityDragon UX icons for Turrets (v2), Inhibitors (v2), Nexuses (v2),
+ *   Fountain Shops, Jungle Camps, Interactive Plants, Dragon, Baron, Wards & Tactical Pings!
+ * - Cached circular Official Riot Champion Portraits for all 35 Heroes
  * - Live Ping ripples, Camera Viewport box, and press-and-drag camera scouting!
  */
 export class MinimapOverlay {
@@ -48,6 +49,20 @@ export class MinimapOverlay {
   private readonly timerYellowImg = new Image();
   private readonly wardBlueImg = new Image();
   private readonly champDeadImg = new Image();
+  private readonly shopImg = new Image();
+  private readonly plantImg = new Image();
+  private readonly pingImgs: Record<PingKind, HTMLImageElement> = {
+    attack: new Image(),
+    retreat: new Image(),
+    omw: new Image(),
+    assist: new Image(),
+  };
+  private readonly pingLoaded: Record<PingKind, boolean> = {
+    attack: false,
+    retreat: false,
+    omw: false,
+    assist: false,
+  };
 
   private srLoaded = false;
   private aramLoaded = false;
@@ -62,6 +77,8 @@ export class MinimapOverlay {
   private timerYellowLoaded = false;
   private wardLoaded = false;
   private champDeadLoaded = false;
+  private shopLoaded = false;
+  private plantLoaded = false;
   private cachedTheme: MapTheme | null = null;
   private backdropDirty = true;
   private mirroredView = false;
@@ -113,22 +130,31 @@ export class MinimapOverlay {
     this.aramImg.src = './assets/world/map/aram_minimap.webp';
 
     this.towerImg.onload = () => {
-      this.blueTowerIcon = this.buildTintedIcon(this.towerImg, '#38bdf8', 20);
-      this.redTowerIcon = this.buildTintedIcon(this.towerImg, '#f43f5e', 20);
+      this.blueTowerIcon = this.buildTintedIcon(this.towerImg, '#38bdf8', 22);
+      this.redTowerIcon = this.buildTintedIcon(this.towerImg, '#f43f5e', 22);
     };
-    this.towerImg.src = './assets/ui/minimap/tower.png';
+    this.towerImg.onerror = () => {
+      if (!this.towerImg.src.endsWith('tower.png')) this.towerImg.src = './assets/ui/minimap/tower.png';
+    };
+    this.towerImg.src = './assets/ui/minimap/tower_v2.png';
 
     this.inhibImg.onload = () => {
-      this.blueInhibIcon = this.buildTintedIcon(this.inhibImg, '#38bdf8', 18);
-      this.redInhibIcon = this.buildTintedIcon(this.inhibImg, '#f43f5e', 18);
+      this.blueInhibIcon = this.buildTintedIcon(this.inhibImg, '#38bdf8', 20);
+      this.redInhibIcon = this.buildTintedIcon(this.inhibImg, '#f43f5e', 20);
     };
-    this.inhibImg.src = './assets/ui/minimap/inhibitor.png';
+    this.inhibImg.onerror = () => {
+      if (!this.inhibImg.src.endsWith('inhibitor.png')) this.inhibImg.src = './assets/ui/minimap/inhibitor.png';
+    };
+    this.inhibImg.src = './assets/ui/minimap/inhibitor_v2.png';
 
     this.nexusImg.onload = () => {
-      this.blueNexusIcon = this.buildTintedIcon(this.nexusImg, '#38bdf8', 22);
-      this.redNexusIcon = this.buildTintedIcon(this.nexusImg, '#f43f5e', 22);
+      this.blueNexusIcon = this.buildTintedIcon(this.nexusImg, '#38bdf8', 24);
+      this.redNexusIcon = this.buildTintedIcon(this.nexusImg, '#f43f5e', 24);
     };
-    this.nexusImg.src = './assets/ui/minimap/nexus.png';
+    this.nexusImg.onerror = () => {
+      if (!this.nexusImg.src.endsWith('nexus.png')) this.nexusImg.src = './assets/ui/minimap/nexus.png';
+    };
+    this.nexusImg.src = './assets/ui/minimap/nexus_v2.png';
 
     this.campImg.onload = () => { this.campLoaded = true; };
     this.campImg.src = './assets/ui/minimap/camp.png';
@@ -163,7 +189,18 @@ export class MinimapOverlay {
     this.champDeadImg.onload = () => { this.champDeadLoaded = true; };
     this.champDeadImg.src = './assets/ui/minimap/champ_dead.png';
 
-    // Preload all 10 official Riot hero avatars for crisp circular minimap portraits
+    this.shopImg.onload = () => { this.shopLoaded = true; };
+    this.shopImg.src = './assets/ui/minimap/shop.png';
+
+    this.plantImg.onload = () => { this.plantLoaded = true; };
+    this.plantImg.src = './assets/ui/minimap/jungle_plant.png';
+
+    (['attack', 'retreat', 'omw', 'assist'] as PingKind[]).forEach((k) => {
+      this.pingImgs[k].onload = () => { this.pingLoaded[k] = true; };
+      this.pingImgs[k].src = `./assets/ui/minimap/ping_${k}.png`;
+    });
+
+    // Preload all 35 official Riot hero avatars for crisp circular minimap portraits
     for (const h of HERO_LIST) {
       const img = new Image();
       img.onload = () => {
@@ -450,6 +487,20 @@ export class MinimapOverlay {
           ctx.arc(px, py, 3, 0, Math.PI * 2);
           ctx.fill();
         }
+      } else if (u.kind === 'plant') {
+        const px = mapX(u.x);
+        const py = mapY(u.z);
+        if (this.plantLoaded) {
+          ctx.save();
+          ctx.globalAlpha = 0.88;
+          ctx.drawImage(this.plantImg, px - 3.5, py - 3.5, 7, 7);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = u.plantKind === 'blastcone' ? '#fb923c' : u.plantKind === 'scryer' ? '#38bdf8' : '#4ade80';
+          ctx.beginPath();
+          ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else if (u.kind === 'ward') {
         const px = mapX(u.x);
         const py = mapY(u.z);
@@ -462,6 +513,21 @@ export class MinimapOverlay {
           ctx.fill();
         }
       }
+    }
+
+    // 2.5 Official CommunityDragon Fountain Shop Icons at Blue & Red Fountains
+    if (this.shopLoaded) {
+      const bf = theme === 'aram' ? BLUE_FOUNTAIN_POS : RIFT_FOUNTAINS.blue;
+      const rf = theme === 'aram' ? RED_FOUNTAIN_POS : RIFT_FOUNTAINS.red;
+      const bpx = mapX(bf.x);
+      const bpy = mapY(bf.z);
+      const rpx = mapX(rf.x);
+      const rpy = mapY(rf.z);
+      ctx.save();
+      ctx.globalAlpha = 0.92;
+      ctx.drawImage(this.shopImg, bpx - 5.5, bpy - 5.5, 11, 11);
+      ctx.drawImage(this.shopImg, rpx - 5.5, rpy - 5.5, 11, 11);
+      ctx.restore();
     }
 
     // 3. 3-Lane Minions (visible only!)
@@ -568,7 +634,7 @@ export class MinimapOverlay {
       }
     }
 
-    // 7. Expanding Wild Rift Tactical Ping Ripples
+    // 7. Expanding Official CommunityDragon Tactical Ping Ripples & Icons
     if (pings && pings.length > 0) {
       const pingColors: Record<PingKind, string> = {
         attack: '#ef4444',
@@ -589,6 +655,11 @@ export class MinimapOverlay {
         ctx.beginPath();
         ctx.arc(px, py, 4 + pulse * 14, 0, Math.PI * 2);
         ctx.stroke();
+
+        if (this.pingLoaded[pg.kind]) {
+          ctx.globalAlpha = Math.max(0, 1 - t * 0.85);
+          ctx.drawImage(this.pingImgs[pg.kind], px - 6.5, py - 6.5, 13, 13);
+        }
       }
       ctx.restore();
     }

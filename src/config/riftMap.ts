@@ -2,6 +2,19 @@ import * as THREE from 'three';
 import type { Team } from '../types/combat';
 import type { LaneId, RoleSlotId } from '../types/game';
 import type { HeroId } from '../types/hero';
+import {
+  RIFT_BASE_GATES,
+  RIFT_CALIBRATED_BRUSH_UVS,
+  RIFT_CALIBRATED_PLANTS,
+} from './riftNavData';
+import {
+  clampToRiftNavGrid,
+  hitsRiftWall,
+  resolveRiftBlink,
+  sampleRiftSdf,
+  sampleRiftSdfGradient,
+  steerDirectionAroundRiftWalls,
+} from './riftNavGrid';
 
 /**
  * Full 3-Lane Summoner's Rift coordinate system:
@@ -78,7 +91,7 @@ function makeTurret(
   id: string,
   team: Team,
   lane: LaneId | 'base',
-  tier: 1 | 2 | 4,
+  tier: 1 | 2 | 3 | 4,
   name: string,
   uv: [number, number],
   lookUv: [number, number],
@@ -148,62 +161,80 @@ function makeNexus(team: Team): RiftStructureSpec {
 }
 
 /**
- * All 24 official Summoner's Rift structures (16 Turrets + 6 Inhibitors + 2 Nexuses)
- * pixel-calibrated directly onto Riot's 5x5 stitched grnd_terrain painted stone sockets!
+ * ALL 30 official Summoner's Rift structures (22 Turrets incl. 6 T3 Base Inhibitor Turrets + 6 Inhibitors + 2 Nexuses)
+ * pixel-calibrated dead-center onto Riot's 5x5 stitched grnd_terrain painted stone sockets!
  */
 export const RIFT_STRUCTURES: RiftStructureSpec[] = [
-  // ===== BLUE TEAM (12 Structures) =====
-  // Top Lane
-  makeTurret('blue_top_t1', 'blue', 'top', 1, '蓝方上路一塔', [0.072, 0.305], [0.095, 0.145], 2400),
-  makeTurret('blue_top_t2', 'blue', 'top', 2, '蓝方上路二塔', [0.088, 0.556], [0.072, 0.305], 2600, {
+  // ===== BLUE TEAM (15 Official Structures) =====
+  // Top Lane (T1 Outer -> T2 Inner -> T3 Inhibitor Turret -> Top Inhibitor)
+  makeTurret('blue_top_t1', 'blue', 'top', 1, '蓝方上路一塔', [0.048, 0.278], [0.095, 0.140], 2400),
+  makeTurret('blue_top_t2', 'blue', 'top', 2, '蓝方上路二塔', [0.077, 0.541], [0.048, 0.278], 2600, {
     prereqAll: ['blue_top_t1'],
   }),
-  makeInhib('blue_top_inhib', 'blue', 'top', '蓝方上路水晶', [0.056, 0.764], [0.088, 0.556], 'blue_top_t2'),
+  makeTurret('blue_top_t3', 'blue', 'top', 3, '蓝方上路高地塔', [0.056, 0.712], [0.077, 0.541], 2700, {
+    prereqAll: ['blue_top_t2'],
+  }),
+  makeInhib('blue_top_inhib', 'blue', 'top', '蓝方上路水晶', [0.058, 0.764], [0.056, 0.712], 'blue_top_t3'),
   // Mid Lane
-  makeTurret('blue_mid_t1', 'blue', 'mid', 1, '蓝方中路一塔', [0.386, 0.566], [0.5, 0.5], 2400),
-  makeTurret('blue_mid_t2', 'blue', 'mid', 2, '蓝方中路二塔', [0.302, 0.726], [0.386, 0.566], 2600, {
+  makeTurret('blue_mid_t1', 'blue', 'mid', 1, '蓝方中路一塔', [0.384, 0.564], [0.5, 0.5], 2400),
+  makeTurret('blue_mid_t2', 'blue', 'mid', 2, '蓝方中路二塔', [0.326, 0.674], [0.384, 0.564], 2600, {
     prereqAll: ['blue_mid_t1'],
   }),
-  makeInhib('blue_mid_inhib', 'blue', 'mid', '蓝方中路水晶', [0.197, 0.785], [0.302, 0.726], 'blue_mid_t2'),
+  makeTurret('blue_mid_t3', 'blue', 'mid', 3, '蓝方中路高地塔', [0.231, 0.754], [0.326, 0.674], 2700, {
+    prereqAll: ['blue_mid_t2'],
+  }),
+  makeInhib('blue_mid_inhib', 'blue', 'mid', '蓝方中路水晶', [0.197, 0.785], [0.231, 0.754], 'blue_mid_t3'),
   // Bot Lane
-  makeTurret('blue_bot_t1', 'blue', 'bot', 1, '蓝方下路一塔', [0.715, 0.935], [0.855, 0.9], 2400),
-  makeTurret('blue_bot_t2', 'blue', 'bot', 2, '蓝方下路二塔', [0.428, 0.916], [0.715, 0.935], 2600, {
+  makeTurret('blue_bot_t1', 'blue', 'bot', 1, '蓝方下路一塔', [0.715, 0.946], [0.855, 0.905], 2400),
+  makeTurret('blue_bot_t2', 'blue', 'bot', 2, '蓝方下路二塔', [0.457, 0.904], [0.715, 0.946], 2600, {
     prereqAll: ['blue_bot_t1'],
   }),
-  makeInhib('blue_bot_inhib', 'blue', 'bot', '蓝方下路水晶', [0.217, 0.935], [0.428, 0.916], 'blue_bot_t2'),
-  // Base Nexus Twin Turrets + Nexus (pixel-calibrated dead-center on painted dark sockets!)
-  makeTurret('blue_nexus_t1', 'blue', 'base', 4, '蓝方门牙塔·左', [0.095, 0.861], [0.197, 0.785], 2500, {
+  makeTurret('blue_bot_t3', 'blue', 'bot', 3, '蓝方下路高地塔', [0.282, 0.934], [0.457, 0.904], 2700, {
+    prereqAll: ['blue_bot_t2'],
+  }),
+  makeInhib('blue_bot_inhib', 'blue', 'bot', '蓝方下路水晶', [0.217, 0.934], [0.282, 0.934], 'blue_bot_t3'),
+  // Base Nexus Twin Turrets + Nexus
+  makeTurret('blue_nexus_t1', 'blue', 'base', 4, '蓝方门牙塔·左', [0.094, 0.861], [0.197, 0.785], 2500, {
     prereqAnyDestroyed: ['blue_top_inhib', 'blue_mid_inhib', 'blue_bot_inhib'],
   }),
-  makeTurret('blue_nexus_t2', 'blue', 'base', 4, '蓝方门牙塔·右', [0.126, 0.896], [0.197, 0.785], 2500, {
+  makeTurret('blue_nexus_t2', 'blue', 'base', 4, '蓝方门牙塔·右', [0.125, 0.896], [0.197, 0.785], 2500, {
     prereqAnyDestroyed: ['blue_top_inhib', 'blue_mid_inhib', 'blue_bot_inhib'],
   }),
   makeNexus('blue'),
 
-  // ===== RED TEAM (12 Structures) =====
+  // ===== RED TEAM (15 Official Structures) =====
   // Top Lane
-  makeTurret('red_top_t1', 'red', 'top', 1, '红方上路一塔', [0.285, 0.062], [0.145, 0.095], 2400),
-  makeTurret('red_top_t2', 'red', 'top', 2, '红方上路二塔', [0.558, 0.074], [0.285, 0.062], 2600, {
+  makeTurret('red_top_t1', 'red', 'top', 1, '红方上路一塔', [0.275, 0.042], [0.145, 0.092], 2400),
+  makeTurret('red_top_t2', 'red', 'top', 2, '红方上路二塔', [0.533, 0.072], [0.275, 0.042], 2600, {
     prereqAll: ['red_top_t1'],
   }),
-  makeInhib('red_top_inhib', 'red', 'top', '红方上路水晶', [0.768, 0.056], [0.558, 0.074], 'red_top_t2'),
+  makeTurret('red_top_t3', 'red', 'top', 3, '红方上路高地塔', [0.719, 0.055], [0.533, 0.072], 2700, {
+    prereqAll: ['red_top_t2'],
+  }),
+  makeInhib('red_top_inhib', 'red', 'top', '红方上路水晶', [0.772, 0.056], [0.719, 0.055], 'red_top_t3'),
   // Mid Lane
-  makeTurret('red_mid_t1', 'red', 'mid', 1, '红方中路一塔', [0.614, 0.434], [0.5, 0.5], 2400),
-  makeTurret('red_mid_t2', 'red', 'mid', 2, '红方中路二塔', [0.692, 0.27], [0.614, 0.434], 2600, {
+  makeTurret('red_mid_t1', 'red', 'mid', 1, '红方中路一塔', [0.605, 0.418], [0.5, 0.5], 2400),
+  makeTurret('red_mid_t2', 'red', 'mid', 2, '红方中路二塔', [0.662, 0.300], [0.605, 0.418], 2600, {
     prereqAll: ['red_mid_t1'],
   }),
-  makeInhib('red_mid_inhib', 'red', 'mid', '红方中路水晶', [0.791, 0.194], [0.692, 0.27], 'red_mid_t2'),
+  makeTurret('red_mid_t3', 'red', 'mid', 3, '红方中路高地塔', [0.763, 0.224], [0.662, 0.300], 2700, {
+    prereqAll: ['red_mid_t2'],
+  }),
+  makeInhib('red_mid_inhib', 'red', 'mid', '红方中路水晶', [0.793, 0.193], [0.763, 0.224], 'red_mid_t3'),
   // Bot Lane
-  makeTurret('red_bot_t1', 'red', 'bot', 1, '红方下路一塔', [0.928, 0.692], [0.905, 0.85], 2400),
-  makeTurret('red_bot_t2', 'red', 'bot', 2, '红方下路二塔', [0.916, 0.436], [0.928, 0.692], 2600, {
+  makeTurret('red_bot_t1', 'red', 'bot', 1, '红方下路一塔', [0.946, 0.696], [0.905, 0.855], 2400),
+  makeTurret('red_bot_t2', 'red', 'bot', 2, '红方下路二塔', [0.916, 0.438], [0.946, 0.696], 2600, {
     prereqAll: ['red_bot_t1'],
   }),
-  makeInhib('red_bot_inhib', 'red', 'bot', '红方下路水晶', [0.936, 0.218], [0.916, 0.436], 'red_bot_t2'),
+  makeTurret('red_bot_t3', 'red', 'bot', 3, '红方下路高地塔', [0.941, 0.268], [0.916, 0.438], 2700, {
+    prereqAll: ['red_bot_t2'],
+  }),
+  makeInhib('red_bot_inhib', 'red', 'bot', '红方下路水晶', [0.940, 0.215], [0.941, 0.268], 'red_bot_t3'),
   // Base Nexus Twin Turrets + Nexus
-  makeTurret('red_nexus_t1', 'red', 'base', 4, '红方门牙塔·左', [0.864, 0.094], [0.791, 0.194], 2500, {
+  makeTurret('red_nexus_t1', 'red', 'base', 4, '红方门牙塔·左', [0.865, 0.092], [0.793, 0.193], 2500, {
     prereqAnyDestroyed: ['red_top_inhib', 'red_mid_inhib', 'red_bot_inhib'],
   }),
-  makeTurret('red_nexus_t2', 'red', 'base', 4, '红方门牙塔·右', [0.896, 0.126], [0.791, 0.194], 2500, {
+  makeTurret('red_nexus_t2', 'red', 'base', 4, '红方门牙塔·右', [0.899, 0.125], [0.793, 0.193], 2500, {
     prereqAnyDestroyed: ['red_top_inhib', 'red_mid_inhib', 'red_bot_inhib'],
   }),
   makeNexus('red'),
@@ -212,38 +243,38 @@ export const RIFT_STRUCTURES: RiftStructureSpec[] = [
 /** Exact 3-Lane Blue->Red polylines calibrated cleanly along the center of Top, Mid, and Bot lanes */
 const RAW_LANE_UVS: Record<LaneId, [number, number][]> = {
   top: [
-    [0.095, 0.86],
-    [0.077, 0.728],
-    [0.075, 0.556],
-    [0.072, 0.305],
-    [0.095, 0.145],
-    [0.145, 0.095],
-    [0.285, 0.068],
-    [0.558, 0.074],
-    [0.768, 0.062],
+    [0.085, 0.860],
+    [0.068, 0.712],
+    [0.077, 0.541],
+    [0.068, 0.282],
+    [0.095, 0.140],
+    [0.145, 0.092],
+    [0.282, 0.066],
+    [0.533, 0.072],
+    [0.708, 0.064],
     [0.885, 0.095],
   ],
   mid: [
     [0.125, 0.868],
-    [0.222, 0.778],
-    [0.315, 0.7],
-    [0.395, 0.585],
-    [0.5, 0.5],
-    [0.605, 0.415],
-    [0.685, 0.295],
-    [0.79, 0.194],
-    [0.88, 0.115],
+    [0.244, 0.744],
+    [0.326, 0.674],
+    [0.390, 0.574],
+    [0.500, 0.500],
+    [0.605, 0.418],
+    [0.662, 0.300],
+    [0.744, 0.246],
+    [0.880, 0.115],
   ],
   bot: [
     [0.135, 0.905],
-    [0.27, 0.916],
-    [0.435, 0.922],
-    [0.715, 0.93],
-    [0.855, 0.9],
-    [0.905, 0.85],
-    [0.925, 0.692],
-    [0.922, 0.436],
-    [0.93, 0.225],
+    [0.282, 0.934],
+    [0.457, 0.904],
+    [0.715, 0.934],
+    [0.855, 0.905],
+    [0.905, 0.855],
+    [0.934, 0.696],
+    [0.916, 0.438],
+    [0.934, 0.282],
     [0.905, 0.115],
   ],
 };
@@ -267,8 +298,7 @@ export function getRiftLaneWaypoints(lane: LaneId, team: Team): readonly THREE.V
 /** Lane guidance polyline from Blue Fountain straight to the player's assigned lane front line */
 export function getBlueLaneGuidancePath(lane: LaneId): THREE.Vector3[] {
   const full = BLUE_TO_RED_WAYPOINTS[lane];
-  // Guide from Fountain -> Base exit -> T2 -> T1 -> Midpoint of lane!
-  const endIdx = lane === 'mid' ? 4 : 4;
+  const endIdx = 4;
   return [RIFT_FOUNTAINS.blue.clone(), ...full.slice(0, endIdx + 1)];
 }
 
@@ -287,45 +317,28 @@ export interface RiftCliffObstacle {
   heightScale: number;
 }
 
-/**
- * 12 solid mossy cliff islands strictly inside the dark unwalkable Summoner's Rift jungle walls:
- * Provides both smooth circle-sliding wall collision (plus Vayne E wall-stun!) and 1:1 visual cliffs/trees!
- */
-const RAW_CLIFFS: [number, number, number, 'blue' | 'red', number][] = [
-  // NW Blue Jungle cliffs (between Top & Mid, south of river)
-  [0.18, 0.435, 0.034, 'blue', 0.95],
-  [0.295, 0.545, 0.030, 'blue', 0.85],
-  [0.185, 0.605, 0.034, 'blue', 0.92],
-  // North Red Jungle cliffs (between Top & Mid, north of river)
-  [0.455, 0.215, 0.034, 'red', 1.0],
-  [0.555, 0.23, 0.032, 'red', 0.92],
-  [0.565, 0.325, 0.028, 'red', 0.84],
-  // SE Blue Jungle cliffs (between Mid & Bot, south of river)
-  [0.435, 0.675, 0.028, 'blue', 0.84],
-  [0.445, 0.78, 0.034, 'blue', 0.95],
-  [0.585, 0.775, 0.034, 'blue', 0.92],
-  // East Red Jungle cliffs (between Mid & Bot, north of river)
-  [0.705, 0.455, 0.030, 'red', 0.9],
-  [0.82, 0.435, 0.032, 'red', 0.88],
-  [0.815, 0.595, 0.034, 'red', 0.94],
-];
+/** Legacy cliff reference list kept for metadata; real collision & 3D terrain use 1:1 SDF NavGrid! */
+export const RIFT_JUNGLE_CLIFFS: RiftCliffObstacle[] = [];
 
-export const RIFT_JUNGLE_CLIFFS: RiftCliffObstacle[] = RAW_CLIFFS.map(([u, v, rUv, side, heightScale]) => {
-  const p = uvToRiftWorld(u, v);
-  return { x: p.x, z: p.z, radius: rUv * RIFT_WORLD_SIZE, side, heightScale };
-});
+/** All 28 authentic Summoner's Rift stealth brush clusters (pixel-verified 100% walkable!) */
+export const RIFT_BRUSH_SPOTS: { pos: THREE.Vector3; radius: number }[] = RIFT_CALIBRATED_BRUSH_UVS.map(([u, v]) => ({
+  pos: uvToRiftWorld(u, v),
+  radius: 2.55,
+}));
 
-/** 8 authentic Summoner's Rift river & lane stealth brush clusters */
-export const RIFT_BRUSH_SPOTS: { pos: THREE.Vector3; radius: number }[] = [
-  { pos: uvToRiftWorld(0.442, 0.442), radius: 2.6 }, // Mid NW River Brush
-  { pos: uvToRiftWorld(0.558, 0.558), radius: 2.6 }, // Mid SE River Brush
-  { pos: uvToRiftWorld(0.185, 0.165), radius: 2.8 }, // Top River Mouth Brush
-  { pos: uvToRiftWorld(0.095, 0.105), radius: 2.8 }, // Top Lane Bend Brush
-  { pos: uvToRiftWorld(0.815, 0.835), radius: 2.8 }, // Bot River Mouth Brush
-  { pos: uvToRiftWorld(0.905, 0.895), radius: 2.8 }, // Bot Lane Bend Brush
-  { pos: uvToRiftWorld(0.285, 0.365), radius: 2.3 }, // Top River Pixel Brush
-  { pos: uvToRiftWorld(0.715, 0.635), radius: 2.3 }, // Bot River Pixel Brush
-];
+export interface RiftBaseGateSpec {
+  id: string;
+  team: Team;
+  pos: THREE.Vector3;
+  yaw: number;
+}
+
+export const RIFT_BASE_GATE_SPOTS: RiftBaseGateSpec[] = RIFT_BASE_GATES.map((g) => ({
+  id: g.id,
+  team: g.team,
+  pos: uvToRiftWorld(g.u, g.v),
+  yaw: g.yaw,
+}));
 
 function pointToSegDist2D(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
   const abx = bx - ax;
@@ -353,61 +366,21 @@ export function getMinDistanceToMinionLanes(x: number, z: number): number {
   return best;
 }
 
-export function isPointOnMinionLane(x: number, z: number, corridorHalfWidth = 7.8): boolean {
+export function isPointOnMinionLane(x: number, z: number, corridorHalfWidth = 7.4): boolean {
   return getMinDistanceToMinionLanes(x, z) < corridorHalfWidth;
 }
 
-/** Clamps a world position smoothly inside the full 3-lane Rift perimeter and slides cleanly around jungle cliffs */
-export function clampToRiftArena(pos: THREE.Vector3, radius = 0.6): { hitWall: boolean } {
-  let hitWall = false;
-  const lim = RIFT_PLAYABLE_LIMIT - radius;
-  if (pos.x < -lim) {
-    pos.x = -lim;
-    hitWall = true;
-  } else if (pos.x > lim) {
-    pos.x = lim;
-    hitWall = true;
-  }
-  if (pos.z < -lim) {
-    pos.z = -lim;
-    hitWall = true;
-  } else if (pos.z > lim) {
-    pos.z = lim;
-    hitWall = true;
-  }
-
-  for (let i = 0; i < RIFT_JUNGLE_CLIFFS.length; i++) {
-    const c = RIFT_JUNGLE_CLIFFS[i];
-    const dx = pos.x - c.x;
-    const dz = pos.z - c.z;
-    const minDist = c.radius + radius;
-    const distSq = dx * dx + dz * dz;
-    if (distSq < minDist * minDist) {
-      const dist = Math.sqrt(distSq);
-      if (dist > 0.001) {
-        pos.x = c.x + (dx / dist) * minDist;
-        pos.z = c.z + (dz / dist) * minDist;
-      } else {
-        pos.x = c.x + minDist;
-      }
-      hitWall = true;
-    }
-  }
-  return { hitWall };
+/** Clamps a world position smoothly inside the full 1:1 Summoner's Rift SDF NavGrid & enforces Base Energy Gates */
+export function clampToRiftArena(pos: THREE.Vector3, radius = 0.6, team?: Team): { hitWall: boolean; blockedByGate?: boolean } {
+  return clampToRiftNavGrid(pos, radius, team);
 }
 
+/** True 1:1 Summoner's Rift wall-collision test against all jungle cliffs, pit walls & base fortress walls */
 export function hitsRiftCliff(pos: THREE.Vector3, radius = 0.6): boolean {
-  const lim = RIFT_PLAYABLE_LIMIT - radius;
-  if (Math.abs(pos.x) >= lim - 0.1 || Math.abs(pos.z) >= lim - 0.1) return true;
-  for (let i = 0; i < RIFT_JUNGLE_CLIFFS.length; i++) {
-    const c = RIFT_JUNGLE_CLIFFS[i];
-    const dx = pos.x - c.x;
-    const dz = pos.z - c.z;
-    const minDist = c.radius + radius + 0.2;
-    if (dx * dx + dz * dz <= minDist * minDist) return true;
-  }
-  return false;
+  return hitsRiftWall(pos, radius);
 }
+
+export { resolveRiftBlink, sampleRiftSdf, sampleRiftSdfGradient, steerDirectionAroundRiftWalls };
 
 export interface RiftJungleCampSpec {
   id: string;
@@ -452,57 +425,55 @@ function makeCamp(
 
 /**
  * All 16 authentic Wild Rift / Summoner's Rift Jungle Camps & River Objectives pixel-calibrated
- * strictly inside Riot's painted jungle alcoves & river pits (verified >= 11.5 world units clear
- * of all 3 minion lanes & clear of all 12 jungle cliffs!):
- * - Buffs spawn at 3s; Minor camps at 5s; Scuttle Crabs at 12s; Elemental Dragon at 25s; Baron Nashor at 65s!
+ * dead-center inside Riot's painted jungle alcoves & river pits (verified 100% walkable on 1:1 NavGrid!):
  */
 export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
-  makeCamp('blue_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'blue', [0.262, 0.478], [0.34, 0.44], {
+  makeCamp('blue_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'blue', [0.253, 0.464], [0.34, 0.44], {
     maxHp: 1350, ad: 48, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
     goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 85,
   }),
-  makeCamp('blue_red', 'red', '红 Buff · 绯红树怪', 'blue', [0.522, 0.720], [0.5, 0.62], {
+  makeCamp('blue_red', 'red', '红 Buff · 绯红树怪', 'blue', [0.520, 0.728], [0.5, 0.62], {
     maxHp: 1350, ad: 52, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
     goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 85,
   }),
-  makeCamp('red_red', 'red', '红 Buff · 绯红树怪', 'red', [0.478, 0.280], [0.5, 0.38], {
+  makeCamp('red_red', 'red', '红 Buff · 绯红树怪', 'red', [0.478, 0.272], [0.5, 0.38], {
     maxHp: 1350, ad: 52, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
     goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 85,
   }),
-  makeCamp('red_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'red', [0.738, 0.522], [0.66, 0.56], {
+  makeCamp('red_blue', 'blue', '蓝 Buff · 苍蓝魔像', 'red', [0.745, 0.534], [0.66, 0.56], {
     maxHp: 1350, ad: 48, attackRange: 2.3, attackInterval: 1.35, radius: 1.15, barHeight: 3.1,
     goldReward: 110, xpReward: 140, initialSpawnSec: 3, respawnSec: 85,
   }),
-  // Classic 4 Minor Camps strictly tucked inside painted jungle alcoves (100% clear of Top/Mid/Bot lanes!)
-  makeCamp('blue_gromp', 'gromp', '魔沼蛙', 'blue', [0.165, 0.522], [0.262, 0.478], {
+  // Classic 4 Minor Camps strictly centered inside Riot's painted jungle alcoves
+  makeCamp('blue_gromp', 'gromp', '魔沼蛙', 'blue', [0.140, 0.438], [0.253, 0.464], {
     maxHp: 980, ad: 38, attackRange: 3.4, attackInterval: 1.45, radius: 0.95, barHeight: 2.35,
     goldReward: 85, xpReward: 110, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('blue_wolf', 'wolf', '暗影狼', 'blue', [0.258, 0.612], [0.34, 0.56], {
+  makeCamp('blue_wolf', 'wolf', '暗影狼', 'blue', [0.242, 0.562], [0.34, 0.56], {
     maxHp: 920, ad: 36, attackRange: 2.0, attackInterval: 1.25, radius: 0.9, barHeight: 2.1,
     goldReward: 80, xpReward: 105, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('blue_raptor', 'raptor', '锋喙鸟', 'blue', [0.486, 0.630], [0.44, 0.58], {
+  makeCamp('blue_raptor', 'raptor', '锋喙鸟', 'blue', [0.468, 0.640], [0.42, 0.58], {
     maxHp: 880, ad: 34, attackRange: 2.3, attackInterval: 1.25, radius: 0.85, barHeight: 2.15,
     goldReward: 80, xpReward: 100, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('blue_krug', 'krug', '石甲虫', 'blue', [0.556, 0.848], [0.522, 0.720], {
+  makeCamp('blue_krug', 'krug', '石甲虫', 'blue', [0.564, 0.822], [0.520, 0.728], {
     maxHp: 1040, ad: 40, attackRange: 2.1, attackInterval: 1.4, radius: 0.95, barHeight: 2.25,
     goldReward: 90, xpReward: 115, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('red_gromp', 'gromp', '魔沼蛙', 'red', [0.835, 0.478], [0.738, 0.522], {
+  makeCamp('red_gromp', 'gromp', '魔沼蛙', 'red', [0.858, 0.562], [0.745, 0.534], {
     maxHp: 980, ad: 38, attackRange: 3.4, attackInterval: 1.45, radius: 0.95, barHeight: 2.35,
     goldReward: 85, xpReward: 110, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('red_wolf', 'wolf', '暗影狼', 'red', [0.742, 0.388], [0.66, 0.44], {
+  makeCamp('red_wolf', 'wolf', '暗影狼', 'red', [0.750, 0.434], [0.66, 0.44], {
     maxHp: 920, ad: 36, attackRange: 2.0, attackInterval: 1.25, radius: 0.9, barHeight: 2.1,
     goldReward: 80, xpReward: 105, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('red_raptor', 'raptor', '锋喙鸟', 'red', [0.514, 0.370], [0.56, 0.42], {
+  makeCamp('red_raptor', 'raptor', '锋喙鸟', 'red', [0.530, 0.360], [0.58, 0.42], {
     maxHp: 880, ad: 34, attackRange: 2.3, attackInterval: 1.25, radius: 0.85, barHeight: 2.15,
     goldReward: 80, xpReward: 100, initialSpawnSec: 5, respawnSec: 70,
   }),
-  makeCamp('red_krug', 'krug', '石甲虫', 'red', [0.444, 0.152], [0.478, 0.280], {
+  makeCamp('red_krug', 'krug', '石甲虫', 'red', [0.436, 0.178], [0.478, 0.272], {
     maxHp: 1040, ad: 40, attackRange: 2.1, attackInterval: 1.4, radius: 0.95, barHeight: 2.25,
     goldReward: 90, xpReward: 115, initialSpawnSec: 5, respawnSec: 70,
   }),
@@ -516,24 +487,38 @@ export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
     goldReward: 90, xpReward: 105, initialSpawnSec: 12, respawnSec: 65,
   }),
   // Elemental Dragon dead-center inside painted Dragon Pit floor (spawns at 25s!)
-  makeCamp('dragon', 'dragon', '元素亚龙 · 炼狱', 'river', [0.678, 0.708], [0.60, 0.63], {
+  makeCamp('dragon', 'dragon', '元素亚龙 · 炼狱', 'river', [0.668, 0.705], [0.60, 0.63], {
     maxHp: 3400, ad: 78, attackRange: 4.5, attackInterval: 1.45, radius: 1.7, barHeight: 4.3,
     goldReward: 150, xpReward: 210, initialSpawnSec: 25, respawnSec: 90,
   }),
   // Baron Nashor dead-center inside painted Baron Pit void floor (spawns at 65s!)
-  makeCamp('baron', 'baron', '纳什男爵', 'river', [0.320, 0.275], [0.40, 0.36], {
+  makeCamp('baron', 'baron', '纳什男爵', 'river', [0.326, 0.282], [0.40, 0.36], {
     maxHp: 5600, ad: 118, attackRange: 5.4, attackInterval: 1.35, radius: 2.05, barHeight: 5.0,
     goldReward: 260, xpReward: 320, initialSpawnSec: 65, respawnSec: 120,
   }),
 ];
 
-/** 2 classic River Honeyfruit (蜜糖果实) spots — walk close to harvest instant HP & Mana recovery! */
-export const RIFT_HONEYFRUIT_SPOTS: { id: string; pos: THREE.Vector3 }[] = [
-  { id: 'fruit_top', pos: uvToRiftWorld(0.315, 0.395) },
-  { id: 'fruit_bot', pos: uvToRiftWorld(0.685, 0.605) },
-];
+export type RiftPlantKind = 'honeyfruit' | 'blastcone' | 'scryer';
 
-/** Returns the index [0..7] of the stealth brush containing `pos`, or -1 if outside all brushes */
+export interface RiftPlantSpot {
+  id: string;
+  kind: RiftPlantKind;
+  pos: THREE.Vector3;
+}
+
+/** All 10 official interactive Summoner's Rift Jungle Plants (2 Honeyfruit + 4 Blast Cones + 4 Scryer's Blooms) */
+export const RIFT_PLANT_SPOTS: RiftPlantSpot[] = RIFT_CALIBRATED_PLANTS.map((p) => ({
+  id: p.id,
+  kind: p.kind,
+  pos: uvToRiftWorld(p.u, p.v),
+}));
+
+/** Legacy subset alias for River Honeyfruit spots */
+export const RIFT_HONEYFRUIT_SPOTS: { id: string; pos: THREE.Vector3 }[] = RIFT_PLANT_SPOTS.filter(
+  (p) => p.kind === 'honeyfruit',
+).map((p) => ({ id: p.id, pos: p.pos }));
+
+/** Returns the index [0..27] of the stealth brush containing `pos`, or -1 if outside all brushes */
 export function getRiftBrushIndex(pos: THREE.Vector3): number {
   for (let i = 0; i < RIFT_BRUSH_SPOTS.length; i++) {
     const b = RIFT_BRUSH_SPOTS[i];

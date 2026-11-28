@@ -8,7 +8,12 @@ import {
   getSmiteMonsterDamage,
 } from '../config/constants';
 import { getRecommendedNextItems, ITEM_BY_ID } from '../config/items';
-import { RIFT_LANE_CLASH_CENTER, RIFT_NEXUS_POS, getRiftLaneWaypoints } from '../config/riftMap';
+import {
+  RIFT_LANE_CLASH_CENTER,
+  RIFT_NEXUS_POS,
+  getRiftLaneWaypoints,
+  steerDirectionAroundRiftWalls,
+} from '../config/riftMap';
 import { executeAutoAttack, executeHeroSkill } from '../heroes/skillExecutors';
 import type { CombatUnit, Team } from '../types/combat';
 import type { LaneId } from '../types/game';
@@ -24,6 +29,7 @@ const LANES: LaneId[] = ['top', 'mid', 'bot'];
  * (plus 1-lane ARAM mode):
  * - Auto-levels skills respecting Wild Rift Lv.5 Ult unlock & buys hero-tailored build trees in Fountain
  * - Follows exact Top / Mid / Bot waypoint polylines from Fountain to Enemy Nexus
+ * - Uses 1:1 Summoner's Rift SDF wall-avoidance steering so laners & junglers glide cleanly around cliffs & pits
  * - Roam role dynamically ganks lanes under pressure; allies rally to defend Base
  * - Dodges incoming skillshots, respects ALL enemy turret ranges, last-hits minions,
  *   trades with full Q/W/E/R + Ignite/Heal combos, retreats & Recalls when low HP!
@@ -45,6 +51,23 @@ export class RiftAIController {
   }
 
   public update(dt: number, ai: HeroEntity, ctx: CombatContext): void {
+    this.updateDecision(dt, ai, ctx);
+    if (ctx.getTheme() === 'mid' && ai.alive && !ai.recalling) {
+      const mag = Math.hypot(ai.moveInputX, ai.moveInputZ);
+      if (mag > 0.08) {
+        const steered = steerDirectionAroundRiftWalls(
+          ai.position,
+          ai.moveInputX / mag,
+          ai.moveInputZ / mag,
+          ai.team,
+        );
+        ai.moveInputX = steered.x * Math.min(1, mag);
+        ai.moveInputZ = steered.z * Math.min(1, mag);
+      }
+    }
+  }
+
+  private updateDecision(dt: number, ai: HeroEntity, ctx: CombatContext): void {
     const ownFountain = ctx.getFountainPosition(ai.team);
 
     // 1. Auto-spend skill points (even while dead) respecting Wild Rift Lv.5 Ult gating

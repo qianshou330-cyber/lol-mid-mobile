@@ -135,8 +135,16 @@ export interface CombatContext {
   getFountainPosition(team: Team): THREE.Vector3;
   isNearCamera(pos: THREE.Vector3, radius?: number): boolean;
   isStructureInvulnerable(unit: CombatUnit): boolean;
-  clampToArena(pos: THREE.Vector3, radius?: number): ArenaClampResult;
-  resolveHeroObstacles(pos: THREE.Vector3, radius: number, moveX: number, moveZ: number, stepDist: number): void;
+  clampToArena(pos: THREE.Vector3, radius?: number, team?: Team): ArenaClampResult;
+  resolveHeroObstacles(
+    pos: THREE.Vector3,
+    radius: number,
+    moveX: number,
+    moveZ: number,
+    stepDist: number,
+    team?: Team,
+  ): void;
+  resolveBlinkDestination(start: THREE.Vector3, desiredEnd: THREE.Vector3, radius?: number, team?: Team): THREE.Vector3;
   hitsSolidObstacle(pos: THREE.Vector3, radius?: number): boolean;
   getAllUnits(): CombatUnit[];
   getEnemyUnits(team: Team): CombatUnit[];

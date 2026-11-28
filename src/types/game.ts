@@ -100,10 +100,11 @@ export interface MinimapUnitDot {
   x: number;
   z: number;
   team: Team;
-  kind: 'hero' | 'turret' | 'inhibitor' | 'nexus' | 'minion' | 'monster' | 'ward';
+  kind: 'hero' | 'turret' | 'inhibitor' | 'nexus' | 'minion' | 'monster' | 'ward' | 'plant';
   isPlayer?: boolean;
   heroId?: HeroId;
   campKind?: JungleCampKind;
+  plantKind?: 'honeyfruit' | 'blastcone' | 'scryer';
   dead?: boolean;
   /** Remaining respawn countdown seconds for unspawned jungle camps & epic objectives */
   respawnSec?: number;

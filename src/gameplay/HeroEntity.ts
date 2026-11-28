@@ -1304,14 +1304,14 @@ export class HeroEntity implements CombatUnit {
           this.position.x += (dx / dist) * finalDist;
           this.position.z += (dz / dist) * finalDist;
         }
-        ctx.clampToArena(this.position, this.radius);
+        ctx.clampToArena(this.position, this.radius, this.team);
         const cb = ps.onArrive;
         this.pullState = null;
         cb?.();
       } else {
         this.position.x += (dx / dist) * step;
         this.position.z += (dz / dist) * step;
-        ctx.clampToArena(this.position, this.radius);
+        ctx.clampToArena(this.position, this.radius, this.team);
       }
     } else if (this.knockbackState) {
       const kb = this.knockbackState;
@@ -1320,7 +1320,7 @@ export class HeroEntity implements CombatUnit {
       this.position.z += kb.dirZ * step;
       kb.remainingDist -= step;
 
-      const clamp = ctx.clampToArena(this.position, this.radius);
+      const clamp = ctx.clampToArena(this.position, this.radius, this.team);
       const hitTower = ctx.hitsSolidObstacle(this.position, this.radius);
 
       if (kb.onCollision) {
@@ -1352,15 +1352,15 @@ export class HeroEntity implements CombatUnit {
       const dist = Math.hypot(dx, dz);
       const step = ds.speed * dt;
       if (dist <= step + 0.05) {
-        this.position.copy(ds.target);
-        ctx.clampToArena(this.position, this.radius);
+        const landed = ctx.resolveBlinkDestination(this.position, ds.target, this.radius, this.team);
+        this.position.copy(landed);
         const cb = ds.onArrive;
         this.dashState = null;
         cb?.();
       } else {
+        // Glide cleanly across thin pit/jungle walls mid-dash; landing position resolves cleanly on arrival!
         this.position.x += (dx / dist) * step;
         this.position.z += (dz / dist) * step;
-        ctx.clampToArena(this.position, this.radius);
       }
     } else if (charmStatus && !this.isStunned() && !this.isRooted()) {
       // Ahri E Charm: victim walks helplessly toward the charmer!
@@ -1375,7 +1375,7 @@ export class HeroEntity implements CombatUnit {
           const stepDist = this.getMoveSpeed() * 0.72 * dt;
           this.position.x += (dx / dist) * stepDist;
           this.position.z += (dz / dist) * stepDist;
-          ctx.clampToArena(this.position, this.radius);
+          ctx.clampToArena(this.position, this.radius, this.team);
           this.facingYaw = lerpAngle(this.facingYaw, Math.atan2(dx, dz), Math.min(1, dt * 12));
           if (nearCam) this.animator?.playLoop('run');
         }
@@ -1405,8 +1405,8 @@ export class HeroEntity implements CombatUnit {
       const stepDist = speed * dt;
       this.position.x += this.moveInputX * stepDist;
       this.position.z += this.moveInputZ * stepDist;
-      ctx.resolveHeroObstacles(this.position, this.radius, this.moveInputX, this.moveInputZ, stepDist);
-      ctx.clampToArena(this.position, this.radius);
+      ctx.resolveHeroObstacles(this.position, this.radius, this.moveInputX, this.moveInputZ, stepDist, this.team);
+      ctx.clampToArena(this.position, this.radius, this.team);
 
       if (this.config.id === 'yasuo') {
         this.resource = Math.min(this.maxResource, this.resource + speed * dt * 3.5);
