@@ -3,6 +3,7 @@ import type { MapTheme, QualityLevel, RoleSlotId } from '../types/game';
 
 export type JoystickMode = 'dynamic' | 'fixed';
 export type TargetPriorityMode = 'low_hp' | 'nearest';
+export type HudLayoutMode = 'auto' | 'mobile_minimal' | 'desktop_classic';
 export type LobbyBgThemeId =
   | 'coven_all'
   | 'coven_ahri'
@@ -23,6 +24,7 @@ export interface PlayerSettings {
   redSideMirrorCamera: boolean;
   preferredQuality?: QualityLevel;
   lobbyBgTheme: LobbyBgThemeId;
+  hudLayoutMode: HudLayoutMode;
 }
 
 export interface MatchHistoryRecord {
@@ -91,6 +93,7 @@ function defaultProfile(): PlayerProfile {
       targetPriority: 'low_hp',
       redSideMirrorCamera: true,
       lobbyBgTheme: 'coven_all',
+      hudLayoutMode: 'auto',
     },
     history: [],
     customRelayUrl: '',

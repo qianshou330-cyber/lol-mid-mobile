@@ -76,6 +76,8 @@ export class OverheadBarsOverlay {
     const seenUids = this.seenUids;
     seenUids.clear();
 
+    const placedHeroBars: { x: number; y: number }[] = [];
+
     for (let i = 0; i < units.length; i++) {
       const unit = units[i];
       if (!unit.alive || !unit.getRootObject().visible || (unit.team !== this.localTeam && unit.isStealthed())) continue;
@@ -111,9 +113,18 @@ export class OverheadBarsOverlay {
         entry.root.style.display = 'flex';
       }
 
-      // Snap screen projection to 0.5px to reduce redundant transform string writes
+      // Snap screen projection to 0.5px + Wild Rift anti-stack vertical separation for overlapping champions
       const sx = Math.round((this.projVec.x * 0.5 + 0.5) * w * 2) * 0.5;
-      const sy = Math.round((-this.projVec.y * 0.5 + 0.5) * h * 2) * 0.5;
+      let sy = Math.round((-this.projVec.y * 0.5 + 0.5) * h * 2) * 0.5;
+      if (unit instanceof HeroEntity) {
+        for (let p = 0; p < placedHeroBars.length; p++) {
+          const prev = placedHeroBars[p];
+          if (Math.abs(sx - prev.x) < 76 && Math.abs(sy - prev.y) < 22) {
+            sy = prev.y - 23;
+          }
+        }
+        placedHeroBars.push({ x: sx, y: sy });
+      }
       const tf = `translate3d(${sx}px,${sy}px,0) translate(-50%,-100%)`;
       if (tf !== entry.lastTransform) {
         entry.lastTransform = tf;

@@ -220,9 +220,11 @@ export class HeroEntity implements CombatUnit {
   private pullState: PullState | null = null;
   private airborneHeight = 0;
 
-  // Visual model + animator
+  // Visual model + animator + Wild Rift silhouette rim & hit-flash
   private model: LoadedHeroModel | null = null;
   public animator: AnimationController | null = null;
+  private heroMats: THREE.MeshStandardMaterial[] = [];
+  private hitFlashTimer = 0;
   private shieldBubble: THREE.Mesh;
   private statusAuraRing: THREE.Mesh;
 
@@ -347,9 +349,61 @@ export class HeroEntity implements CombatUnit {
     this.model = loaded;
     this.root.add(loaded.root);
     this.animator = new AnimationController(loaded, this.config.animationMap);
+    this.heroMats = [];
+    const seen = new Set<THREE.Material>();
+    loaded.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const nextMats: THREE.Material[] = [];
+      for (const m of mats) {
+        if (!m) continue;
+        if (m instanceof THREE.MeshStandardMaterial) {
+          // Clone lightweight material shell while keeping GPU textures shared so hit-flash is per-hero!
+          const cloned = m.clone();
+          cloned.userData = { ...(m.userData ?? {}), shared: false };
+          cloned.emissive.setHex(0x162230);
+          cloned.emissiveIntensity = 0.14;
+          if (!seen.has(cloned)) {
+            seen.add(cloned);
+            this.heroMats.push(cloned);
+          }
+          nextMats.push(cloned);
+        } else {
+          nextMats.push(m);
+        }
+      }
+      if (nextMats.length > 0) {
+        mesh.material = Array.isArray(mesh.material) ? nextMats : nextMats[0];
+      }
+    });
+  }
+
+  public triggerHitFlash(): void {
+    this.hitFlashTimer = 0.065;
+    for (let i = 0; i < this.heroMats.length; i++) {
+      this.heroMats[i].emissive.setHex(0xd89238);
+      this.heroMats[i].emissiveIntensity = 0.28;
+    }
+  }
+
+  private tickHitFlash(dt: number): void {
+    if (this.hitFlashTimer <= 0) return;
+    this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    const t = this.hitFlashTimer / 0.065;
+    for (let i = 0; i < this.heroMats.length; i++) {
+      if (t <= 0.01) {
+        this.heroMats[i].emissive.setHex(0x162230);
+        this.heroMats[i].emissiveIntensity = 0.14;
+      } else {
+        this.heroMats[i].emissiveIntensity = 0.14 + t * 0.14;
+      }
+    }
   }
 
   public detachModel(): void {
+    this.heroMats = [];
+    this.hitFlashTimer = 0;
     if (this.animator) {
       this.animator.dispose();
       this.animator = null;
@@ -1433,6 +1487,7 @@ export class HeroEntity implements CombatUnit {
     this.root.rotation.y = this.facingYaw;
 
     // Skip visual ring/stealth/skeletal GPU matrix updates for distant off-screen heroes (5v5 60fps!)
+    this.tickHitFlash(dt);
     if (nearCam) {
       this.shieldBubble.visible = this.shield > 0;
       this.updateAuraRing();

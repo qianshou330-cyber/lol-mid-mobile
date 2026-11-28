@@ -11872,6 +11872,624 @@ body.cinematic-nexus #joystick-layer {
   }
 }
 
+/* ============================================================================
+ * v2.0.0 WILD RIFT 1:1 SLEEK OVERHEAD BARS, MINIMAL JOYSTICK & MOBILE HUD (3A)
+ * ============================================================================ */
 
+/* 1. Ultra-Sleek 1:1 Wild Rift Overhead Champion & Minion Health Bars */
+.oh-hero-wrap,
+.oh-hero-wrap.enemy {
+  width: 96px;
+  height: 22px;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
+}
 
+.oh-hero-wrap .oh-frame-img {
+  display: none;
+}
 
+.oh-hero-wrap .oh-level-bg,
+.oh-hero-wrap .oh-level-bg.ally,
+.oh-hero-wrap .oh-level-bg.enemy {
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #232d3b 0%, #0d131c 88%);
+  border: 1.5px solid #c7b07b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(0, 0, 0, 0.65);
+}
+
+.oh-hero-wrap .oh-level-bg.enemy {
+  border-color: #ef6f4f;
+  background: radial-gradient(circle at 40% 35%, #34181c 0%, #14080b 88%);
+}
+
+.oh-hero-wrap .oh-level-bg.ally {
+  border-color: #7cc4fa;
+  background: radial-gradient(circle at 40% 35%, #162e49 0%, #09131f 88%);
+}
+
+.oh-hero-wrap .oh-level-badge,
+.oh-hero-wrap.enemy .oh-level-badge {
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 22px;
+  color: #f8fafc;
+}
+
+.oh-hero-wrap .oh-hp-track,
+.oh-hero-wrap.enemy .oh-hp-track {
+  left: 20px;
+  right: 0;
+  top: 3px;
+  height: 9px;
+  background: #0d1219;
+  border: 1px solid rgba(5, 8, 12, 0.95);
+  border-left: none;
+  border-radius: 0 2px 2px 0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+}
+
+.oh-hero-wrap .oh-hp-fill {
+  background-image: linear-gradient(180deg, #74f046 0%, #44cb2e 55%, #2a9c1b 100%);
+}
+.oh-hero-wrap .oh-hp-fill.ally {
+  background-image: linear-gradient(180deg, #5ec8ff 0%, #2697ec 55%, #1567b5 100%);
+}
+.oh-hero-wrap .oh-hp-fill.enemy {
+  background-image: linear-gradient(180deg, #ff6355 0%, #dc352e 55%, #a11c19 100%);
+}
+
+.oh-hero-wrap .oh-res-track,
+.oh-hero-wrap.enemy .oh-res-track {
+  left: 20px;
+  right: 0;
+  top: 13px;
+  height: 4px;
+  background: #080d14;
+  border: 1px solid rgba(5, 8, 12, 0.92);
+  border-top: none;
+  border-left: none;
+  border-radius: 0 0 2px 0;
+}
+
+.oh-name-tag {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  margin-bottom: 1px;
+  opacity: 0.92;
+}
+
+.oh-minion-wrap {
+  width: 44px;
+  height: 6px;
+}
+.oh-minion-wrap.big {
+  width: 60px;
+  height: 8px;
+}
+.oh-minion-wrap .oh-frame-img {
+  display: none;
+}
+.oh-minion-wrap .oh-minion-track {
+  inset: 0;
+  height: 100%;
+  border-radius: 1.5px;
+  border: 1px solid rgba(5, 8, 12, 0.9);
+  background: rgba(12, 16, 22, 0.92);
+}
+
+/* 2. Minimal Translucent Wild Rift Virtual Joystick Rings */
+.joystick-base {
+  width: 112px;
+  height: 112px;
+  margin-left: -56px;
+  margin-top: -56px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.03) 0%, rgba(12, 18, 28, 0.18) 72%, rgba(220, 210, 178, 0.08) 100%);
+  border: 1.25px solid rgba(235, 224, 192, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.24), 0 0 12px rgba(0, 0, 0, 0.22);
+}
+.joystick-ring {
+  inset: 14px;
+  border: 1px solid rgba(235, 224, 192, 0.22);
+}
+.joystick-knob {
+  width: 36px;
+  height: 36px;
+  background: radial-gradient(circle at 38% 35%, rgba(36, 44, 58, 0.84) 0%, rgba(14, 18, 26, 0.88) 78%);
+  border: 1.5px solid rgba(232, 214, 164, 0.72);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.52), inset 0 0 6px rgba(255, 255, 255, 0.14);
+}
+
+/* 3. Top-Left 4-Ally Status Portraits beside Minimap */
+.hud-ally-monitors {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  pointer-events: none;
+}
+.ally-mon-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 26px;
+}
+.ally-mon-av-wrap {
+  position: relative;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(196, 176, 128, 0.78);
+  background: #0b1320;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72);
+  overflow: visible;
+}
+.ally-mon-av-wrap img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+.ally-mon-slot.dead .ally-mon-av-wrap img {
+  filter: grayscale(1) brightness(0.45);
+}
+.ally-mon-respawn {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 900;
+  color: #fecaca;
+  text-shadow: 0 1px 2px #000;
+}
+.ally-mon-ult {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1e293b;
+  border: 1px solid rgba(0, 0, 0, 0.85);
+}
+.ally-mon-ult.ready {
+  background: #34d399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.95);
+}
+.ally-mon-hp {
+  width: 24px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(8, 12, 18, 0.92);
+  border: 0.5px solid rgba(0, 0, 0, 0.8);
+  overflow: hidden;
+  display: block;
+}
+.ally-mon-hp i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #22c55e, #65f34e);
+}
+
+/* Desktop layout: position ally monitors cleanly next to the 144px minimap */
+#hud-layer:not(.hud-wr-minimal) .hud-topleft-cluster {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto auto;
+  align-items: start;
+  column-gap: 8px;
+  row-gap: 5px;
+}
+#hud-layer:not(.hud-wr-minimal) .hud-minimap-wrap {
+  grid-column: 1;
+  grid-row: 1;
+}
+#hud-layer:not(.hud-wr-minimal) .hud-ally-monitors {
+  grid-column: 2;
+  grid-row: 1;
+  padding-top: 2px;
+}
+#hud-layer:not(.hud-wr-minimal) .shop-trigger-btn {
+  grid-column: 1;
+  grid-row: 2;
+}
+#hud-layer:not(.hud-wr-minimal) .hud-quick-buy {
+  grid-column: 1 / span 2;
+  grid-row: 3;
+}
+
+/* 4. Top-Center Wild Rift Locked Enemy Target Status Bar */
+.hud-target-bar {
+  position: absolute;
+  top: calc(7px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px 2px 3px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(16, 20, 28, 0.78), rgba(8, 11, 18, 0.86));
+  border: 1px solid rgba(208, 178, 120, 0.45);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.58);
+  pointer-events: none;
+  z-index: 23;
+}
+.wr-tgt-av-wrap {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid #e06a52;
+  overflow: visible;
+  flex-shrink: 0;
+}
+.wr-tgt-av-wrap img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+.wr-tgt-lvl {
+  position: absolute;
+  left: -3px;
+  bottom: -2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #141923;
+  border: 1px solid #d4b06b;
+  color: #f8fafc;
+  font-size: 8px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wr-tgt-bar-col {
+  width: 112px;
+}
+.wr-tgt-track {
+  position: relative;
+  width: 100%;
+  height: 13px;
+  border-radius: 2px;
+  background: rgba(16, 12, 16, 0.92);
+  border: 1px solid rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wr-tgt-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(180deg, #e04a3f 0%, #b32622 65%, #7e1514 100%);
+  transition: width 80ms linear;
+}
+.wr-tgt-shield {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(241, 245, 249, 0.82);
+}
+.wr-tgt-hp-text {
+  position: relative;
+  z-index: 1;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 5. Glowing Wild Rift Cyan Melee Sword / Ranged Arrow Attack Orb & SVG Skill CD Arc */
+.btn-attack-main {
+  background: radial-gradient(circle at 42% 38%, rgba(20, 42, 62, 0.86) 0%, rgba(7, 15, 26, 0.92) 76%);
+  border: 2.5px solid rgba(212, 186, 126, 0.88);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.68), inset 0 0 18px rgba(56, 189, 248, 0.34);
+}
+.attack-main-icon-wrap {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.wr-atk-svg {
+  width: 42px;
+  height: 42px;
+  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.78));
+}
+.btn-attack-main.pressed {
+  border-color: #7de8ff;
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.85);
+}
+
+.skill-cd-arc {
+  position: absolute;
+  inset: -3px;
+  width: calc(100% + 6px);
+  height: calc(100% + 6px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+  z-index: 4;
+}
+.skill-cd-arc .cd-arc-ring {
+  fill: none;
+  stroke: #38d9ff;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 125.66;
+  stroke-dashoffset: 0;
+  filter: drop-shadow(0 0 4px rgba(56, 217, 255, 0.85));
+}
+
+/* 6. Option 3A: 1:1 Wild Rift Mobile Minimal Bottomless HUD (.hud-wr-minimal) */
+#hud-layer.hud-wr-minimal .hero-vital-panel {
+  display: none !important;
+}
+#hud-layer.hud-wr-minimal .hud-bottom-status {
+  bottom: calc(8px + var(--safe-bottom)) !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+}
+#hud-layer.hud-wr-minimal .hud-buff-strip {
+  gap: 4px;
+}
+#hud-layer.hud-wr-minimal .recall-progress-wrap {
+  bottom: calc(36px + var(--safe-bottom)) !important;
+  width: 176px;
+  height: 18px;
+  background: rgba(6, 16, 30, 0.76);
+  border: 1px solid rgba(56, 217, 255, 0.78);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.55), 0 0 10px rgba(56, 217, 255, 0.32);
+}
+#hud-layer.hud-wr-minimal .recall-bar-track {
+  height: 12px;
+}
+#hud-layer.hud-wr-minimal .recall-progress-label {
+  font-size: 9px;
+}
+
+/* Top-Left Wild Rift Grid: Minimap (top-left) | 4 Ally Portraits (top-right of minimap) | Gold Coin + 2 Icon-Only Quick-Buy below minimap */
+#hud-layer.hud-wr-minimal .hud-topleft-cluster {
+  display: grid !important;
+  grid-template-columns: auto auto !important;
+  grid-template-rows: auto auto !important;
+  align-items: start !important;
+  column-gap: 6px !important;
+  row-gap: 5px !important;
+}
+#hud-layer.hud-wr-minimal .hud-minimap-wrap {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  width: 96px !important;
+  height: 96px !important;
+  border-radius: 6px;
+  border: 1.5px solid rgba(202, 174, 114, 0.72);
+}
+#hud-layer.hud-wr-minimal .minimap-tag {
+  display: none;
+}
+#hud-layer.hud-wr-minimal .hud-ally-monitors {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  gap: 4px;
+  padding-top: 1px;
+}
+#hud-layer.hud-wr-minimal .ally-mon-slot {
+  width: 24px;
+}
+#hud-layer.hud-wr-minimal .ally-mon-av-wrap {
+  width: 23px;
+  height: 23px;
+}
+#hud-layer.hud-wr-minimal .ally-mon-hp {
+  width: 22px;
+}
+#hud-layer.hud-wr-minimal .shop-trigger-btn {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
+  padding: 2px !important;
+  border-radius: 4px !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  gap: 1px !important;
+  background: linear-gradient(180deg, rgba(22, 30, 42, 0.86), rgba(10, 14, 22, 0.92)) !important;
+  border: 1.25px solid rgba(212, 180, 108, 0.76) !important;
+}
+#hud-layer.hud-wr-minimal .shop-trigger-btn .shop-hud-ico {
+  display: none;
+}
+#hud-layer.hud-wr-minimal .shop-trigger-btn .shop-coin-img {
+  width: 17px;
+  height: 17px;
+}
+#hud-layer.hud-wr-minimal .shop-trigger-btn #shop-gold-tag {
+  font-size: 9px;
+  line-height: 1;
+  color: #f8e4a8;
+  font-weight: 900;
+}
+#hud-layer.hud-wr-minimal .hud-quick-buy {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+  margin-left: 44px;
+  flex-direction: row !important;
+  width: auto !important;
+  gap: 4px !important;
+}
+#hud-layer.hud-wr-minimal .quick-buy-pill {
+  width: 38px !important;
+  height: 38px !important;
+  padding: 2px !important;
+  border-radius: 4px !important;
+  position: relative;
+  justify-content: center;
+  background: rgba(14, 22, 34, 0.88);
+  border: 1.25px solid rgba(212, 180, 108, 0.72);
+}
+#hud-layer.hud-wr-minimal .quick-buy-pill img {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 3px;
+}
+#hud-layer.hud-wr-minimal .quick-buy-pill .qb-meta {
+  display: none !important;
+}
+
+/* Frameless Clean Top-Right Wild Rift Score / KDA / FPS & Sleek Vertical Ping Column */
+#hud-layer.hud-wr-minimal .hud-topright-cluster {
+  gap: 4px;
+}
+#hud-layer.hud-wr-minimal .hud-score-cluster {
+  height: 24px;
+  padding: 0 7px;
+  background: rgba(6, 12, 22, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  box-shadow: none;
+  font-size: 10.5px;
+  backdrop-filter: blur(4px);
+}
+#hud-layer.hud-wr-minimal .hud-mini-chip {
+  height: 24px;
+  padding: 0 6px;
+  background: rgba(6, 12, 22, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  font-size: 9.5px;
+}
+#hud-layer.hud-wr-minimal .hud-mini-chip.icon-only {
+  width: 24px;
+}
+#hud-layer.hud-wr-minimal #btn-quality {
+  display: none;
+}
+#hud-layer.hud-wr-minimal .fps-pill {
+  color: #4ade80;
+}
+#hud-layer.hud-wr-minimal .hud-ping-bar {
+  flex-direction: column;
+  top: calc(36px + var(--safe-top)) !important;
+  gap: 3px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+#hud-layer.hud-wr-minimal .hud-ping-bar .ping-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(8, 14, 24, 0.56);
+  border: 1px solid rgba(212, 188, 132, 0.42);
+}
+#hud-layer.hud-wr-minimal .hud-ping-bar .ping-btn img {
+  width: 14px;
+  height: 14px;
+}
+#hud-layer.hud-wr-minimal .hud-portrait-locks {
+  right: calc(40px + var(--safe-right)) !important;
+  bottom: calc(174px + var(--safe-bottom)) !important;
+}
+
+/* Hide desktop hotkey badges & "普攻" text inside minimal mobile wheel for ultra-clean Wild Rift look */
+#hud-layer.hud-wr-minimal .btn-attack-main small,
+#hud-layer.hud-wr-minimal .btn-attack-main .attack-key-badge,
+#hud-layer.hud-wr-minimal .skill-key-badge,
+#hud-layer.hud-wr-minimal .summoner-key-badge,
+#hud-layer.hud-wr-minimal .recall-key-badge {
+  display: none;
+}
+#hud-layer.hud-wr-minimal .btn-attack-main .wr-atk-svg {
+  width: 48px;
+  height: 48px;
+}
+#hud-layer.hud-wr-minimal .hud-chat-feed {
+  top: calc(44px + var(--safe-top)) !important;
+  left: calc(110px + var(--safe-left)) !important;
+  max-width: 156px;
+}
+
+@media (max-width: 739px) and (max-height: 480px) {
+  #hud-layer.hud-wr-minimal .hud-minimap-wrap {
+    width: 80px !important;
+    height: 80px !important;
+  }
+  #hud-layer.hud-wr-minimal .ally-mon-slot {
+    width: 20px;
+  }
+  #hud-layer.hud-wr-minimal .ally-mon-av-wrap {
+    width: 19px;
+    height: 19px;
+  }
+  #hud-layer.hud-wr-minimal .ally-mon-hp {
+    width: 18px;
+  }
+  #hud-layer.hud-wr-minimal .shop-trigger-btn,
+  #hud-layer.hud-wr-minimal .quick-buy-pill {
+    width: 34px !important;
+    min-width: 34px !important;
+    height: 34px !important;
+  }
+  #hud-layer.hud-wr-minimal .quick-buy-pill img {
+    width: 28px !important;
+    height: 28px !important;
+  }
+  #hud-layer.hud-wr-minimal .hud-quick-buy {
+    margin-left: 39px;
+  }
+  #hud-layer.hud-wr-minimal .hud-target-bar {
+    top: calc(5px + var(--safe-top));
+    left: 44.5%;
+    padding: 1px 5px 1px 2px;
+  }
+  #hud-layer.hud-wr-minimal .wr-tgt-bar-col {
+    width: 76px;
+  }
+  #hud-layer.hud-wr-minimal .hud-score-cluster {
+    height: 22px;
+    padding: 0 5px;
+    gap: 4px;
+    font-size: 9.5px;
+  }
+  #hud-layer.hud-wr-minimal .hud-score-cluster .score-cs,
+  #hud-layer.hud-wr-minimal .hud-score-cluster .score-cs + .score-divider {
+    display: none;
+  }
+  #hud-layer.hud-wr-minimal .hud-mini-chip {
+    height: 22px;
+    padding: 0 4px;
+    font-size: 8.5px;
+  }
+  #hud-layer.hud-wr-minimal .hud-mini-chip.icon-only {
+    width: 21px;
+  }
+  #hud-layer.hud-wr-minimal .hud-ping-bar .ping-btn {
+    width: 22px;
+    height: 22px;
+  }
+  #hud-layer.hud-wr-minimal .hud-portrait-locks {
+    right: calc(34px + var(--safe-right)) !important;
+    bottom: calc(158px + var(--safe-bottom)) !important;
+  }
+}

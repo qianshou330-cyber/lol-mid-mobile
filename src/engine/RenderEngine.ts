@@ -26,8 +26,8 @@ export class RenderEngine {
     this.quality = initialQuality;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0f1d2b);
-    this.scene.fog = new THREE.FogExp2(0x0f1d2b, 0.009);
+    this.scene.background = new THREE.Color(0x16292d);
+    this.scene.fog = new THREE.FogExp2(0x16292d, 0.0062);
 
     const w = Math.max(container.clientWidth, window.innerWidth, 1);
     const h = Math.max(container.clientHeight, window.innerHeight, 1);
@@ -43,7 +43,7 @@ export class RenderEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.2;
+    this.renderer.toneMappingExposure = 1.24;
     // Fast PCFShadowMap (4x faster than PCFSoftShadowMap on mobile tiled GPUs)
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setSize(w, h, false);
@@ -51,12 +51,12 @@ export class RenderEngine {
     container.innerHTML = '';
     container.appendChild(this.renderer.domElement);
 
-    // Classic Summoner's Rift balanced daylight rig
-    this.hemiLight = new THREE.HemisphereLight(0xd0e8ff, 0x354a3b, 1.32);
+    // Wild Rift warm-sunlight + cool sky-shadow daylight rig for crisp readability on phone screens
+    this.hemiLight = new THREE.HemisphereLight(0xd0edff, 0x5d8242, 1.66);
     this.scene.add(this.hemiLight);
 
     // Tight shadow frustum (d = 21) delivers sharper texel density at 512/1024 than 2048 over d = 32!
-    this.sunLight = new THREE.DirectionalLight(0xfff4de, 2.2);
+    this.sunLight = new THREE.DirectionalLight(0xfff4d6, 2.68);
     this.sunLight.position.set(22, 36, 20);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 85;
@@ -70,8 +70,8 @@ export class RenderEngine {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Subtle rim fill light for hero readability on phone screens
-    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.55);
+    // Subtle cool-sky rim fill light for hero silhouette separation on mobile screens
+    const rimLight = new THREE.DirectionalLight(0x9be2ff, 0.72);
     rimLight.position.set(-20, 14, -18);
     this.scene.add(rimLight);
 
@@ -85,16 +85,16 @@ export class RenderEngine {
   public setThemeAtmosphere(theme: MapTheme): void {
     if (theme === 'aram') {
       this.scene.background = new THREE.Color(0x0b192c);
-      this.scene.fog = new THREE.FogExp2(0x0b192c, 0.011);
+      this.scene.fog = new THREE.FogExp2(0x0b192c, 0.010);
       this.hemiLight.color.setHex(0xd8eeff);
       this.hemiLight.groundColor.setHex(0x233b57);
       this.sunLight.color.setHex(0xe0f2fe);
     } else {
-      this.scene.background = new THREE.Color(0x0f1d2b);
-      this.scene.fog = new THREE.FogExp2(0x0f1d2b, 0.009);
-      this.hemiLight.color.setHex(0xd0e8ff);
-      this.hemiLight.groundColor.setHex(0x354a3b);
-      this.sunLight.color.setHex(0xfff4de);
+      this.scene.background = new THREE.Color(0x183034);
+      this.scene.fog = new THREE.FogExp2(0x183034, 0.0052);
+      this.hemiLight.color.setHex(0xd0edff);
+      this.hemiLight.groundColor.setHex(0x5d8242);
+      this.sunLight.color.setHex(0xfff4d6);
     }
   }
 

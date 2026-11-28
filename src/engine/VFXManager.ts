@@ -34,6 +34,8 @@ export class VFXManager {
   private cullDistSq = 36 * 36;
 
   private readonly lockRing: THREE.Mesh;
+  private readonly targetAimLine: THREE.Line;
+  private readonly targetAimPos: Float32Array;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -41,23 +43,40 @@ export class VFXManager {
     this.sharedUnitQuad = new THREE.PlaneGeometry(2, 2);
     this.sharedUnitQuad.userData = { shared: true };
 
-    // Smart-cast auto-lock ground reticle under currently targeted enemy (Official Riot circularchampionindicator)
+    // Wild Rift bright golden-orange ground target lock ring under active enemy target
     this.lockRing = new THREE.Mesh(
       this.sharedUnitQuad,
       new THREE.MeshBasicMaterial({
-        color: 0xff4d6d,
+        color: 0xff8c24,
         map: vfxTextureBank.get('./assets/vfx/indicators/target_lock.webp') ?? undefined,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.94,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
     this.lockRing.rotation.x = -Math.PI / 2;
-    this.lockRing.position.y = 0.08;
+    this.lockRing.position.y = 0.085;
     this.lockRing.visible = false;
     this.scene.add(this.lockRing);
+
+    // Wild Rift ultra-thin translucent golden-orange target aim tether line (player -> locked target)
+    this.targetAimPos = new Float32Array(6);
+    const aimGeo = new THREE.BufferGeometry();
+    aimGeo.setAttribute('position', new THREE.BufferAttribute(this.targetAimPos, 3));
+    this.targetAimLine = new THREE.Line(
+      aimGeo,
+      new THREE.LineBasicMaterial({
+        color: 0xffa43b,
+        transparent: true,
+        opacity: 0.52,
+        depthWrite: false,
+      }),
+    );
+    this.targetAimLine.visible = false;
+    this.targetAimLine.frustumCulled = false;
+    this.scene.add(this.targetAimLine);
   }
 
   public setCullCenter(pos: THREE.Vector3 | null, maxDist = 36): void {
@@ -76,9 +95,10 @@ export class VFXManager {
     this.maxParticles = budget;
   }
 
-  public setTargetLockRing(pos: THREE.Vector3 | null, radius = 0.9): void {
+  public setTargetLockRing(pos: THREE.Vector3 | null, radius = 0.9, sourcePos?: THREE.Vector3 | null): void {
     if (!pos) {
       this.lockRing.visible = false;
+      this.targetAimLine.visible = false;
       return;
     }
     const mat = this.lockRing.material as THREE.MeshBasicMaterial;
@@ -90,10 +110,23 @@ export class VFXManager {
       }
     }
     this.lockRing.visible = true;
-    this.lockRing.position.set(pos.x, 0.08, pos.z);
-    const s = Math.max(0.85, radius * 1.25);
+    this.lockRing.position.set(pos.x, 0.085, pos.z);
+    const s = Math.max(0.88, radius * 1.28);
     this.lockRing.scale.set(s, s, 1);
     this.lockRing.rotation.z = performance.now() * 0.0022;
+
+    if (sourcePos && sourcePos.distanceToSquared(pos) > 0.4) {
+      this.targetAimPos[0] = sourcePos.x;
+      this.targetAimPos[1] = 0.14;
+      this.targetAimPos[2] = sourcePos.z;
+      this.targetAimPos[3] = pos.x;
+      this.targetAimPos[4] = 0.14;
+      this.targetAimPos[5] = pos.z;
+      (this.targetAimLine.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      this.targetAimLine.visible = true;
+    } else {
+      this.targetAimLine.visible = false;
+    }
   }
 
   public getPopups(): readonly DamagePopup[] {
@@ -157,8 +190,8 @@ export class VFXManager {
   }
 
   /**
-   * Spawns pooled camera-facing additive billboard particles textured with official Riot VFX sprites.
-   * Reuses Sprite + SpriteMaterial instances to eliminate combat GC/shader churn!
+   * Spawns pooled camera-facing additive billboard particles textured with official Riot VFX sprites
+   * (with Wild Rift hot white-core + colored glow punch on impacts!).
    */
   public spawnBurst(
     pos: THREE.Vector3,
@@ -172,10 +205,28 @@ export class VFXManager {
     if (allowed <= 0) return;
 
     const tex = vfxTextureBank.get(texPath) ?? vfxTextureBank.get('./assets/vfx/common/glow.webp');
+    const glowTex = vfxTextureBank.get('./assets/vfx/common/glow.webp');
     const radialAlpha = vfxTextureBank.getRadialAlphaMap() ?? undefined;
 
+    // Hot white impact core flash for Wild Rift-grade combat punch (1 pooled sprite!)
+    if (allowed >= 6 && glowTex && this.particles.length + 1 < this.maxParticles) {
+      const core = this.acquireSprite(0xfffbe6, glowTex, radialAlpha);
+      core.position.set(pos.x, Math.max(0.45, pos.y + 0.75), pos.z);
+      const coreScale = 0.95 + Math.min(0.9, count * 0.045);
+      core.scale.setScalar(coreScale);
+      this.particles.push({
+        sprite: core,
+        vel: new THREE.Vector3(0, 0.4, 0),
+        age: 0,
+        maxAge: 0.16,
+        gravity: 0,
+        baseScale: coreScale,
+        spin: 0,
+      });
+    }
+
     for (let i = 0; i < allowed; i++) {
-      const sprite = this.acquireSprite(color, tex, radialAlpha);
+      const sprite = this.acquireSprite(i % 5 === 0 ? 0xffffff : color, tex, radialAlpha);
       sprite.position.set(
         pos.x + (Math.random() - 0.5) * 0.35,
         Math.max(0.35, pos.y + 0.55 + Math.random() * 0.45),

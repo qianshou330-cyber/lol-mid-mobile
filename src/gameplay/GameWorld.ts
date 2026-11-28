@@ -2039,7 +2039,11 @@ export class GameWorld implements CombatContext {
         Math.max(this.playerHero.getEffectiveAttackRange() + 3.5, 9),
         this.holdingAutoAttack ? this.holdingAttackMode : 'hero',
       );
-      this.vfx.setTargetLockRing(locked ? locked.position : null, locked?.radius ?? 0.8);
+      this.vfx.setTargetLockRing(
+        locked ? locked.position : null,
+        locked?.radius ?? 0.8,
+        locked && this.playerHero.alive ? this.playerHero.position : null,
+      );
 
       if (this.activeAimSlot || this.activeSummonerSlot) {
         this.updateCastIndicatorVisual();
@@ -2890,6 +2894,9 @@ export class GameWorld implements CombatContext {
     }
 
     target.hp = Math.max(0, target.hp - finalDmg);
+    if (finalDmg > 0 && target instanceof HeroEntity && this.isNearCamera(target.position, 42)) {
+      target.triggerHitFlash();
+    }
 
     // Wild Rift Tier-1 Outer Turret Plating Shatter Bounty (+125G split among nearby attacking heroes!)
     if (target instanceof TurretEntity && target.hp > 0 && this.battlefield) {
@@ -4144,6 +4151,46 @@ export class GameWorld implements CombatContext {
     const canShop = this.canPlayerUseShop();
     const camFocus = this.renderEngine.getCameraFocus();
 
+    const allyMonitors = this.heroes
+      .filter((h) => h.team === viewerTeam && h.uid !== p.uid)
+      .slice(0, 4)
+      .map((h) => ({
+        uid: h.uid,
+        heroId: h.config.id,
+        hpRatio: Math.max(0, Math.min(1, h.hp / Math.max(1, h.maxHp))),
+        ultReady: h.skillRanks.R > 0 && h.cooldowns.R <= 0.15,
+        alive: h.alive,
+        respawnSec: h.alive ? 0 : Math.ceil(h.respawnTimer),
+      }));
+
+    let focusEnemy: HeroEntity | null = null;
+    if (this.lockedTargetUid) {
+      const explicit = this.heroes.find((h) => h.uid === this.lockedTargetUid && h.alive && !h.fogHidden && !h.isStealthed());
+      if (explicit) focusEnemy = explicit;
+    }
+    if (!focusEnemy) {
+      let bestDist = 16.0;
+      for (const h of this.heroes) {
+        if (h.team === viewerTeam || !h.alive || h.fogHidden || h.isStealthed()) continue;
+        const d = h.position.distanceTo(p.position);
+        if (d < bestDist) {
+          bestDist = d;
+          focusEnemy = h;
+        }
+      }
+    }
+    const lockedTargetInfo = focusEnemy
+      ? {
+          uid: focusEnemy.uid,
+          name: focusEnemy.name,
+          heroId: focusEnemy.config.id,
+          level: focusEnemy.level,
+          hp: Math.ceil(focusEnemy.hp),
+          maxHp: Math.ceil(focusEnemy.maxHp),
+          shield: Math.ceil(focusEnemy.shield),
+        }
+      : null;
+
     return {
       elapsedSec: this.elapsedSec,
       blueKills,
@@ -4214,6 +4261,8 @@ export class GameWorld implements CombatContext {
       netPingMs: this.netPingMs,
       quickChats: [...this.quickChats],
       surrenderVote: this.surrenderVote ? { ...this.surrenderVote } : null,
+      allyMonitors,
+      lockedTargetInfo,
     };
   }
 

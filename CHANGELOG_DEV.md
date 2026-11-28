@@ -6,6 +6,74 @@
 
 ---
 
+## [v2.0.0] - 2026-11-28
+**主题：英雄联盟手游（Wild Rift）1:1 画面光影、8× 高频手绘地表、透底焦散河道、路边石火盆生态、纤薄血条与手机横屏无底栏极简 HUD（方案 3A）全面升级**
+
+### Architecture & Official Asset Pipeline (`scripts/sync-v200-wildrift-visuals.py`)
+- **新增 Wild Rift 视觉与生态资产同步管线** `scripts/sync-v200-wildrift-visuals.py`（`package.json` 注册 `npm run sync-v200-visuals`），从 Riot 2048px 原生峡谷地面贴图与粒子资产提取并合成 **7 项 2D 无缝高频贴图与生态素材**（总增量仅 **`+208 KB`**，重建 `public/assets/local-manifest.json` 至 **`1,026` 项**、`114.0 MB`，升级 `public/sw.js` 缓存至 `rift-moba-assets-v12`）：
+  1. `public/assets/world/map/sr_detail_grass.webp`（`512×512`, `50.5 KB`）：自 Riot 2048px `grnd_terrain_r.png` 裁切草地并通过半偏移菱形交叉融合 + 高通去块均衡生成 2D 无缝高频草叶肌理；
+  2. `public/assets/world/map/sr_detail_lane_stone.webp`（`512×512`, `66.8 KB`）：自 Riot 2048px `grnd_terrain_m.png` 提取中路石板砖缝与土径微细节；
+  3. `public/assets/world/map/sr_detail_base_tile.webp`（`512×512`, `64.2 KB`）：自 Riot 2048px `grnd_terrain_u.png` 提取高地德玛西亚石砖雕纹；
+  4. `public/assets/world/map/sr_river_caustics.webp`（`256×256`, `5.2 KB`）：平滑无缝 Voronoi 流动焦散丝带贴图；
+  5. `public/assets/world/map/sr_brush_river_reed.webp`（`256×256`, `7.1 KB`）：基于 Riot 原版手绘草丛 `sr_brush_tuft.webp` 调色的浅青灰海沫河道芦苇；
+  6. `public/assets/world/map/sr_wildflower_decal.webp`（`256×256`, `3.9 KB`）：自 `grnd_terrain_u.png` 纯色键抠出官方手绘蓝/紫/金野花花瓣（零绿底圆盘光晕）；
+  7. `public/assets/vfx/map/torch_flame.webp`（`128×128`, `3.4 KB`）：基于 Riot `ahri_fire_flamecolor.png` 归一化的火盆跃动橙金火焰精灵。
+
+### 3D Rendering, Shader, Ecology & Combat Readability
+- **8× 高频地表微细节着色器（0 额外 Draw Call）**（`src/assets/BattlefieldMapBuilder.ts`）：
+  - 在 `applyFiveBiomeWallShader()` 内部注入 `rFlat` 平面高频融合分支，按草地/兵线土石/基地石砖三表面权重分支采样（每像素仅 `1–2` 次纹理查询），采用均值守恒高通对比调制 `clamp(1.0 + (detSample - 0.50) * 1.18, 0.58, 1.52)`，使平地清晰度从 `16 px/u` 跃升至 `128+ px/u` 同时保留原版暖绿/赭石色调活力；
+- **透底双层 Voronoi 焦散河道着色器**：重构 `createMaskedRiverShaderMaterial()`，淘汰旧版正弦波圆点波纹，改用双层交叉平滑流动焦散丝带 + 明亮青绿浅岸反光（`uDeepColor=0x0f6d88`, `uShallowColor=0x42d6e4`），让河床石块与水流光斑自然透显；
+- **Wild Rift 暖阳冷阴光照与 24 座路边石火盆**（`src/engine/RenderEngine.ts` & `src/assets/BattlefieldMapBuilder.ts`）：
+  - 抬升 `ACESFilmicToneMapping` 曝光至 `1.24`、暖金主光 `0xfff4d6`（`2.68`）与冷天穹/暖苔藓半球光（`1.66`），并将峡谷远景雾减薄至 `0.0052`；
+  - 沿中/上/下路墙肩与蓝红野区路口实例化 **24 座六棱石火盆**（基座 + 炭盆 + 跃动火焰十字片 + 橙暖贴地光晕 `InstancedMesh`，`0` 额外实时点光源开销）；
+- **双生态 12 簇摇曳草丛 + 路边手绘野花**：28 处草丛升级为每丛 12 簇饱满立体草片，陆地草丛呈向阳嫩绿，河道草丛自动切换浅青海沫芦苇（`riverBrushInst`），并同步风吹与英雄进草沙沙动画；沿草缘铺设 1 批次透明花瓣野花 `InstancedMesh`；
+- **英雄轮廓高光、受击暖金微闪、橙色锁敌连线与白核爆裂冲击**（`HeroEntity.ts` / `VFXManager.ts` / `GameWorld.ts`）：
+  - `HeroEntity.attachModel()` 轻量克隆材质外壳（共享 GPU 贴图），附加柔和剪影提亮与 `65ms` 暖金受击微闪 `triggerHitFlash()`；
+  - `VFXManager.setTargetLockRing()` 升级为 Wild Rift 橙金锁敌圈（`0xff8c24`）+ 玩家指向当前目标的半透明细金牵引线 `targetAimLine`；`spawnBurst()` 新增 `0xfffbe6` 白核高光冲击帧。
+
+### 1:1 Wild Rift Sleek Overhead Bars & Option 3A Mobile Minimal HUD
+- **纤薄 1:1 Wild Rift 头顶血条 + 屏幕防堆叠错位**（`OverheadBarsOverlay.ts` & `main.css`）：
+  - 英雄血条瘦身至 `96px×22px`（左侧圆环等级徽章 + 利落 100-HP 刻度条 + 紧凑能量条），小兵血条收窄至 `44px×6px`；
+  - `OverheadBarsOverlay.update()` 加入同屏英雄血条抗重叠垂直分离算法，杜绝团战血条糊成一团；
+  - 左下角虚拟摇杆重绘为极细半透明双同心环与深色轻薄摇杆头；
+- **方案 3A 双端自适应 HUD（手机默认无底栏极简 · 桌面端保留经典底栏 · 设置三档可切）**（`playerProfile.ts`, `types/game.ts`, `GameWorld.ts`, `HUDManager.ts`, `main.css`）：
+  - `PlayerSettings` 新增 `hudLayoutMode: 'auto' | 'mobile_minimal' | 'desktop_classic'`（默认 `'auto'`），手机横屏（`<= 960px` 或 `<= 520px` 高）自动启用 `.hud-wr-minimal`，彻底隐藏底部 `.hero-vital-panel` 释放约 **`+14%`** 下半屏垂直视野，同时支持局内设置弹窗实时三档切换；
+  - 左上角小地图右侧新增 **4 位队友实时状态头像栏** `#hud-ally-monitors`（血条 + 绿色大招就绪圆点 + 阵亡复活秒数）；小地图正下方收敛为方形金币商店按钮 + 纯图标快捷出装格；
+  - 顶部中央新增 **锁定敌方目标状态条** `#hud-target-bar`（头像 + 等级 + 猩红血条与精确数值）；
+  - 右下角主普攻键按英雄近/远程属性自动切换 Wild Rift 发光青蓝斜剑 / 发光青蓝长箭 SVG，Q/W/E/R 技能键新增青蓝 SVG 圆环冷却进度弧 `.skill-cd-arc`。
+
+### Root-Cause Bug Fixes（两轮自动化验收 + 逐图目视审校闭环）
+1. **首轮高对比受击闪白导致英雄模型瞬间泛白过曝**：
+   - **Root Cause**：`HeroEntity.triggerHitFlash()` 初始设置 `emissive=0xfff4e0, emissiveIntensity=0.78`，在 ACES 曝光 `1.24` 下把盖伦/亚索盔甲冲成纯白剪影。
+   - **Fix**：调整为 `0xd89238` 暖金微闪（`intensity=0.28`, `65ms`），既保留清晰打击反馈又 100% 保持原版手绘贴图质感。
+2. **首轮河道焦散乘法阈值产生白色噪点 & 野花贴图残留绿底圆斑**：
+   - **Root Cause**：`c1 * c2 * 1.9` 高频相乘把 Voronoi 节点放大成离散白点；`sr_wildflower_decal.webp` 初始使用亮度径向遮罩，残留了绿色草皮底圆。
+   - **Fix**：降低焦散频率至 `7.2` 并改为柔和加权丝带 `(c1 + c2) * 0.48 + c1 * c2 * 0.36`；改用蓝紫/金黄花瓣严格色键抠图（`3.9 KB` 纯花瓣零绿底）。
+3. **`667×375` 窄屏手机顶部目标血条与右上角战绩条轻度重叠 & 右侧信号栏接近头像锁敌**：
+   - **Root Cause**：`667px` 窄屏下右上角保留了 `0兵` 芯片导致左缘触碰居中目标血条。
+   - **Fix**：窄屏极简模式隐藏冗余补刀分隔、微调目标血条至 `left: 44.5%` 并收紧信号按钮至 `22–24px`，将头像锁敌列左移留白，实测 `852×393` 与 `667×375` 全元素 0 重叠。
+4. **地表单像素 5 次无条件微细节纹理采样降低低端 GPU/软件渲染帧率**：
+   - **Root Cause**：首版着色器在平地无条件对草地/石板/基地三贴图共采样 5 次。
+   - **Fix**：按表面权重阈值 `> 0.02` 分支裁剪至 `1–2` 次采样，显著提升移动端帧率稳定性。
+
+### Verification & Test Screenshots (`verify_v200_wildrift_visuals_hud.mjs`)
+- **Build & Path Audit**：`tsc --noEmit && vite build` 零报错；`dist/` 零 `/assets/` 绝对根路径泄漏（`CLEAN_SUBPATH_URLS`）；
+- **Headless Chrome CDP 全端验收**：`852×393`（灵动岛横屏）、`667×375`（iPhone SE 横屏）、`1280×720`（桌面端）全断言通过；7/7 项 `v2.0.0` 新资产 `HTTP 200`，`0` 404、`0` WebGL Shader 警告、`0` Console 报错；`verifyMapOverhaul()` 全部物理与导航断言 100% 绿灯。
+
+| 灵动岛手机横屏 `852×393`：1:1 Wild Rift 无底栏通透 HUD + 青蓝近战剑 + 冷却圆环 + 队友/目标状态条 | iPhone SE `667×375`：远程英雄自动切换青蓝长箭普攻键 + 紧凑青蓝回城条 + 0 重叠排版 |
+| :---: | :---: |
+| ![852x393手机极简HUD实战](./docs/releases/v2.0.0/01_mobile_852_wr_minimal_combat.jpg) | ![667x375手机极简HUD回城与远程箭](./docs/releases/v2.0.0/02_mobile_667_se_minimal_recall.jpg) |
+
+| 中路近景：8× 高频手绘石板与向阳草地 + 路边燃焰石火盆 + 无绿晕蓝紫野花 + 透底河道 | 河道实战：丝滑青绿透底焦散水流 + 纤薄 1:1 血条 + 橙色锁敌牵引线 + 暖金受击微闪 |
+| :---: | :---: |
+| ![中路8x高频地表与燃焰石火盆](./docs/releases/v2.0.0/04_midlane_8x_detail_braziers.jpg) | ![河道透底焦散水流与纤薄血条](./docs/releases/v2.0.0/05_river_caustics_reeds_combat.jpg) |
+
+| 蓝 Buff 野区近景：高频苔草土地 + 崖边燃焰火盆 + 精致野花花瓣 + 3D 峭壁 | 桌面端 `1280×720`：保留经典底栏 + 局内设置新增「自动 / 手游极简 / 端游经典」三档 HUD 切换 |
+| :---: | :---: |
+| ![蓝Buff野区生态与石火盆](./docs/releases/v2.0.0/06_jungle_blue_ecology_flowers.jpg) | ![桌面端HUD布局三档切换设置](./docs/releases/v2.0.0/03_desktop_1280_classic_hud_settings.jpg) |
+
+---
+
 ## [v1.9.3] - 2026-11-28
 **主题：分路选择页居中大地图重构（去重影、去右上角返回按钮、底部 5 路横条）+ 召唤师峡谷三层真 3D 实体野区/龙坑峭壁、雕塑岩峰与立体三层松冠全面升级**
 

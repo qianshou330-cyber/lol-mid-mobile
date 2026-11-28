@@ -55,6 +55,7 @@ interface BrushCluster {
   blades: BrushBladeInstance[];
   phaseOffset: number;
   rustle: number;
+  isRiver?: boolean;
 }
 
 const texLoader = new THREE.TextureLoader();
@@ -826,8 +827,15 @@ function createRiverMaskDataTexture(): THREE.DataTexture {
   return tex;
 }
 
-/** Creates an exact 1:1 NavGrid-masked GLSL flowing river shader with fine translucent League ripples */
-function createMaskedRiverShaderMaterial(maskTex: THREE.DataTexture): THREE.ShaderMaterial {
+/** Creates a Wild Rift crystal-clear 1:1 NavGrid-masked GLSL flowing river shader with dual Voronoi caustics */
+function createMaskedRiverShaderMaterial(
+  maskTex: THREE.DataTexture,
+  causticsTex?: THREE.Texture,
+): THREE.ShaderMaterial {
+  if (causticsTex) {
+    causticsTex.wrapS = THREE.RepeatWrapping;
+    causticsTex.wrapT = THREE.RepeatWrapping;
+  }
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -836,9 +844,11 @@ function createMaskedRiverShaderMaterial(maskTex: THREE.DataTexture): THREE.Shad
     uniforms: {
       uTime: { value: 0 },
       uRiverMask: { value: maskTex },
-      uDeepColor: { value: new THREE.Color(0x0d4f6a) },
-      uShallowColor: { value: new THREE.Color(0x1f8fa8) },
-      uFoamColor: { value: new THREE.Color(0xcffaf6) },
+      uCausticsTex: { value: causticsTex ?? null },
+      uHasCaustics: { value: causticsTex ? 1.0 : 0.0 },
+      uDeepColor: { value: new THREE.Color(0x0f6d88) },
+      uShallowColor: { value: new THREE.Color(0x42d6e4) },
+      uFoamColor: { value: new THREE.Color(0xdcfefb) },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -850,38 +860,44 @@ function createMaskedRiverShaderMaterial(maskTex: THREE.DataTexture): THREE.Shad
     fragmentShader: `
       uniform float uTime;
       uniform sampler2D uRiverMask;
+      uniform sampler2D uCausticsTex;
+      uniform float uHasCaustics;
       uniform vec3 uDeepColor;
       uniform vec3 uShallowColor;
       uniform vec3 uFoamColor;
       varying vec2 vUv;
-
-      float wave(vec2 p, float t) {
-        return sin(p.x * 4.6 + t * 1.55) * 0.42 +
-               cos(p.y * 5.8 - t * 1.25) * 0.34 +
-               sin((p.x - p.y) * 3.8 + t * 1.1) * 0.24;
-      }
 
       void main() {
         vec2 navUv = vec2(vUv.x, 1.0 - vUv.y);
         float mask = texture2D(uRiverMask, navUv).r;
         if (mask < 0.04) discard;
 
-        // Fine translucent diagonal river ripples flowing NW -> SE (+u, +v)
-        float diagAlong = (navUv.x + navUv.y) * 36.0;
-        float diagAcross = (navUv.x - navUv.y) * 32.0;
-        vec2 flowUv = vec2(diagAlong - uTime * 0.85, diagAcross);
+        // Smooth luminous diagonal Wild Rift river current flowing NW -> SE
+        float along = (navUv.x + navUv.y) * 7.2;
+        float across = (navUv.x - navUv.y) * 7.2;
+        vec2 uv1 = vec2(along - uTime * 0.16, across + sin(along * 1.1 + uTime * 0.65) * 0.09);
+        vec2 uv2 = vec2(along * 1.25 - uTime * 0.11 + 0.41, -across * 1.15 + uTime * 0.08);
 
-        float w1 = wave(flowUv, uTime);
-        float w2 = wave(flowUv * 1.85 + vec2(4.3, 2.1), -uTime * 0.95);
-        float ripple = smoothstep(0.18, 0.95, (w1 + w2) * 0.5 + 0.5);
+        float caustic = 0.3;
+        if (uHasCaustics > 0.5) {
+          float c1 = texture2D(uCausticsTex, uv1).g;
+          float c2 = texture2D(uCausticsTex, uv2).g;
+          // Broad soft interwoven aqua sunlight ribbons (zero white pinprick specks!)
+          caustic = clamp((c1 + c2) * 0.48 + c1 * c2 * 0.36, 0.0, 1.0);
+        } else {
+          caustic = 0.35 + 0.22 * sin(along * 4.0 - uTime * 1.8) * cos(across * 4.0 + uTime * 1.2);
+        }
 
-        float bankAlpha = smoothstep(0.06, 0.72, mask);
-        float shoreFoam = smoothstep(0.66, 0.16, mask) * (0.28 + 0.42 * ripple);
-        float glint = smoothstep(0.78, 0.98, ripple) * 0.28;
+        float bankAlpha = smoothstep(0.05, 0.72, mask);
+        float shallowRim = smoothstep(0.76, 0.12, mask);
+        float shoreFoam = shallowRim * (0.30 + 0.36 * caustic);
+        float sheen = smoothstep(0.45, 0.92, caustic) * 0.24;
 
-        vec3 col = mix(uDeepColor, uShallowColor, 0.32 + 0.42 * ripple);
-        col = mix(col, uFoamColor, clamp(shoreFoam * 0.45 + glint, 0.0, 0.75));
-        gl_FragColor = vec4(col, bankAlpha * 0.46);
+        // Crystal-clear translucent Wild Rift turquoise water showing painted riverbed below
+        vec3 col = mix(uDeepColor, uShallowColor, clamp(0.32 + shallowRim * 0.48 + caustic * 0.28, 0.0, 1.0));
+        col = mix(col, uFoamColor, clamp(shoreFoam * 0.36 + sheen, 0.0, 0.62));
+        float alpha = bankAlpha * (0.36 + 0.12 * caustic + shallowRim * 0.10);
+        gl_FragColor = vec4(col, alpha);
       }
     `,
   });
@@ -1519,6 +1535,21 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
   //    Walkable flats stay 100% pure Riot sr_full_rift.webp; all steep 3.15u-3.55u cliff & fortress slopes
   //    seamlessly project 5 official Riot vertical textures in world-space Tri-Planar coordinates!
   const fullSrTex = !isInline ? loadMapTex('./assets/world/map/sr_full_rift.webp') : undefined;
+  const grassDetailTex = !isInline
+    ? loadMapTex('./assets/world/map/sr_detail_grass.webp', { repeatX: 1, repeatY: 1 })
+    : undefined;
+  const laneDetailTex = !isInline
+    ? loadMapTex('./assets/world/map/sr_detail_lane_stone.webp', { repeatX: 1, repeatY: 1 })
+    : undefined;
+  const baseDetailTex = !isInline
+    ? loadMapTex('./assets/world/map/sr_detail_base_tile.webp', { repeatX: 1, repeatY: 1 })
+    : undefined;
+  for (const dt of [grassDetailTex, laneDetailTex, baseDetailTex]) {
+    if (dt) {
+      dt.wrapS = THREE.RepeatWrapping;
+      dt.wrapT = THREE.RepeatWrapping;
+    }
+  }
   const dragonCliffTex = !isInline
     ? loadMapTex('./assets/world/map/sr_cliff_dragon_pit.webp', { repeatX: 1, repeatY: 1 })
     : undefined;
@@ -1546,13 +1577,19 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     if (!dragonCliffTex || !blueJungleCliffTex || !redJungleCliffTex || !orderWallFacadeTex || !chaosWallFacadeTex) {
       return;
     }
-    mat.customProgramCacheKey = () => (isSkirt ? 'sr-3d-cliff-skirt-5biome-v193' : 'sr-triplanar-5biome-v193');
+    const hasDetails = Boolean(!isSkirt && grassDetailTex && laneDetailTex && baseDetailTex);
+    mat.customProgramCacheKey = () => (isSkirt ? 'sr-3d-cliff-skirt-5biome-v200' : 'sr-triplanar-5biome-detail-v200');
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uBlueCliffMap = { value: blueJungleCliffTex };
       shader.uniforms.uRedCliffMap = { value: redJungleCliffTex };
       shader.uniforms.uDragonCliffMap = { value: dragonCliffTex };
       shader.uniforms.uOrderWallMap = { value: orderWallFacadeTex };
       shader.uniforms.uChaosWallMap = { value: chaosWallFacadeTex };
+      if (hasDetails) {
+        shader.uniforms.uGrassDetailMap = { value: grassDetailTex };
+        shader.uniforms.uLaneDetailMap = { value: laneDetailTex };
+        shader.uniforms.uBaseDetailMap = { value: baseDetailTex };
+      }
 
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -1581,6 +1618,7 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
           uniform sampler2D uDragonCliffMap;
           uniform sampler2D uOrderWallMap;
           uniform sampler2D uChaosWallMap;
+          ${hasDetails ? 'uniform sampler2D uGrassDetailMap;\n          uniform sampler2D uLaneDetailMap;\n          uniform sampler2D uBaseDetailMap;' : ''}
           varying vec3 vRiftWPos;
           varying vec3 vRiftWNorm;
           varying vec4 vWallZone;`,
@@ -1604,6 +1642,47 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
           vec3 rNorm = normalize(vRiftWNorm);
           float rSlope = smoothstep(0.97, 0.68, abs(rNorm.y)) * smoothstep(0.08, 0.42, vRiftWPos.y);
           float rMesaTop = smoothstep(1.65, 2.75, vRiftWPos.y) * (1.0 - rSlope * 0.65);
+          ${
+            hasDetails
+              ? `
+          // Wild Rift 8x Ground Micro-Detail Layer (16 px/u -> 128+ px/u crisp hand-painted brushwork, 1-2 taps/px, 0 extra Draw Calls!)
+          float rFlat = smoothstep(0.32, 0.02, vRiftWPos.y);
+          if (rFlat > 0.01) {
+            vec2 detUv = vRiftWPos.xz * 0.16;
+            float greenDom = diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.90;
+            float grassW = smoothstep(0.018, 0.11, greenDom);
+            float blueBaseD = length(vRiftWPos.xz - vec2(-56.0, 56.0));
+            float redBaseD = length(vRiftWPos.xz - vec2(56.0, -56.0));
+            float baseW = smoothstep(42.0, 30.0, min(blueBaseD, redBaseD));
+            float wGrass = grassW * (1.0 - baseW * 0.75);
+            float wLane = clamp(1.0 - grassW, 0.0, 1.0) * (1.0 - baseW);
+            float wBase = baseW * (1.0 - grassW * 0.25);
+
+            vec3 detAcc = vec3(0.0);
+            float detNorm = 0.0001;
+            if (wGrass > 0.02) {
+              detAcc += texture2D(uGrassDetailMap, detUv).rgb * wGrass;
+              detNorm += wGrass;
+            }
+            if (wLane > 0.02) {
+              detAcc += texture2D(uLaneDetailMap, detUv).rgb * wLane;
+              detNorm += wLane;
+            }
+            if (wBase > 0.02) {
+              detAcc += texture2D(uBaseDetailMap, detUv * 1.15).rgb * wBase;
+              detNorm += wBase;
+            }
+            vec3 detSample = detAcc / detNorm;
+
+            // Mean-preserving crisp micro-contrast around 0.5 -> sharp grass blades & beveled stone slabs without darkening!
+            vec3 sharpened = diffuseColor.rgb * clamp(1.0 + (detSample - vec3(0.50)) * 1.18, 0.58, 1.52);
+            // Wild Rift warm sunlit grass & ochre lane tone vitality
+            vec3 wrTint = mix(vec3(1.16, 1.12, 0.98), vec3(1.12, 1.24, 0.94), grassW);
+            wrTint = mix(wrTint, vec3(1.06, 1.08, 1.10), baseW);
+            diffuseColor.rgb = mix(diffuseColor.rgb, sharpened * wrTint, rFlat * 0.92);
+          }`
+              : ''
+          }
           if (rSlope > 0.01 || rMesaTop > 0.01) {
             vec2 rBlend = abs(rNorm.xz);
             rBlend /= max(0.0001, rBlend.x + rBlend.y);
@@ -1831,9 +1910,10 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     }
   }
 
-  // 3. Exact 1:1 NAV_FLAG_RIVER-Masked Flowing GLSL River Water (sparse river-only mesh, zero midlane/base spill!)
+  // 3. Exact 1:1 NAV_FLAG_RIVER-Masked Wild Rift Caustics River Water (sparse river-only mesh, zero midlane/base spill!)
   const riverMaskTex = createRiverMaskDataTexture();
-  const riverMat = createMaskedRiverShaderMaterial(riverMaskTex);
+  const riverCausticsTex = !isInline ? loadMapTex('./assets/world/map/sr_river_caustics.webp') : undefined;
+  const riverMat = createMaskedRiverShaderMaterial(riverMaskTex, riverCausticsTex);
   animatedShaders.push(riverMat);
   const riverMesh = new THREE.Mesh(createMaskedRiverGeometry(), riverMat);
   riverMesh.position.y = 0.022;
@@ -1994,42 +2074,70 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
   if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
   group.add(canopyInst);
 
-  // 6. All 28 Interactive Wind-Swaying Official Riot Stealth Brushes (1 InstancedMesh draw call!)
-  const TUFTS_PER_SPOT = 8;
-  const totalTufts = RIFT_BRUSH_SPOTS.length * TUFTS_PER_SPOT;
+  // 6. All 28 Interactive Wind-Swaying Official Riot Stealth Brushes — Dual-Biome (12 lush tufts/spot!)
+  //    Land brushes use sunlit vibrant Wild Rift emerald foliage; river brushes use pale seafoam river reeds!
+  const TUFTS_PER_SPOT = 12;
+  const riverBrushTex = !isInline ? loadMapTex('./assets/world/map/sr_brush_river_reed.webp') : undefined;
+  const lushBrushGeo = createCrossedFoliageCardGeo(1.78, 1.52, 0.16);
+
+  const isSpotRiver = RIFT_BRUSH_SPOTS.map((spot) => (getNavFlagsAtWorld(spot.pos.x, spot.pos.z) & NAV_FLAG_RIVER) !== 0);
+  const landSpotCount = isSpotRiver.filter((r) => !r).length;
+  const riverSpotCount = isSpotRiver.filter((r) => r).length;
+
   const brushInst = new THREE.InstancedMesh(
-    brushCardGeo,
+    lushBrushGeo,
     makeMat(0xffffff, {
       map: brushTex,
-      alphaTest: brushTex ? 0.36 : 0,
+      alphaTest: brushTex ? 0.34 : 0,
       side: THREE.DoubleSide,
-      roughness: 0.86,
+      roughness: 0.84,
       metalness: 0.02,
-      emissive: 0x0b2412,
-      emissiveIntensity: 0.18,
+      emissive: 0x26521b,
+      emissiveIntensity: 0.36,
     }),
-    totalTufts,
+    Math.max(1, landSpotCount * TUFTS_PER_SPOT),
   );
   brushInst.receiveShadow = true;
+
+  const riverBrushInst =
+    riverSpotCount > 0
+      ? new THREE.InstancedMesh(
+          lushBrushGeo,
+          makeMat(0xffffff, {
+            map: riverBrushTex ?? brushTex,
+            alphaTest: 0.34,
+            side: THREE.DoubleSide,
+            roughness: 0.84,
+            metalness: 0.02,
+            emissive: 0x205446,
+            emissiveIntensity: 0.38,
+          }),
+          riverSpotCount * TUFTS_PER_SPOT,
+        )
+      : null;
+  if (riverBrushInst) riverBrushInst.receiveShadow = true;
 
   const padGeo = new THREE.CircleGeometry(2.5, 14);
   padGeo.rotateX(-Math.PI / 2);
   const padInst = new THREE.InstancedMesh(
     padGeo,
     new THREE.MeshBasicMaterial({
-      color: 0x0d2614,
+      color: 0x113014,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.32,
       depthWrite: false,
       side: THREE.DoubleSide,
     }),
     RIFT_BRUSH_SPOTS.length,
   );
 
-  const bColors = [new THREE.Color(0xe6f7da), new THREE.Color(0xcce8bc), new THREE.Color(0xdaf2c8)];
-  let bGlobalIdx = 0;
+  const bLandCols = [new THREE.Color(0xf6ffcf), new THREE.Color(0xe0faaa), new THREE.Color(0xecffbe)];
+  const bRiverCols = [new THREE.Color(0xebfff7), new THREE.Color(0xd2f8eb), new THREE.Color(0xe0fff3)];
+  let bLandIdx = 0;
+  let bRiverIdx = 0;
 
   RIFT_BRUSH_SPOTS.forEach((spot, sIdx) => {
+    const isRiv = isSpotRiver[sIdx];
     dummy.position.set(spot.pos.x, 0.035, spot.pos.z);
     dummy.rotation.set(0, sIdx * 0.7, 0);
     dummy.scale.set(spot.radius / 2.5, 1, spot.radius / 2.5);
@@ -2039,22 +2147,33 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     const blades: BrushBladeInstance[] = [];
     for (let i = 0; i < TUFTS_PER_SPOT; i++) {
       const a = (i / TUFTS_PER_SPOT) * Math.PI * 2;
-      const rf = i < 3 ? 0.3 + (i % 2) * 0.15 : 0.72 + (i % 3) * 0.08;
-      const ox = Math.cos(a + i * 0.4) * (spot.radius * 0.62) * rf;
-      const oz = Math.sin(a + i * 0.5) * (spot.radius * 0.62) * rf;
+      const rf = i < 4 ? 0.24 + (i % 2) * 0.18 : 0.68 + (i % 3) * 0.11;
+      const ox = Math.cos(a + i * 0.37) * (spot.radius * 0.66) * rf;
+      const oz = Math.sin(a + i * 0.49) * (spot.radius * 0.66) * rf;
       const pos = new THREE.Vector3(spot.pos.x + ox, 0.02, spot.pos.z + oz);
-      const scale = new THREE.Vector3(0.92 + (i % 3) * 0.1, 0.85 + (i % 4) * 0.08, 0.92 + (i % 3) * 0.1);
-      const rotY = (i * 1.25 + sIdx) % (Math.PI * 2);
-      const baseRotZ = ox * 0.06;
-      const baseRotX = oz * 0.06;
+      const scale = new THREE.Vector3(
+        0.92 + (i % 3) * 0.11,
+        (isRiv ? 0.96 : 0.88) + (i % 4) * 0.08,
+        0.92 + (i % 3) * 0.11,
+      );
+      const rotY = (i * 1.18 + sIdx) % (Math.PI * 2);
+      const baseRotZ = ox * 0.055;
+      const baseRotX = oz * 0.055;
       dummy.position.copy(pos);
       dummy.rotation.set(baseRotX, rotY, baseRotZ);
       dummy.scale.copy(scale);
       dummy.updateMatrix();
-      brushInst.setMatrixAt(bGlobalIdx, dummy.matrix);
-      brushInst.setColorAt(bGlobalIdx, bColors[i % 3]);
-      blades.push({ index: bGlobalIdx, pos, scale, rotY, baseRotZ, baseRotX });
-      bGlobalIdx++;
+      if (isRiv && riverBrushInst) {
+        riverBrushInst.setMatrixAt(bRiverIdx, dummy.matrix);
+        riverBrushInst.setColorAt(bRiverIdx, bRiverCols[i % 3]);
+        blades.push({ index: bRiverIdx, pos, scale, rotY, baseRotZ, baseRotX });
+        bRiverIdx++;
+      } else {
+        brushInst.setMatrixAt(bLandIdx, dummy.matrix);
+        brushInst.setColorAt(bLandIdx, bLandCols[i % 3]);
+        blades.push({ index: bLandIdx, pos, scale, rotY, baseRotZ, baseRotX });
+        bLandIdx++;
+      }
     }
     brushClusters.push({
       worldPos: spot.pos.clone(),
@@ -2062,12 +2181,161 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
       blades,
       phaseOffset: sIdx * 1.1,
       rustle: 0,
+      isRiver: isRiv,
     });
   });
   brushInst.instanceMatrix.needsUpdate = true;
   if (brushInst.instanceColor) brushInst.instanceColor.needsUpdate = true;
+  if (riverBrushInst) {
+    riverBrushInst.instanceMatrix.needsUpdate = true;
+    if (riverBrushInst.instanceColor) riverBrushInst.instanceColor.needsUpdate = true;
+    group.add(riverBrushInst);
+  }
   padInst.instanceMatrix.needsUpdate = true;
   group.add(padInst, brushInst);
+
+  // 6.4 Wild Rift Roadside Hand-Painted Wildflower Clusters (1 InstancedMesh draw call along grassy margins!)
+  const flowerTex = !isInline ? loadMapTex('./assets/world/map/sr_wildflower_decal.webp') : undefined;
+  if (flowerTex) {
+    const flowerSpots: [number, number, number, number][] = [];
+    for (let gx = -64; gx <= 64; gx += 7.5) {
+      for (let gz = -64; gz <= 64; gz += 7.5) {
+        const h1 = Math.sin(gx * 19.31 + gz * 43.17) * 43758.5453;
+        const f1 = h1 - Math.floor(h1);
+        const h2 = Math.cos(gx * 37.13 - gz * 23.71) * 21743.1923;
+        const f2 = h2 - Math.floor(h2);
+        const fx = gx + (f1 - 0.5) * 4.5;
+        const fz = gz + (f2 - 0.5) * 4.5;
+        const sdf = sampleRiftSdf(fx, fz);
+        if (sdf < 0.55 || sdf > 2.35) continue;
+        const fl = getNavFlagsAtWorld(fx, fz);
+        if ((fl & (NAV_FLAG_RIVER | NAV_FLAG_BASE_BLUE | NAV_FLAG_BASE_RED)) !== 0) continue;
+        if (Math.hypot(fx - RIFT_NEXUS_POS.blue.x, fz - RIFT_NEXUS_POS.blue.z) < 42) continue;
+        if (Math.hypot(fx - RIFT_NEXUS_POS.red.x, fz - RIFT_NEXUS_POS.red.z) < 42) continue;
+        if (f1 > 0.58) continue;
+        flowerSpots.push([fx, fz, 1.45 + f2 * 0.9, f1 * Math.PI * 2]);
+      }
+    }
+    if (flowerSpots.length > 0) {
+      const fGeo = new THREE.PlaneGeometry(1, 1);
+      fGeo.rotateX(-Math.PI / 2);
+      const fMat = new THREE.MeshBasicMaterial({
+        map: flowerTex,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+      });
+      const flowerInst = new THREE.InstancedMesh(fGeo, fMat, flowerSpots.length);
+      flowerSpots.forEach(([fx, fz, sc, ry], idx) => {
+        dummy.position.set(fx, 0.032, fz);
+        dummy.rotation.set(0, ry, 0);
+        dummy.scale.set(sc, 1, sc);
+        dummy.updateMatrix();
+        flowerInst.setMatrixAt(idx, dummy.matrix);
+      });
+      flowerInst.instanceMatrix.needsUpdate = true;
+      group.add(flowerInst);
+    }
+  }
+
+  // 6.6 Wild Rift Stone Torch Braziers along Mid/Top/Bot walls & jungle crossroads (warm orange glow, 0 point lights!)
+  const brazierCandidates: [number, number][] = [
+    // Midlane iconic flanking braziers (matches Wild Rift 下载_(37)!)
+    [0.448, 0.452], [0.552, 0.548],
+    [0.412, 0.505], [0.588, 0.495],
+    [0.375, 0.562], [0.438, 0.625],
+    [0.562, 0.375], [0.625, 0.438],
+    [0.305, 0.652], [0.348, 0.695],
+    [0.652, 0.305], [0.695, 0.348],
+    // Bot & Top lane roadside wall braziers (matches Wild Rift 下载_(39) & 下载_(40)!)
+    [0.500, 0.935], [0.680, 0.935], [0.935, 0.680], [0.935, 0.500],
+    [0.065, 0.500], [0.065, 0.320], [0.320, 0.065], [0.500, 0.065],
+    // Jungle landmark braziers near Blue/Red entrances & river shoulders (matches Wild Rift 下载_(38)!)
+    [0.268, 0.495], [0.315, 0.565], [0.732, 0.505], [0.685, 0.435],
+    [0.485, 0.745], [0.515, 0.255],
+  ];
+  const brazierCoords: THREE.Vector3[] = [];
+  for (const [u, v] of brazierCandidates) {
+    const p = uvToRiftWorld(u, v);
+    const sdf = sampleRiftSdf(p.x, p.z);
+    if (sdf > -2.6 && sdf < 4.5) {
+      brazierCoords.push(p);
+    }
+  }
+  if (brazierCoords.length > 0) {
+    const pedGeo = new THREE.CylinderGeometry(0.52, 0.70, 1.28, 6);
+    pedGeo.translate(0, 0.64, 0);
+    const pedMat = makeMat(0x8a9298, {
+      map: orderWallFacadeTex,
+      roughness: 0.78,
+      metalness: 0.16,
+    });
+    const pedInst = new THREE.InstancedMesh(pedGeo, pedMat, brazierCoords.length);
+    pedInst.castShadow = true;
+    pedInst.receiveShadow = true;
+
+    const bowlGeo = new THREE.CylinderGeometry(0.66, 0.42, 0.38, 6);
+    bowlGeo.translate(0, 1.38, 0);
+    const bowlMat = makeMat(0x614c3d, {
+      roughness: 0.45,
+      metalness: 0.55,
+      emissive: 0x8f3408,
+      emissiveIntensity: 0.72,
+    });
+    const bowlInst = new THREE.InstancedMesh(bowlGeo, bowlMat, brazierCoords.length);
+
+    const flameTex = !isInline ? loadMapTex('./assets/vfx/map/torch_flame.webp') : undefined;
+    const flameGeo = createCrossedFoliageCardGeo(1.25, 1.55, 0.08);
+    const flameMat = new THREE.MeshBasicMaterial({
+      color: 0xffd074,
+      map: flameTex,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+
+    const glowTex = vfxTextureBank.get('./assets/vfx/common/glow.webp');
+    const warmHaloGeo = new THREE.PlaneGeometry(6.4, 6.4);
+    warmHaloGeo.rotateX(-Math.PI / 2);
+    const warmHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xff9428,
+      map: glowTex ?? undefined,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const haloInst = new THREE.InstancedMesh(warmHaloGeo, warmHaloMat, brazierCoords.length);
+
+    brazierCoords.forEach((p, idx) => {
+      const baseY = Math.min(1.6, Math.max(0, evaluateRiftElevation(p.x, p.z) * 0.52));
+      dummy.position.set(p.x, baseY, p.z);
+      dummy.rotation.set(0, idx * 0.8, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      pedInst.setMatrixAt(idx, dummy.matrix);
+      bowlInst.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(p.x, baseY + 0.06, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      haloInst.setMatrixAt(idx, dummy.matrix);
+
+      const flame = new THREE.Mesh(flameGeo, flameMat);
+      flame.position.set(p.x, baseY + 1.28, p.z);
+      flame.rotation.y = idx * 1.1;
+      group.add(flame);
+      poroNodes.push({ obj: flame, baseY: baseY + 1.28, phase: idx * 1.7 });
+    });
+    pedInst.instanceMatrix.needsUpdate = true;
+    bowlInst.instanceMatrix.needsUpdate = true;
+    haloInst.instanceMatrix.needsUpdate = true;
+    group.add(pedInst, bowlInst, haloInst);
+  }
 
   // 7. Blue & Red Fountains (with Official Riot Fountain Obelisk Models & Shopkeeper NPCs!)
   const blueFountain = createFountainPad(RIFT_FOUNTAINS.blue, 'blue', false);
@@ -2075,7 +2343,17 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
   group.add(blueFountain.group, redFountain.group);
   animatedRings.push(blueFountain.ring, redFountain.ring);
 
-  return buildMapHandle(group, animatedShaders, animatedRings, poroNodes, brushClusters, brushInst, false);
+  return buildMapHandle(
+    group,
+    animatedShaders,
+    animatedRings,
+    poroNodes,
+    brushClusters,
+    brushInst,
+    false,
+    [],
+    riverBrushInst,
+  );
 }
 
 function buildMapHandle(
@@ -2087,6 +2365,7 @@ function buildMapHandle(
   brushInst: THREE.InstancedMesh,
   isAram: boolean,
   aramRelicOrbs: THREE.Object3D[] = [],
+  riverBrushInst: THREE.InstancedMesh | null = null,
 ): BuiltBattlefieldMap {
   const dummy = new THREE.Object3D();
   let elapsed = 0;
@@ -2109,7 +2388,7 @@ function buildMapHandle(
         ring.scale.setScalar(pulse);
       }
       for (const p of poroNodes) {
-        p.obj.position.y = p.baseY + Math.abs(Math.sin(elapsed * 2.8 + p.phase)) * 0.14;
+        p.obj.position.y = p.baseY + Math.abs(Math.sin(elapsed * 2.8 + p.phase)) * 0.12;
         if (aramRelicOrbs.includes(p.obj)) {
           p.obj.rotation.y += dt * 1.4;
         }
@@ -2119,6 +2398,7 @@ function buildMapHandle(
       if (brushTick >= 0.04) {
         const stepDt = brushTick;
         brushTick = 0;
+        let touchedRiver = false;
         for (const cluster of brushClusters) {
           let occupied = false;
           for (let h = 0; h < heroPositions.length; h++) {
@@ -2143,6 +2423,8 @@ function buildMapHandle(
           cluster.rustle += (targetRustle - cluster.rustle) * Math.min(1, stepDt * 8);
           const amp = 0.045 + cluster.rustle * 0.16;
           const freq = 2.0 + cluster.rustle * 5.0;
+          const targetInst = cluster.isRiver && riverBrushInst ? riverBrushInst : brushInst;
+          if (cluster.isRiver && riverBrushInst) touchedRiver = true;
           for (let i = 0; i < cluster.blades.length; i++) {
             const b = cluster.blades[i];
             dummy.position.copy(b.pos);
@@ -2153,10 +2435,11 @@ function buildMapHandle(
             );
             dummy.scale.copy(b.scale);
             dummy.updateMatrix();
-            brushInst.setMatrixAt(b.index, dummy.matrix);
+            targetInst.setMatrixAt(b.index, dummy.matrix);
           }
         }
         brushInst.instanceMatrix.needsUpdate = true;
+        if (touchedRiver && riverBrushInst) riverBrushInst.instanceMatrix.needsUpdate = true;
       }
     },
     isInsideBrush: (pos: THREE.Vector3): boolean => {

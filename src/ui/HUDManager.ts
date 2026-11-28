@@ -1,6 +1,5 @@
 import {
   bindImageWithFallback,
-  getAttackIconCandidates,
   getHeroAvatarCandidates,
   getItemIconCandidates,
   getPassiveIconCandidates,
@@ -24,6 +23,7 @@ import {
   appendMatchHistory,
   loadPlayerProfile,
   updatePlayerSettings,
+  type HudLayoutMode,
   type PlayerSettings,
 } from '../config/playerProfile';
 import { getHeroConfig } from '../heroes/heroRegistry';
@@ -80,6 +80,8 @@ const SVG_SOUND_OFF = `<svg viewBox="0 0 20 20" width="13" height="13" fill="non
 const SVG_LIST = `<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke-linecap="round"/></svg>`;
 const SVG_GEAR = `<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="2.8"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M15.3 4.7l-1.6 1.6M6.3 13.7l-1.6 1.6" stroke-linecap="round"/></svg>`;
 const SVG_CHAT = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3.5 4.5h13a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H8l-3.5 2.5v-2.5H3.5A1.5 1.5 0 0 1 2 13V6a1.5 1.5 0 0 1 1.5-1.5z" stroke-linejoin="round"/></svg>`;
+const SVG_WR_SWORD = `<svg class="wr-atk-svg" viewBox="0 0 48 48" fill="none"><path d="M9 9l10 3 16 16-6 6-16-16L9 9z" fill="url(#wrAtkG)" stroke="#bff7ff" stroke-width="2" stroke-linejoin="round"/><path d="M29 36l7-7m-3 4l6 6" stroke="#7de8ff" stroke-width="3.2" stroke-linecap="round"/><defs><linearGradient id="wrAtkG" x1="9" y1="9" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop stop-color="#e0fbff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`;
+const SVG_WR_ARROW = `<svg class="wr-atk-svg" viewBox="0 0 48 48" fill="none"><path d="M10 10l12 4-4 4 19 19-3 3-19-19-4 4-4-12 3-3z" fill="url(#wrArrG)" stroke="#bff7ff" stroke-width="1.9" stroke-linejoin="round"/><path d="M30 33l8 2-2-8" stroke="#7de8ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="wrArrG" x1="10" y1="10" x2="38" y2="38" gradientUnits="userSpaceOnUse"><stop stop-color="#e0fbff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`;
 
 export class HUDManager {
   private readonly container: HTMLElement;
@@ -110,6 +112,9 @@ export class HUDManager {
   private elMuteBtn!: HTMLButtonElement;
   private elAnnouncer!: HTMLElement;
   private elLaneGuide!: HTMLElement;
+  private elAllyMonitors!: HTMLElement;
+  private elTargetBar!: HTMLElement;
+  private elAttackMainIconWrap!: HTMLElement;
   private elScoreboardModal!: HTMLElement;
   private elSettingsModal!: HTMLElement;
   private elExitModal!: HTMLElement;
@@ -152,6 +157,7 @@ export class HUDManager {
     btn: HTMLElement;
     icon: HTMLImageElement;
     cdMask: HTMLElement;
+    cdArc?: SVGCircleElement | null;
     stackBadge: HTMLElement;
     costBadge: HTMLElement;
     lvlBtn: HTMLButtonElement;
@@ -172,6 +178,16 @@ export class HUDManager {
     this.touchInput = touchInput;
     this.callbacks = callbacks;
     this.buildDom();
+    this.applyHudLayoutMode();
+    window.addEventListener('resize', () => this.applyHudLayoutMode(), { passive: true });
+  }
+
+  /** Option 3A: Mobile landscape defaults to 1:1 Wild Rift bottomless transparent HUD; Desktop keeps classic bottom bar */
+  public applyHudLayoutMode(): void {
+    const mode = loadPlayerProfile().settings.hudLayoutMode ?? 'auto';
+    const isMobileViewport = window.innerWidth <= 960 || window.innerHeight <= 520;
+    const useWrMinimal = mode === 'mobile_minimal' || (mode === 'auto' && isMobileViewport);
+    this.container.classList.toggle('hud-wr-minimal', useWrMinimal);
   }
 
   public setMirroredView(mirrored: boolean): void {
@@ -181,6 +197,7 @@ export class HUDManager {
   public show(): void {
     document.body.classList.remove('cinematic-nexus');
     this.container.classList.remove('hidden', 'cinematic-mode');
+    this.applyHudLayoutMode();
     this.elCinematicCrest.classList.add('hidden');
     this.elCinematicCrest.innerHTML = '';
     this.elCinematicFlash.classList.remove('active');
@@ -279,13 +296,14 @@ export class HUDManager {
 
   private buildDom(): void {
     this.container.innerHTML = `
-      <!-- 左上角：英雄联盟手游布局官方三路小地图（支持按住拖动侦查视野）+ 泉水金币商店 + 一键快捷推荐出装 -->
+      <!-- 左上角：英雄联盟手游布局官方三路小地图（支持按住拖动侦查视野）+ 队友状态头像 + 泉水金币商店 + 一键快捷推荐出装 -->
       <div class="hud-topleft-cluster">
         <div id="hud-minimap-wrap" class="hud-minimap-wrap hud-interactive" title="按住小地图拖动可侦查全图视野与大小龙">
           <canvas id="hud-minimap-canvas" width="144" height="144"></canvas>
           <span class="minimap-tag">小地图</span>
           <button id="btn-minimap-collapse" class="minimap-collapse-btn" type="button" title="收起/展开小地图">−</button>
         </div>
+        <div id="hud-ally-monitors" class="hud-ally-monitors"></div>
         <button id="btn-shop-toggle" class="shop-trigger-btn hud-interactive" type="button" title="打开出装商店（仅泉水内/阵亡时可购买）">
           <img class="shop-hud-ico" src="./assets/ui/hud/shop_icon.png" alt="" />
           <img class="shop-coin-img" src="./assets/ui/hud/gold.png" alt="G" />
@@ -294,6 +312,9 @@ export class HUDManager {
         <div id="hud-quick-buy" class="hud-quick-buy hud-interactive"></div>
       </div>
       <div id="shop-drawer" class="shop-drawer hud-interactive hidden"></div>
+
+      <!-- 顶部中央：英雄联盟手游 1:1 锁定敌方目标状态条（头像 + 血条 + 数值） -->
+      <div id="hud-target-bar" class="hud-target-bar hidden"></div>
 
       <!-- 右上角：手游风格 5v5 战绩计时条 + 快捷战术信号条（AI 队友实时响应） -->
       <div class="hud-topright-cluster">
@@ -461,6 +482,9 @@ export class HUDManager {
               <div class="skill-cd-mask hidden" data-skill-cd="${slot}"></div>
               <span class="skill-cost-badge" data-skill-cost="${slot}"></span>
             </div>
+            <svg class="skill-cd-arc hidden" viewBox="0 0 44 44" aria-hidden="true">
+              <circle class="cd-arc-ring" cx="22" cy="22" r="20" data-skill-arc="${slot}" />
+            </svg>
             <div class="skill-rank-dots" data-skill-ranks="${slot}"></div>
             <span class="skill-key-badge">${slot}</span>
             <span class="skill-stack-badge hidden" data-skill-stack="${slot}"></span>
@@ -479,7 +503,7 @@ export class HUDManager {
           <span>推塔</span>
         </button>
         <button id="btn-attack-main" class="btn-attack-main hud-interactive" type="button" title="普攻英雄 (A / 空格)">
-          <img id="attack-icon-img" class="attack-icon-img" alt="普攻" />
+          <span id="attack-main-icon-wrap" class="attack-main-icon-wrap">${SVG_WR_SWORD}</span>
           <small>普攻</small>
           <span class="attack-key-badge">A</span>
         </button>
@@ -512,6 +536,9 @@ export class HUDManager {
     this.elMuteBtn = this.container.querySelector('#btn-mute')!;
     this.elAnnouncer = this.container.querySelector('#hud-announcer')!;
     this.elLaneGuide = this.container.querySelector('#hud-lane-guide')!;
+    this.elAllyMonitors = this.container.querySelector('#hud-ally-monitors')!;
+    this.elTargetBar = this.container.querySelector('#hud-target-bar')!;
+    this.elAttackMainIconWrap = this.container.querySelector('#attack-main-icon-wrap')!;
     this.elScoreboardModal = this.container.querySelector('#hud-scoreboard-modal')!;
     this.elSettingsModal = this.container.querySelector('#hud-settings-modal')!;
     this.elExitModal = this.container.querySelector('#hud-exit-modal')!;
@@ -569,11 +596,9 @@ export class HUDManager {
     // Pre-build 6 tiny Wild Rift owned-item slots
     this.elVitalItems.innerHTML = Array.from({ length: 6 }, () => `<span class="vital-item-slot"></span>`).join('');
 
-    // Bind official Recall, Auto-Attack & Warding Totem icons
+    // Bind official Recall & Warding Totem icons
     const recallImg = this.container.querySelector('#recall-icon-img') as HTMLImageElement;
     bindImageWithFallback(recallImg, getRecallIconCandidates());
-    const attackImg = this.container.querySelector('#attack-icon-img') as HTMLImageElement;
-    bindImageWithFallback(attackImg, getAttackIconCandidates());
     const wardImg = this.container.querySelector('#ward-icon-img') as HTMLImageElement;
     bindImageWithFallback(wardImg, getWardIconCandidates());
 
@@ -629,6 +654,7 @@ export class HUDManager {
       const btn = this.container.querySelector(`.skill-btn[data-slot='${slot}']`) as HTMLElement;
       const icon = btn.querySelector(`[data-skill-icon='${slot}']`) as HTMLImageElement;
       const cdMask = btn.querySelector(`[data-skill-cd='${slot}']`) as HTMLElement;
+      const cdArc = btn.querySelector(`[data-skill-arc='${slot}']`) as SVGCircleElement | null;
       const stackBadge = btn.querySelector(`[data-skill-stack='${slot}']`) as HTMLElement;
       const costBadge = btn.querySelector(`[data-skill-cost='${slot}']`) as HTMLElement;
       const lvlBtn = btn.querySelector(`[data-skill-lvl='${slot}']`) as HTMLButtonElement;
@@ -638,6 +664,7 @@ export class HUDManager {
         btn,
         icon,
         cdMask,
+        cdArc,
         stackBadge,
         costBadge,
         lvlBtn,
@@ -775,6 +802,14 @@ export class HUDManager {
               <button type="button" class="select-pill ${!s.redSideMirrorCamera ? 'active' : ''}" data-set-mirror="0">经典原向</button>
             </div>
           </div>
+          <div class="settings-row">
+            <span>局内 HUD 界面布局</span>
+            <div class="select-pill-group">
+              <button type="button" class="select-pill ${(s.hudLayoutMode ?? 'auto') === 'auto' ? 'active' : ''}" data-set-hud="auto">自动(推荐)</button>
+              <button type="button" class="select-pill ${s.hudLayoutMode === 'mobile_minimal' ? 'active' : ''}" data-set-hud="mobile_minimal">手游极简</button>
+              <button type="button" class="select-pill ${s.hudLayoutMode === 'desktop_classic' ? 'active' : ''}" data-set-hud="desktop_classic">端游经典</button>
+            </div>
+          </div>
         </div>
         <div class="settings-footer">
           <button id="btn-trigger-surrender" type="button" class="hex-btn ghost" ${canSurrender ? '' : 'title="开局 3 分钟后可用"'}>
@@ -809,6 +844,14 @@ export class HUDManager {
     this.elSettingsModal.querySelectorAll<HTMLButtonElement>('[data-set-mirror]').forEach((b) => {
       b.addEventListener('click', () => {
         const next = updatePlayerSettings({ redSideMirrorCamera: b.dataset.setMirror === '1' }).settings;
+        this.callbacks.onSettingsChange(next);
+        this.renderSettingsModal();
+      });
+    });
+    this.elSettingsModal.querySelectorAll<HTMLButtonElement>('[data-set-hud]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const next = updatePlayerSettings({ hudLayoutMode: b.dataset.setHud as HudLayoutMode }).settings;
+        this.applyHudLayoutMode();
         this.callbacks.onSettingsChange(next);
         this.renderSettingsModal();
       });
@@ -946,6 +989,9 @@ export class HUDManager {
 
     bindImageWithFallback(this.elVitalAvatar, getHeroAvatarCandidates(hero));
     bindImageWithFallback(this.elPassiveImg, getPassiveIconCandidates(hero, false));
+    if (this.elAttackMainIconWrap) {
+      this.elAttackMainIconWrap.innerHTML = hero.stats.isRanged ? SVG_WR_ARROW : SVG_WR_SWORD;
+    }
 
     for (const slot of ['Q', 'W', 'E', 'R'] as SkillSlot[]) {
       this.skillButtons[slot].lastIconKey = '';
@@ -963,6 +1009,8 @@ export class HUDManager {
     quickBuyKey: '',
     shopKey: '',
     portraitKey: '',
+    allyKey: '',
+    targetKey: '',
     fps: -1,
     quality: '',
     level: -1,
@@ -985,6 +1033,65 @@ export class HUDManager {
     this.syncHeroIcons(snap.playerHeroId);
     const hero = getHeroConfig(snap.playerHeroId);
     const c = this.hudCache;
+
+    // Wild Rift 1:1 Top-Left Ally Status Portraits beside Minimap (5v5 Summoner's Rift)
+    const allies = snap.theme === 'mid' ? (snap.allyMonitors ?? []) : [];
+    const allyKey = allies
+      .map((a) => `${a.uid}:${Math.round(a.hpRatio * 20)}:${a.ultReady ? 1 : 0}:${a.alive ? 1 : 0}:${a.respawnSec}`)
+      .join('|');
+    if (allyKey !== c.allyKey) {
+      c.allyKey = allyKey;
+      if (allies.length === 0) {
+        this.elAllyMonitors.innerHTML = '';
+        this.elAllyMonitors.classList.add('hidden');
+      } else {
+        this.elAllyMonitors.classList.remove('hidden');
+        this.elAllyMonitors.innerHTML = allies
+          .map((a) => {
+            const cfg = getHeroConfig(a.heroId);
+            const av = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
+            const pct = Math.max(0, Math.min(100, Math.round(a.hpRatio * 100)));
+            return `
+              <div class="ally-mon-slot ${a.alive ? '' : 'dead'}" title="${cfg.name}${a.ultReady ? ' · 大招就绪' : ''}">
+                <div class="ally-mon-av-wrap">
+                  <img src="${av}" alt="${cfg.name}" />
+                  ${!a.alive && a.respawnSec > 0 ? `<span class="ally-mon-respawn">${a.respawnSec}</span>` : ''}
+                  <i class="ally-mon-ult ${a.ultReady && a.alive ? 'ready' : ''}"></i>
+                </div>
+                <span class="ally-mon-hp"><i style="width:${pct}%"></i></span>
+              </div>`;
+          })
+          .join('');
+      }
+    }
+
+    // Wild Rift 1:1 Top-Center Locked/Active Enemy Target Status Bar
+    const tgt = snap.lockedTargetInfo ?? null;
+    const tgtKey = tgt ? `${tgt.uid}:${tgt.hp}:${tgt.maxHp}:${tgt.shield}:${tgt.level}` : '';
+    if (tgtKey !== c.targetKey) {
+      c.targetKey = tgtKey;
+      if (!tgt) {
+        this.elTargetBar.classList.add('hidden');
+      } else {
+        this.elTargetBar.classList.remove('hidden');
+        const tCfg = getHeroConfig(tgt.heroId);
+        const tAv = getHeroAvatarCandidates(tCfg)[0] ?? tCfg.avatarPath;
+        const hpPct = Math.max(0, Math.min(100, (tgt.hp / Math.max(1, tgt.maxHp)) * 100));
+        const shieldPct = Math.max(0, Math.min(100 - hpPct, (tgt.shield / Math.max(1, tgt.maxHp)) * 100));
+        this.elTargetBar.innerHTML = `
+          <div class="wr-tgt-av-wrap">
+            <img src="${tAv}" alt="${tgt.name}" />
+            <span class="wr-tgt-lvl">${tgt.level}</span>
+          </div>
+          <div class="wr-tgt-bar-col">
+            <div class="wr-tgt-track">
+              <div class="wr-tgt-fill" style="width:${hpPct.toFixed(1)}%"></div>
+              ${shieldPct > 0.5 ? `<div class="wr-tgt-shield" style="left:${hpPct.toFixed(1)}%;width:${shieldPct.toFixed(1)}%"></div>` : ''}
+              <span class="wr-tgt-hp-text">${tgt.hp}/${tgt.maxHp}</span>
+            </div>
+          </div>`;
+      }
+    }
 
     // Passive empowered state icon
     if (snap.passiveReady !== this.lastPassiveReady) {
@@ -1319,6 +1426,7 @@ export class HUDManager {
         ui.cdMask.classList.remove('hidden');
         const lockLabel = slot === 'R' ? 'Lv.5' : '未学';
         if (ui.cdMask.textContent !== lockLabel) ui.cdMask.textContent = lockLabel;
+        ui.cdArc?.parentElement?.classList.add('hidden');
       } else if (st.cooldownRemaining > 0.05) {
         ui.cdMask.classList.remove('hidden');
         const cdStr =
@@ -1326,8 +1434,16 @@ export class HUDManager {
             ? String(Math.ceil(st.cooldownRemaining))
             : st.cooldownRemaining.toFixed(1);
         if (ui.cdMask.textContent !== cdStr) ui.cdMask.textContent = cdStr;
-      } else if (!ui.cdMask.classList.contains('hidden')) {
-        ui.cdMask.classList.add('hidden');
+        if (ui.cdArc) {
+          const ratio = Math.max(0, Math.min(1, st.cooldownRemaining / Math.max(0.1, st.cooldownTotal)));
+          ui.cdArc.parentElement?.classList.remove('hidden');
+          ui.cdArc.style.strokeDashoffset = (125.66 * (1 - ratio)).toFixed(1);
+        }
+      } else {
+        if (!ui.cdMask.classList.contains('hidden')) {
+          ui.cdMask.classList.add('hidden');
+        }
+        ui.cdArc?.parentElement?.classList.add('hidden');
       }
 
       const tag = st.recastActive ? st.recastLabel : st.badgeText;

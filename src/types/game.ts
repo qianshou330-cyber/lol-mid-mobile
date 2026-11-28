@@ -246,4 +246,21 @@ export interface HudSnapshot {
   netPingMs?: number | null;
   quickChats?: QuickChatMessage[];
   surrenderVote?: SurrenderVoteState | null;
+  allyMonitors?: {
+    uid: string;
+    heroId: HeroId;
+    hpRatio: number;
+    ultReady: boolean;
+    alive: boolean;
+    respawnSec: number;
+  }[];
+  lockedTargetInfo?: {
+    uid: string;
+    name: string;
+    heroId: HeroId;
+    level: number;
+    hp: number;
+    maxHp: number;
+    shield: number;
+  } | null;
 }
