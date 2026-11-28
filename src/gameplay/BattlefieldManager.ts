@@ -354,7 +354,7 @@ export class TurretEntity extends BaseNpcUnit {
       if (this.attackCooldown <= 0) {
         this.attackCooldown = TURRET_STATS.attackInterval;
         const target = this.currentTarget;
-        const heatMult = target.kind === 'hero' ? Math.min(2.2, 1 + this.consecutiveHeroHits * 0.35) : 1;
+        const heatMult = target.kind === 'hero' ? Math.min(2.2, 1 + this.consecutiveHeroHits * 0.4) : 1;
         if (target.kind === 'hero') this.consecutiveHeroHits += 1;
         const dmg = Math.round(TURRET_STATS.attackDamage * heatMult);
 

@@ -6,6 +6,69 @@
 
 ---
 
+## [v2.2.0] - 2026-11-28
+**主题：零中继 6 位纯数字房号 WebRTC P2P 好友联机系统（浏览器房主权威 + 缺人自动 AI 补齐 + 断线托管重连）+ 激活官方 3D 峡谷先锋与召唤撞塔 + 100% 贴图化技能特效与弹道 + Wild Rift 暴击/双穿/吸血/急速/主动附魔 + 12 条真 Riot Patch 16.23 微音效与播报**
+
+### Architecture & Zero-Relay 6-Digit P2P Multiplayer (`src/net/`)
+- **`src/net/MqttWssSignal.ts` [NEW]**：零第三方依赖纯 TypeScript MQTT 3.1.1-over-WSS 客户端（并行竞速 `wss://broker.emqx.io:8084/mqtt`、`wss://broker.hivemq.com:8884/mqtt`、`wss://test.mosquitto.org:8081/mqtt`）与同源 `BroadcastChannel('lolmm_p2p_signal_v2')` 双通道轻信令牵线层，内置 `mid` 去重与离线/沙箱韧性；仅收发 ~2 KB WebRTC SDP/ICE 握手包，好友端建立直连后自动断开 MQTT，对局全程零中继流量；
+- **`src/net/HostRoomAuthority.ts` [NEW]**：浏览器内房主权威房间状态机，完整承载 6 位纯数字房号（`100000–999999`）、蓝红换位、踢人、选人同步与防重、空位按 5 路分路均衡自动补齐 AI 队友/对手、基于持久 `clientId` 的断线 AI 托管与无缝席位认领；
+- **`src/net/P2PStarTransport.ts` [NEW]**：严格星型拓扑（`Host <-> Guest_1..Guest_9`）原生 WebRTC `RTCPeerConnection` 引擎，内置国内+全球 5 路 STUN 池（`stun.miwifi.com` / `stun.hitv.com` / `stun.qq.com` / `stun.cloudflare.com` / `stun.l.google.com`），双 `RTCDataChannel` 通道（`ctrl` 有序可靠承载指令/选人/房间状态；`state` 无序零重传 `maxRetransmits: 0` 承载 20Hz `WorldStatePacket` 彻底消除移动网络队头阻塞），握手超时清晰给出对称型 NAT 中文诊断建议；
+- **`src/net/RoomClient.ts` & `src/net/protocol.ts` & `src/ui/HeroSelectUI.ts` & `src/styles/main.css`**：彻底移除 `#wr-relay-url-input` 与所有 WSS/WS 中继服务器输入框与提示文案（原 `server/` 目录仅留仓库归档）；重做 6 格分段纯数字输入组件（`.wr-code6-grid` / `.wr-code-digit`，`inputmode="numeric"` 自动弹数字键盘，支持 6 位粘贴与退格回跳）、大号分组房号（`XXX XXX`）一键复制、精简 `?room=XXXXXX` 邀请链接、绿标 P2P 直连延迟指示与「AI 智能队友 · 缺人自动补齐 AI」席位可视化；新增 `enchant` / `summon_herald` / `mastery` 联机指令及 `NetHeroState` 的 `enchantCd` 与 `stasis(32)` / `heraldEye(64)` / `elder(128)` 状态位同步。
+
+### Official 3D Rift Herald, 100% Textured VFX/Projectiles & Wild Rift Combat Overhaul
+- **激活官方 3D 峡谷先锋 (`sru_herald.glb`)**（`src/assets/WorldModelBank.ts`, `src/config/riftMap.ts`, `src/gameplay/JungleManager.ts`, `src/ui/MinimapOverlay.ts`, `src/gameplay/GameWorld.ts`）：
+  - 前期 `30s` 于大龙坑刷新官方 3D 峡谷先锋（配备紫色虚空法环与小地图专属先锋之眼图标，`132s` 自动退场由纳什男爵 `135s` 接棒）；
+  - 实装**背后弱点之眼机制**（背后普攻引爆 `12%` 最大生命真实伤害，4.5s CD）、击杀掉落 **先锋之眼（95s）**、HUD 右下角动态亮起紫色「召唤先锋」按钮（快捷键 `H`），召唤 **`AlliedHeraldEntity`** 沿最近兵线推进并冲锋撞击敌方防御塔造成 **`1,250` 真实攻城伤害**（自身承受 38% 生命反冲）；
+  - 防御塔连击英雄增伤系数由 `0.35/层` 精确校准至 Wild Rift 官方 **`0.40/层`**（封顶 `2.2×`，`src/gameplay/BattlefieldManager.ts`）。
+- **100% 官方贴图化技能特效与弹道**（`src/gameplay/ProjectileSystem.ts`, `src/heroes/skillExecutors.ts`, `src/heroes/executors/*.ts`）：
+  - 补全剩余无贴图技能 VFX（`291/292` 显式匹配英雄官方贴图）；
+  - 将 `ProjectileSystem` 原始塑料 `Sphere/Cone/Cylinder/TorusGeometry` 普攻与技能弹道升级为叠加官方 Riot 贴图粒子核心（`zed/shuriken.webp`, `lux/e_flare.webp`, `lux/r_core.webp`, `ezreal/r_bow.webp`, `ezreal/r_glow.webp`, `common/glow.webp`）。
+- **Wild Rift 核心战斗数值 + 鞋子/装备主动附魔**（`src/config/items.ts`, `src/gameplay/HeroEntity.ts`, `src/gameplay/GameWorld.ts`, `src/ui/HUDManager.ts`, `src/input/DesktopInputManager.ts`, `src/main.ts`）：
+  - 装备池扩充至 `27` 件（新增腾讯官方图标 `3140` 水银饰带、`3152` 海克斯火箭腰带、`3046` 幻影之舞、`3135` 虚空之杖、`3033` 凡性的提醒），实装真实 **暴击率/暴击伤害（含亚索双倍暴击、无尽 205% 爆伤与金色暴击跳字 + `attack_crit` 原声）**、**护甲穿透/法术穿透**、**物理吸血/全能吸血**、**技能急速 CD 缩减公式 `baseCd * 100 / (100 + haste)`** 与按体型差异化英雄碰撞半径（`0.62 / 0.72 / 0.84`）；
+  - 实装三大 Wild Rift 标志性主动附魔：**中娅沙漏·金身（2.5s 实体亮金无敌不可选中）**、**水银饰带（强控期间也可解除硬控并获得 50% 爆发加速）**、**海克斯科技火箭腰带（向前火箭突进 + 5 发扇形魔法飞弹）**，右下角技能轮盘动态呈现圆形主动技按钮（快捷键 `1`）。
+- **12 条真 Riot Patch 16.23 Wwise 微音效与播报**（`scripts/sync-v220-micro-audio.py`, `src/assets/AudioManager.ts`, `public/assets/local-manifest.json` → `v2.2.0` / `1,354` 项, `public/sw.js` → `rift-moba-assets-v14`）：
+  - 8 条 SFX：`shop_buy`, `shop_sell`, `turret_plate_break`, `recall_complete`, `stasis_zhonya`, `quicksilver_cleanse`, `protobelt_dash`, `mastery_emote`；
+  - 4 条国服播报：`shutdown`（终结）、`ace`（团灭）、`herald_slain`（峡谷先锋击杀）、`inhibitor_respawning`（水晶重生）。
+
+### Root-Cause Bug Fixes
+1. **同设备双标签页测试/开黑时 `clientId` 碰撞导致无法自连 P2P**：
+   - **Root Cause**：`loadPlayerProfile()` 直接共用 `localStorage` 中同一个 `clientId`，导致同一浏览器打开的两个标签页互认同一 peerId。
+   - **Fix**：在 `src/config/playerProfile.ts` 新增 `resolveTabClientId()`，借助 `sessionStorage` + 主标签心跳实现同机多标签自动分配独立 `clientId`，同时保留单标签刷新/重连的持久身份认领。
+2. **联机对局中好友断线重连后，房主侧房间状态未同步刷新 `connected: true`**：
+   - **Root Cause**：`HostRoomAuthority.handleClientMessage('join_room')` 在 `phase === 'playing'` 分支仅向重连 Guest 单播了 `room_state`，未调用 `this.broadcastRoomState()` 同步给房主本地缓存。
+   - **Fix**：在 `playing` 重连分支统一调用 `this.broadcastRoomState()`，确保房主与所有好友即时感知重连到位。
+3. **装备被动新属性（暴击/穿甲/急速/吸血）未在 `HeroEntity.recomputeStats()` 统一重算 & 客机端装备变更不同步属性显示**：
+   - **Root Cause**：`recomputeItemBonuses()` 仅在 `buyItem`/`sellItem` 内调用，未在 `recomputeStats()` 中统一汇总；`GameWorld.applyRemoteWorldSnapshot()` 覆写 `ownedItemIds` 后也未触发重算。
+   - **Fix**：在 `HeroEntity.recomputeStats()` 顶部统一调用 `this.recomputeItemBonuses()`，并在客机端检测到 `ownedItemIds` 变化时触发 `h.recomputeStats(false)`。
+4. **中娅金身凝滞期间人物透明隐身且头顶错误显示红色「晕眩」**：
+   - **Root Cause**：`HeroEntity.updateStealthVisual()` 对所有 `isUntargetable()` 单位统一降透明度为 `0.15`；`OverheadBarsOverlay.renderStatusChips()` 先判定 `isStunned()`（金身期间返回 `true`）。
+   - **Fix**：`updateStealthVisual()` 排除 `isInStasis()` 保持实体亮金雕像；`OverheadBarsOverlay` 优先渲染青金色「金身凝滞」状态条。
+5. **开局前 30 秒小地图大龙坑倒计时被纳什男爵 `2:15` 遮盖先锋 `30s`**：
+   - **Root Cause**：`JungleManager.collectMinimapDots()` 同时输出了同坐标的 `herald` 与 `baron` 预刷新倒计时。
+   - **Fix**：当峡谷先锋存活或待刷新时屏蔽男爵预刷新倒计时，先锋退场/被击杀后再平滑接管显示大龙倒计时。
+
+### Verification & Test Screenshots (`verify_v220_p2p_herald_combat.mjs`)
+- **Build & Subpath**：`tsc --noEmit && vite build` 零报错，`dist/` 零 `/assets/` 绝对根路径泄漏（`CLEAN_SUBPATH_URLS`）；
+- **双浏览器真零中继 6 位数字 P2P 端到端实测（Host `1280×720` + Guest 手机横屏 `852×393`，全程未启动任何中继服务）**：
+  - 断言联机弹窗零中继输入框（`hasRelayInput: false`, `digitBoxes: 6`, `mentionsWss: false`）；
+  - 房主生成 6 位纯数字房号（`isPure6Digits: true`）→ 手机端输入 6 位数字 WebRTC 直连进房（`hostBadge: "房主 P2P 直连 (1好友)"`, `guestBadge: "P2P 直连 51ms"`, `humans: 2` + 8 AI 自动补齐）→ 选人锁定并同步开打 5v5；
+  - 模拟好友断线（`connected: false` 触发 AI 托管）→ 通过 `?room=XXXXXX` 重连成功按 `clientId` 精准认领原席位（`matchingSeatsCount: 1, reconnected: true`）；
+- **音频 & 战斗实测**：全部 **`12 / 12`** 新增官方 Wwise MP3 在 Chrome `AudioContext.decodeAudioData()` 解码 100% 通过；峡谷先锋大龙坑刷新、召唤推塔、中娅金身亮金雕像与 100% 暴击跳字（`critChance: 1, armorPen: 24, abilityHaste: 15, enchantCd: 45`）全部断言 PASS，**`0` Console 报错、`0` HTTP 404**。
+
+| 零中继 6 位纯数字好友联机弹窗（彻底移除中继地址栏，6 格纯数字输入直连） | 房主 6 位纯数字开黑房间（`P2P 直连` 绿标 + 2 真人 + 8 AI 自动补齐席位） |
+| :---: | :---: |
+| ![零中继6位数字好友联机弹窗](./docs/releases/v2.2.0/01_friends_6digit_modal.jpg) | ![房主6位数字房间与AI自动补齐](./docs/releases/v2.2.0/02_p2p_room_host_6digit.jpg) |
+
+| 手机横屏 `852×393` 好友 P2P 直连 5V5 同步实战（小地图先锋 `30s` 倒计时清晰不重叠） | 官方 3D 峡谷先锋 (`sru_herald.glb`) 驻守大龙坑 + 右下角「金身」「先锋」主动技槽位 |
+| :---: | :---: |
+| ![手机横屏P2P直连5V5同步实战](./docs/releases/v2.2.0/03_p2p_5v5_guest_mobile_852.jpg) | ![官方3D峡谷先锋与主动技槽位](./docs/releases/v2.2.0/04_herald_3d_baron_pit.jpg) |
+
+| 召唤峡谷先锋中路冲锋推塔实景（敌方中一塔激光锁定先锋，先锋之眼消耗） | 中娅金身实体亮金雕像（「金身凝滞」+ 金色「暴击 356!!」跳字 + 底栏 `暴100%`） |
+| :---: | :---: |
+| ![召唤峡谷先锋中路推进撞塔](./docs/releases/v2.2.0/05_herald_summoned_siege.jpg) | ![中娅金身实体亮金与暴击跳字实测](./docs/releases/v2.2.0/06_zhonya_stasis_crit_hud.jpg) |
+
+---
+
 ## [v2.1.0] - 2026-11-28
 **主题：真·官方 Riot Patch 16.23 Wwise 局内音频重构（选项 2B 全 35 英雄 Q/W/E/R 独立原声 + 局内中文战斗语音 + 21 条国服女声播报 + 召唤师峡谷/嚎哭深渊双战歌 + 立体声混音与自动闪避）**
 

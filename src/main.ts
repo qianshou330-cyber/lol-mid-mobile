@@ -129,6 +129,9 @@ async function bootstrap(): Promise<void> {
     onRecall: () => world.triggerPlayerRecall(),
     onPlaceWard: () => world.placePlayerWard(),
     onPing: (kind) => world.triggerPlayerPing(kind),
+    onBootEnchant: () => world.triggerPlayerBootEnchant(),
+    onSummonHerald: () => world.triggerPlayerSummonHerald(),
+    onMasteryEmote: () => world.triggerPlayerMasteryEmote(),
   });
 
   const applyAllSettings = (settings: PlayerSettings) => {
@@ -233,6 +236,8 @@ async function bootstrap(): Promise<void> {
       },
       verifyCombatFixes: () => world.verifyV181CombatFixes(),
       verifyMapOverhaul: () => world.verifyV190MapOverhaul(),
+      v220Showcase: (mode: 'herald_pit' | 'herald_summon' | 'zhonya_crit') => world.verifyV220Showcase(mode),
+      getRoomClient: () => roomClient,
       triggerPing: (kind: import('./types/game').PingKind, u: number, v: number) => world.verifyTriggerPing(kind, u, v),
       triggerPlant: (plantId: string) => world.verifyTriggerPlant(plantId),
       verifyAramRelics: () => world.verifyAramRelics(),
@@ -434,6 +439,9 @@ async function bootstrap(): Promise<void> {
       world.togglePlayerTargetLock(uid);
     },
     onPlaceWard: () => world.placePlayerWard(),
+    onBootEnchant: () => world.triggerPlayerBootEnchant(),
+    onSummonHerald: () => world.triggerPlayerSummonHerald(),
+    onMasteryEmote: () => world.triggerPlayerMasteryEmote(),
     onPing: (kind) => world.triggerPlayerPing(kind),
     onQuickChat: (text) => world.sendQuickChat(text),
     onSurrenderVote: (accept) => world.initiateOrVoteSurrender(accept),

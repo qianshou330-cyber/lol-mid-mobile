@@ -384,7 +384,7 @@ export { resolveRiftBlink, sampleRiftSdf, sampleRiftSdfGradient, steerDirectionA
 
 export interface RiftJungleCampSpec {
   id: string;
-  kind: 'red' | 'blue' | 'crab' | 'dragon' | 'baron' | 'gromp' | 'wolf' | 'raptor' | 'krug';
+  kind: 'red' | 'blue' | 'crab' | 'dragon' | 'herald' | 'baron' | 'gromp' | 'wolf' | 'raptor' | 'krug';
   name: string;
   side: 'blue' | 'red' | 'river';
   pos: THREE.Vector3;
@@ -424,7 +424,7 @@ function makeCamp(
 }
 
 /**
- * All 16 authentic Wild Rift / Summoner's Rift Jungle Camps & River Objectives pixel-calibrated
+ * All 17 authentic Wild Rift / Summoner's Rift Jungle Camps & River Objectives pixel-calibrated
  * dead-center inside Riot's painted jungle alcoves & river pits (verified 100% walkable on 1:1 NavGrid!):
  */
 export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
@@ -491,10 +491,15 @@ export const RIFT_JUNGLE_CAMPS: RiftJungleCampSpec[] = [
     maxHp: 3400, ad: 78, attackRange: 4.5, attackInterval: 1.45, radius: 1.7, barHeight: 4.3,
     goldReward: 150, xpReward: 210, initialSpawnSec: 25, respawnSec: 90,
   }),
-  // Baron Nashor dead-center inside painted Baron Pit void floor (spawns at 65s!)
+  // Rift Herald (sru_herald.glb) rules the upper Baron Pit early (spawns at 30s, superseded by Baron at 135s!)
+  makeCamp('herald', 'herald', '峡谷先锋', 'river', [0.326, 0.282], [0.40, 0.36], {
+    maxHp: 3200, ad: 72, attackRange: 3.1, attackInterval: 1.4, radius: 1.55, barHeight: 3.9,
+    goldReward: 200, xpReward: 240, initialSpawnSec: 30, respawnSec: 9999,
+  }),
+  // Baron Nashor dead-center inside painted Baron Pit void floor (replaces Rift Herald at 135s!)
   makeCamp('baron', 'baron', '纳什男爵', 'river', [0.326, 0.282], [0.40, 0.36], {
     maxHp: 5600, ad: 118, attackRange: 5.4, attackInterval: 1.35, radius: 2.05, barHeight: 5.0,
-    goldReward: 260, xpReward: 320, initialSpawnSec: 65, respawnSec: 120,
+    goldReward: 260, xpReward: 320, initialSpawnSec: 135, respawnSec: 120,
   }),
 ];
 

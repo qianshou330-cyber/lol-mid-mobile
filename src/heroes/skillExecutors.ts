@@ -158,7 +158,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       hero.setBuff('nasus_q', 0);
       isNasusQ = true;
       dmg += 35 + hero.skillRanks.Q * 22 + hero.getCounter('nasus_q_stacks');
-      ctx.vfx.spawnBurst(victim.position, 0xa855f7, 12, 5.5);
+      ctx.vfx.spawnBurst(victim.position, 0xa855f7, 12, 5.5, './assets/vfx/yasuo/weapon_trail.webp');
       ctx.playSfx('skill_impact', undefined, victim.position);
     }
 
@@ -197,7 +197,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
         hero.setBuff('cait_headshot', 0);
         hero.setCounter('cait_aa_cnt', 0);
         dmg *= 1.65;
-        ctx.vfx.spawnBurst(victim.position, 0xfde047, 12, 5.5);
+        ctx.vfx.spawnBurst(victim.position, 0xfde047, 12, 5.5, './assets/vfx/yasuo/weapon_trail.webp');
         ctx.vfx.spawnPopup(victim.position, '爆头!', 'status');
       } else {
         hero.setCounter('cait_aa_cnt', hs);
@@ -208,14 +208,14 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       if (hero.heroStrings.mf_last_target !== victim.uid) {
         hero.heroStrings.mf_last_target = victim.uid;
         dmg *= 1.5;
-        ctx.vfx.spawnBurst(victim.position, 0xfacc15, 8, 4.5);
+        ctx.vfx.spawnBurst(victim.position, 0xfacc15, 8, 4.5, './assets/vfx/yasuo/weapon_trail.webp');
       }
     }
 
     if (hid === 'jarvan_iv' && !isStructureKind(victim.kind) && !victim.marks.j4_passive_cd) {
       victim.marks.j4_passive_cd = { remaining: 6.0, sourceId: hero.uid };
       dmg += Math.max(25, Math.round(victim.hp * 0.08));
-      ctx.vfx.spawnBurst(victim.position, 0xfacc15, 10, 5);
+      ctx.vfx.spawnBurst(victim.position, 0xfacc15, 10, 5, './assets/vfx/yasuo/weapon_trail.webp');
     }
 
     if (dmg >= baseAd * 1.42) {
@@ -238,7 +238,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
     }
     if (isBlitzE && victim.alive && !isStructureKind(victim.kind)) {
       victim.addStatus({ id: 'blitz_e_ku', type: 'knockup', duration: 1.0, value: 1, sourceId: hero.uid });
-      ctx.vfx.spawnBurst(victim.position, 0xfacc15, 14, 6);
+      ctx.vfx.spawnBurst(victim.position, 0xfacc15, 14, 6, './assets/vfx/yasuo/weapon_trail.webp');
       ctx.vfx.spawnPopup(victim.position, '冲天铁拳!', 'status');
     }
 
@@ -246,7 +246,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
     // Malphite W Thunderclap splash
     if (hid === 'malphite' && hero.getBuff('malphite_w') > 0 && !isStructureKind(victim.kind)) {
       const splash = 28 + hero.armor * 0.35 + hero.getAbilityPower() * 0.2;
-      ctx.vfx.spawnRing(victim.position, 0.3, 2.8, 0xf59e0b, 0.28);
+      ctx.vfx.spawnRing(victim.position, 0.3, 2.8, 0xf59e0b, 0.28, './assets/vfx/yasuo/r_blast.webp');
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(victim.position) <= 2.9 + e.radius) {
           ctx.dealDamage(hero, e, splash, 'magic', { skillTag: 'malphite_w' });
@@ -262,7 +262,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
         hero.setBuff('jax_w', 0);
         const wDmg = 55 + hero.getAbilityPower() * 0.6 + (hero.skillRanks.W - 1) * 32;
         ctx.dealDamage(hero, victim, wDmg, 'magic', { skillTag: 'jax_w' });
-        ctx.vfx.spawnBurst(victim.position, 0xfacc15, 12, 5.5);
+        ctx.vfx.spawnBurst(victim.position, 0xfacc15, 12, 5.5, './assets/vfx/yasuo/weapon_trail.webp');
       }
       if (hero.skillRanks.R > 0 && victim.alive && !isStructureKind(victim.kind)) {
         const cnt = hero.getCounter('jax_r_hits') + 1;
@@ -270,7 +270,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
           hero.setCounter('jax_r_hits', 0);
           const rDmg = 95 + hero.getAbilityPower() * 0.65 + (hero.skillRanks.R - 1) * 45;
           ctx.dealDamage(hero, victim, rDmg, 'magic', { skillTag: 'jax_r_3rd' });
-          ctx.vfx.spawnRing(victim.position, 0.3, 2.3, 0xf59e0b, 0.3);
+          ctx.vfx.spawnRing(victim.position, 0.3, 2.3, 0xf59e0b, 0.3, './assets/vfx/yasuo/r_blast.webp');
         } else {
           hero.setCounter('jax_r_hits', cnt);
         }
@@ -282,7 +282,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       hero.setBuff('akali_passive', 0);
       const bonus = 48 + hero.level * 8 + hero.getAbilityPower() * 0.5 + hero.getAttackDamage() * 0.35;
       ctx.dealDamage(hero, victim, bonus, 'magic', { skillTag: 'akali_passive' });
-      ctx.vfx.spawnBurst(victim.position, 0x34d399, 10, 5);
+      ctx.vfx.spawnBurst(victim.position, 0x34d399, 10, 5, './assets/vfx/yasuo/weapon_trail.webp');
     }
 
     // Fizz W Seastone Trident
@@ -290,7 +290,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       hero.setBuff('fizz_w', 0);
       const wDmg = 55 + hero.getAbilityPower() * 0.55 + (hero.skillRanks.W - 1) * 28;
       const wRes = ctx.dealDamage(hero, victim, wDmg, 'magic', { skillTag: 'fizz_w' });
-      ctx.vfx.spawnBurst(victim.position, 0x0ea5e9, 10, 5);
+      ctx.vfx.spawnBurst(victim.position, 0x0ea5e9, 10, 5, './assets/vfx/yasuo/weapon_trail.webp');
       if (wRes.killed && victim.kind === 'minion') {
         hero.cooldowns.W *= 0.4;
         hero.resource = Math.min(hero.maxResource, hero.resource + 30);
@@ -308,7 +308,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       if (yiHits >= 4 && victim.alive) {
         hero.setCounter('yi_ds', 0);
         ctx.dealDamage(hero, victim, Math.round(hero.getAttackDamage() * 0.55), 'physical', { skillTag: 'yi_double' });
-        ctx.vfx.spawnBurst(victim.position, 0xfde047, 8, 5);
+        ctx.vfx.spawnBurst(victim.position, 0xfde047, 8, 5, './assets/vfx/yasuo/weapon_trail.webp');
       } else {
         hero.setCounter('yi_ds', yiHits);
       }
@@ -322,7 +322,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
         const pctDmg = Math.max(45, Math.round(victim.maxHp * 0.065 + hero.getAttackDamage() * 0.3));
         ctx.dealDamage(hero, victim, pctDmg, 'physical', { skillTag: 'vi_w_3rd' });
         hero.setBuff('vi_w_as', 4.0);
-        ctx.vfx.spawnRing(victim.position, 0.3, 2.3, 0xec4899, 0.32);
+        ctx.vfx.spawnRing(victim.position, 0.3, 2.3, 0xec4899, 0.32, './assets/vfx/yasuo/r_blast.webp');
         ctx.vfx.spawnPopup(victim.position, '破甲三环!', 'status');
       } else {
         victim.marks.vi_w = { remaining: 4.0, sourceId: hero.uid, data: { stacks: viCnt } };
@@ -369,7 +369,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
 
     // Jinx Q Fishbones AoE Splash
     if (hid === 'jinx' && hero.getBuff('jinx_rocket') > 0) {
-      ctx.vfx.spawnRing(victim.position, 0.3, 2.7, 0xec4899, 0.28);
+      ctx.vfx.spawnRing(victim.position, 0.3, 2.7, 0xec4899, 0.28, './assets/vfx/yasuo/r_blast.webp');
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (e.alive && e.uid !== victim.uid && !isStructureKind(e.kind) && e.position.distanceTo(victim.position) <= 2.7 + e.radius) {
           ctx.dealDamage(hero, e, Math.round(hero.getAttackDamage() * 0.85), 'physical', { skillTag: 'jinx_q_aoe' });
@@ -388,7 +388,7 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
         hero.setBuff('lucian_passive', 0);
         hero.cooldowns.E = Math.max(0, hero.cooldowns.E - 1.5);
         ctx.dealDamage(hero, victim, Math.round(hero.getAttackDamage() * 0.58), 'physical', { skillTag: 'lucian_double' });
-        ctx.vfx.spawnBurst(victim.position, 0xe0f2fe, 8, 5);
+        ctx.vfx.spawnBurst(victim.position, 0xe0f2fe, 8, 5, './assets/vfx/yasuo/weapon_trail.webp');
       }
       if (victim.marks.lucian_w) {
         hero.addStatus({ id: 'lucian_w_ms', type: 'haste', duration: 1.4, value: 0.32 });

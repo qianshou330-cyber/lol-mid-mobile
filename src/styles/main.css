@@ -6255,17 +6255,78 @@ body {
 .wr-full-btn {
   width: 100%;
 }
-.wr-relay-label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 10.5px;
-  color: #94a3b8;
+.wr-p2p-tip {
+  margin: 0;
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.5;
 }
-.wr-relay-hint {
+.wr-p2p-tip strong {
+  color: #fde68a;
+}
+.wr-code6-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin: 2px 0 4px;
+}
+.wr-code-digit {
+  width: 100%;
+  height: 44px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(200, 170, 110, 0.45);
+  background: rgba(4, 12, 26, 0.92);
+  color: #fef08a;
+  font-size: 20px;
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: 0;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+.wr-code-digit:focus {
+  border-color: #38bdf8;
+  background: rgba(8, 26, 52, 0.96);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+}
+.wr-code-digit::placeholder {
+  color: rgba(148, 163, 184, 0.45);
+}
+.wr-p2p-foot {
   font-size: 10px;
-  color: #64748b;
+  color: #94a3b8;
   line-height: 1.4;
+}
+.wr-online-stage {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(14, 165, 233, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  color: #bae6fd;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.or-p2p-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  color: #6ee7b7;
+  font-weight: 700;
+}
+.wr-arch-copy-btn.secondary {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.45);
+  color: #e2e8f0;
+}
+#or-room-code {
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
 }
 .wr-online-err {
   padding: 7px 10px;
@@ -6274,6 +6335,13 @@ body {
   border: 1px solid rgba(244, 63, 94, 0.5);
   color: #fda4af;
   font-size: 11.5px;
+  line-height: 1.45;
+}
+@media (max-height: 460px) {
+  .wr-code-digit {
+    height: 36px;
+    font-size: 17px;
+  }
 }
 .wr-history-list {
   display: flex;
@@ -12493,3 +12561,127 @@ body.cinematic-nexus #joystick-layer {
     bottom: calc(158px + var(--safe-bottom)) !important;
   }
 }
+
+/* ===== v2.2.0 Boot Enchantment Active Button & Eye of the Herald Summon Button ===== */
+.btn-enchant {
+  position: absolute;
+  right: 174px;
+  bottom: 118px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 2px solid #f59e0b;
+  background: radial-gradient(circle, #3c2908, #091428);
+  padding: 0;
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.68), 0 0 12px rgba(245, 158, 11, 0.45);
+  touch-action: none;
+  z-index: 5;
+}
+
+.btn-enchant[data-enchant-id='quicksilver'] {
+  border-color: #38bdf8;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.68), 0 0 12px rgba(56, 189, 248, 0.45);
+}
+
+.btn-enchant[data-enchant-id='protobelt'] {
+  border-color: #fb7185;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.68), 0 0 12px rgba(251, 113, 133, 0.48);
+}
+
+.btn-enchant:active {
+  transform: scale(0.92);
+}
+
+.btn-enchant.disabled .skill-icon-wrap {
+  filter: grayscale(0.75) brightness(0.6);
+}
+
+.enchant-key-badge {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: #091428;
+  border: 1.2px solid #f59e0b;
+  color: #fde68a;
+  font-size: 8.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.btn-enchant[data-enchant-id='quicksilver'] .enchant-key-badge {
+  border-color: #38bdf8;
+  color: #bae6fd;
+}
+
+.btn-enchant[data-enchant-id='protobelt'] .enchant-key-badge {
+  border-color: #fb7185;
+  color: #fecdd3;
+}
+
+.btn-herald {
+  position: absolute;
+  right: 228px;
+  bottom: 108px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px solid #c084fc;
+  background: radial-gradient(circle, #3b0764, #091428);
+  padding: 0;
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.68), 0 0 14px rgba(192, 132, 252, 0.65);
+  animation: heraldEyePulse 1.5s ease-in-out infinite;
+  touch-action: none;
+  z-index: 5;
+}
+
+@keyframes heraldEyePulse {
+  0%, 100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.68), 0 0 10px rgba(192, 132, 252, 0.5); }
+  50% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.68), 0 0 20px rgba(216, 180, 254, 0.92); }
+}
+
+.herald-key-badge {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: #1e0b36;
+  border: 1.2px solid #c084fc;
+  color: #f3e8ff;
+  font-size: 8.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.buff-pill.herald {
+  border-color: rgba(192, 132, 252, 0.65);
+  color: #e9d5ff;
+  background: rgba(59, 7, 100, 0.72);
+}
+
+.vital-stat-chip.crit {
+  color: #fbbf24;
+  font-weight: 800;
+}
+
+.vital-stat-chip.haste {
+  color: #67e8f9;
+  font-weight: 800;
+}
+

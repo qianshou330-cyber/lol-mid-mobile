@@ -18,6 +18,24 @@ export type FriendRoomMode = 'coop_5v5' | 'custom_5v5' | 'aram_duel';
 
 export type RoomPhase = 'room' | 'draft' | 'playing';
 
+export type P2PTransportKind = 'disconnected' | 'host_local' | 'p2p_direct' | 'p2p_local';
+
+/** Normalizes any input down to at most 6 pure numeric digits */
+export function normalizeRoomCode6(raw: string): string {
+  return String(raw ?? '').replace(/\D/g, '').slice(0, 6);
+}
+
+/** Generates a random 6-digit numeric room code in [100000, 999999] */
+export function generateRoomCode6(): string {
+  return String(100000 + Math.floor(Math.random() * 900000));
+}
+
+/** Formats 6-digit room code for readable display: "482916" -> "482 916" */
+export function formatRoomCode6(code: string): string {
+  const clean = normalizeRoomCode6(code);
+  return clean.length === 6 ? `${clean.slice(0, 3)} ${clean.slice(3)}` : clean;
+}
+
 export interface RoomSeat {
   seatIndex: number;
   uid: string;
@@ -53,6 +71,9 @@ export type RemotePlayerCmd =
   | { kind: 'attack'; holding: boolean; mode: AttackTargetMode }
   | { kind: 'skill'; slot: SkillSlot; dirX: number; dirZ: number; distanceRatio: number; isQuickTap: boolean }
   | { kind: 'summoner'; slot: SummonerSlot; dirX: number; dirZ: number; distanceRatio: number; isQuickTap: boolean }
+  | { kind: 'enchant'; dirX?: number; dirZ?: number }
+  | { kind: 'summon_herald' }
+  | { kind: 'mastery' }
   | { kind: 'upgrade'; slot: SkillSlot }
   | { kind: 'buy'; itemId: string }
   | { kind: 'sell'; slotIndex: number }
@@ -97,7 +118,8 @@ export interface NetHeroState {
   sumCds: [number, number];
   wardCharges: number;
   wardCd: number;
-  buffs: number; // bitmask: 1=red, 2=blue, 4=baron, 8=brush, 16=stealthed
+  buffs: number; // bitmask: 1=red, 2=blue, 4=baron, 8=brush, 16=stealthed, 32=stasis, 64=herald_eye, 128=elder
+  enchantCd?: number;
 }
 
 export interface NetUnitCompact {

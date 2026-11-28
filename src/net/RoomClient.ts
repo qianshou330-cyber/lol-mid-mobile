@@ -1,16 +1,24 @@
-import { loadPlayerProfile, updateCustomRelayUrl } from '../config/playerProfile';
-import type {
-  ClientToServerMsg,
-  FriendRoomMode,
-  MatchLaunchPayload,
-  RemotePlayerCmd,
-  RoomStateSnapshot,
-  ServerToClientMsg,
-  WorldStatePacket,
+import { loadPlayerProfile } from '../config/playerProfile';
+import { HostRoomAuthority } from './HostRoomAuthority';
+import { P2PStarTransport } from './P2PStarTransport';
+import {
+  formatRoomCode6,
+  generateRoomCode6,
+  normalizeRoomCode6,
+  type ClientToServerMsg,
+  type FriendRoomMode,
+  type MatchLaunchPayload,
+  type P2PTransportKind,
+  type RemotePlayerCmd,
+  type RoomStateSnapshot,
+  type ServerToClientMsg,
+  type WorldStatePacket,
 } from './protocol';
 
 export interface RoomClientCallbacks {
   onStatusChange?: (status: 'disconnected' | 'connecting' | 'connected') => void;
+  onStageChange?: (stageText: string) => void;
+  onTransportChange?: (kind: P2PTransportKind) => void;
   onRoomState?: (state: RoomStateSnapshot, yourPeerId: string) => void;
   onError?: (message: string) => void;
   onMatchLaunch?: (payload: MatchLaunchPayload) => void;
@@ -21,40 +29,25 @@ export interface RoomClientCallbacks {
 }
 
 /**
- * Resolves the WebSocket relay URL from URL `?relay=...` -> saved localStorage setting -> local dev default.
+ * Clean zero-relay invite URL: only appends `?room=482916` (zero `?relay=` server parameters!).
  */
-export function resolveRelayUrl(): string {
-  const params = new URLSearchParams(window.location.search);
-  const queryRelay = params.get('relay')?.trim();
-  if (queryRelay) {
-    updateCustomRelayUrl(queryRelay);
-    return queryRelay;
-  }
-  const saved = loadPlayerProfile().customRelayUrl;
-  if (saved) return saved;
-  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-    return 'ws://127.0.0.1:8787';
-  }
-  return '';
-}
-
-export function buildInviteLink(roomCode: string, relayUrl?: string): string {
+export function buildInviteLink(roomCode: string): string {
   const url = new URL(window.location.href);
-  url.searchParams.set('room', roomCode);
-  const r = (relayUrl ?? resolveRelayUrl()).trim();
-  if (r) url.searchParams.set('relay', r);
+  url.searchParams.delete('relay');
+  url.searchParams.set('room', normalizeRoomCode6(roomCode));
   return url.toString();
 }
 
 export class RoomClient {
-  private ws: WebSocket | null = null;
+  private transport: P2PStarTransport | null = null;
+  private authority: HostRoomAuthority | null = null;
   private status: 'disconnected' | 'connecting' | 'connected' = 'disconnected';
+  private transportKind: P2PTransportKind = 'disconnected';
   private callbacks: RoomClientCallbacks = {};
   private pingTimer: number | null = null;
   private lastPingMs: number | null = null;
   private currentRoomCode: string | null = null;
   private currentState: RoomStateSnapshot | null = null;
-  private activeRelayUrl = '';
 
   public setCallbacks(cbs: RoomClientCallbacks): void {
     this.callbacks = { ...this.callbacks, ...cbs };
@@ -62,6 +55,24 @@ export class RoomClient {
 
   public getStatus(): 'disconnected' | 'connecting' | 'connected' {
     return this.status;
+  }
+
+  public getTransportKind(): P2PTransportKind {
+    return this.transportKind;
+  }
+
+  public getTransportBadgeText(): string {
+    if (this.transportKind === 'host_local') {
+      const peers = this.transport?.getConnectedPeerCount() ?? 0;
+      return peers > 0 ? `房主 P2P 直连 (${peers}好友)` : '房主本机 · 等待好友';
+    }
+    if (this.transportKind === 'p2p_local') {
+      return `同网直连 ${this.lastPingMs !== null ? `${this.lastPingMs}ms` : ''}`.trim();
+    }
+    if (this.transportKind === 'p2p_direct') {
+      return `P2P 直连 ${this.lastPingMs !== null ? `${this.lastPingMs}ms` : ''}`.trim();
+    }
+    return '未连接';
   }
 
   public getRoomState(): RoomStateSnapshot | null {
@@ -76,157 +87,134 @@ export class RoomClient {
     return this.lastPingMs;
   }
 
-  public getActiveRelayUrl(): string {
-    return this.activeRelayUrl;
-  }
-
   public isHost(): boolean {
     const prof = loadPlayerProfile();
-    return Boolean(this.currentState && this.currentState.hostPeerId === prof.clientId);
+    return Boolean(this.authority && this.currentState && this.currentState.hostPeerId === prof.clientId);
   }
 
   public isConnectedInRoom(): boolean {
     return this.status === 'connected' && this.currentState !== null;
   }
 
-  private setStatus(next: 'disconnected' | 'connecting' | 'connected'): void {
-    this.status = next;
-    this.callbacks.onStatusChange?.(next);
+  /**
+   * Creates a Zero-Relay P2P room directly inside this browser with a pure 6-digit numeric code.
+   */
+  public async createRoom(mode: FriendRoomMode, desiredCode?: string): Promise<string> {
+    this.disconnect(false);
+    const prof = loadPlayerProfile();
+    const cleaned = desiredCode ? normalizeRoomCode6(desiredCode) : '';
+    const code = cleaned.length === 6 ? cleaned : generateRoomCode6();
+
+    this.currentRoomCode = code;
+    this.setStatus('connecting');
+    this.callbacks.onStageChange?.(`正在创建房间 ${formatRoomCode6(code)}...`);
+
+    const transport = new P2PStarTransport('host', code, prof.clientId, {
+      onStage: (txt) => this.callbacks.onStageChange?.(txt),
+      onTransportKind: (k) => this.setTransportKind(k),
+      onMessageFromPeer: (fromPeerId, payload) => {
+        this.handleHostInboundFromGuest(fromPeerId, payload);
+      },
+      onPeerDisconnected: (guestId) => {
+        this.authority?.handlePeerDisconnect(guestId);
+      },
+    });
+    this.transport = transport;
+    transport.startHost();
+
+    this.authority = new HostRoomAuthority(
+      code,
+      prof.clientId,
+      prof.nickname,
+      mode,
+      (targetPeerId, msg) => {
+        if (targetPeerId === prof.clientId) {
+          this.handleServerToClientMessage(msg);
+        } else {
+          this.transport?.sendToPeer(targetPeerId, JSON.stringify(msg), 'ctrl');
+        }
+      },
+      (kickedPeerId) => {
+        this.transport?.disconnectPeer(kickedPeerId);
+      },
+    );
+
+    this.setStatus('connected');
+    this.setTransportKind('host_local');
+    this.lastPingMs = 1;
+    this.callbacks.onPingMs?.(1);
+    this.callbacks.onStageChange?.('');
+    return code;
   }
 
-  private connectSocket(relayUrl: string, roomHint?: string): Promise<void> {
-    this.disconnect(false);
-    const trimmed = relayUrl.trim();
-    if (!trimmed) {
-      return Promise.reject(new Error('请先填写联机中继服务器地址（如 ws://127.0.0.1:8787 或你的 Cloudflare Workers wss:// 地址）'));
+  /**
+   * Joins a friend's room by 6-digit numeric room code over direct browser-to-browser WebRTC P2P.
+   */
+  public async joinRoom(roomCode: string): Promise<void> {
+    const clean = normalizeRoomCode6(roomCode);
+    if (clean.length !== 6) {
+      throw new Error('请输入完整的 6 位数字房间号');
     }
-    this.activeRelayUrl = trimmed;
-    updateCustomRelayUrl(trimmed);
+    this.disconnect(false);
+
+    const prof = loadPlayerProfile();
+    this.currentRoomCode = clean;
     this.setStatus('connecting');
 
-    let finalUrl = trimmed;
-    if (roomHint) {
-      try {
-        const u = new URL(trimmed);
-        u.searchParams.set('room', roomHint.toUpperCase());
-        finalUrl = u.toString();
-      } catch {
-        // Use raw url
-      }
-    }
-
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      const timer = window.setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          try { ws.close(); } catch {}
-          this.setStatus('disconnected');
-          reject(new Error('连接联机中继超时（请检查中继地址或网络状态）'));
-        }
-      }, 6500);
-
-      let ws: WebSocket;
-      try {
-        ws = new WebSocket(finalUrl);
-      } catch (err) {
-        window.clearTimeout(timer);
-        this.setStatus('disconnected');
-        reject(err instanceof Error ? err : new Error('无效的 WebSocket 地址'));
-        return;
-      }
-
-      this.ws = ws;
-
-      ws.onopen = () => {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timer);
-        this.setStatus('connected');
-        this.startPingLoop();
-        resolve();
-      };
-
-      ws.onerror = () => {
-        if (!settled) {
-          settled = true;
-          window.clearTimeout(timer);
-          this.setStatus('disconnected');
-          reject(new Error('无法连接到联机房间服务器，请确认中继服务已启动'));
-        }
-      };
-
-      ws.onclose = () => {
-        this.stopPingLoop();
-        if (this.ws === ws) {
-          this.ws = null;
-          this.setStatus('disconnected');
-        }
-      };
-
-      ws.onmessage = (ev) => {
+    const transport = new P2PStarTransport('guest', clean, prof.clientId, {
+      onStage: (txt) => this.callbacks.onStageChange?.(txt),
+      onTransportKind: (k) => this.setTransportKind(k),
+      onMessageFromPeer: (_hostId, payload) => {
         let msg: ServerToClientMsg;
         try {
-          msg = JSON.parse(String(ev.data)) as ServerToClientMsg;
+          msg = JSON.parse(payload) as ServerToClientMsg;
         } catch {
           return;
         }
-        if (msg.type === 'pong') {
-          const rtt = Math.max(1, Math.round(performance.now() - msg.t));
-          this.lastPingMs = rtt;
-          this.callbacks.onPingMs?.(rtt);
-          return;
+        this.handleServerToClientMessage(msg);
+      },
+      onPeerDisconnected: () => {
+        if (this.transport === transport) {
+          this.stopPingLoop();
+          this.setStatus('disconnected');
+          this.setTransportKind('disconnected');
+          this.callbacks.onError?.('与房主的 P2P 直连已断开，重新输入原 6 位房号即可重连回场');
         }
-        if (msg.type === 'room_state') {
-          this.currentState = msg.state;
-          this.currentRoomCode = msg.state.roomCode;
-          this.callbacks.onRoomState?.(msg.state, msg.yourPeerId);
-        } else if (msg.type === 'error') {
-          this.callbacks.onError?.(msg.message);
-        } else if (msg.type === 'match_launch') {
-          this.callbacks.onMatchLaunch?.(msg.payload);
-        } else if (msg.type === 'guest_cmd') {
-          this.callbacks.onGuestCmd?.(msg.fromPeerId, msg.uid, msg.cmd);
-        } else if (msg.type === 'host_state') {
-          this.callbacks.onHostState?.(msg.packet);
-        } else if (msg.type === 'peer_presence') {
-          this.callbacks.onPeerPresence?.(msg.peerId, msg.uid, msg.connected, msg.nickname);
-        }
-      };
+      },
     });
-  }
+    this.transport = transport;
 
-  public async createRoom(mode: FriendRoomMode, relayUrl?: string, desiredCode?: string): Promise<void> {
-    const prof = loadPlayerProfile();
-    const code =
-      desiredCode?.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) ||
-      'WR' + Math.random().toString(36).slice(2, 6).toUpperCase();
-    await this.connectSocket(relayUrl ?? resolveRelayUrl(), code);
-    this.send({
-      type: 'create_room',
-      peerId: prof.clientId,
-      nickname: prof.nickname,
-      mode,
-      roomCode: code,
-    });
-  }
+    try {
+      await transport.joinAsGuest(prof.nickname);
+    } catch (err) {
+      if (this.transport === transport) {
+        this.transport = null;
+        this.setStatus('disconnected');
+        this.setTransportKind('disconnected');
+        this.callbacks.onStageChange?.('');
+      }
+      throw err;
+    }
 
-  public async joinRoom(roomCode: string, relayUrl?: string): Promise<void> {
-    const prof = loadPlayerProfile();
-    const clean = roomCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-    if (!clean) throw new Error('请输入有效的房间号');
-    await this.connectSocket(relayUrl ?? resolveRelayUrl(), clean);
+    this.setStatus('connected');
+    this.callbacks.onStageChange?.('');
     this.send({
       type: 'join_room',
       roomCode: clean,
       peerId: prof.clientId,
       nickname: prof.nickname,
     });
+    this.startPingLoop();
   }
 
   public send(msg: ClientToServerMsg): void {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(msg));
+    const prof = loadPlayerProfile();
+    if (this.authority) {
+      this.authority.handleClientMessage(prof.clientId, msg);
+      return;
+    }
+    if (this.transport) {
+      this.transport.sendToHost(JSON.stringify(msg), 'ctrl');
     }
   }
 
@@ -235,14 +223,81 @@ export class RoomClient {
   }
 
   public sendHostState(packet: WorldStatePacket): void {
-    this.send({ type: 'host_state', packet });
+    if (!this.authority || !this.transport) return;
+    if (this.transport.getConnectedPeerCount() === 0) return;
+    // Send 20Hz battle snapshot over unordered unreliable WebRTC `state` channel -> zero TCP lag spikes!
+    const payload = JSON.stringify({ type: 'host_state', packet } satisfies ServerToClientMsg);
+    this.transport.broadcastToGuests(payload, 'state');
+  }
+
+  public disconnect(notifyLeave = true): void {
+    this.stopPingLoop();
+    if (notifyLeave && !this.authority && this.transport) {
+      this.transport.sendToHost(JSON.stringify({ type: 'leave_room' } satisfies ClientToServerMsg), 'ctrl');
+    }
+    if (this.transport) {
+      this.transport.close();
+      this.transport = null;
+    }
+    this.authority = null;
+    this.currentState = null;
+    this.currentRoomCode = null;
+    this.lastPingMs = null;
+    this.setTransportKind('disconnected');
+    this.setStatus('disconnected');
+    this.callbacks.onStageChange?.('');
+  }
+
+  private handleHostInboundFromGuest(fromPeerId: string, raw: string): void {
+    if (!this.authority) return;
+    let msg: ClientToServerMsg;
+    try {
+      msg = JSON.parse(raw) as ClientToServerMsg;
+    } catch {
+      return;
+    }
+    this.authority.handleClientMessage(fromPeerId, msg);
+  }
+
+  private handleServerToClientMessage(msg: ServerToClientMsg): void {
+    if (msg.type === 'pong') {
+      const rtt = Math.max(1, Math.round(performance.now() - msg.t));
+      this.lastPingMs = rtt;
+      this.callbacks.onPingMs?.(rtt);
+      return;
+    }
+    if (msg.type === 'room_state') {
+      this.currentState = msg.state;
+      this.currentRoomCode = msg.state.roomCode;
+      this.callbacks.onRoomState?.(msg.state, msg.yourPeerId);
+    } else if (msg.type === 'error') {
+      this.callbacks.onError?.(msg.message);
+    } else if (msg.type === 'match_launch') {
+      this.callbacks.onMatchLaunch?.(msg.payload);
+    } else if (msg.type === 'guest_cmd') {
+      this.callbacks.onGuestCmd?.(msg.fromPeerId, msg.uid, msg.cmd);
+    } else if (msg.type === 'host_state') {
+      this.callbacks.onHostState?.(msg.packet);
+    } else if (msg.type === 'peer_presence') {
+      this.callbacks.onPeerPresence?.(msg.peerId, msg.uid, msg.connected, msg.nickname);
+    }
+  }
+
+  private setStatus(next: 'disconnected' | 'connecting' | 'connected'): void {
+    this.status = next;
+    this.callbacks.onStatusChange?.(next);
+  }
+
+  private setTransportKind(kind: P2PTransportKind): void {
+    this.transportKind = kind;
+    this.callbacks.onTransportChange?.(kind);
   }
 
   private startPingLoop(): void {
     this.stopPingLoop();
     const tick = () => this.send({ type: 'ping', t: performance.now() });
     tick();
-    this.pingTimer = window.setInterval(tick, 2500);
+    this.pingTimer = window.setInterval(tick, 2200);
   }
 
   private stopPingLoop(): void {
@@ -250,21 +305,6 @@ export class RoomClient {
       window.clearInterval(this.pingTimer);
       this.pingTimer = null;
     }
-  }
-
-  public disconnect(notifyLeave = true): void {
-    this.stopPingLoop();
-    if (notifyLeave && this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.send({ type: 'leave_room' });
-    }
-    if (this.ws) {
-      try { this.ws.close(); } catch {}
-      this.ws = null;
-    }
-    this.currentState = null;
-    this.currentRoomCode = null;
-    this.lastPingMs = null;
-    this.setStatus('disconnected');
   }
 }
 

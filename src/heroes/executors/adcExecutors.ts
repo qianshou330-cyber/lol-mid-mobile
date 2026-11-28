@@ -337,7 +337,7 @@ export function execCaitlyn(
       const d = normalizeDir(target.position.x - hero.position.x, target.position.z - hero.position.z, hero.facingYaw);
       const dist = target.position.distanceTo(hero.position);
       ctx.vfx.spawnGroundDecal(target.position, 2.8, 0xef4444, 0.85, './assets/vfx/caitlyn/r_lock.webp', { spinSpeed: 2.2 });
-      ctx.vfx.spawnBeam(hero.position, d.x, d.z, dist, 0.35, 0xef4444, 0.65);
+      ctx.vfx.spawnBeam(hero.position, d.x, d.z, dist, 0.35, 0xef4444, 0.65, './assets/vfx/yasuo/wind_swirl.webp');
       ctx.vfx.spawnPopup(target.position, '红线狙击锁定!', 'status');
       const dmg = 265 + ad * 1.85 + (hero.skillRanks.R - 1) * 140;
       ctx.spawnProjectile({

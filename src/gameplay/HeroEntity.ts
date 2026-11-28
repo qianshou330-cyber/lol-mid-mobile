@@ -58,11 +58,27 @@ interface PullState {
   onArrive?: () => void;
 }
 
+/** Authentic Wild Rift per-champion collision/gameplay hitbox radii (55 small / 65 standard / 80 heavy tank) */
+function getChampionHitboxRadius(id: HeroId): number {
+  if (id === 'annie' || id === 'lulu' || id === 'fizz' || id === 'amumu') return 0.62;
+  if (id === 'malphite' || id === 'blitzcrank' || id === 'darius' || id === 'nasus' || id === 'leona' || id === 'garen' || id === 'thresh') return 0.84;
+  return 0.72;
+}
+
+export interface RecentDamageEntry {
+  sourceUid: string;
+  sourceName: string;
+  sourceHeroId?: HeroId;
+  type: 'physical' | 'magic' | 'true';
+  amount: number;
+  ts: number;
+}
+
 export class HeroEntity implements CombatUnit {
   public readonly uid: string;
   public readonly kind = 'hero' as const;
   public readonly team: Team;
-  public readonly radius = 0.72;
+  public readonly radius: number;
   public readonly barHeight = 2.45;
 
   public config: HeroConfig;
@@ -98,6 +114,9 @@ export class HeroEntity implements CombatUnit {
   public multiKillTimer = 0;
   /** Tracks enemy hero UIDs that recently damaged this hero -> elapsedSec timestamp (10s assist window) */
   public readonly damageContributors = new Map<string, number>();
+  /** Rolling 12s damage ledger powering Wild Rift Death Recap panel */
+  public readonly recentDamageLog: RecentDamageEntry[] = [];
+  public lastKillerName = '';
 
   // Keystone runtime states (Conqueror / Electrocute / Lethal Tempo / Grasp)
   public conquerorStacks = 0;
@@ -126,7 +145,22 @@ export class HeroEntity implements CombatUnit {
   public bonusMr = 0;
   public bonusMoveSpeed = 0;
   public bonusAttackSpeed = 0;
+  public bonusCritChance = 0;
+  public bonusCritDamage = 0;
+  public bonusArmorPen = 0;
+  public bonusMagicPen = 0;
+  public bonusLifesteal = 0;
+  public bonusAbilityHaste = 0;
   public ownedItemIds: string[] = [];
+
+  // Wild Rift Boot Enchantment active runtime (Stasis Gold / Quicksilver / Protobelt) & Eye of the Herald
+  public enchantCooldown = 0;
+  public stasisTimer = 0;
+  public heraldEyeTimer = 0;
+  public elderBuffTimer = 0;
+  public castWindupLabel = '';
+  public castWindupTimer = 0;
+  public castWindupTotal = 0;
 
   public alive = true;
   public respawnTimer = 0;
@@ -194,11 +228,15 @@ export class HeroEntity implements CombatUnit {
   public tempBonusMaxHp = 0;
   private visualScaleCurrent = 1.0;
 
-  // Phase 2: Jungle Buffs, Brush Stealth & Warding Totem
+  // Phase 2: Jungle Buffs, Elemental Dragon Stacks, Brush Stealth & Warding Totem
   public redBuffTimer = 0;
   public blueBuffTimer = 0;
   public baronBuffTimer = 0;
   public dragonStacks = 0;
+  public infernalDragons = 0;
+  public mountainDragons = 0;
+  public oceanDragons = 0;
+  public iceDragons = 0;
   public shrineSpeedTimer = 0;
   public redBurnTimer = 0;
   public redBurnTickAcc = 0;
@@ -238,6 +276,7 @@ export class HeroEntity implements CombatUnit {
     this.uid = uid;
     this.team = team;
     this.config = config;
+    this.radius = getChampionHitboxRadius(config.id);
     this.name = config.name;
     this.isHuman = meta?.isHuman ?? false;
     this.peerId = meta?.peerId;
@@ -388,6 +427,15 @@ export class HeroEntity implements CombatUnit {
   }
 
   private tickHitFlash(dt: number): void {
+    if (this.stasisTimer > 0) {
+      for (let i = 0; i < this.heroMats.length; i++) {
+        this.heroMats[i].emissive.setHex(0xfacc15);
+        this.heroMats[i].emissiveIntensity = 0.82;
+        this.heroMats[i].metalness = 0.85;
+        this.heroMats[i].roughness = 0.18;
+      }
+      return;
+    }
     if (this.hitFlashTimer <= 0) return;
     this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     const t = this.hitFlashTimer / 0.065;
@@ -398,6 +446,15 @@ export class HeroEntity implements CombatUnit {
       } else {
         this.heroMats[i].emissiveIntensity = 0.14 + t * 0.14;
       }
+    }
+  }
+
+  public clearStasisVisual(): void {
+    for (let i = 0; i < this.heroMats.length; i++) {
+      this.heroMats[i].emissive.setHex(0x162230);
+      this.heroMats[i].emissiveIntensity = 0.14;
+      this.heroMats[i].metalness = 0.18;
+      this.heroMats[i].roughness = 0.72;
     }
   }
 
@@ -478,6 +535,7 @@ export class HeroEntity implements CombatUnit {
   }
 
   public recomputeStats(refill = false): void {
+    this.recomputeItemBonuses();
     const s = this.config.stats;
     const prevMaxHp = this.maxHp;
     this.maxHp = Math.round(
@@ -502,11 +560,12 @@ export class HeroEntity implements CombatUnit {
     const malphArmorBonus = this.getBuff('malphite_w') > 0 ? 28 : 0;
     const jaxRBonus = this.getBuff('jax_r') > 0 ? 35 + this.level * 2 : 0;
     const nasusRBonus = this.getBuff('nasus_r') > 0 ? 32 : 0;
+    const mtnMult = 1 + this.mountainDragons * 0.06;
     this.armor = Math.round(
-      s.armor + (this.level - 1) * 3.1 + this.bonusArmor + threshArmor + malphArmorBonus + jaxRBonus + nasusRBonus,
+      (s.armor + (this.level - 1) * 3.1 + this.bonusArmor + threshArmor + malphArmorBonus + jaxRBonus + nasusRBonus) * mtnMult,
     );
     this.magicResist = Math.round(
-      s.magicResist + (this.level - 1) * 1.4 + this.bonusMr + jaxRBonus * 0.7 + nasusRBonus,
+      (s.magicResist + (this.level - 1) * 1.4 + this.bonusMr + jaxRBonus * 0.7 + nasusRBonus) * mtnMult,
     );
   }
 
@@ -518,6 +577,12 @@ export class HeroEntity implements CombatUnit {
     this.bonusMr = 0;
     this.bonusMoveSpeed = 0;
     this.bonusAttackSpeed = 0;
+    this.bonusCritChance = 0;
+    this.bonusCritDamage = 0;
+    this.bonusArmorPen = 0;
+    this.bonusMagicPen = 0;
+    this.bonusLifesteal = 0;
+    this.bonusAbilityHaste = 0;
     for (const id of this.ownedItemIds) {
       const it = ITEM_BY_ID.get(id);
       if (!it) continue;
@@ -528,7 +593,49 @@ export class HeroEntity implements CombatUnit {
       this.bonusMr += it.bonusMr ?? 0;
       this.bonusMoveSpeed += it.bonusMoveSpeed ?? 0;
       this.bonusAttackSpeed += it.bonusAttackSpeed ?? 0;
+      this.bonusCritChance += it.bonusCritChance ?? 0;
+      this.bonusCritDamage = Math.max(this.bonusCritDamage, it.bonusCritDamage ?? 0);
+      this.bonusArmorPen += it.bonusArmorPen ?? 0;
+      this.bonusMagicPen += it.bonusMagicPen ?? 0;
+      this.bonusLifesteal += it.bonusLifesteal ?? 0;
+      this.bonusAbilityHaste += it.bonusAbilityHaste ?? 0;
     }
+  }
+
+  /** Authentic Wild Rift Crit Chance (Yasuo passive Way of the Wanderer doubles Crit Chance!) */
+  public getCritChance(): number {
+    const mult = this.config.id === 'yasuo' ? 2.0 : 1.0;
+    return Math.min(1.0, this.bonusCritChance * mult);
+  }
+
+  /** Wild Rift base Crit Damage 175% (+30% = 205% with Infinity Edge; Yasuo passive -10% crit dmg) */
+  public getCritDamageMultiplier(): number {
+    const base = this.config.id === 'yasuo' ? 1.65 : 1.75;
+    return base + this.bonusCritDamage;
+  }
+
+  public getArmorPen(): number {
+    return this.bonusArmorPen;
+  }
+
+  public getMagicPen(): number {
+    return this.bonusMagicPen;
+  }
+
+  public getLifesteal(): number {
+    return Math.min(0.45, this.bonusLifesteal + this.oceanDragons * 0.04);
+  }
+
+  public getAbilityHaste(): number {
+    return this.bonusAbilityHaste + (this.blueBuffTimer > 0 ? 20 : 0) + this.iceDragons * 10;
+  }
+
+  public getActiveEnchantItem(): ItemConfig | null {
+    for (let i = this.ownedItemIds.length - 1; i >= 0; i--) {
+      const it = ITEM_BY_ID.get(this.ownedItemIds[i]);
+      if (it?.enchantId) return it;
+    }
+    return null;
   }
 
   public getAttackDamage(): number {
@@ -538,7 +645,8 @@ export class HeroEntity implements CombatUnit {
       ad += this.conquerorStacks * (2.5 + this.level * 0.45);
     }
     if (this.baronBuffTimer > 0) ad += 35;
-    if (this.dragonStacks > 0) ad *= 1 + this.dragonStacks * 0.08;
+    const dragonOffense = this.infernalDragons > 0 ? this.infernalDragons * 0.06 + this.dragonStacks * 0.03 : this.dragonStacks * 0.07;
+    if (dragonOffense > 0) ad *= 1 + dragonOffense;
     if (this.rivenRTimer > 0) ad *= 1.22;
     if (this.vayneRTimer > 0) ad += 28 + this.level * 2;
     if (this.dariusNoxianMightTimer > 0) ad += 35 + this.level * 4;
@@ -552,7 +660,8 @@ export class HeroEntity implements CombatUnit {
       ap += this.conquerorStacks * (4 + this.level * 0.8);
     }
     if (this.baronBuffTimer > 0) ap += 50;
-    if (this.dragonStacks > 0) ap *= 1 + this.dragonStacks * 0.08;
+    const dragonOffense = this.infernalDragons > 0 ? this.infernalDragons * 0.06 + this.dragonStacks * 0.03 : this.dragonStacks * 0.07;
+    if (dragonOffense > 0) ap *= 1 + dragonOffense;
     return Math.round(ap);
   }
 
@@ -575,7 +684,7 @@ export class HeroEntity implements CombatUnit {
 
   public getMoveSpeed(): number {
     const homeguardMult = this.homeguardTimer > 0 ? 1.45 : 1.0;
-    const dragonMult = 1 + this.dragonStacks * 0.05;
+    const dragonMult = 1 + this.dragonStacks * 0.04;
     const shrineMult = this.shrineSpeedTimer > 0 ? 1.22 : 1.0;
     return (
       (this.config.stats.moveSpeed + this.bonusMoveSpeed) *
@@ -587,7 +696,7 @@ export class HeroEntity implements CombatUnit {
   }
 
   public getRecallDuration(): number {
-    return this.baronBuffTimer > 0 ? 2.6 : RECALL_DURATION;
+    return this.baronBuffTimer > 0 || this.heraldEyeTimer > 0 ? 2.6 : RECALL_DURATION;
   }
 
   public getEffectiveAttackRange(): number {
@@ -604,7 +713,8 @@ export class HeroEntity implements CombatUnit {
   public getSkillCooldown(slot: SkillSlot): number {
     const base = this.config.skills[slot].cooldown;
     const rank = Math.max(1, this.skillRanks[slot]);
-    let cd = Math.max(0.5, base * (1 - (rank - 1) * 0.09));
+    const haste = Math.max(0, this.getAbilityHaste());
+    let cd = Math.max(0.5, (base * (1 - (rank - 1) * 0.09)) / (1 + haste / 100));
     if (this.config.id === 'nasus' && slot === 'Q' && this.getBuff('nasus_r') > 0) {
       cd *= 0.5;
     }
@@ -744,12 +854,16 @@ export class HeroEntity implements CombatUnit {
     this.dashState = null;
   }
 
+  public isInStasis(): boolean {
+    return this.stasisTimer > 0;
+  }
+
   public isStealthed(): boolean {
     return this.statuses.some((s) => s.type === 'stealth');
   }
 
   public isUntargetable(): boolean {
-    return this.statuses.some((s) => s.type === 'untargetable');
+    return this.stasisTimer > 0 || this.statuses.some((s) => s.type === 'untargetable');
   }
 
   public isAirborne(): boolean {
@@ -757,11 +871,42 @@ export class HeroEntity implements CombatUnit {
   }
 
   public isStunned(): boolean {
-    return this.statuses.some((s) => s.type === 'stun' || s.type === 'knockup');
+    return this.stasisTimer > 0 || this.statuses.some((s) => s.type === 'stun' || s.type === 'knockup');
   }
 
   public isRooted(): boolean {
-    return this.statuses.some((s) => s.type === 'root');
+    return this.stasisTimer > 0 || this.statuses.some((s) => s.type === 'root');
+  }
+
+  /** Wild Rift Quicksilver Enchant: immediately purges CC (stun/root/slow/silence/charm/polymorph) */
+  public cleanseControlEffects(): number {
+    const before = this.statuses.length;
+    this.statuses = this.statuses.filter(
+      (s) =>
+        s.type !== 'stun' &&
+        s.type !== 'root' &&
+        s.type !== 'slow' &&
+        s.type !== 'silence' &&
+        s.type !== 'charm' &&
+        s.type !== 'polymorph',
+    );
+    this.pullState = null;
+    return before - this.statuses.length;
+  }
+
+  public recordIncomingDamage(
+    sourceUid: string,
+    sourceName: string,
+    sourceHeroId: HeroId | undefined,
+    type: 'physical' | 'magic' | 'true',
+    amount: number,
+    nowSec: number,
+  ): void {
+    this.recentDamageLog.push({ sourceUid, sourceName, sourceHeroId, type, amount, ts: nowSec });
+    // Keep only last 12s window for Death Recap
+    while (this.recentDamageLog.length > 48 || (this.recentDamageLog.length > 0 && nowSec - this.recentDamageLog[0].ts > 12.5)) {
+      this.recentDamageLog.shift();
+    }
   }
 
   public isPolymorphed(): boolean {
@@ -1053,6 +1198,19 @@ export class HeroEntity implements CombatUnit {
     if (this.redBuffTimer > 0) this.redBuffTimer = Math.max(0, this.redBuffTimer - dt);
     if (this.blueBuffTimer > 0) this.blueBuffTimer = Math.max(0, this.blueBuffTimer - dt);
     if (this.baronBuffTimer > 0) this.baronBuffTimer = Math.max(0, this.baronBuffTimer - dt);
+    if (this.heraldEyeTimer > 0) this.heraldEyeTimer = Math.max(0, this.heraldEyeTimer - dt);
+    if (this.elderBuffTimer > 0) this.elderBuffTimer = Math.max(0, this.elderBuffTimer - dt);
+    if (this.enchantCooldown > 0) this.enchantCooldown = Math.max(0, this.enchantCooldown - dt);
+    if (this.castWindupTimer > 0) {
+      this.castWindupTimer = Math.max(0, this.castWindupTimer - dt);
+      if (this.castWindupTimer <= 0) this.castWindupLabel = '';
+    }
+    if (this.stasisTimer > 0) {
+      this.stasisTimer = Math.max(0, this.stasisTimer - dt);
+      if (this.stasisTimer <= 0) {
+        this.clearStasisVisual();
+      }
+    }
     if (this.shrineSpeedTimer > 0) this.shrineSpeedTimer = Math.max(0, this.shrineSpeedTimer - dt);
     if (this.brushRevealTimer > 0) this.brushRevealTimer = Math.max(0, this.brushRevealTimer - dt);
     if (this.conquerorTimer > 0) {
@@ -1337,7 +1495,7 @@ export class HeroEntity implements CombatUnit {
         this.homeguardTimer = 9.0;
         if (ctx.isNearCamera(this.position)) {
           ctx.vfx.spawnRing(this.position, 0.6, 3.8, 0x38bdf8, 0.55, './assets/vfx/indicators/recall_ring.webp');
-          ctx.playSfx('skill_shield');
+          ctx.playSfx('recall_complete', undefined, this.position);
         }
       }
     } else {
@@ -1695,7 +1853,7 @@ export class HeroEntity implements CombatUnit {
   private updateStealthVisual(): void {
     if (!this.model) return;
     const stealthed = this.isStealthed();
-    const untarget = this.isUntargetable();
+    const untarget = this.isUntargetable() && !this.isInStasis();
     const desiredOpacity = untarget ? 0.15 : stealthed ? 0.35 : this.inBrush ? 0.68 : 1.0;
 
     this.model.root.traverse((c) => {

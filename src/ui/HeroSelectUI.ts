@@ -23,8 +23,14 @@ import {
 } from '../config/playerProfile';
 import { getWildRiftProfile } from '../config/wildriftMeta';
 import { HERO_LIST, getHeroConfig } from '../heroes/heroRegistry';
-import { buildInviteLink, resolveRelayUrl, roomClient } from '../net/RoomClient';
-import type { FriendRoomMode, MatchLaunchPayload, RoomStateSnapshot } from '../net/protocol';
+import { buildInviteLink, roomClient } from '../net/RoomClient';
+import {
+  formatRoomCode6,
+  normalizeRoomCode6,
+  type FriendRoomMode,
+  type MatchLaunchPayload,
+  type RoomStateSnapshot,
+} from '../net/protocol';
 import type { HeroId, SkillSlot } from '../types/hero';
 import type {
   ItemCategory,
@@ -251,12 +257,13 @@ export class HeroSelectUI {
 
   private roster: TeamRosterSlot[] = [];
 
-  // Online Friend Room state
+  // Online Friend Room state (Zero-Relay 6-digit P2P)
   private onlineState: RoomStateSnapshot | null = null;
   private onlineError = '';
+  private onlineStageText = '';
+  private onlineConnecting = false;
   private onlineToast = '';
   private friendJoinCode = '';
-  private friendRelayInput = '';
   private friendCreateMode: FriendRoomMode = 'coop_5v5';
 
   // Matchmaking / Ready-Check / Countdown timers
@@ -292,7 +299,6 @@ export class HeroSelectUI {
     this.quality = initialQuality;
     this.onEnterRift = onEnterRift;
     this.lobbyBgTheme = loadPlayerProfile().settings.lobbyBgTheme ?? 'coven_all';
-    this.friendRelayInput = resolveRelayUrl();
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         const vid = this.activeLobbyVideo;
@@ -312,9 +318,27 @@ export class HeroSelectUI {
 
   private bindRoomClientEvents(): void {
     roomClient.setCallbacks({
+      onStageChange: (stageText) => {
+        this.onlineStageText = stageText;
+        const stageEl = this.container.querySelector<HTMLElement>('#wr-online-stage');
+        if (stageEl) {
+          stageEl.textContent = stageText;
+          stageEl.style.display = stageText ? 'flex' : 'none';
+        }
+      },
+      onPingMs: () => {
+        const badge = this.container.querySelector<HTMLElement>('#or-p2p-badge');
+        if (badge) badge.textContent = roomClient.getTransportBadgeText();
+      },
+      onTransportChange: () => {
+        const badge = this.container.querySelector<HTMLElement>('#or-p2p-badge');
+        if (badge) badge.textContent = roomClient.getTransportBadgeText();
+      },
       onRoomState: (state) => {
         this.onlineState = state;
         this.onlineError = '';
+        this.onlineStageText = '';
+        this.onlineConnecting = false;
         if (!this.container.classList.contains('hidden')) {
           if (state.phase === 'draft') {
             if (this.phase !== 'online_draft') {
@@ -332,6 +356,8 @@ export class HeroSelectUI {
       },
       onError: (msg) => {
         this.onlineError = msg;
+        this.onlineConnecting = false;
+        this.onlineStageText = '';
         if (!this.container.classList.contains('hidden')) this.render();
       },
       onMatchLaunch: (payload: MatchLaunchPayload) => {
@@ -342,21 +368,21 @@ export class HeroSelectUI {
 
   private checkUrlInviteAutoJoin(): void {
     const params = new URLSearchParams(window.location.search);
-    const roomParam = params.get('room')?.trim().toUpperCase();
-    if (!roomParam) return;
+    const roomParam = normalizeRoomCode6(params.get('room') ?? '');
+    if (roomParam.length !== 6) return;
     this.friendJoinCode = roomParam;
-    const relay = resolveRelayUrl();
-    if (relay) {
-      this.friendRelayInput = relay;
-      void roomClient.joinRoom(roomParam, relay).catch((err) => {
-        this.onlineError = err instanceof Error ? err.message : String(err);
-        this.homeDrawer = 'friends';
-        this.render();
-      });
-    } else {
+    this.homeDrawer = 'friends';
+    this.onlineError = '';
+    this.onlineConnecting = true;
+    this.onlineStageText = `正在加入邀请房间 ${formatRoomCode6(roomParam)}...`;
+    this.render();
+    void roomClient.joinRoom(roomParam).catch((err) => {
+      this.onlineConnecting = false;
+      this.onlineStageText = '';
+      this.onlineError = err instanceof Error ? err.message : String(err);
       this.homeDrawer = 'friends';
       this.render();
-    }
+    });
   }
 
   private launchOnlineMatch(payload: MatchLaunchPayload): void {
@@ -1580,34 +1606,104 @@ export class HeroSelectUI {
     });
 
     this.container.querySelector('#btn-create-friend-room')?.addEventListener('click', async () => {
-      const relayInp = this.container.querySelector<HTMLInputElement>('#wr-relay-url-input');
-      const relay = (relayInp?.value ?? this.friendRelayInput).trim();
-      this.friendRelayInput = relay;
+      if (this.onlineConnecting) return;
       this.onlineError = '';
+      this.onlineConnecting = true;
+      this.onlineStageText = '正在创建零中继 6 位数字房号...';
+      this.render();
       try {
         audioManager.playSfx('ui_click');
-        await roomClient.createRoom(this.friendCreateMode, relay);
+        await roomClient.createRoom(this.friendCreateMode);
       } catch (err) {
+        this.onlineConnecting = false;
+        this.onlineStageText = '';
         this.onlineError = err instanceof Error ? err.message : String(err);
         this.render();
       }
     });
 
-    this.container.querySelector('#btn-join-friend-room')?.addEventListener('click', async () => {
-      const codeInp = this.container.querySelector<HTMLInputElement>('#wr-join-code-input');
-      const relayInp = this.container.querySelector<HTMLInputElement>('#wr-relay-url-input');
-      const code = (codeInp?.value ?? this.friendJoinCode).trim().toUpperCase();
-      const relay = (relayInp?.value ?? this.friendRelayInput).trim();
+    const triggerJoinRoom = async (rawCode?: string) => {
+      if (this.onlineConnecting) return;
+      const code = normalizeRoomCode6(rawCode ?? this.friendJoinCode);
       this.friendJoinCode = code;
-      this.friendRelayInput = relay;
+      if (code.length !== 6) {
+        this.onlineError = '请输入完整的 6 位数字房间号';
+        this.render();
+        return;
+      }
       this.onlineError = '';
+      this.onlineConnecting = true;
+      this.onlineStageText = `正在搜寻 ${formatRoomCode6(code)} 房间...`;
+      this.render();
       try {
         audioManager.playSfx('ui_click');
-        await roomClient.joinRoom(code, relay);
+        await roomClient.joinRoom(code);
       } catch (err) {
+        this.onlineConnecting = false;
+        this.onlineStageText = '';
         this.onlineError = err instanceof Error ? err.message : String(err);
         this.render();
       }
+    };
+
+    const digitInputs = Array.from(this.container.querySelectorAll<HTMLInputElement>('.wr-code-digit'));
+    const syncDigitsToState = () => {
+      this.friendJoinCode = normalizeRoomCode6(digitInputs.map((d) => d.value).join(''));
+      const joinBtn = this.container.querySelector<HTMLButtonElement>('#btn-join-friend-room');
+      if (joinBtn) joinBtn.disabled = this.friendJoinCode.length !== 6 || this.onlineConnecting;
+    };
+
+    digitInputs.forEach((inp, idx) => {
+      inp.addEventListener('input', () => {
+        const digits = normalizeRoomCode6(inp.value);
+        if (digits.length > 1) {
+          // Handle pasting or fast multi-digit entry into any box
+          const chars = digits.split('');
+          for (let i = 0; i < digitInputs.length; i++) {
+            digitInputs[i].value = chars[i] ?? '';
+          }
+          syncDigitsToState();
+          const focusIdx = Math.min(5, chars.length);
+          digitInputs[focusIdx]?.focus();
+          return;
+        }
+        inp.value = digits;
+        syncDigitsToState();
+        if (digits.length === 1 && idx < digitInputs.length - 1) {
+          digitInputs[idx + 1].focus();
+        }
+      });
+
+      inp.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Backspace' && !inp.value && idx > 0) {
+          digitInputs[idx - 1].value = '';
+          digitInputs[idx - 1].focus();
+          syncDigitsToState();
+        } else if (ev.key === 'ArrowLeft' && idx > 0) {
+          digitInputs[idx - 1].focus();
+        } else if (ev.key === 'ArrowRight' && idx < digitInputs.length - 1) {
+          digitInputs[idx + 1].focus();
+        } else if (ev.key === 'Enter' && this.friendJoinCode.length === 6) {
+          void triggerJoinRoom(this.friendJoinCode);
+        }
+      });
+
+      inp.addEventListener('paste', (ev) => {
+        const text = ev.clipboardData?.getData('text') ?? '';
+        const digits = normalizeRoomCode6(text);
+        if (digits.length > 0) {
+          ev.preventDefault();
+          for (let i = 0; i < digitInputs.length; i++) {
+            digitInputs[i].value = digits[i] ?? '';
+          }
+          syncDigitsToState();
+          digitInputs[Math.min(5, digits.length - 1)]?.focus();
+        }
+      });
+    });
+
+    this.container.querySelector('#btn-join-friend-room')?.addEventListener('click', () => {
+      void triggerJoinRoom(this.friendJoinCode);
     });
 
     // Settings drawer controls (Quality, Sound Mute, Default Mode, Open Coven Video Picker)
@@ -1696,14 +1792,15 @@ export class HeroSelectUI {
   }
 
   private buildFriendsDrawerHtml(): string {
-    const relayVal = this.friendRelayInput || resolveRelayUrl();
+    const clean = normalizeRoomCode6(this.friendJoinCode);
+    const digits = Array.from({ length: 6 }, (_, i) => clean[i] ?? '');
     return `
       <div class="wr-modal-backdrop" id="wr-drawer-backdrop">
-        <div class="wr-sheet-modal wr-friends-modal" role="dialog" aria-label="好友联机开黑">
+        <div class="wr-sheet-modal wr-friends-modal" role="dialog" aria-label="好友开黑联机">
           <div class="wr-modal-header">
             <div>
-              <h2>好友联机开黑 · 房主权威实时同步</h2>
-              <small style="font-size:10px;color:#93a6bd;">支持 1v1/2v2 极地单挑、2~5人组队打电脑、2v2~5v5 朋友内战（空位自动补齐 AI）</small>
+              <h2>好友开黑房间 · 点对点直连</h2>
+              <small style="font-size:10px;color:#93a6bd;">输入 6 位数字房号即可直连好友开黑，空余席位开局自动补齐智能 AI 队友与对手</small>
             </div>
             <button type="button" class="wr-close-btn" id="btn-close-drawer" title="关闭"><img class="wr-close-ico" src="./assets/ui/lobby/close.png" alt="关闭" /></button>
           </div>
@@ -1711,25 +1808,32 @@ export class HeroSelectUI {
             <div class="wr-friends-panel">
               <h3>创建开黑房间</h3>
               <div class="wr-fmode-pills">
-                <button type="button" class="select-pill ${this.friendCreateMode === 'coop_5v5' ? 'active' : ''}" data-fmode="coop_5v5">组队打人机 5V5</button>
+                <button type="button" class="select-pill ${this.friendCreateMode === 'coop_5v5' ? 'active' : ''}" data-fmode="coop_5v5">组队人机 5V5</button>
                 <button type="button" class="select-pill ${this.friendCreateMode === 'custom_5v5' ? 'active' : ''}" data-fmode="custom_5v5">好友内战 5V5</button>
-                <button type="button" class="select-pill ${this.friendCreateMode === 'aram_duel' ? 'active' : ''}" data-fmode="aram_duel">极地单挑 1V1/2V2</button>
+                <button type="button" class="select-pill ${this.friendCreateMode === 'aram_duel' ? 'active' : ''}" data-fmode="aram_duel">极地大乱斗</button>
               </div>
-              <button id="btn-create-friend-room" type="button" class="hex-btn primary wr-full-btn">创建房间并生成邀请链接</button>
+              <p class="wr-p2p-tip">创建后自动生成 <strong>6 位纯数字房间号</strong>，把房号告诉好友即可秒进房，缺人自动补齐 AI。</p>
+              <button id="btn-create-friend-room" type="button" class="hex-btn primary wr-full-btn" ${this.onlineConnecting ? 'disabled' : ''}>
+                ${this.onlineConnecting ? '正在建立房间...' : '创建房间 · 生成 6 位房号'}
+              </button>
             </div>
             <div class="wr-friends-panel">
-              <h3>加入好友房间</h3>
-              <div class="wr-nick-row">
-                <input id="wr-join-code-input" type="text" maxlength="8" value="${this.friendJoinCode}" placeholder="输入房间码 如 WR8K2P" style="text-transform:uppercase;" />
-                <button id="btn-join-friend-room" type="button" class="hex-btn primary">加入</button>
+              <h3>输入 6 位数字房号加入</h3>
+              <div class="wr-code6-grid" role="group" aria-label="6位数字房间号">
+                ${digits
+                  .map(
+                    (d, idx) =>
+                      `<input id="wr-code-digit-${idx}" class="wr-code-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" value="${d}" placeholder="•" aria-label="第${idx + 1}位房号" />`,
+                  )
+                  .join('')}
               </div>
-              <label class="wr-relay-label">
-                <span>中继服务地址 (WSS/WS)</span>
-                <input id="wr-relay-url-input" type="text" value="${relayVal}" placeholder="ws://127.0.0.1:8787 或 wss://你的worker.workers.dev" />
-              </label>
-              <small class="wr-relay-hint">本地联调运行 <code>node server/local-relay.mjs</code>；公网开黑可免费一键部署 <code>server/worker.ts</code> 到 Cloudflare Workers。</small>
+              <button id="btn-join-friend-room" type="button" class="hex-btn primary wr-full-btn" ${clean.length !== 6 || this.onlineConnecting ? 'disabled' : ''}>
+                ${this.onlineConnecting ? '正在直连房间...' : '立即加入好友房间'}
+              </button>
+              <small class="wr-p2p-foot">支持直接粘贴 6 位数字 · 无需中继服务器，点对点直连同步</small>
             </div>
           </div>
+          <div id="wr-online-stage" class="wr-online-stage" style="display:${this.onlineStageText ? 'flex' : 'none'}">${this.onlineStageText}</div>
           ${this.onlineError ? `<div class="wr-online-err">${this.onlineError}</div>` : ''}
         </div>
       </div>`;
@@ -2036,6 +2140,8 @@ export class HeroSelectUI {
     const blues = st.seats.filter((s) => s.team === 'blue');
     const reds = st.seats.filter((s) => s.team === 'red');
     const humanCount = st.seats.filter((s) => s.peerId !== null).length;
+    const aiCount = Math.max(0, st.seats.length - humanCount);
+    const formattedCode = formatRoomCode6(st.roomCode);
 
     const renderSeat = (seat: RoomStateSnapshot['seats'][number]) => {
       const isMe = seat.peerId === myPeerId;
@@ -2057,8 +2163,8 @@ export class HeroSelectUI {
             }
           </div>
           <div class="or-seat-meta">
-            <b>${isHuman ? `${seat.displayName}${isMe ? ' (你)' : ''}` : '等待好友加入...'}</b>
-            <small>${isHuman ? `${role?.label ?? '中路'} · ${seat.ready || isHostSeat ? '已就绪' : '待准备'}` : `${role?.label ?? '中路'} · 自动 AI 补位`}</small>
+            <b>${isHuman ? `${seat.displayName}${isMe ? ' (你)' : ''}` : `AI 智能${seat.team === 'blue' ? '队友' : '对手'}`}</b>
+            <small>${isHuman ? `${role?.label ?? '中路'} · ${seat.ready || isHostSeat ? '已就绪' : '待准备'}` : `${role?.label ?? '中路'} · 缺人自动补齐 AI`}</small>
           </div>
           <div class="wr-custom-actions">
             ${canSwitch ? `<button type="button" class="or-seat-btn" data-switch-seat="${seat.seatIndex}" title="换到此位置">换位</button>` : ''}
@@ -2068,7 +2174,7 @@ export class HeroSelectUI {
     };
 
     const modeTitle =
-      st.mode === 'coop_5v5' ? '好友打人机' : st.mode === 'custom_5v5' ? '好友自定义' : '极地单挑';
+      st.mode === 'coop_5v5' ? '好友打人机' : st.mode === 'custom_5v5' ? '好友自定义' : '极地大乱斗';
     const modeSub =
       st.mode === 'coop_5v5' ? '5V5 召唤师峡谷 · 组队人机' : st.mode === 'custom_5v5' ? '5V5 征召内战 · 镜像视角' : '嚎哭深渊 · 极速对决';
 
@@ -2080,24 +2186,25 @@ export class HeroSelectUI {
         </div>
 
         <div class="wr-custom-main-pane">
-          <!-- 1:1 Wild Rift 顶部悬浮弧形模式标签 -->
+          <!-- 1:1 Wild Rift 顶部悬浮弧形模式标签 + 6位纯数字房号 + P2P直连标 -->
           <header class="wr-top-arch-wrap">
             <div class="wr-arched-header-tab">
               <button id="btn-leave-online-room" type="button" class="wr-arch-icon-btn" title="退出房间">
                 <img src="./assets/ui/lobby/back.png" alt="退出" />
               </button>
               <div class="wr-arch-title-stack">
-                <strong>${modeTitle} · <span id="or-room-code">${st.roomCode}</span></strong>
-                <small>${modeSub}</small>
+                <strong>${modeTitle} · 房号 <span id="or-room-code" data-raw-code="${st.roomCode}">${formattedCode}</span></strong>
+                <small>${modeSub} · <span id="or-p2p-badge" class="or-p2p-badge">${roomClient.getTransportBadgeText()}</span></small>
               </div>
-              <button id="btn-copy-invite" type="button" class="wr-arch-copy-btn" title="复制好友邀请链接">复制链接</button>
+              <button id="btn-copy-code" type="button" class="wr-arch-copy-btn" title="复制 6 位数字房号">复制房号</button>
+              <button id="btn-copy-invite" type="button" class="wr-arch-copy-btn secondary" title="复制一键直连邀请链接">复制链接</button>
             </div>
             ${
               isHost
                 ? `<div class="wr-inline-mode-tabs">
                     <button type="button" class="wr-flat-tab ${st.mode === 'coop_5v5' ? 'active' : ''}" data-omode="coop_5v5">打人机</button>
                     <button type="button" class="wr-flat-tab ${st.mode === 'custom_5v5' ? 'active' : ''}" data-omode="custom_5v5">5V5内战</button>
-                    <button type="button" class="wr-flat-tab ${st.mode === 'aram_duel' ? 'active' : ''}" data-omode="aram_duel">极地单挑</button>
+                    <button type="button" class="wr-flat-tab ${st.mode === 'aram_duel' ? 'active' : ''}" data-omode="aram_duel">大乱斗</button>
                   </div>`
                 : ''
             }
@@ -2106,30 +2213,30 @@ export class HeroSelectUI {
           <!-- 1:1 custom-mode.png：两列无边框细线 5v5 席位列表 -->
           <section class="or-teams wr-custom-teams">
             <div class="or-team-col blue">
-              <div class="wr-custom-col-label blue">蓝方队伍 · ${blues.filter((s) => s.peerId).length} 真人</div>
+              <div class="wr-custom-col-label blue">蓝方队伍 · ${blues.filter((s) => s.peerId).length} 真人 / ${blues.filter((s) => !s.peerId).length} AI补位</div>
               <div class="or-seat-list">${blues.map(renderSeat).join('')}</div>
             </div>
             <div class="or-team-col red">
-              <div class="wr-custom-col-label red">红方队伍 · ${reds.filter((s) => s.peerId).length} 真人</div>
+              <div class="wr-custom-col-label red">红方队伍 · ${reds.filter((s) => s.peerId).length} 真人 / ${reds.filter((s) => !s.peerId).length} AI补位</div>
               <div class="or-seat-list">${reds.map(renderSeat).join('')}</div>
             </div>
           </section>
 
           <div class="wr-custom-bottom-strip">
-            <span class="wr-bottom-hint-box">${this.onlineToast || '分享邀请链接给微信/QQ 好友，点击即可加入此房间并选择分路'}</span>
+            <span class="wr-bottom-hint-box">${this.onlineToast || `把 6 位数字房号【${formattedCode}】告诉好友即可秒进房 · 缺人开局自动补齐智能 AI`}</span>
           </div>
         </div>
 
         <!-- 1:1 custom-mode.png 右侧全高深色半透聊天侧栏 + 贴边锐利 START MATCH -->
         <aside class="or-chat-panel wr-right-social-drawer">
           <div class="wr-drawer-head">
-            <span class="wr-drawer-tab active">房间频道 (${humanCount}人在线)</span>
+            <span class="wr-drawer-tab active">房间频道 (${humanCount}真人 · ${aiCount}AI)</span>
           </div>
           <div class="or-chat-log" id="or-chat-log">
             ${
               st.chat.length > 0
                 ? st.chat.map((c) => `<div class="or-chat-line"><b>${c.sender}:</b> ${c.text}</div>`).join('')
-                : '<div class="or-chat-empty">房间已就绪，发条消息招呼好友换位吧！</div>'
+                : '<div class="or-chat-empty">房间已就绪，输入 6 位房号即可加入，空位自动补齐 AI！</div>'
             }
           </div>
           <div class="or-chat-input-row">
@@ -2140,7 +2247,7 @@ export class HeroSelectUI {
             ${
               isHost
                 ? `<button id="btn-online-start-draft" type="button" class="wr-flush-cta-btn">
-                    <strong>开始选人 (${humanCount}人)</strong>
+                    <strong>开始选人 (${humanCount}真人+${aiCount}AI)</strong>
                     <small>START MATCH</small>
                   </button>`
                 : `<button id="btn-online-toggle-ready" type="button" class="wr-flush-cta-btn ${mySeat?.ready ? 'ready' : ''}">
@@ -2159,10 +2266,21 @@ export class HeroSelectUI {
       this.render();
     });
 
+    this.container.querySelector('#btn-copy-code')?.addEventListener('click', () => {
+      void navigator.clipboard?.writeText(st.roomCode).catch(() => {});
+      this.onlineToast = `6 位房间号已复制：${formattedCode}`;
+      audioManager.playSfx('ui_click');
+      this.render();
+      window.setTimeout(() => {
+        this.onlineToast = '';
+        if (this.phase === 'online_room') this.render();
+      }, 3000);
+    });
+
     this.container.querySelector('#btn-copy-invite')?.addEventListener('click', () => {
-      const link = buildInviteLink(st.roomCode, roomClient.getActiveRelayUrl());
+      const link = buildInviteLink(st.roomCode);
       void navigator.clipboard?.writeText(link).catch(() => {});
-      this.onlineToast = `邀请链接已复制：?room=${st.roomCode}`;
+      this.onlineToast = `直连邀请链接已复制（房号 ${formattedCode}）`;
       audioManager.playSfx('ui_click');
       this.render();
       window.setTimeout(() => {

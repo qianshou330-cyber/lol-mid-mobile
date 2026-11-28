@@ -11,11 +11,14 @@ export interface DesktopInputCallbacks {
   onRecall: () => void;
   onPlaceWard: () => void;
   onPing: (kind: PingKind) => void;
+  onBootEnchant?: () => void;
+  onSummonHerald?: () => void;
+  onMasteryEmote?: () => void;
   onFirstGesture: () => void;
 }
 
 /**
- * Optional PC keyboard + mouse raycast controller (Right-Click Move + Arrow keys + QWER + DF + A/X/C + B)
+ * Optional PC keyboard + mouse raycast controller (Right-Click Move + Arrow keys + QWER + DF + 1/H/6 + A/X/C + B)
  * so the user can play effortlessly on desktop alongside mobile touch.
  */
 export class DesktopInputManager {
@@ -135,6 +138,12 @@ export class DesktopInputManager {
       this.callbacks.onRecall();
     } else if (k === '4') {
       this.callbacks.onPlaceWard();
+    } else if (k === '1') {
+      this.callbacks.onBootEnchant?.();
+    } else if (k === 'h') {
+      this.callbacks.onSummonHerald?.();
+    } else if (k === '6') {
+      this.callbacks.onMasteryEmote?.();
     } else if (k === 'g') {
       this.callbacks.onPing('attack');
     } else if (k === 'v') {

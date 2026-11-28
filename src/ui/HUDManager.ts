@@ -49,6 +49,9 @@ export interface HudCallbacks {
   onSellItem: (slotIndex: number) => void;
   onToggleTargetLock: (uid: string | null) => void;
   onPlaceWard: () => void;
+  onBootEnchant?: () => void;
+  onSummonHerald?: () => void;
+  onMasteryEmote?: () => void;
   onPing: (kind: PingKind) => void;
   onQuickChat: (text: string) => void;
   onSurrenderVote: (accept: boolean) => void;
@@ -144,6 +147,12 @@ export class HUDManager {
   private elWardBtn!: HTMLButtonElement;
   private elWardCharges!: HTMLElement;
   private elWardCdMask!: HTMLElement;
+  private elEnchantBtn!: HTMLButtonElement;
+  private elEnchantImg!: HTMLImageElement;
+  private elEnchantCdMask!: HTMLElement;
+  private elEnchantLabel!: HTMLElement;
+  private elHeraldBtn!: HTMLButtonElement;
+  private elHeraldTimer!: HTMLElement;
   private elPingBar!: HTMLElement;
   private elRespawn!: HTMLElement;
   private elRespawnSec!: HTMLElement;
@@ -445,8 +454,23 @@ export class HUDManager {
       <!-- 英雄联盟手游：敌方英雄头像锁敌栏（视野内14.5米显示） -->
       <div id="hud-portrait-locks" class="hud-portrait-locks hud-interactive"></div>
 
-      <!-- 右下角：英雄联盟手游双弧技能轮盘 + 侦查守卫饰品眼 + 补兵/推塔三键 -->
+      <!-- 右下角：英雄联盟手游双弧技能轮盘 + 侦查守卫饰品眼 + 附魔主动技/先锋之眼 + 补兵/推塔三键 -->
       <div class="skill-wheel">
+        <button id="btn-herald" class="btn-herald hud-interactive hidden" type="button" title="召唤峡谷先锋推塔 (H)">
+          <div class="skill-icon-wrap">
+            <img src="./assets/ui/buffs/baron.png" alt="先锋之眼" />
+          </div>
+          <span class="herald-key-badge" id="herald-timer-badge">先锋</span>
+        </button>
+
+        <button id="btn-enchant" class="btn-enchant hud-interactive hidden" type="button" title="鞋子/装备主动技 (1)">
+          <div class="skill-icon-wrap">
+            <img id="enchant-icon-img" alt="主动技" />
+            <div id="enchant-cd-mask" class="skill-cd-mask hidden"></div>
+          </div>
+          <span id="enchant-key-badge" class="enchant-key-badge">1</span>
+        </button>
+
         <button id="btn-ward" class="btn-ward hud-interactive" type="button" title="放置侦查守卫 / 饰品眼 (4) · 照亮迷雾与草丛90秒">
           <div class="skill-icon-wrap">
             <img id="ward-icon-img" alt="饰品眼" />
@@ -568,6 +592,12 @@ export class HUDManager {
     this.elWardBtn = this.container.querySelector('#btn-ward')!;
     this.elWardCharges = this.container.querySelector('#ward-charge-badge')!;
     this.elWardCdMask = this.container.querySelector('#ward-cd-mask')!;
+    this.elEnchantBtn = this.container.querySelector('#btn-enchant')!;
+    this.elEnchantImg = this.container.querySelector('#enchant-icon-img')!;
+    this.elEnchantCdMask = this.container.querySelector('#enchant-cd-mask')!;
+    this.elEnchantLabel = this.container.querySelector('#enchant-key-badge')!;
+    this.elHeraldBtn = this.container.querySelector('#btn-herald')!;
+    this.elHeraldTimer = this.container.querySelector('#herald-timer-badge')!;
     this.elPingBar = this.container.querySelector('#hud-ping-bar')!;
     this.elRespawn = this.container.querySelector('#respawn-banner')!;
     this.elRespawnSec = this.container.querySelector('#respawn-sec')!;
@@ -614,10 +644,18 @@ export class HUDManager {
       audioManager.playSfx('ui_click');
     });
 
-    // Wire Warding Totem (饰品眼) & Quick Ping buttons
+    // Wire Warding Totem (饰品眼), Boot Enchant Active (附魔主动技), Summon Rift Herald (先锋之眼) & Quick Ping buttons
     this.elWardBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.callbacks.onPlaceWard();
+    });
+    this.elEnchantBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onBootEnchant?.();
+    });
+    this.elHeraldBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onSummonHerald?.();
     });
     this.container.querySelectorAll<HTMLButtonElement>('#hud-ping-bar .ping-btn[data-ping]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
@@ -1132,9 +1170,37 @@ export class HUDManager {
       }
     }
 
+    // Boot / Item Active Enchantment Button (中娅金身 / 水银饰带 / 火箭腰带)
+    const enc = snap.enchant ?? null;
+    this.elEnchantBtn.classList.toggle('hidden', !enc);
+    if (enc) {
+      if (this.elEnchantBtn.dataset.enchantId !== enc.id) {
+        this.elEnchantBtn.dataset.enchantId = enc.id;
+        this.elEnchantBtn.title = `${enc.name} (快捷键 1)`;
+        this.elEnchantImg.src = enc.iconPath;
+        this.elEnchantLabel.textContent = enc.id === 'stasis' ? '金身' : enc.id === 'quicksilver' ? '水银' : '腰带';
+      }
+      this.elEnchantBtn.classList.toggle('disabled', !enc.canCast);
+      if (enc.cooldownRemaining > 0.05) {
+        this.elEnchantCdMask.classList.remove('hidden');
+        const cdStr = enc.cooldownRemaining >= 10 ? String(Math.ceil(enc.cooldownRemaining)) : enc.cooldownRemaining.toFixed(1);
+        if (this.elEnchantCdMask.textContent !== cdStr) this.elEnchantCdMask.textContent = cdStr;
+      } else if (!this.elEnchantCdMask.classList.contains('hidden')) {
+        this.elEnchantCdMask.classList.add('hidden');
+      }
+    }
+
+    // Eye of the Herald Summon Button (击杀峡谷先锋后出现，按 H 或点击召唤撞塔!)
+    const showHerald = Boolean(snap.hasHeraldEye);
+    this.elHeraldBtn.classList.toggle('hidden', !showHerald);
+    if (showHerald) {
+      const ht = `${snap.heraldEyeRemaining ?? 0}s`;
+      if (this.elHeraldTimer.textContent !== ht) this.elHeraldTimer.textContent = ht;
+    }
+
     // Compact Active Jungle Buff / Stealth Brush / Dragon Stack Strip (with Riot official circular icons!)
     const ownDragons = snap.localTeam === 'red' ? snap.redDragons : snap.blueDragons;
-    const buffKey = `${snap.inStealthBrush ? 1 : 0}|${snap.hasRedBuff ? 1 : 0}|${snap.hasBlueBuff ? 1 : 0}|${snap.hasBaronBuff ? 1 : 0}|${ownDragons}`;
+    const buffKey = `${snap.inStealthBrush ? 1 : 0}|${snap.hasRedBuff ? 1 : 0}|${snap.hasBlueBuff ? 1 : 0}|${snap.hasBaronBuff ? 1 : 0}|${snap.hasHeraldEye ? 1 : 0}|${ownDragons}`;
     if (buffKey !== (c as unknown as { buffKey?: string }).buffKey) {
       (c as unknown as { buffKey?: string }).buffKey = buffKey;
       const pills: string[] = [];
@@ -1146,6 +1212,9 @@ export class HUDManager {
       }
       if (snap.hasBlueBuff) {
         pills.push('<span class="buff-pill blue"><img src="./assets/ui/buffs/blue.png" alt="" />蓝Buff</span>');
+      }
+      if (snap.hasHeraldEye) {
+        pills.push('<span class="buff-pill herald"><img src="./assets/ui/buffs/baron.png" alt="" />先锋之眼</span>');
       }
       if (snap.hasBaronBuff) {
         pills.push('<span class="buff-pill baron"><img src="./assets/ui/buffs/baron.png" alt="" />男爵之手</span>');
@@ -1325,13 +1394,22 @@ export class HUDManager {
       this.elVitalXpFill.style.width = xpWidth;
     }
 
-    const statsKey = `${snap.ad}|${snap.ap}|${snap.armor}`;
+    const critPct = Math.round((snap.critChance ?? 0) * 100);
+    const hasteVal = Math.round(snap.abilityHaste ?? 0);
+    const statsKey = `${snap.ad}|${snap.ap}|${snap.armor}|${critPct}|${hasteVal}`;
     if (statsKey !== c.statsKey) {
       c.statsKey = statsKey;
+      const extraChip =
+        critPct > 0
+          ? `<span class="vital-stat-chip crit" title="暴击率">暴${critPct}%</span>`
+          : hasteVal > 0
+            ? `<span class="vital-stat-chip haste" title="技能急速">急${hasteVal}</span>`
+            : '';
       this.elVitalStats.innerHTML = `
         <span class="vital-stat-chip" title="攻击力"><img src="./assets/ui/stats/ad.png" alt="AD" />${snap.ad}</span>
         <span class="vital-stat-chip" title="法术强度"><img src="./assets/ui/stats/ap.png" alt="AP" />${snap.ap}</span>
         <span class="vital-stat-chip" title="护甲"><img src="./assets/ui/stats/armor.png" alt="甲" />${snap.armor}</span>
+        ${extraChip}
       `;
     }
 

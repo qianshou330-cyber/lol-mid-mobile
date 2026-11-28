@@ -51,7 +51,15 @@ export type SfxName =
   | 'eog_nexus_boom'
   | 'eog_victory_burst'
   | 'eog_edge_flare'
-  | 'play_again';
+  | 'play_again'
+  | 'shop_buy'
+  | 'shop_sell'
+  | 'turret_plate_break'
+  | 'recall_complete'
+  | 'stasis_zhonya'
+  | 'quicksilver_cleanse'
+  | 'protobelt_dash'
+  | 'mastery_emote';
 
 export type BgmTrackName =
   | 'home_lobby'
@@ -69,6 +77,8 @@ export type AnnouncerKey =
   | 'first_blood'
   | 'ally_slain'
   | 'enemy_slain'
+  | 'shutdown'
+  | 'ace'
   | 'double_kill'
   | 'triple_kill'
   | 'quadra_kill'
@@ -80,7 +90,9 @@ export type AnnouncerKey =
   | 'legendary'
   | 'turret_destroyed'
   | 'inhibitor_destroyed'
+  | 'inhibitor_respawning'
   | 'dragon_slain'
+  | 'herald_slain'
   | 'baron_slain'
   | 'victory'
   | 'defeat';
@@ -128,11 +140,19 @@ const PRELOAD_SFX_KEYS: SfxName[] = [
   'turret_lock',
   'turret_shot',
   'turret_destroy',
+  'turret_plate_break',
   'dragon_roar',
   'baron_roar',
   'gold',
+  'shop_buy',
+  'shop_sell',
   'level_up',
   'recall',
+  'recall_complete',
+  'stasis_zhonya',
+  'quicksilver_cleanse',
+  'protobelt_dash',
+  'mastery_emote',
   'summoner_flash',
   'summoner_ignite',
   'summoner_heal',
@@ -147,6 +167,14 @@ const SFX_COOLDOWN_MS: Partial<Record<SfxName, number>> = {
   attack_ranged: 65,
   attack_crit: 70,
   gold: 70,
+  shop_buy: 80,
+  shop_sell: 80,
+  turret_plate_break: 250,
+  recall_complete: 300,
+  stasis_zhonya: 400,
+  quicksilver_cleanse: 300,
+  protobelt_dash: 300,
+  mastery_emote: 500,
   skill_slash: 80,
   skill_wind: 85,
   skill_fire: 85,

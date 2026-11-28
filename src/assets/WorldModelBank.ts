@@ -900,6 +900,7 @@ class WorldModelBankImpl {
       blue: './assets/world/sru_blue.glb',
       crab: './assets/world/sru_crab.glb',
       dragon: './assets/world/sru_dragon.glb',
+      herald: './assets/world/sru_herald.glb',
       baron: './assets/world/sru_baron.glb',
       gromp: './assets/world/sru_gromp.glb',
       wolf: './assets/world/sru_wolf.glb',
@@ -913,6 +914,25 @@ class WorldModelBankImpl {
         castShadow: false,
         receiveShadow: true,
       });
+      if (kind === 'herald') {
+        // Subtle Void-violet dorsal eye aura ring beneath Rift Herald
+        const ringTex = vfxTextureBank.get('./assets/vfx/indicators/baron_spawn_wave.webp');
+        const aura = new THREE.Mesh(
+          new THREE.PlaneGeometry(4.4, 4.4),
+          new THREE.MeshBasicMaterial({
+            color: 0xc084fc,
+            map: ringTex ?? undefined,
+            transparent: true,
+            opacity: 0.58,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        aura.rotation.x = -Math.PI / 2;
+        aura.position.y = 0.06;
+        root.add(aura);
+      }
       bodyPivot.add(group);
       const hitColor = new THREE.Color(0xffffff);
       const zeroColor = new THREE.Color(0x000000);
@@ -934,6 +954,7 @@ class WorldModelBankImpl {
       blue: 0x38bdf8,
       crab: 0x4ade80,
       dragon: 0xf97316,
+      herald: 0xc084fc,
       baron: 0xa855f7,
       gromp: 0x22c55e,
       wolf: 0x64748b,
@@ -941,12 +962,35 @@ class WorldModelBankImpl {
       krug: 0xa8a29e,
     };
     const fallback = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.7, 0.9, kind === 'baron' ? 3.5 : kind === 'dragon' ? 2.6 : 1.7, 8),
+      new THREE.CylinderGeometry(0.7, 0.9, kind === 'baron' ? 3.5 : kind === 'dragon' || kind === 'herald' ? 2.6 : 1.7, 8),
       new THREE.MeshStandardMaterial({ color: colorMap[kind], roughness: 0.7 }),
     );
     fallback.position.y = kind === 'baron' ? 1.75 : 1.0;
     bodyPivot.add(fallback);
     return { root, bodyPivot, setHitFlash: () => {} };
+  }
+
+  /** Official Riot 3D Allied Rift Herald summoned via Eye of the Herald to siege enemy turrets */
+  public createAlliedHeraldVisual(team: Team): { root: THREE.Group; bodyPivot: THREE.Group; setHitFlash: (amount: number) => void } {
+    const vis = this.createJungleMonsterVisual('herald');
+    const accent = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
+    const ringTex = vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
+    const teamRing = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.8, 4.8),
+      new THREE.MeshBasicMaterial({
+        color: accent,
+        map: ringTex ?? undefined,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    teamRing.rotation.x = -Math.PI / 2;
+    teamRing.position.y = 0.08;
+    vis.root.add(teamRing);
+    return vis;
   }
 
   /** Official Riot 3D Stealth Ward (sightward.glb) with official Riot indicator vision boundary ring */

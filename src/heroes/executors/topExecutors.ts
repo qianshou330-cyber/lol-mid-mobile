@@ -66,7 +66,7 @@ export function execMalphite(
       const dmg = 65 + ap * 0.55 + hero.armor * 0.5 + (hero.skillRanks.E - 1) * 32;
       ctx.vfx.spawnGroundDecal(hero.position, 4.7, 0xd97706, 0.85, './assets/vfx/malphite/ground_crack.webp');
       ctx.vfx.spawnRing(hero.position, 0.5, 4.8, 0xf59e0b, 0.42, './assets/vfx/malphite/w_shockwave.webp');
-      ctx.vfx.spawnBurst(hero.position, 0xd97706, 16, 6.2);
+      ctx.vfx.spawnBurst(hero.position, 0xd97706, 16, 6.2, './assets/vfx/yasuo/weapon_trail.webp');
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(hero.position) <= 4.7 + e.radius) {
           ctx.dealDamage(hero, e, dmg, 'magic', { skillTag: 'malphite_e' });
@@ -87,7 +87,7 @@ export function execMalphite(
         ctx.playSfx('skill_impact');
         ctx.vfx.spawnGroundDecal(hero.position, 5.0, 0xf97316, 1.35, './assets/vfx/malphite/ground_crack.webp');
         ctx.vfx.spawnRing(hero.position, 0.6, 4.8, 0xf97316, 0.52, './assets/vfx/malphite/w_shockwave.webp');
-        ctx.vfx.spawnBurst(hero.position, 0xf59e0b, 26, 9.0);
+        ctx.vfx.spawnBurst(hero.position, 0xf59e0b, 26, 9.0, './assets/vfx/yasuo/weapon_trail.webp');
         let hitCount = 0;
         for (const e of ctx.getEnemyUnits(hero.team)) {
           if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(hero.position) <= 4.4 + e.radius) {

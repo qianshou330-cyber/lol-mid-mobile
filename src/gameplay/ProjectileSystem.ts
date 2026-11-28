@@ -17,12 +17,10 @@ interface LiveProjectile {
   trailTimer: number;
 }
 
-const SHARED_ORB_CORE_GEO = new THREE.SphereGeometry(0.22, 8, 6);
-SHARED_ORB_CORE_GEO.userData = { shared: true };
-const SHARED_ORB_CORE_MAT = new THREE.MeshBasicMaterial({ color: 0xffffff });
-SHARED_ORB_CORE_MAT.userData = { shared: true };
-const SHARED_BOLT_PLANE_GEO = new THREE.PlaneGeometry(0.65, 2.2);
+const SHARED_BOLT_PLANE_GEO = new THREE.PlaneGeometry(0.78, 2.35);
 SHARED_BOLT_PLANE_GEO.userData = { shared: true };
+const SHARED_ORB_PLANE_GEO = new THREE.PlaneGeometry(1.45, 1.45);
+SHARED_ORB_PLANE_GEO.userData = { shared: true };
 
 function createBoltMesh(spec: ProjectileSpec, s: number, glowTex: THREE.Texture | null): THREE.Group {
   const g = new THREE.Group();
@@ -37,7 +35,7 @@ function createBoltMesh(spec: ProjectileSpec, s: number, glowTex: THREE.Texture 
       map: trailTex ?? glowTex ?? undefined,
       alphaMap: vfxTextureBank.getEdgeFeatherAlphaMap() ?? undefined,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.94,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -47,31 +45,17 @@ function createBoltMesh(spec: ProjectileSpec, s: number, glowTex: THREE.Texture 
   ribbon.rotation.x = -Math.PI / 2;
   ribbon.position.z = -0.65 * s;
 
+  // Crossed vertical trail plane so projectile reads crisply at steep isometric angles
+  const vRibbon = new THREE.Mesh(SHARED_BOLT_PLANE_GEO, ribbon.material);
+  vRibbon.scale.set(s * 0.85, s, 1);
+  vRibbon.rotation.x = -Math.PI / 2;
+  vRibbon.rotation.y = Math.PI * 0.42;
+  vRibbon.position.z = -0.55 * s;
+
   const tip = new THREE.Sprite(
     new THREE.SpriteMaterial({
       color: 0xffffff,
       map: glowTex ?? undefined,
-      alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }),
-  );
-  tip.scale.setScalar(0.85 * s);
-  tip.position.z = 0.25 * s;
-  g.add(ribbon, tip);
-  return g;
-}
-
-function createOrbMesh(spec: ProjectileSpec, s: number, glowTex: THREE.Texture | null): THREE.Group {
-  const g = new THREE.Group();
-  const orbTex = spec.vfxTex ? vfxTextureBank.get(spec.vfxTex) : glowTex;
-
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      color: spec.color,
-      map: orbTex ?? glowTex ?? undefined,
       alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
       transparent: true,
       opacity: 0.96,
@@ -79,17 +63,73 @@ function createOrbMesh(spec: ProjectileSpec, s: number, glowTex: THREE.Texture |
       depthWrite: false,
     }),
   );
-  sprite.scale.setScalar(1.35 * s);
+  tip.scale.setScalar(0.95 * s);
+  tip.position.z = 0.25 * s;
+  g.add(ribbon, vRibbon, tip);
+  return g;
+}
 
-  const core = new THREE.Mesh(SHARED_ORB_CORE_GEO, SHARED_ORB_CORE_MAT);
-  core.scale.setScalar(s);
-  g.add(sprite, core);
+function createOrbMesh(spec: ProjectileSpec, s: number, glowTex: THREE.Texture | null): THREE.Group {
+  const g = new THREE.Group();
+  const orbTex = spec.vfxTex
+    ? vfxTextureBank.get(spec.vfxTex)
+    : vfxTextureBank.get('./assets/vfx/common/glow.webp');
+  const radialAlpha = vfxTextureBank.getRadialAlphaMap() ?? undefined;
+
+  // Outer official textured aura sprite
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      color: spec.color,
+      map: orbTex ?? glowTex ?? undefined,
+      alphaMap: radialAlpha,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  sprite.scale.setScalar(1.48 * s);
+
+  // Hot white-core additive sprite (replaces raw SphereGeometry!)
+  const core = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      color: 0xffffff,
+      map: glowTex ?? undefined,
+      alphaMap: radialAlpha,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  core.scale.setScalar(0.76 * s);
+
+  // Ground-parallel wake ribbon for readable flight velocity
+  const wake = new THREE.Mesh(
+    SHARED_BOLT_PLANE_GEO,
+    new THREE.MeshBasicMaterial({
+      color: spec.color,
+      map: orbTex ?? glowTex ?? undefined,
+      alphaMap: vfxTextureBank.getEdgeFeatherAlphaMap() ?? undefined,
+      transparent: true,
+      opacity: 0.65,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  wake.scale.set(0.68 * s, 0.72 * s, 1);
+  wake.rotation.x = -Math.PI / 2;
+  wake.position.z = -0.75 * s;
+
+  g.add(sprite, core, wake);
   return g;
 }
 
 function createProjectileMesh(spec: ProjectileSpec): THREE.Object3D {
   const s = spec.scale ?? 1;
   const glowTex = vfxTextureBank.get('./assets/vfx/common/glow.webp');
+  const radialAlpha = vfxTextureBank.getRadialAlphaMap() ?? undefined;
 
   switch (spec.shape) {
     case 'tornado': {
@@ -132,7 +172,7 @@ function createProjectileMesh(spec: ProjectileSpec): THREE.Object3D {
         new THREE.MeshBasicMaterial({
           color: 0x7dd3fc,
           map: swirlTex ?? undefined,
-          alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
+          alphaMap: radialAlpha,
           transparent: true,
           opacity: 0.82,
           blending: THREE.AdditiveBlending,
@@ -148,83 +188,66 @@ function createProjectileMesh(spec: ProjectileSpec): THREE.Object3D {
     }
 
     case 'shuriken': {
-      // Crisp 3-blade spinning metallic Zed Razor Shuriken + crimson energy trail aura
+      // Official Riot Zed / Akali spinning shuriken texture blade + luminous crimson spin ring (zero primitive Cone/Cylinder!)
       const g = new THREE.Group();
-      const steelMat = new THREE.MeshStandardMaterial({
-        color: 0xcbd5e1,
-        metalness: 0.85,
-        roughness: 0.22,
-        emissive: 0x334155,
-        emissiveIntensity: 0.35,
-      });
-      const edgeMat = new THREE.MeshBasicMaterial({
-        color: spec.color,
-        transparent: true,
-        opacity: 0.92,
-      });
+      const shuriTex = spec.vfxTex
+        ? vfxTextureBank.get(spec.vfxTex)
+        : vfxTextureBank.get('./assets/vfx/zed/shuriken.webp');
+      const ringTex = vfxTextureBank.get('./assets/vfx/common/ring.webp');
 
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * s, 0.18 * s, 0.08 * s, 10), edgeMat);
-      g.add(hub);
-
-      const bladeGeo = new THREE.ConeGeometry(0.18 * s, 0.72 * s, 4);
-      bladeGeo.rotateX(Math.PI / 2);
-      bladeGeo.translate(0, 0, 0.42 * s);
-      for (let i = 0; i < 3; i++) {
-        const arm = new THREE.Group();
-        arm.rotation.y = (i * Math.PI * 2) / 3;
-        const blade = new THREE.Mesh(bladeGeo, steelMat);
-        blade.scale.set(1, 0.28, 1);
-        arm.add(blade);
-        g.add(arm);
-      }
+      const blade = new THREE.Mesh(
+        SHARED_ORB_PLANE_GEO,
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          map: shuriTex ?? glowTex ?? undefined,
+          alphaMap: radialAlpha,
+          transparent: true,
+          opacity: 0.96,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      blade.scale.setScalar(1.38 * s);
+      blade.rotation.x = -Math.PI / 2;
 
       const spinRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.55 * s, 0.78 * s, 20),
+        SHARED_ORB_PLANE_GEO,
         new THREE.MeshBasicMaterial({
           color: spec.color,
+          map: ringTex ?? glowTex ?? undefined,
+          alphaMap: radialAlpha,
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.85,
           blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
           depthWrite: false,
         }),
       );
+      spinRing.scale.setScalar(1.52 * s);
       spinRing.rotation.x = -Math.PI / 2;
+      spinRing.position.y = -0.03;
 
-      const aura = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.9 * s, 1.9 * s),
-        new THREE.MeshBasicMaterial({
-          color: spec.color,
-          map: glowTex ?? undefined,
-          alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
-          transparent: true,
-          opacity: 0.72,
-          blending: THREE.AdditiveBlending,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        }),
-      );
-      aura.rotation.x = -Math.PI / 2;
-      aura.position.y = -0.04;
-      g.add(spinRing, aura);
+      g.add(blade, spinRing);
       return g;
     }
 
     case 'crescent': {
-      // Official Ezreal R Trueshot Barrage / Riven R2 Wind Slash crescent wave!
+      // Official Ezreal R Trueshot Barrage / Riven R2 Wind Slash crescent wave (layered official textures, zero Torus!)
       const g = new THREE.Group();
       const tex = spec.vfxTex
         ? vfxTextureBank.get(spec.vfxTex)
         : vfxTextureBank.get('./assets/vfx/ezreal/r_bow.webp');
+      const glowArcTex = vfxTextureBank.get('./assets/vfx/ezreal/r_glow.webp') ?? glowTex;
 
       const arc = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.8 * s, 2.4 * s),
+        new THREE.PlaneGeometry(4.0 * s, 2.55 * s),
         new THREE.MeshBasicMaterial({
           color: spec.color,
           map: tex ?? undefined,
-          alphaMap: vfxTextureBank.getRadialAlphaMap() ?? undefined,
+          alphaMap: radialAlpha,
           transparent: true,
-          opacity: 0.95,
+          opacity: 0.96,
           blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
           depthWrite: false,
@@ -233,42 +256,63 @@ function createProjectileMesh(spec: ProjectileSpec): THREE.Object3D {
       arc.rotation.x = -Math.PI / 2;
       arc.rotation.z = Math.PI;
 
-      const core = new THREE.Mesh(
-        new THREE.TorusGeometry(1.35 * s, 0.14 * s, 8, 22, Math.PI),
+      const hotCore = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.2 * s, 1.55 * s),
         new THREE.MeshBasicMaterial({
           color: 0xffffff,
+          map: glowArcTex ?? undefined,
+          alphaMap: radialAlpha,
           transparent: true,
           opacity: 0.85,
           blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
           depthWrite: false,
         }),
       );
-      core.rotation.x = Math.PI / 2;
-      core.rotation.z = -Math.PI / 2;
-      g.add(arc, core);
+      hotCore.rotation.x = -Math.PI / 2;
+      hotCore.position.y = 0.05;
+      g.add(arc, hotCore);
       return g;
     }
 
     case 'wand': {
-      // Lux W Prismatic Barrier spinning luminous baton
+      // Lux W Prismatic Barrier official luminous prism flare + rotating radiant beam (zero Cylinder!)
       const g = new THREE.Group();
-      const wandMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.11 * s, 0.11 * s, 1.45 * s, 8),
-        new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+      const flareTex = spec.vfxTex
+        ? vfxTextureBank.get(spec.vfxTex)
+        : vfxTextureBank.get('./assets/vfx/lux/e_flare.webp');
+      const coreTex = vfxTextureBank.get('./assets/vfx/lux/r_core.webp') ?? glowTex;
+
+      const baton = new THREE.Mesh(
+        SHARED_BOLT_PLANE_GEO,
+        new THREE.MeshBasicMaterial({
+          color: 0xfef08a,
+          map: coreTex ?? undefined,
+          alphaMap: vfxTextureBank.getEdgeFeatherAlphaMap() ?? undefined,
+          transparent: true,
+          opacity: 0.94,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
       );
-      wandMesh.rotation.z = Math.PI / 2;
+      baton.scale.set(0.65 * s, 0.82 * s, 1);
+      baton.rotation.x = -Math.PI / 2;
+      baton.rotation.z = Math.PI / 2;
+
       const halo = new THREE.Sprite(
         new THREE.SpriteMaterial({
           color: spec.color,
-          map: glowTex ?? undefined,
+          map: flareTex ?? glowTex ?? undefined,
+          alphaMap: radialAlpha,
           transparent: true,
-          opacity: 0.82,
+          opacity: 0.9,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         }),
       );
-      halo.scale.setScalar(1.8 * s);
-      g.add(wandMesh, halo);
+      halo.scale.setScalar(1.95 * s);
+      g.add(baton, halo);
       return g;
     }
 

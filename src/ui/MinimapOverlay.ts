@@ -427,12 +427,12 @@ export class MinimapOverlay {
         const py = mapY(u.z);
         if (u.respawnSec && u.respawnSec > 0) {
           // Pre-spawn / Respawn countdown state!
-          if (u.campKind === 'dragon' || u.campKind === 'baron' || u.campKind === 'crab') {
+          if (u.campKind === 'dragon' || u.campKind === 'herald' || u.campKind === 'baron' || u.campKind === 'crab') {
             ctx.save();
             ctx.globalAlpha = 0.45;
             if (u.campKind === 'dragon' && this.dragonLoaded) {
               ctx.drawImage(this.dragonImg, px - 6, py - 6, 12, 12);
-            } else if (u.campKind === 'baron' && this.baronLoaded) {
+            } else if ((u.campKind === 'baron' || u.campKind === 'herald') && this.baronLoaded) {
               ctx.drawImage(this.baronImg, px - 6.5, py - 6.5, 13, 13);
             } else if (u.campKind === 'crab' && this.scuttleLoaded) {
               ctx.drawImage(this.scuttleImg, px - 4.5, py - 4.5, 9, 9);
@@ -450,9 +450,11 @@ export class MinimapOverlay {
             ctx.fillStyle =
               u.campKind === 'baron'
                 ? '#e9d5ff'
-                : u.campKind === 'dragon'
-                  ? '#fdba74'
-                  : '#7dd3fc';
+                : u.campKind === 'herald'
+                  ? '#d8b4fe'
+                  : u.campKind === 'dragon'
+                    ? '#fdba74'
+                    : '#7dd3fc';
             ctx.fillText(label, px, py + 9.4);
             ctx.restore();
           } else {
@@ -469,6 +471,20 @@ export class MinimapOverlay {
         }
         if (u.campKind === 'dragon' && this.dragonLoaded) {
           ctx.drawImage(this.dragonImg, px - 7, py - 7, 14, 14);
+        } else if (u.campKind === 'herald') {
+          ctx.save();
+          ctx.fillStyle = '#a855f7';
+          ctx.strokeStyle = '#f3e8ff';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(px, py, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.arc(px, py, 1.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         } else if (u.campKind === 'baron' && this.baronLoaded) {
           ctx.drawImage(this.baronImg, px - 7.5, py - 7.5, 15, 15);
         } else if (u.campKind === 'crab' && this.scuttleLoaded) {

@@ -24,6 +24,8 @@ export type ItemCategory = 'physical' | 'magic' | 'defense' | 'boots';
 
 export type AttackTargetMode = 'hero' | 'minion' | 'turret';
 
+export type BootEnchantId = 'stasis' | 'quicksilver' | 'protobelt';
+
 export interface ItemConfig {
   id: string;
   name: string;
@@ -41,6 +43,18 @@ export interface ItemConfig {
   bonusMr?: number;
   bonusMoveSpeed?: number;
   bonusAttackSpeed?: number;
+  /** Wild Rift v2.2.0 extended combat stats */
+  bonusCritChance?: number; // 0..1 (e.g. 0.25 = 25%)
+  bonusCritDamage?: number; // additive multiplier bonus (e.g. 0.30 -> 205% crit dmg)
+  bonusArmorPen?: number; // flat armor penetration
+  bonusMagicPen?: number; // flat magic penetration
+  bonusLifesteal?: number; // 0..1 lifesteal/omnivamp ratio
+  bonusAbilityHaste?: number; // Wild Rift Ability Haste: CD = base / (1 + haste/100)
+  /** Boot Enchantment / Active Item capability (Zhonya Stasis / Quicksilver / Protobelt) */
+  enchantId?: BootEnchantId;
+  enchantName?: string;
+  enchantCooldownSec?: number;
+  enchantDesc?: string;
 }
 
 export interface LockedTargetPortrait {
@@ -73,6 +87,7 @@ export type JungleCampKind =
   | 'blue'
   | 'crab'
   | 'dragon'
+  | 'herald'
   | 'baron'
   | 'gromp'
   | 'wolf'
@@ -209,11 +224,39 @@ export interface HudSnapshot {
   ap: number;
   moveSpeed: number;
   armor: number;
+  critChance?: number;
+  abilityHaste?: number;
+  lifesteal?: number;
   canUseShop: boolean;
   hasRedBuff: boolean;
   hasBlueBuff: boolean;
   hasBaronBuff: boolean;
+  hasElderBuff?: boolean;
+  hasHeraldEye?: boolean;
+  heraldEyeRemaining?: number;
   inStealthBrush: boolean;
+  enchant?: {
+    id: BootEnchantId;
+    name: string;
+    iconPath: string;
+    cooldownRemaining: number;
+    cooldownTotal: number;
+    canCast: boolean;
+  } | null;
+  castWindup?: { label: string; progress: number } | null;
+  nextDragonElement?: 'infernal' | 'mountain' | 'ocean' | 'ice' | 'elder';
+  blueDragonElements?: ('infernal' | 'mountain' | 'ocean' | 'ice')[];
+  redDragonElements?: ('infernal' | 'mountain' | 'ocean' | 'ice')[];
+  blueSoul?: 'infernal' | 'mountain' | 'ocean' | 'ice' | null;
+  redSoul?: 'infernal' | 'mountain' | 'ocean' | 'ice' | null;
+  deathRecap?: {
+    totalDamage: number;
+    physicalPct: number;
+    magicPct: number;
+    truePct: number;
+    killerName: string;
+    sources: { name: string; heroId?: HeroId; physical: number; magic: number; trueDmg: number; total: number }[];
+  } | null;
   wardCharges: number;
   wardCooldownRemaining: number;
   wardCooldownTotal: number;

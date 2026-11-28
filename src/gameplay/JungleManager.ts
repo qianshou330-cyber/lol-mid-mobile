@@ -126,12 +126,12 @@ export class JungleMonsterEntity implements CombatUnit {
     this.root.rotation.y = this.facingYaw;
     this.root.visible = false;
 
-    // 3D Pre-spawn Pit/River Countdown Hologram Sigil for Dragon, Baron, and Scuttle Crabs
-    if (spec.kind === 'dragon' || spec.kind === 'baron' || spec.kind === 'crab') {
-      const holoSize = spec.kind === 'baron' ? 6.8 : spec.kind === 'dragon' ? 6.0 : 3.2;
-      const holoColor = spec.kind === 'baron' ? 0xc084fc : spec.kind === 'dragon' ? 0xf97316 : 0x38bdf8;
+    // 3D Pre-spawn Pit/River Countdown Hologram Sigil for Dragon, Rift Herald, Baron, and Scuttle Crabs
+    if (spec.kind === 'dragon' || spec.kind === 'baron' || spec.kind === 'herald' || spec.kind === 'crab') {
+      const holoSize = spec.kind === 'baron' ? 6.8 : spec.kind === 'herald' ? 5.8 : spec.kind === 'dragon' ? 6.0 : 3.2;
+      const holoColor = spec.kind === 'baron' ? 0xc084fc : spec.kind === 'herald' ? 0xa855f7 : spec.kind === 'dragon' ? 0xf97316 : 0x38bdf8;
       this.hologramTexPath =
-        spec.kind === 'baron'
+        spec.kind === 'baron' || spec.kind === 'herald'
           ? './assets/vfx/indicators/baron_spawn_wave.webp'
           : spec.kind === 'dragon'
             ? './assets/vfx/indicators/dragon_spawn_ring.webp'
@@ -150,7 +150,7 @@ export class JungleMonsterEntity implements CombatUnit {
       );
       holo.rotation.x = -Math.PI / 2;
       holo.position.set(this.homePos.x, 0.085, this.homePos.z);
-      holo.visible = true;
+      holo.visible = spec.kind !== 'baron'; // Herald hologram shows first; Baron takes over once Herald departs
       this.spawnHologram = holo;
     } else {
       this.spawnHologram = null;
@@ -194,6 +194,9 @@ export class JungleMonsterEntity implements CombatUnit {
       if (this.campKind === 'dragon') {
         ctx.vfx.spawnRing(this.position, 0.8, 6.2, 0xf97316, 0.72, './assets/vfx/indicators/dragon_spawn_ring.webp');
         ctx.vfx.spawnBurst(this.position, 0xfb923c, 20, 7.5);
+      } else if (this.campKind === 'herald') {
+        ctx.vfx.spawnRing(this.position, 0.8, 6.4, 0xc084fc, 0.76, './assets/vfx/indicators/baron_spawn_wave.webp');
+        ctx.vfx.spawnBurst(this.position, 0xa855f7, 22, 7.8);
       } else if (this.campKind === 'baron') {
         ctx.vfx.spawnRing(this.position, 0.9, 7.0, 0xc084fc, 0.78, './assets/vfx/indicators/baron_spawn_wave.webp');
         ctx.vfx.spawnBurst(this.position, 0xa855f7, 24, 8.2);
@@ -201,6 +204,14 @@ export class JungleMonsterEntity implements CombatUnit {
         ctx.vfx.spawnRing(this.position, 0.4, 3.2, 0x38bdf8, 0.52, './assets/vfx/indicators/scuttle_shrine_sigil.webp');
       }
     }
+  }
+
+  public despawnPermanently(): void {
+    this.alive = false;
+    this.hp = 0;
+    this.respawnTimer = 99999;
+    this.root.visible = false;
+    if (this.spawnHologram) this.spawnHologram.visible = false;
   }
 
   public markKilled(): void {
@@ -237,9 +248,9 @@ export class JungleMonsterEntity implements CombatUnit {
   public getDamageReduction(): number { return 0; }
 
   public addStatus(effect: Omit<StatusEffect, 'remaining'>): void {
-    // Epic monsters (Dragon/Baron) are immune to hard CC (stun/knockup/root) just like Wild Rift!
+    // Epic monsters (Dragon/Herald/Baron) are immune to hard CC (stun/knockup/root) just like Wild Rift!
     if (
-      (this.campKind === 'dragon' || this.campKind === 'baron') &&
+      (this.campKind === 'dragon' || this.campKind === 'herald' || this.campKind === 'baron') &&
       (effect.type === 'stun' || effect.type === 'knockup' || effect.type === 'root')
     ) {
       return;
@@ -264,7 +275,8 @@ export class JungleMonsterEntity implements CombatUnit {
       this.respawnTimer -= dt;
       if (this.spawnHologram) {
         const nearCam = ctx.isNearCamera(this.homePos, 36);
-        this.spawnHologram.visible = nearCam && this.respawnTimer > 0;
+        const allowHolo = this.respawnTimer > 0 && this.respawnTimer < 600 && (this.campKind !== 'baron' || elapsedSec >= 95);
+        this.spawnHologram.visible = nearCam && allowHolo;
         if (this.spawnHologram.visible) {
           const mat = this.spawnHologram.material as THREE.MeshBasicMaterial;
           if (!mat.map && this.hologramTexPath) {
@@ -282,7 +294,7 @@ export class JungleMonsterEntity implements CombatUnit {
       }
       if (this.respawnTimer <= 0) {
         this.spawn(elapsedSec, ctx);
-        if (this.campKind === 'dragon' || this.campKind === 'baron' || this.campKind === 'crab') {
+        if (this.campKind === 'dragon' || this.campKind === 'herald' || this.campKind === 'baron' || this.campKind === 'crab') {
           return { spawnedBoss: this.campKind };
         }
       }
@@ -449,18 +461,204 @@ export class JungleMonsterEntity implements CombatUnit {
 }
 
 /**
- * Manages all 16 official 3D Summoner's Rift Jungle Camps, River Speed/Vision Shrines,
- * all 10 Interactive Jungle Plants (Honeyfruit, Blast Cone, Scryer's Bloom),
+ * Summoned Allied Rift Herald (sru_herald.glb) unleashed via Eye of the Herald!
+ * Marches down the nearest lane toward enemy turrets and performs a Void Charge headbutt
+ * dealing massive True Siege Damage (1,250) to enemy towers with authentic recoil!
+ */
+export class AlliedHeraldEntity implements CombatUnit {
+  public readonly uid: string;
+  public readonly kind = 'minion' as const;
+  public readonly team: Team;
+  public readonly name: string;
+  public readonly radius = 1.45;
+  public readonly barHeight = 3.8;
+  public readonly position: THREE.Vector3;
+  public facingYaw: number;
+  public hp = 2600;
+  public maxHp = 2600;
+  public shield = 0;
+  public armor = 45;
+  public magicResist = 40;
+  public alive = true;
+  public level = 6;
+  public silverBoltStacks = 0;
+  public silverBoltSourceId?: string;
+  public bleedStacks = 0;
+  public bleedTimer = 0;
+  public bleedSourceId?: string;
+  public marks: Record<string, { remaining: number; sourceId: string; data?: Record<string, number> }> = {};
+  public statuses: StatusEffect[] = [];
+
+  private readonly root: THREE.Group;
+  private readonly bodyPivot: THREE.Group;
+  private readonly setHitFlashFn: (amount: number) => void;
+  private attackCooldown = 0;
+  private chargeWindup = 0;
+  private chargingTargetUid: string | null = null;
+  private animPhase = 0;
+  private hitFlash = 0;
+  private lifetime = 65;
+
+  constructor(uid: string, team: Team, spawnPos: THREE.Vector3, facingYaw: number) {
+    this.uid = uid;
+    this.team = team;
+    this.name = team === 'blue' ? '蓝方峡谷先锋' : '红方峡谷先锋';
+    this.position = spawnPos.clone();
+    this.facingYaw = facingYaw;
+    const vis = worldModelBank.createAlliedHeraldVisual(team);
+    this.root = vis.root;
+    this.bodyPivot = vis.bodyPivot;
+    this.setHitFlashFn = vis.setHitFlash;
+    this.root.position.copy(this.position);
+    this.root.rotation.y = this.facingYaw;
+  }
+
+  public getRootObject(): THREE.Object3D { return this.root; }
+  public isStealthed(): boolean { return false; }
+  public isUntargetable(): boolean { return !this.alive; }
+  public isAirborne(): boolean { return false; }
+  public isStunned(): boolean { return false; }
+  public isRooted(): boolean { return false; }
+  public isSilenced(): boolean { return false; }
+  public getMoveSpeedMultiplier(): number { return 1; }
+  public getDamageReduction(): number { return 0; }
+  public addStatus(_effect: Omit<StatusEffect, 'remaining'>): void {}
+  public addShield(amount: number, _duration: number): void { this.shield = Math.max(this.shield, amount); }
+  public heal(amount: number): void { if (this.alive) this.hp = Math.min(this.maxHp, this.hp + amount); }
+
+  public update(dt: number, ctx: CombatContext): void {
+    if (!this.alive) return;
+    this.lifetime -= dt;
+    if (this.lifetime <= 0 || this.hp <= 0) {
+      this.alive = false;
+      this.root.visible = false;
+      return;
+    }
+
+    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    this.animPhase += dt * (this.chargeWindup > 0 ? 11 : 4.2);
+    if (this.hitFlash > 0) {
+      this.hitFlash = Math.max(0, this.hitFlash - dt * 5);
+      this.setHitFlashFn(this.hitFlash);
+    }
+
+    const enemyTeam: Team = this.team === 'blue' ? 'red' : 'blue';
+    const enemies = ctx.getEnemyUnits(this.team);
+
+    // Pick closest alive enemy structure (turret/inhibitor/nexus) as primary siege goal
+    let bestStruct: CombatUnit | null = null;
+    let bestStructDist = Infinity;
+    let nearEnemy: CombatUnit | null = null;
+    let nearEnemyDist = Infinity;
+
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e.alive || e.isUntargetable() || e.team !== enemyTeam) continue;
+      const d = this.position.distanceTo(e.position);
+      if (e.kind === 'turret' || e.kind === 'inhibitor' || e.kind === 'nexus') {
+        if (d < bestStructDist) {
+          bestStructDist = d;
+          bestStruct = e;
+        }
+      } else if (e.kind === 'minion' && d < 3.6 && d < nearEnemyDist) {
+        nearEnemyDist = d;
+        nearEnemy = e;
+      }
+    }
+
+    // Active turret headbutt windup & Void Charge Slam!
+    if (this.chargeWindup > 0) {
+      this.chargeWindup -= dt;
+      const tgt = enemies.find((u) => u.uid === this.chargingTargetUid && u.alive);
+      if (!tgt) {
+        this.chargeWindup = 0;
+        this.chargingTargetUid = null;
+      } else {
+        const dx = tgt.position.x - this.position.x;
+        const dz = tgt.position.z - this.position.z;
+        this.facingYaw = Math.atan2(dx, dz);
+        if (this.chargeWindup <= 0) {
+          // DASH & SLAM INTO TURRET!
+          const dist = Math.hypot(dx, dz) || 1;
+          const stopDist = tgt.radius + this.radius + 0.35;
+          if (dist > stopDist) {
+            this.position.x = tgt.position.x - (dx / dist) * stopDist;
+            this.position.z = tgt.position.z - (dz / dist) * stopDist;
+            clampToRiftArena(this.position, this.radius);
+          }
+          const slamDmg = tgt.kind === 'turret' ? 1250 : 880;
+          ctx.dealDamage(this, tgt, slamDmg, 'true');
+          this.hp = Math.max(0, this.hp - Math.round(this.maxHp * 0.38));
+          if (this.hp <= 0) this.alive = false;
+          if (ctx.isNearCamera(this.position, 42)) {
+            ctx.vfx.spawnRing(tgt.position, 0.9, 6.8, 0xc084fc, 0.68, './assets/vfx/indicators/baron_spawn_wave.webp');
+            ctx.vfx.spawnBurst(tgt.position, 0xa855f7, 26, 9.5, './assets/vfx/common/spark.webp');
+            ctx.vfx.spawnPopup(tgt.position, `-${slamDmg} 先锋撞击!`, 'true', true);
+            ctx.playSfx('turret_destroy', undefined, tgt.position);
+          }
+          ctx.announce(`${this.team === 'blue' ? '我方' : '敌方'}峡谷先锋冲锋撞击防御塔，造成 ${slamDmg} 点真实拆塔伤害！`, this.team === 'blue' ? 'blue' : 'red');
+          this.attackCooldown = 2.0;
+          this.chargingTargetUid = null;
+        }
+      }
+    } else if (bestStruct && bestStructDist <= 7.2 && this.hp > this.maxHp * 0.15) {
+      // Initiate iconic Void Charge windup!
+      this.chargeWindup = 1.05;
+      this.chargingTargetUid = bestStruct.uid;
+      if (ctx.isNearCamera(this.position, 38)) {
+        ctx.vfx.spawnRing(this.position, 0.5, 4.2, 0xc084fc, 0.95, './assets/vfx/indicators/baron_spawn_wave.webp');
+        ctx.vfx.spawnPopup(this.position, '先锋冲锋蓄力!', 'status');
+        ctx.playSfx('baron_roar', undefined, this.position);
+      }
+    } else if (nearEnemy && this.attackCooldown <= 0) {
+      // Swipe nearby minions cleanly
+      this.attackCooldown = 1.35;
+      ctx.dealDamage(this, nearEnemy, 125, 'physical');
+      if (ctx.isNearCamera(this.position, 34)) {
+        ctx.vfx.spawnSlashArc(this.position, Math.sin(this.facingYaw), Math.cos(this.facingYaw), 2.8, 0xc084fc, 0.28);
+      }
+    } else if (bestStruct) {
+      // March smoothly down the lane toward the enemy turret
+      const dx = bestStruct.position.x - this.position.x;
+      const dz = bestStruct.position.z - this.position.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const speed = 5.4;
+      this.position.x += (dx / d) * Math.min(d, speed * dt);
+      this.position.z += (dz / d) * Math.min(d, speed * dt);
+      clampToRiftArena(this.position, this.radius);
+      this.facingYaw = Math.atan2(dx, dz);
+    }
+
+    const nearCam = ctx.isNearCamera(this.position, 38);
+    this.root.visible = this.alive && nearCam;
+    if (this.root.visible) {
+      this.root.position.copy(this.position);
+      this.root.rotation.y = this.facingYaw;
+      this.bodyPivot.position.y = Math.abs(Math.sin(this.animPhase)) * (this.chargeWindup > 0 ? 0.24 : 0.12);
+      this.bodyPivot.rotation.x = this.chargeWindup > 0 ? -0.22 : 0.06;
+    }
+  }
+
+  public dispose(): void {
+    disposeObject3D(this.root);
+  }
+}
+
+/**
+ * Manages all 17 official 3D Summoner's Rift Jungle Camps (including Rift Herald sru_herald.glb),
+ * Summoned Allied Rift Heralds, River Speed/Vision Shrines, all 10 Interactive Jungle Plants,
  * and Placed Stealth Wards (sightward.glb). Disabled cleanly in ARAM mode.
  */
 export class JungleManager {
   private readonly scene: THREE.Scene;
   public readonly monsters: JungleMonsterEntity[] = [];
+  public readonly alliedHeralds: AlliedHeraldEntity[] = [];
   public readonly shrines: ScuttleShrine[] = [];
   public readonly wards: PlacedWardEntity[] = [];
   public readonly plants: InteractiveJunglePlant[] = [];
   private active = false;
   private wardSeq = 1;
+  private heraldSeq = 1;
   private announcedCrabWave = false;
 
   constructor(scene: THREE.Scene) {
@@ -505,6 +703,37 @@ export class JungleManager {
     return out;
   }
 
+  public getAliveAlliedHeralds(): AlliedHeraldEntity[] {
+    if (!this.active) return [];
+    return this.alliedHeralds.filter((h) => h.alive);
+  }
+
+  /** Unleashes a summoned Allied Rift Herald (sru_herald.glb) in front of the summoner! */
+  public summonAlliedHerald(owner: CombatUnit, ctx: CombatContext): AlliedHeraldEntity | null {
+    if (!this.active) return null;
+    const spawnPos = new THREE.Vector3(
+      owner.position.x + Math.sin(owner.facingYaw) * 2.4,
+      0,
+      owner.position.z + Math.cos(owner.facingYaw) * 2.4,
+    );
+    clampToRiftArena(spawnPos, 1.45);
+    const herald = new AlliedHeraldEntity(
+      `allied_herald_${owner.team}_${this.heraldSeq++}`,
+      owner.team,
+      spawnPos,
+      owner.facingYaw,
+    );
+    this.alliedHeralds.push(herald);
+    this.scene.add(herald.getRootObject());
+    if (ctx.isNearCamera(spawnPos, 42)) {
+      ctx.vfx.spawnRing(spawnPos, 0.7, 5.8, 0xc084fc, 0.72, './assets/vfx/indicators/baron_spawn_wave.webp');
+      ctx.vfx.spawnBurst(spawnPos, 0xa855f7, 24, 8.2, './assets/vfx/common/spark.webp');
+      ctx.playSfx('baron_roar', undefined, spawnPos);
+    }
+    ctx.announce(`${owner.team === 'blue' ? '我方' : '敌方'}召唤了峡谷先锋！先锋正朝敌方防御塔发起冲锋`, owner.team === 'blue' ? 'blue' : 'red');
+    return herald;
+  }
+
   public spawnScuttleShrine(team: Team, pos: THREE.Vector3): void {
     const color = team === 'blue' ? 0x38bdf8 : 0xf43f5e;
     const tex = vfxTextureBank.get('./assets/vfx/indicators/scuttle_shrine_sigil.webp')
@@ -534,7 +763,6 @@ export class JungleManager {
   }
 
   public placeWard(ownerUid: string, team: Team, pos: THREE.Vector3): PlacedWardEntity {
-    // Enforce Wild Rift max 2 active wards per owner (replace oldest)
     const owned = this.wards.filter((w) => w.ownerUid === ownerUid);
     if (owned.length >= WARD_MAX_ACTIVE) {
       const oldest = owned[0];
@@ -563,12 +791,6 @@ export class JungleManager {
     disposeObject3D(w.mesh);
   }
 
-  /**
-   * Triggers any interactive Summoner's Rift Jungle Plant:
-   * - Honeyfruit: restores 24% Max HP + 20% resource
-   * - Blast Cone: fiery knockback launching nearby heroes 9.5u cleanly OVER adjacent pit/jungle walls via resolveRiftBlink!
-   * - Scryer's Bloom: sweeping 24u cyan vision wave punching live Fog of War holes for 8s and exposing enemies!
-   */
   public triggerPlant(
     pl: InteractiveJunglePlant,
     actor: CombatUnit,
@@ -606,7 +828,6 @@ export class JungleManager {
         const dist = Math.hypot(dx, dz);
         if (dist > 4.6) continue;
 
-        // Launch outward away from Blast Cone center (or along hero facing if dead-center) cleanly OVER walls!
         let dirX = dist > 0.15 ? dx / dist : Math.sin(h.facingYaw);
         let dirZ = dist > 0.15 ? dz / dist : Math.cos(h.facingYaw);
         const norm = Math.hypot(dirX, dirZ) || 1;
@@ -638,7 +859,6 @@ export class JungleManager {
       return { triggered: true, launchedCount };
     }
 
-    // Scryer's Bloom (占卜花朵): sweeping 24u cyan vision cone away from actor toward river / enemy jungle
     pl.active = false;
     pl.respawnTimer = 75;
     pl.mesh.visible = false;
@@ -647,7 +867,6 @@ export class JungleManager {
     let dz = pl.position.z - actor.position.z;
     let len = Math.hypot(dx, dz);
     if (len < 0.15) {
-      // Point toward map center (river) if triggered dead-center
       dx = -pl.position.x;
       dz = -pl.position.z;
       len = Math.hypot(dx, dz) || 1;
@@ -655,7 +874,6 @@ export class JungleManager {
     const dirX = dx / len;
     const dirZ = dz / len;
 
-    // 4 overlapping Fog-of-War punch-out circles sweeping 24 world units ahead for 8.0 seconds!
     const revealSteps = [6, 12, 18, 24];
     for (const d of revealSteps) {
       const rp = new THREE.Vector3(pl.position.x + dirX * d, 0, pl.position.z + dirZ * d);
@@ -665,7 +883,6 @@ export class JungleManager {
       }
     }
 
-    // Highlight any enemy heroes caught inside the Scryer's Bloom cone
     for (const enemy of ctx.getTeamHeroes(actor.team === 'blue' ? 'red' : 'blue')) {
       if (!enemy.alive) continue;
       const ex = enemy.position.x - pl.position.x;
@@ -690,11 +907,23 @@ export class JungleManager {
   public update(dt: number, elapsedSec: number, ctx: CombatContext): void {
     if (!this.active) return;
 
+    // Wild Rift authentic Baron Pit handoff: Rift Herald retreats into Void right before Baron Nashor emerges at 135s
+    const heraldCamp = this.monsters.find((m) => m.campKind === 'herald');
+    if (heraldCamp && elapsedSec >= 132 && (heraldCamp.alive || heraldCamp.respawnTimer < 600)) {
+      if (heraldCamp.alive && ctx.isNearCamera(heraldCamp.position, 42)) {
+        ctx.vfx.spawnRing(heraldCamp.position, 0.8, 5.8, 0xc084fc, 0.7, './assets/vfx/indicators/baron_spawn_wave.webp');
+      }
+      heraldCamp.despawnPermanently();
+    }
+
     let crabSpawnedThisTick = false;
     for (let i = 0; i < this.monsters.length; i++) {
       const res = this.monsters[i].update(dt, elapsedSec, ctx);
       if (res.spawnedBoss === 'dragon') {
-        ctx.announce('元素亚龙（炼狱）已在下路河道龙坑降临！', 'gold');
+        ctx.announce(`${this.monsters[i].name}已在下路河道龙坑降临！`, 'gold');
+        ctx.playSfx('ping_alert');
+      } else if (res.spawnedBoss === 'herald') {
+        ctx.announce('峡谷先锋已在上路河道男爵坑现身！击杀可拾取先锋之眼撞塔', 'gold');
         ctx.playSfx('ping_alert');
       } else if (res.spawnedBoss === 'baron') {
         ctx.announce('纳什男爵已在上路河道男爵坑苏醒！击杀获大龙推进增益', 'gold');
@@ -711,7 +940,18 @@ export class JungleManager {
       }
     }
 
-    // Update all 10 official interactive Jungle Plants (Honeyfruit / Blast Cone / Scryer's Bloom)
+    // Update Summoned Allied Rift Heralds
+    for (let i = this.alliedHeralds.length - 1; i >= 0; i--) {
+      const h = this.alliedHeralds[i];
+      h.update(dt, ctx);
+      if (!h.alive) {
+        this.scene.remove(h.getRootObject());
+        h.dispose();
+        this.alliedHeralds.splice(i, 1);
+      }
+    }
+
+    // Update all 10 official interactive Jungle Plants
     const allHeroes = [...ctx.getTeamHeroes('blue'), ...ctx.getTeamHeroes('red')];
     for (let i = 0; i < this.plants.length; i++) {
       const pl = this.plants[i];
@@ -732,9 +972,6 @@ export class JungleManager {
         pl.mesh.rotation.y += dt * (pl.kind === 'scryer' ? 0.65 : 0.42);
       }
 
-      // Auto-interact when an alive hero steps right onto the plant (Honeyfruit requires <96% HP;
-      // Blast Cone & Scryer's Bloom trigger only on intentional close step <= 1.75u by human/local hero
-      // so AI roaming doesn't accidentally waste every Blast Cone!)
       const localPlayer = ctx.getLocalPlayerHero();
       for (let k = 0; k < allHeroes.length; k++) {
         const h = allHeroes[k];
@@ -746,7 +983,6 @@ export class JungleManager {
             break;
           }
         } else {
-          // Blast Cone & Scryer's Bloom: trigger when player hero steps directly onto plant (<= 1.75u)
           if (localPlayer && h.uid !== localPlayer.uid) continue;
           if (h.position.distanceTo(pl.position) <= 1.75) {
             this.triggerPlant(pl, h, allHeroes, ctx);
@@ -782,7 +1018,6 @@ export class JungleManager {
     }
   }
 
-  /** Returns active Blue-team vision circles contributed by Wards & Scuttle Shrines */
   public collectTeamVisionCircles(team: Team, out: MinimapVisionCircle[]): void {
     if (!this.active) return;
     for (let i = 0; i < this.wards.length; i++) {
@@ -809,6 +1044,8 @@ export class JungleManager {
 
   public collectMinimapDots(out: MinimapUnitDot[]): void {
     if (!this.active) return;
+    const heraldCamp = this.monsters.find((m) => m.campKind === 'herald');
+    const heraldOwnsPit = Boolean(heraldCamp && (heraldCamp.alive || (heraldCamp.respawnTimer > 0 && heraldCamp.respawnTimer < 600)));
     for (let i = 0; i < this.monsters.length; i++) {
       const m = this.monsters[i];
       if (m.alive) {
@@ -820,13 +1057,15 @@ export class JungleManager {
           campKind: m.campKind,
         });
       } else if (
-        m.campKind === 'dragon'
-        || m.campKind === 'baron'
-        || m.campKind === 'crab'
-        || m.campKind === 'blue'
-        || m.campKind === 'red'
+        m.respawnTimer > 0 && m.respawnTimer < 600 && (
+          m.campKind === 'dragon'
+          || m.campKind === 'herald'
+          || (m.campKind === 'baron' && !heraldOwnsPit)
+          || m.campKind === 'crab'
+          || m.campKind === 'blue'
+          || m.campKind === 'red'
+        )
       ) {
-        // Show live pre-spawn / respawn countdown marker on minimap for epic objectives, crabs & buffs!
         out.push({
           x: m.homePos.x,
           z: m.homePos.z,
@@ -836,6 +1075,17 @@ export class JungleManager {
           respawnSec: Math.max(1, Math.ceil(m.respawnTimer)),
         });
       }
+    }
+    for (let i = 0; i < this.alliedHeralds.length; i++) {
+      const h = this.alliedHeralds[i];
+      if (!h.alive) continue;
+      out.push({
+        x: h.position.x,
+        z: h.position.z,
+        team: h.team,
+        kind: 'monster',
+        campKind: 'herald',
+      });
     }
     for (let i = 0; i < this.plants.length; i++) {
       const pl = this.plants[i];
@@ -868,6 +1118,11 @@ export class JungleManager {
       m.dispose();
     }
     this.monsters.length = 0;
+    for (const h of this.alliedHeralds) {
+      this.scene.remove(h.getRootObject());
+      h.dispose();
+    }
+    this.alliedHeralds.length = 0;
     for (const pl of this.plants) {
       this.scene.remove(pl.mesh);
       disposeObject3D(pl.mesh);

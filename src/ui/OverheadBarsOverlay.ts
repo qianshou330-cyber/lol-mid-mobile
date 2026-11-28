@@ -262,7 +262,8 @@ export class OverheadBarsOverlay {
   private renderStatusChips(hero: HeroEntity): string {
     const chips: string[] = [];
     const stunIco = '<img class="oh-cc-ico" src="./assets/ui/hud/stun.png" alt="" />';
-    if (hero.isAirborne()) chips.push(`<span class="oh-status-chip cc">${stunIco}击飞</span>`);
+    if (hero.isInStasis()) chips.push('<span class="oh-status-chip buff">金身凝滞</span>');
+    else if (hero.isAirborne()) chips.push(`<span class="oh-status-chip cc">${stunIco}击飞</span>`);
     else if (hero.isCharmed()) chips.push(`<span class="oh-status-chip cc">${stunIco}魅惑</span>`);
     else if (hero.isPolymorphed()) chips.push(`<span class="oh-status-chip cc">${stunIco}变羊</span>`);
     else if (hero.isStunned()) chips.push(`<span class="oh-status-chip cc">${stunIco}晕眩</span>`);

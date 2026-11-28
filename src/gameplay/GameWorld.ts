@@ -822,12 +822,12 @@ export class GameWorld implements CombatContext {
       return false;
     }
     if (this.forwardGuestCmd({ kind: 'buy', itemId: item.id })) {
-      this.playSfx('gold');
+      this.playSfx('shop_buy');
       return true;
     }
     const res = this.playerHero.buyItem(item);
     if (res.ok) {
-      this.playSfx('gold');
+      this.playSfx('shop_buy');
       this.vfx.spawnRing(this.playerHero.position, 0.3, 2.2, 0xc8aa6e, 0.35);
       this.vfx.spawnPopup(
         this.playerHero.position,
@@ -849,17 +849,158 @@ export class GameWorld implements CombatContext {
       return false;
     }
     if (this.forwardGuestCmd({ kind: 'sell', slotIndex })) {
-      this.playSfx('gold');
+      this.playSfx('shop_sell');
       return true;
     }
     const res = this.playerHero.sellItem(slotIndex);
     if (res.ok && res.item) {
-      this.playSfx('gold');
+      this.playSfx('shop_sell');
       this.vfx.spawnPopup(this.playerHero.position, `出售 ${res.item.name} (+${res.refund}G)`, 'gold');
       this.pushHudSnapshot();
       return true;
     }
     return false;
+  }
+
+  /** Triggers equipped Wild Rift Boot Enchantment active (Zhonya Stasis / Quicksilver / Protobelt) */
+  public triggerPlayerBootEnchant(): boolean {
+    if (!this.playerHero || !this.playerHero.alive || this.winner) return false;
+    const dirX = Math.sin(this.playerHero.facingYaw);
+    const dirZ = Math.cos(this.playerHero.facingYaw);
+    if (this.forwardGuestCmd({ kind: 'enchant', dirX, dirZ })) {
+      return true;
+    }
+    return this.executeHeroBootEnchant(this.playerHero, dirX, dirZ);
+  }
+
+  public executeHeroBootEnchant(hero: HeroEntity, dirX: number, dirZ: number): boolean {
+    if (!hero.alive || hero.enchantCooldown > 0.05) return false;
+    const item = hero.getActiveEnchantItem();
+    if (!item || !item.enchantId) return false;
+    // Only Quicksilver can be cast while hard-CC'd; Stasis/Protobelt cannot cast during Stasis
+    if (hero.isInStasis()) return false;
+    if (item.enchantId !== 'quicksilver' && hero.isStunned()) return false;
+
+    const cd = item.enchantCooldownSec ?? 45;
+    hero.enchantCooldown = cd;
+    hero.cancelRecall();
+    const near = this.isNearCamera(hero.position, 42);
+
+    if (item.enchantId === 'stasis') {
+      hero.stasisTimer = 2.5;
+      hero.cancelDash();
+      hero.moveInputX = 0;
+      hero.moveInputZ = 0;
+      if (near) {
+        this.vfx.spawnRing(hero.position, 0.4, 3.2, 0xfacc15, 0.55, './assets/vfx/garen/r_decal.webp');
+        this.vfx.spawnBurst(hero.position, 0xfde047, 18, 5.5, './assets/vfx/common/spark.webp');
+        this.vfx.spawnPopup(hero.position, '中娅金身 · 无敌凝滞!', 'gold', true);
+        this.playSfx('stasis_zhonya', undefined, hero.position);
+      }
+      if (this.netRole === 'host') {
+        this.pendingNetEvents.push({ kind: 'sfx', sfx: 'stasis_zhonya', x: hero.position.x, z: hero.position.z });
+      }
+      return true;
+    }
+
+    if (item.enchantId === 'quicksilver') {
+      const purged = hero.cleanseControlEffects();
+      hero.addStatus({ id: 'qss_haste', type: 'haste', duration: 1.5, value: 0.5 });
+      if (near) {
+        this.vfx.spawnRing(hero.position, 0.4, 3.0, 0x38bdf8, 0.45, './assets/vfx/indicators/scuttle_shrine_sigil.webp');
+        this.vfx.spawnBurst(hero.position, 0x7dd3fc, 16, 6.2, './assets/vfx/common/glow.webp');
+        this.vfx.spawnPopup(hero.position, purged > 0 ? '水银解控!' : '水银爆发加速!', 'status');
+        this.playSfx('quicksilver_cleanse', undefined, hero.position);
+      }
+      if (this.netRole === 'host') {
+        this.pendingNetEvents.push({ kind: 'sfx', sfx: 'quicksilver_cleanse', x: hero.position.x, z: hero.position.z });
+      }
+      return true;
+    }
+
+    // Protobelt (Hextech Rocketbelt): forward rocket dash + 5 fiery magic bolts fan!
+    const len = Math.hypot(dirX, dirZ) || 1;
+    const nx = dirX / len;
+    const nz = dirZ / len;
+    const dest = new THREE.Vector3(hero.position.x + nx * 4.8, 0, hero.position.z + nz * 4.8);
+    this.clampToArena(dest, hero.radius, hero.team);
+    hero.startDash(dest, 24);
+    const dmg = Math.round(95 + hero.level * 10 + hero.getAbilityPower() * 0.25);
+    const baseYaw = Math.atan2(nx, nz);
+    for (let i = -2; i <= 2; i++) {
+      const ang = baseYaw + i * 0.16;
+      this.spawnProjectile({
+        team: hero.team,
+        owner: hero,
+        origin: hero.position.clone().add(new THREE.Vector3(0, 0.9, 0)),
+        dirX: Math.sin(ang),
+        dirZ: Math.cos(ang),
+        speed: 22,
+        maxRange: 7.6,
+        radius: 0.6,
+        color: 0xf97316,
+        vfxTex: './assets/vfx/annie/q_flames.webp',
+        kind: 'linear',
+        shape: 'bolt',
+        scale: 0.85,
+        onHit: (victim) => {
+          this.dealDamage(hero, victim, dmg, 'magic', { skillTag: 'protobelt' });
+        },
+      });
+    }
+    if (near) {
+      this.vfx.spawnBurst(hero.position, 0xfb923c, 16, 7.2, './assets/vfx/annie/flames.webp');
+      this.vfx.spawnPopup(hero.position, '海克斯火箭腰带!', 'magic');
+      this.playSfx('protobelt_dash', undefined, hero.position);
+    }
+    if (this.netRole === 'host') {
+      this.pendingNetEvents.push({ kind: 'sfx', sfx: 'protobelt_dash', x: hero.position.x, z: hero.position.z });
+    }
+    return true;
+  }
+
+  /** Unleashes Eye of the Herald (sru_herald.glb) to charge & smash enemy turrets! */
+  public triggerPlayerSummonHerald(): boolean {
+    if (!this.playerHero || !this.playerHero.alive || this.winner) return false;
+    if (this.forwardGuestCmd({ kind: 'summon_herald' })) return true;
+    return this.executeHeroSummonHerald(this.playerHero);
+  }
+
+  public executeHeroSummonHerald(hero: HeroEntity): boolean {
+    if (!hero.alive || hero.heraldEyeTimer <= 0 || this.currentTheme !== 'mid') return false;
+    hero.heraldEyeTimer = 0;
+    const spawned = this.jungle.summonAlliedHerald(hero, this);
+    if (spawned) {
+      this.rebuildUnitCache();
+      this.pushHudSnapshot();
+      return true;
+    }
+    return false;
+  }
+
+  /** Wild Rift Champion Mastery 7 overhead badge flare (also usable in v2.2 & v2.3) */
+  public triggerPlayerMasteryEmote(): boolean {
+    if (!this.playerHero || this.winner) return false;
+    if (this.forwardGuestCmd({ kind: 'mastery' })) {
+      this.playSfx('mastery_emote');
+      return true;
+    }
+    return this.executeHeroMasteryEmote(this.playerHero);
+  }
+
+  public executeHeroMasteryEmote(hero: HeroEntity): boolean {
+    if (hero.getBuff('mastery_cd') > 0) return false;
+    hero.setBuff('mastery_cd', 4.0);
+    if (this.isNearCamera(hero.position, 44)) {
+      this.vfx.spawnRing(hero.position, 0.5, 3.0, 0x38bdf8, 0.65, './assets/vfx/indicators/aoe_ring.webp');
+      this.vfx.spawnBurst(hero.position.clone().add(new THREE.Vector3(0, 1.8, 0)), 0xfacc15, 14, 4.2, './assets/vfx/common/spark.webp');
+      this.vfx.spawnPopup(hero.position.clone().add(new THREE.Vector3(0, 0.9, 0)), '★ 7级成就 ★', 'gold', true);
+      this.playSfx('mastery_emote', undefined, hero.position);
+    }
+    if (this.netRole === 'host') {
+      this.pendingNetEvents.push({ kind: 'sfx', sfx: 'mastery_emote', x: hero.position.x, z: hero.position.z });
+    }
+    return true;
   }
 
   public sendQuickChat(text: string): void {
@@ -2042,6 +2183,9 @@ export class GameWorld implements CombatContext {
 
       // Broadcast any respawned lane Inhibitors (180s respawn!)
       const respawnedInhibs = this.battlefield.consumeRespawnedInhibitors();
+      if (respawnedInhibs.length > 0) {
+        this.playAnnouncer('inhibitor_respawning');
+      }
       for (const inh of respawnedInhibs) {
         this.announce(`${inh.name} 已重生！敌方该路超级兵已停止刷新`, inh.team);
       }
@@ -2132,6 +2276,15 @@ export class GameWorld implements CombatContext {
       all.push(m);
       blueE.push(m);
       redE.push(m);
+    }
+
+    // Summoned Allied Rift Heralds march down lane and are targetable by enemy team units & turrets!
+    for (let i = 0; i < this.jungle.alliedHeralds.length; i++) {
+      const ah = this.jungle.alliedHeralds[i];
+      if (!ah.alive) continue;
+      all.push(ah);
+      if (ah.team === 'blue') redE.push(ah);
+      else blueE.push(ah);
     }
 
     if (this.battlefield) {
@@ -2705,8 +2858,23 @@ export class GameWorld implements CombatContext {
     }
 
     let mult = 1;
-    if (type === 'physical') mult = 100 / (100 + Math.max(0, target.armor));
-    else if (type === 'magic') mult = 100 / (100 + Math.max(0, target.magicResist));
+    const armorPen = attacker instanceof HeroEntity ? attacker.getArmorPen() : 0;
+    const magicPen = attacker instanceof HeroEntity ? attacker.getMagicPen() : 0;
+    if (type === 'physical') mult = 100 / (100 + Math.max(0, target.armor - armorPen));
+    else if (type === 'magic') mult = 100 / (100 + Math.max(0, target.magicResist - magicPen));
+
+    // Wild Rift Critical Strike roll on hero auto-attacks against non-structures!
+    let isAutoCrit = false;
+    if (opts?.isAutoAttack && attacker instanceof HeroEntity && !isStructureKind(target.kind)) {
+      const critChance = attacker.getCritChance();
+      if (critChance > 0 && Math.random() < critChance) {
+        isAutoCrit = true;
+        rawAmount *= attacker.getCritDamageMultiplier();
+        if (attacker === this.playerHero || this.isNearCamera(target.position, 32)) {
+          this.playSfx('attack_crit', undefined, target.position);
+        }
+      }
+    }
 
     if (type !== 'true') {
       mult *= 1 - target.getDamageReduction();
@@ -2740,6 +2908,42 @@ export class GameWorld implements CombatContext {
     // Nasus Passive Soul Eater: 16% physical lifesteal
     if (attacker instanceof HeroEntity && attacker.config.id === 'nasus' && type === 'physical' && !isStructureKind(target.kind)) {
       attacker.heal(Math.max(2, Math.round(finalDmg * 0.16)));
+    }
+
+    // Wild Rift Item Lifesteal / Omnivamp (Bloodthirster / BotRK / Rabadon / etc.)
+    if (attacker instanceof HeroEntity && !isStructureKind(target.kind) && finalDmg > 0) {
+      const ls = attacker.getLifesteal();
+      if (ls > 0) {
+        attacker.heal(Math.max(1, Math.round(finalDmg * ls)));
+      }
+    }
+
+    // Rift Herald Dorsal Eye Weakspot: hitting Herald from behind pops its Void Eye for 12% max HP True Damage (4s CD)!
+    if (
+      target instanceof JungleMonsterEntity &&
+      target.campKind === 'herald' &&
+      opts?.isAutoAttack &&
+      attacker instanceof HeroEntity &&
+      opts?.skillTag !== 'herald_eye_pop' &&
+      !target.marks.herald_eye_cd
+    ) {
+      const toAttackerX = attacker.position.x - target.position.x;
+      const toAttackerZ = attacker.position.z - target.position.z;
+      const len = Math.hypot(toAttackerX, toAttackerZ);
+      if (len > 0.1) {
+        const fwdX = Math.sin(target.facingYaw);
+        const fwdZ = Math.cos(target.facingYaw);
+        const dot = (toAttackerX * fwdX + toAttackerZ * fwdZ) / len;
+        if (dot < -0.15) {
+          target.marks.herald_eye_cd = { remaining: 4.5, sourceId: attacker.uid };
+          const eyeBonus = Math.round(target.maxHp * 0.12);
+          finalDmg += eyeBonus;
+          if (this.isNearCamera(target.position, 42)) {
+            this.vfx.spawnRing(target.position, 0.4, 3.0, 0xc084fc, 0.45, './assets/vfx/common/ring.webp');
+            this.vfx.spawnPopup(target.position, `弱点之眼 -${eyeBonus}!`, 'true', true);
+          }
+        }
+      }
     }
 
     // Red Buff on-hit cinder burn + 20% slow!
@@ -2839,10 +3043,18 @@ export class GameWorld implements CombatContext {
       }
     }
 
-    // Record accurate post-match 10-player damage/tank/turret telemetry!
+    // Record accurate post-match 10-player damage/tank/turret telemetry & Death Recap incoming log!
     if (finalDmg > 0) {
       if (target instanceof HeroEntity) {
         target.damageTaken += finalDmg;
+        target.recordIncomingDamage(
+          attacker.uid,
+          attacker instanceof HeroEntity ? attacker.displayName : attacker.name,
+          attacker instanceof HeroEntity ? attacker.config.id : undefined,
+          type,
+          finalDmg,
+          this.elapsedSec,
+        );
         if (attacker instanceof HeroEntity && attacker.team !== target.team) {
           attacker.damageDealtToHeroes += finalDmg;
         }
@@ -2926,6 +3138,7 @@ export class GameWorld implements CombatContext {
         );
         const totalGold = brokenPlates * TURRET_PLATE_GOLD;
         const share = earners.length > 0 ? Math.round(totalGold / earners.length) : totalGold;
+        this.playSfx('turret_plate_break', undefined, target.position);
         for (const h of earners) {
           h.gold += share;
           if (h === this.playerHero) {
@@ -2941,8 +3154,9 @@ export class GameWorld implements CombatContext {
 
     if (!opts?.suppressPopup && finalDmg > 0) {
       const isHeavyCrit =
-        finalDmg >= 150 || (type === 'true' && finalDmg >= 85) || opts?.skillTag === 'R' || opts?.skillTag === 'Q';
-      this.vfx.spawnPopup(target.position, `${finalDmg}`, type, isHeavyCrit && finalDmg >= 90);
+        isAutoCrit || finalDmg >= 150 || (type === 'true' && finalDmg >= 85) || opts?.skillTag === 'R' || opts?.skillTag === 'Q';
+      const label = isAutoCrit ? `暴击 ${finalDmg}!` : `${finalDmg}`;
+      this.vfx.spawnPopup(target.position, label, isAutoCrit ? 'gold' : type, isAutoCrit || (isHeavyCrit && finalDmg >= 90));
     }
 
     let killed = false;
@@ -2975,6 +3189,7 @@ export class GameWorld implements CombatContext {
         creditedKiller = assistHeroes.shift()!;
       }
 
+      victim.lastKillerName = creditedKiller?.displayName ?? (killer !== victim ? killer.name : '泉水激光');
       const respawnSec = getRespawnDuration(victim.level, this.elapsedSec);
       victim.triggerDeath(respawnSec);
       this.vfx.spawnBurst(victim.position, 0xef4444, 22, 8);
@@ -3037,6 +3252,8 @@ export class GameWorld implements CombatContext {
           this.playAnnouncer('triple_kill');
         } else if (creditedKiller.multiKillCount === 2) {
           this.playAnnouncer('double_kill');
+        } else if (prevStreak >= 3) {
+          this.playAnnouncer('shutdown');
         } else if (creditedKiller.killStreak >= 7) {
           this.playAnnouncer('legendary');
         } else if (creditedKiller.killStreak === 6) {
@@ -3049,6 +3266,16 @@ export class GameWorld implements CombatContext {
           this.playAnnouncer('killing_spree');
         } else {
           this.playAnnouncer(creditedKiller.team === this.localTeam ? 'enemy_slain' : 'ally_slain');
+        }
+
+        // Check Team Ace (all heroes on victim's team are simultaneously dead, team size >= 2)
+        const victimTeamHeroes = this.heroes.filter((h) => h.team === victim.team);
+        if (victimTeamHeroes.length >= 2 && victimTeamHeroes.every((h) => !h.alive)) {
+          this.playAnnouncer('ace');
+          this.announce(
+            `【团灭 ACE】${creditedKiller.team === this.localTeam ? '我方' : '敌方'}团灭了对手全员！`,
+            creditedKiller.team,
+          );
         }
 
         creditedKiller.gold += bounty;
@@ -3103,7 +3330,7 @@ export class GameWorld implements CombatContext {
     } else if (victim instanceof JungleMonsterEntity) {
       victim.markKilled();
       if (this.isNearCamera(victim.position, 42)) {
-        this.vfx.spawnBurst(victim.position, victim.campKind === 'baron' ? 0xa855f7 : 0xfacc15, 20, 7.5);
+        this.vfx.spawnBurst(victim.position, victim.campKind === 'baron' || victim.campKind === 'herald' ? 0xa855f7 : 0xfacc15, 20, 7.5);
       }
       if (killerHero) {
         killerHero.cs += 1;
@@ -3140,6 +3367,24 @@ export class GameWorld implements CombatContext {
           if (this.isNearCamera(victim.position, 42) || killerHero === this.playerHero || this.netRole === 'host') {
             this.announce(`${sidePrefix} ${killerHero.name} 击杀迅捷蟹，激活河道视野与加速祭坛！`, killerHero.team);
           }
+        } else if (victim.campKind === 'herald') {
+          killerHero.heraldEyeTimer = 95;
+          for (const ally of this.heroes) {
+            if (ally.team === killerHero.team && ally !== killerHero) ally.gold += 100;
+          }
+          this.playSfx('baron_roar', undefined, victim.position);
+          this.playAnnouncer('herald_slain');
+          if (this.netRole === 'host') {
+            this.pendingNetEvents.push({ kind: 'sfx', sfx: 'baron_roar', x: victim.position.x, z: victim.position.z });
+          }
+          if (killerHero === this.playerHero) {
+            this.vfx.spawnPopup(killerHero.position, '拾取先锋之眼 (按 H 召唤撞塔!)', 'gold', true);
+          }
+          this.announce(
+            `【峡谷先锋】${sidePrefix} ${killerHero.name} 击杀峡谷先锋并拾取先锋之眼！可召唤冲锋撞击敌方防御塔`,
+            killerHero.team,
+            './assets/ui/buffs/baron.png',
+          );
         } else if (victim.campKind === 'dragon') {
           if (killerHero.team === 'blue') this.blueDragons += 1;
           else this.redDragons += 1;
@@ -3836,6 +4081,15 @@ export class GameWorld implements CombatContext {
       case 'surrender_vote':
         this.processSurrenderVote(hero, cmd.accept);
         break;
+      case 'enchant':
+        this.executeHeroBootEnchant(hero, cmd.dirX ?? Math.sin(hero.facingYaw), cmd.dirZ ?? Math.cos(hero.facingYaw));
+        break;
+      case 'summon_herald':
+        this.executeHeroSummonHerald(hero);
+        break;
+      case 'mastery':
+        this.executeHeroMasteryEmote(hero);
+        break;
     }
   }
 
@@ -3880,6 +4134,9 @@ export class GameWorld implements CombatContext {
       if (h.baronBuffTimer > 0) buffs |= 4;
       if (h.inBrush) buffs |= 8;
       if (h.isStealthed()) buffs |= 16;
+      if (h.isInStasis()) buffs |= 32;
+      if (h.heraldEyeTimer > 0) buffs |= 64;
+      if (h.elderBuffTimer > 0) buffs |= 128;
       const reqXp = xpForNextLevel(h.level);
       return {
         uid: h.uid,
@@ -3914,6 +4171,7 @@ export class GameWorld implements CombatContext {
         sumCds: [q1(h.summonerCooldowns.D), q1(h.summonerCooldowns.F)],
         wardCharges: h.wardCharges,
         wardCd: q1(h.wardCooldown),
+        enchantCd: q1(h.enchantCooldown),
         buffs,
       };
     });
@@ -4026,16 +4284,29 @@ export class GameWorld implements CombatContext {
       h.recalling = nh.recalling;
       h.recallElapsed = nh.recallProg * h.getRecallDuration();
       h.isOfflineBot = nh.offlineBot;
-      h.ownedItemIds = [...nh.items];
+      const itemsChanged = h.ownedItemIds.length !== nh.items.length || nh.items.some((id, idx) => h.ownedItemIds[idx] !== id);
+      if (itemsChanged) {
+        h.ownedItemIds = [...nh.items];
+        h.recomputeStats(false);
+      }
       h.skillRanks = { Q: nh.ranks[0], W: nh.ranks[1], E: nh.ranks[2], R: nh.ranks[3] };
       h.cooldowns = { Q: nh.cds[0], W: nh.cds[1], E: nh.cds[2], R: nh.cds[3] };
       h.summonerCooldowns = { D: nh.sumCds[0], F: nh.sumCds[1] };
       h.wardCharges = nh.wardCharges;
       h.wardCooldown = nh.wardCd;
+      h.enchantCooldown = nh.enchantCd ?? 0;
       h.redBuffTimer = (nh.buffs & 1) ? 10 : 0;
       h.blueBuffTimer = (nh.buffs & 2) ? 10 : 0;
       h.baronBuffTimer = (nh.buffs & 4) ? 10 : 0;
       h.inBrush = Boolean(nh.buffs & 8);
+      h.heraldEyeTimer = (nh.buffs & 64) ? Math.max(10, h.heraldEyeTimer) : 0;
+      h.elderBuffTimer = (nh.buffs & 128) ? Math.max(10, h.elderBuffTimer) : 0;
+      if (nh.buffs & 32) {
+        h.stasisTimer = Math.max(h.stasisTimer, 0.45);
+      } else if (h.stasisTimer > 0) {
+        h.stasisTimer = 0;
+        h.clearStasisVisual();
+      }
       if (this.currentTheme === 'mid') {
         h.inBrushIndex = getRiftBrushIndex(h.position);
       }
@@ -4331,6 +4602,67 @@ export class GameWorld implements CombatContext {
         }
       : null;
 
+    const activeEnchant = p.getActiveEnchantItem();
+    const enchantHud = activeEnchant?.enchantId
+      ? {
+          id: activeEnchant.enchantId,
+          name: activeEnchant.enchantName ?? activeEnchant.name,
+          iconPath: activeEnchant.localIconPath,
+          cooldownRemaining: p.enchantCooldown,
+          cooldownTotal: activeEnchant.enchantCooldownSec ?? 45,
+          canCast: p.alive && !p.isInStasis() && p.enchantCooldown <= 0.05 && (activeEnchant.enchantId === 'quicksilver' || !p.isStunned()),
+        }
+      : null;
+
+    let deathRecap: HudSnapshot['deathRecap'] = null;
+    if (!p.alive && p.recentDamageLog.length > 0) {
+      const bySource = new Map<
+        string,
+        { name: string; heroId?: HeroId; physical: number; magic: number; trueDmg: number; total: number }
+      >();
+      let physTotal = 0;
+      let magTotal = 0;
+      let trueTotal = 0;
+      for (const entry of p.recentDamageLog) {
+        let agg = bySource.get(entry.sourceUid);
+        if (!agg) {
+          agg = { name: entry.sourceName, heroId: entry.sourceHeroId, physical: 0, magic: 0, trueDmg: 0, total: 0 };
+          bySource.set(entry.sourceUid, agg);
+        }
+        if (entry.type === 'physical') {
+          agg.physical += entry.amount;
+          physTotal += entry.amount;
+        } else if (entry.type === 'magic') {
+          agg.magic += entry.amount;
+          magTotal += entry.amount;
+        } else {
+          agg.trueDmg += entry.amount;
+          trueTotal += entry.amount;
+        }
+        agg.total += entry.amount;
+      }
+      const totalDamage = Math.max(1, physTotal + magTotal + trueTotal);
+      const sources = Array.from(bySource.values())
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 4);
+      deathRecap = {
+        totalDamage,
+        physicalPct: Math.round((physTotal / totalDamage) * 100),
+        magicPct: Math.round((magTotal / totalDamage) * 100),
+        truePct: Math.max(0, 100 - Math.round((physTotal / totalDamage) * 100) - Math.round((magTotal / totalDamage) * 100)),
+        killerName: p.lastKillerName || sources[0]?.name || '敌方英雄',
+        sources,
+      };
+    }
+
+    const castWindup =
+      p.castWindupTimer > 0 && p.castWindupTotal > 0.05
+        ? {
+            label: p.castWindupLabel || '施法中',
+            progress: Math.max(0, Math.min(1, 1 - p.castWindupTimer / p.castWindupTotal)),
+          }
+        : null;
+
     return {
       elapsedSec: this.elapsedSec,
       blueKills,
@@ -4356,11 +4688,20 @@ export class GameWorld implements CombatContext {
       ap: p.getAbilityPower(),
       moveSpeed: Math.round(p.getMoveSpeed() * 62),
       armor: p.armor,
+      critChance: p.getCritChance(),
+      abilityHaste: p.getAbilityHaste(),
+      lifesteal: p.getLifesteal(),
       canUseShop: canShop,
       hasRedBuff: p.redBuffTimer > 0,
       hasBlueBuff: p.blueBuffTimer > 0,
       hasBaronBuff: p.baronBuffTimer > 0,
+      hasElderBuff: p.elderBuffTimer > 0,
+      hasHeraldEye: p.heraldEyeTimer > 0,
+      heraldEyeRemaining: Math.ceil(p.heraldEyeTimer),
       inStealthBrush: p.inBrush,
+      enchant: enchantHud,
+      castWindup,
+      deathRecap,
       wardCharges: p.wardCharges,
       wardCooldownRemaining: p.wardCooldown,
       wardCooldownTotal: WARD_COOLDOWN_SEC,
@@ -4403,6 +4744,88 @@ export class GameWorld implements CombatContext {
       surrenderVote: this.surrenderVote ? { ...this.surrenderVote } : null,
       allyMonitors,
       lockedTargetInfo,
+    };
+  }
+
+  public verifyV220Showcase(mode: 'herald_pit' | 'herald_summon' | 'zhonya_crit'): Record<string, unknown> {
+    if (!this.playerHero) return { ok: false };
+    const p = this.playerHero;
+    if (mode === 'herald_pit') {
+      if (this.elapsedSec < 34) this.elapsedSec = 34;
+      const herald = this.jungle.monsters.find((m) => m.campKind === 'herald');
+      const pos = herald ? herald.position.clone() : uvToRiftWorld(0.326, 0.282);
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(pos, 0.016, true);
+      if (herald && !herald.alive) herald.spawn(this.elapsedSec, this);
+      this.jungle.update(0.05, this.elapsedSec, this);
+      p.position.set(pos.x + 2.4, 0, pos.z + 2.4);
+      p.root.position.copy(p.position);
+      p.heraldEyeTimer = 85;
+      p.gold = Math.max(p.gold, 3500);
+      if (!p.ownedItemIds.includes('zhonyas_hourglass')) {
+        p.ownedItemIds.push('zhonyas_hourglass');
+        p.recomputeStats(false);
+      }
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+      return {
+        ok: true,
+        heraldAlive: Boolean(herald?.alive),
+        heraldVisible: Boolean(herald?.getRootObject().visible),
+        heraldHp: Math.round(herald?.hp ?? 0),
+        hasHeraldEye: p.heraldEyeTimer > 0,
+      };
+    }
+    if (mode === 'herald_summon') {
+      const midPos = new THREE.Vector3(4, 0, -4);
+      p.position.copy(midPos);
+      p.root.position.copy(midPos);
+      p.heraldEyeTimer = 85;
+      this.executeHeroSummonHerald(p);
+      for (let i = 0; i < 18; i++) {
+        this.jungle.update(0.08, this.elapsedSec + i * 0.08, this);
+        this.vfx.update(0.08);
+      }
+      const ah = this.jungle.alliedHeralds[0];
+      const focus = ah ? ah.position.clone() : midPos;
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(focus, 0.016, true);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+      return {
+        ok: true,
+        alliedHeraldCount: this.jungle.alliedHeralds.length,
+        heraldPos: ah ? { x: Number(ah.position.x.toFixed(1)), z: Number(ah.position.z.toFixed(1)) } : null,
+      };
+    }
+    // zhonya_crit
+    const mid = new THREE.Vector3(0, 0, 0);
+    p.position.copy(mid);
+    p.root.position.copy(mid);
+    p.ownedItemIds = ['infinity_edge', 'phantom_dancer', 'mortal_reminder', 'zhonyas_hourglass'];
+    p.recomputeStats(false);
+    p.enchantCooldown = 0;
+    p.heraldEyeTimer = 60;
+    const enemy = this.heroes.find((h) => h.team !== p.team && h.alive);
+    if (enemy) {
+      enemy.position.set(2.8, 0, -2.2);
+      enemy.root.position.copy(enemy.position);
+      this.dealDamage(p, enemy, p.getAttackDamage(), 'physical', { isAutoAttack: true });
+    }
+    this.executeHeroBootEnchant(p, Math.sin(p.facingYaw), Math.cos(p.facingYaw));
+    p.update(0.016, this);
+    this.vfx.update(0.05);
+    this.renderEngine.clearCameraPeek();
+    this.renderEngine.followTarget(p.position, 0.016, true);
+    this.pushHudSnapshot();
+    this.renderEngine.render();
+    return {
+      ok: true,
+      inStasis: p.isInStasis(),
+      critChance: Number(p.getCritChance().toFixed(2)),
+      armorPen: p.getArmorPen(),
+      abilityHaste: p.getAbilityHaste(),
+      enchantCd: Number(p.enchantCooldown.toFixed(1)),
     };
   }
 

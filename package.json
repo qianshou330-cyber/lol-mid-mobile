@@ -23,7 +23,8 @@
     "sync-v192-walls": "python3 scripts/sync-v192-official-walls-gates.py",
     "sync-v193-jungle": "python3 scripts/sync-v193-official-jungle-walls.py",
     "sync-v200-visuals": "python3 scripts/sync-v200-wildrift-visuals.py",
-    "sync-v210-audio": "/usr/bin/python3 scripts/sync-v210-official-wwise-audio.py"
+    "sync-v210-audio": "/usr/bin/python3 scripts/sync-v210-official-wwise-audio.py",
+    "sync-v220-audio": "/usr/bin/python3 scripts/sync-v220-micro-audio.py"
   },
   "dependencies": {
     "pako": "^2.1.0",

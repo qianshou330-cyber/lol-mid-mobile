@@ -100,6 +100,39 @@ function defaultProfile(): PlayerProfile {
   };
 }
 
+const TAB_ID_SESSION_KEY = 'lolmm_tab_client_id_v2';
+const ACTIVE_PRIMARY_KEY = 'lolmm_primary_tab_hb_v2';
+
+function resolveTabClientId(persistedId: string): string {
+  try {
+    const existing = window.sessionStorage.getItem(TAB_ID_SESSION_KEY);
+    if (existing && existing.length >= 6) return existing;
+    // Claim persistedId if no other live tab currently holds it; otherwise allocate a fresh per-tab peer ID
+    // so two tabs on the same PC can P2P connect seamlessly without self-peer collision!
+    const rawHb = window.localStorage.getItem(ACTIVE_PRIMARY_KEY);
+    const hb = rawHb ? Number(rawHb) : 0;
+    const anotherTabActive = Number.isFinite(hb) && Date.now() - hb < 8000;
+    const chosen = anotherTabActive ? generateClientId() : persistedId;
+    window.sessionStorage.setItem(TAB_ID_SESSION_KEY, chosen);
+    if (!anotherTabActive) {
+      window.localStorage.setItem(ACTIVE_PRIMARY_KEY, String(Date.now()));
+      window.setInterval(() => {
+        try {
+          window.localStorage.setItem(ACTIVE_PRIMARY_KEY, String(Date.now()));
+        } catch {}
+      }, 3000);
+      window.addEventListener('pagehide', () => {
+        try {
+          window.localStorage.removeItem(ACTIVE_PRIMARY_KEY);
+        } catch {}
+      });
+    }
+    return chosen;
+  } catch {
+    return persistedId;
+  }
+}
+
 let cachedProfile: PlayerProfile | null = null;
 
 export function loadPlayerProfile(): PlayerProfile {
@@ -108,13 +141,15 @@ export function loadPlayerProfile(): PlayerProfile {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
+      fallback.clientId = resolveTabClientId(fallback.clientId);
       cachedProfile = fallback;
       savePlayerProfile(fallback);
       return fallback;
     }
     const parsed = JSON.parse(raw) as Partial<PlayerProfile>;
+    const baseId = typeof parsed.clientId === 'string' && parsed.clientId.length >= 6 ? parsed.clientId : fallback.clientId;
     const merged: PlayerProfile = {
-      clientId: typeof parsed.clientId === 'string' && parsed.clientId.length >= 6 ? parsed.clientId : fallback.clientId,
+      clientId: resolveTabClientId(baseId),
       nickname:
         typeof parsed.nickname === 'string' && parsed.nickname.trim().length > 0
           ? parsed.nickname.trim().slice(0, 14)

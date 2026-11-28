@@ -170,7 +170,7 @@ export function execVi(
         grantPassiveShield();
         ctx.vfx.spawnGroundDecal(target.position, 4.2, 0xf43f5e, 1.15, './assets/vfx/vi/r_crack.webp');
         ctx.vfx.spawnRing(target.position, 0.5, 4.0, 0xf43f5e, 0.48, './assets/vfx/vi/w_shred.webp');
-        ctx.vfx.spawnBurst(target.position, 0xec4899, 22, 8);
+        ctx.vfx.spawnBurst(target.position, 0xec4899, 22, 8, './assets/vfx/yasuo/weapon_trail.webp');
       });
       return true;
     }
@@ -262,7 +262,7 @@ export function execAmumu(
       const dmg = 175 + ap * 0.85 + (hero.skillRanks.R - 1) * 90;
       ctx.vfx.spawnGroundDecal(hero.position, 6.6, 0xfacc15, 1.4, './assets/vfx/amumu/r_ringfire.webp', { spinSpeed: 1.4 });
       ctx.vfx.spawnRing(hero.position, 0.8, 6.8, 0x4ade80, 0.62, './assets/vfx/amumu/r_twirl.webp');
-      ctx.vfx.spawnBurst(hero.position, 0x4ade80, 26, 9);
+      ctx.vfx.spawnBurst(hero.position, 0x4ade80, 26, 9, './assets/vfx/yasuo/weapon_trail.webp');
       let hit = 0;
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(hero.position) <= 6.6 + e.radius) {
@@ -384,7 +384,7 @@ export function execKhazix(
       hero.setBuff('khazix_passive', 5.0);
       ctx.playSfx('skill_wind');
       ctx.vfx.spawnRing(hero.position, 0.3, 2.8, 0x7e22ce, 0.42, './assets/vfx/khazix/p_ring.webp');
-      ctx.vfx.spawnBurst(hero.position, 0x7e22ce, 16, 6);
+      ctx.vfx.spawnBurst(hero.position, 0x7e22ce, 16, 6, './assets/vfx/yasuo/weapon_trail.webp');
       ctx.vfx.spawnPopup(hero.position, '虚空隐身!', 'status');
       return true;
     }
@@ -585,7 +585,7 @@ export function execJarvanIV(
       hero.startDash(arenaCenter, 30, () => {
         ctx.playSfx('skill_impact');
         ctx.vfx.spawnRing(arenaCenter, 0.6, 5.2, 0xd97706, 0.55, './assets/vfx/jarvan_iv/r_cracks.webp');
-        ctx.vfx.spawnBurst(arenaCenter, 0xf59e0b, 26, 9);
+        ctx.vfx.spawnBurst(arenaCenter, 0xf59e0b, 26, 9, './assets/vfx/yasuo/weapon_trail.webp');
         ctx.vfx.spawnPopup(arenaCenter, '天崩地裂!', 'status');
         for (const e of ctx.getEnemyUnits(hero.team)) {
           if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(arenaCenter) <= 4.4 + e.radius) {
