@@ -395,24 +395,37 @@ export class HeroEntity implements CombatUnit {
       if (!mesh.isMesh) return;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       const nextMats: THREE.Material[] = [];
+      let replaced = false;
       for (const m of mats) {
         if (!m) continue;
         if (m instanceof THREE.MeshStandardMaterial) {
-          // Clone lightweight material shell while keeping GPU textures shared so hit-flash is per-hero!
-          const cloned = m.clone();
-          cloned.userData = { ...(m.userData ?? {}), shared: false };
-          cloned.emissive.setHex(0x162230);
-          cloned.emissiveIntensity = 0.14;
-          if (!seen.has(cloned)) {
-            seen.add(cloned);
-            this.heroMats.push(cloned);
+          // CRITICAL: LolModelLoader creates a dedicated per-hero MeshStandardMaterial with GPU skeletal
+          // skinning + Fresnel rim injected via `onBeforeCompile`. Calling `m.clone()` in Three.js strips
+          // `onBeforeCompile` and `customProgramCacheKey`, freezing the visible mesh in bind pose while
+          // `customDepthMaterial` (shadow) keeps animating! Reuse directly for lmesh; copy hooks if cloning.
+          let targetMat: THREE.MeshStandardMaterial;
+          if (loaded.kind === 'lmesh' && !m.userData?.shared) {
+            targetMat = m;
+          } else {
+            const cloned = m.clone();
+            cloned.onBeforeCompile = m.onBeforeCompile;
+            cloned.customProgramCacheKey = m.customProgramCacheKey;
+            cloned.userData = { ...(m.userData ?? {}), shared: false };
+            targetMat = cloned;
+            replaced = true;
           }
-          nextMats.push(cloned);
+          targetMat.emissive.setHex(0x162230);
+          targetMat.emissiveIntensity = 0.14;
+          if (!seen.has(targetMat)) {
+            seen.add(targetMat);
+            this.heroMats.push(targetMat);
+          }
+          nextMats.push(targetMat);
         } else {
           nextMats.push(m);
         }
       }
-      if (nextMats.length > 0) {
+      if (replaced && nextMats.length > 0) {
         mesh.material = Array.isArray(mesh.material) ? nextMats : nextMats[0];
       }
     });

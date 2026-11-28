@@ -272,6 +272,69 @@ function createSculptedRiftTerrainGeometry(): THREE.BufferGeometry {
 }
 
 /**
+ * Clean flat y=0 playable floor geometry paired with Riot's genuine official 3D `Map11 base.mapgeo`.
+ * Preserves 1:1 `sr_full_rift.webp` + 8x Wild Rift micro-detail + soft wall-toe ambient occlusion across all
+ * walkable lanes, river, jungle corridors & bases, while trimming out-of-bounds perimeter abyss triangles so
+ * Riot's official 3D outer cliff precipices, waterfalls, arches & canyon horizon plunge cleanly below y=0!
+ */
+function createOfficialMapgeoFloorGeometry(): THREE.BufferGeometry {
+  const segs = 159;
+  const geo = new THREE.PlaneGeometry(RIFT_WORLD_SIZE - 1, RIFT_WORLD_SIZE - 1, segs, segs);
+  geo.rotateX(-Math.PI / 2);
+
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  const count = pos.count;
+  const half = RIFT_WORLD_SIZE * 0.5;
+  const colors = new Float32Array(count * 3);
+  const wallZone = new Float32Array(count * 4);
+  const outsideAbyss = new Uint8Array(count);
+
+  for (let i = 0; i < count; i++) {
+    let wx = pos.getX(i);
+    let wz = pos.getZ(i);
+    if (wx < -half + 0.75) wx = -half;
+    else if (wx > half - 0.75) wx = half;
+    if (wz < -half + 0.75) wz = -half;
+    else if (wz > half - 0.75) wz = half;
+    pos.setX(i, wx);
+    pos.setZ(i, wz);
+    pos.setY(i, 0);
+    uv.setXY(i, (wx + half) / RIFT_WORLD_SIZE, 1 - (wz + half) / RIFT_WORLD_SIZE);
+
+    const d = sampleRiftSdf(wx, wz);
+    const maxAbs = Math.max(Math.abs(wx), Math.abs(wz));
+    // Mark outer-rim non-walkable cells tightly so outer abyss cliffs in base.mapgeo drop cleanly with zero floor corner peek
+    if (d < -1.0 && maxAbs > 67.0) {
+      outsideAbyss[i] = 1;
+    }
+
+    const toeAo = d >= 0 ? 0.85 + 0.15 * smoothstep01(0.0, 1.45, d) : 0.80;
+    colors[i * 3] = toeAo;
+    colors[i * 3 + 1] = toeAo;
+    colors[i * 3 + 2] = toeAo;
+  }
+
+  // Filter out pure outer-abyss triangles beyond the cliff rim
+  const srcIdx = geo.index!;
+  const kept: number[] = [];
+  for (let i = 0; i < srcIdx.count; i += 3) {
+    const a = srcIdx.getX(i);
+    const b = srcIdx.getX(i + 1);
+    const c = srcIdx.getX(i + 2);
+    if (outsideAbyss[a] && outsideAbyss[b] && outsideAbyss[c]) continue;
+    kept.push(a, b, c);
+  }
+  geo.setIndex(kept);
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('aWallZone', new THREE.BufferAttribute(wallZone, 4));
+  pos.needsUpdate = true;
+  uv.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
  * Layer 1B: Extracts the exact smooth curved sdf = -0.14 contour via Marching Squares phase-locked onto the
  * 160x160 NavGrid cell centers (-79.5..+79.5), welding adjacent endpoints via continuous per-endpoint SDF
  * gradient normals (100% crack-free & watertight!) and strictly matching real terrain height (ZERO ghost flaps!):
@@ -1514,26 +1577,40 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     );
   }
 
-  // ===== FULL 3-LANE 1:1 OFFICIAL SUMMONER'S RIFT (TOP / MID / BOT + TRI-PLANAR OFFICIAL WALLS + 3D BASEDOORS!) =====
-  // 1. Seamless textured outer canyon & forest valley skirt beyond [-80, +80]
-  const outerTerrainTex = !isInline
-    ? loadMapTex('./assets/world/map/sr_cliff_stone.webp', { repeatX: 20, repeatY: 20 })
-    : undefined;
-  if (outerTerrainTex) {
-    outerTerrainTex.wrapS = THREE.MirroredRepeatWrapping;
-    outerTerrainTex.wrapT = THREE.MirroredRepeatWrapping;
-  }
-  const outerSkirt = new THREE.Mesh(
-    new THREE.PlaneGeometry(340, 340),
-    makeMat(0x233427, { map: outerTerrainTex, roughness: 0.98, metalness: 0.0 }),
-  );
-  outerSkirt.rotation.x = -Math.PI / 2;
-  outerSkirt.position.y = -0.18;
-  group.add(outerSkirt);
+  // ===== FULL 3-LANE 1:1 OFFICIAL SUMMONER'S RIFT (TRUE RIOT MAP11 3D BASE.MAPGEO + 8x MICRO-DETAIL FLOOR!) =====
+  const officialMapgeo = !isInline ? worldModelBank.createOfficialMapgeoVisual() : null;
+  const hasOfficialMapgeo = Boolean(officialMapgeo);
 
-  // 2. Layer 1A — 160x160 1:1 Sculpted 3D Summoner's Rift Terrain (castShadow + receiveShadow!)
-  //    Walkable flats stay 100% pure Riot sr_full_rift.webp; all steep 3.15u-3.55u cliff & fortress slopes
-  //    seamlessly project 5 official Riot vertical textures in world-space Tri-Planar coordinates!
+  // 1. Outer horizon backdrop: when official Map11 3D cliffs are mounted, keep only a deep canyon mist plane at y=-58
+  //    far below Riot's -41u outer cliffs & waterfalls; otherwise fall back to procedural outerSkirt.
+  if (hasOfficialMapgeo && officialMapgeo) {
+    const abyssMistPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(420, 420),
+      new THREE.MeshBasicMaterial({ color: 0x162533 }),
+    );
+    abyssMistPlane.rotation.x = -Math.PI / 2;
+    abyssMistPlane.position.y = -58;
+    group.add(abyssMistPlane);
+    group.add(officialMapgeo);
+  } else {
+    const outerTerrainTex = !isInline
+      ? loadMapTex('./assets/world/map/sr_cliff_stone.webp', { repeatX: 20, repeatY: 20 })
+      : undefined;
+    if (outerTerrainTex) {
+      outerTerrainTex.wrapS = THREE.MirroredRepeatWrapping;
+      outerTerrainTex.wrapT = THREE.MirroredRepeatWrapping;
+    }
+    const outerSkirt = new THREE.Mesh(
+      new THREE.PlaneGeometry(340, 340),
+      makeMat(0x233427, { map: outerTerrainTex, roughness: 0.98, metalness: 0.0 }),
+    );
+    outerSkirt.rotation.x = -Math.PI / 2;
+    outerSkirt.position.y = -0.18;
+    group.add(outerSkirt);
+  }
+
+  // 2. Layer 1A — 160x160 1:1 Summoner's Rift Playable Floor (flat y=0 with 8x Wild Rift micro-detail when official
+  //    3D Map11 base.mapgeo is active; procedural 5-biome Tri-Planar sculpted terrain as offline fallback!)
   const fullSrTex = !isInline ? loadMapTex('./assets/world/map/sr_full_rift.webp') : undefined;
   const grassDetailTex = !isInline
     ? loadMapTex('./assets/world/map/sr_detail_grass.webp', { repeatX: 1, repeatY: 1 })
@@ -1736,177 +1813,172 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
   });
   applyFiveBiomeWallShader(terrainMat, false);
 
-  const sculptedTerrain = new THREE.Mesh(createSculptedRiftTerrainGeometry(), terrainMat);
-  sculptedTerrain.castShadow = true;
+  const sculptedTerrain = new THREE.Mesh(
+    hasOfficialMapgeo ? createOfficialMapgeoFloorGeometry() : createSculptedRiftTerrainGeometry(),
+    terrainMat,
+  );
+  sculptedTerrain.castShadow = !hasOfficialMapgeo;
   sculptedTerrain.receiveShadow = true;
   group.add(sculptedTerrain);
 
-  // 2.2 Layer 1B — Marching-Squares Smooth 3D Extruded Beveled Cliff Skirt + Ground Contact AO Shadow Ribbon
-  const { cliffSkirtGeo, toeShadowGeo } = createRiftContourCliffAndShadow();
-  const skirtMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: blueJungleCliffTex ?? fullSrTex,
-    vertexColors: true,
-    roughness: 0.86,
-    metalness: 0.04,
-  });
-  applyFiveBiomeWallShader(skirtMat, true);
-  const cliffSkirtMesh = new THREE.Mesh(cliffSkirtGeo, skirtMat);
-  cliffSkirtMesh.castShadow = true;
-  cliffSkirtMesh.receiveShadow = true;
-  group.add(cliffSkirtMesh);
-
-  const toeShadowMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: `
-      attribute float aAlpha;
-      varying float vAlpha;
-      void main() {
-        vAlpha = aAlpha;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      varying float vAlpha;
-      void main() {
-        gl_FragColor = vec4(0.02, 0.04, 0.06, vAlpha);
-      }
-    `,
-  });
-  const toeShadowMesh = new THREE.Mesh(toeShadowGeo, toeShadowMat);
-  group.add(toeShadowMesh);
-
-  // 2.5 Layer 2 — True 3D Hard-Edged Flat-Faceted Sculpted Cliff Crag Buttresses & Spires
-  //     Rings Dragon Pit, Baron Pit, Blue Buff, Red Buff, Wolves, Raptors & Krugs with crisp 3D rock facets & shadows!
-  const buttressGeo = createFacetedCliffCragGeo('buttress');
-  const spireGeo = createFacetedCliffCragGeo('spire');
-
-  type CragEntry = { x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number; rx: number; rz: number; col: THREE.Color };
-  const pitButtresses: CragEntry[] = [];
-  const blueButtresses: CragEntry[] = [];
-  const redButtresses: CragEntry[] = [];
-  const pitSpires: CragEntry[] = [];
-  const jungleSpires: CragEntry[] = [];
-
-  const cragStep = 2.75;
-  for (let gx = -74; gx <= 74; gx += cragStep) {
-    for (let gz = -74; gz <= 74; gz += cragStep) {
-      const h1 = Math.sin(gx * 17.13 + gz * 31.71) * 43758.5453;
-      const f1 = h1 - Math.floor(h1);
-      const h2 = Math.sin(gx * 41.37 - gz * 19.53) * 29143.2719;
-      const f2 = h2 - Math.floor(h2);
-      const jx = gx + (f1 - 0.5) * 1.75;
-      const jz = gz + (f2 - 0.5) * 1.75;
-
-      const sdf = sampleRiftSdf(jx, jz);
-      // Strictly inside solid wall rim (-2.4 .. -0.45) — ZERO encroachment on walkable paths or monster spawns!
-      if (sdf > -0.45 || sdf < -2.65) continue;
-
-      const [wOrder, wChaos, wPit, wRedJg] = classifyRiftWallZone(jx, jz);
-      // Keep Blue/Red architectural stone castle walls crisp masonry (no jagged boulders sticking out of castle walls!)
-      if (wOrder > 0.5 || wChaos > 0.5) continue;
-
-      // Stay well clear of all 4 Base Energy Gates
-      let nearGate = false;
-      for (let g = 0; g < RIFT_BASE_GATE_SPOTS.length; g++) {
-        if (Math.hypot(jx - RIFT_BASE_GATE_SPOTS[g].pos.x, jz - RIFT_BASE_GATE_SPOTS[g].pos.z) < 6.0) {
-          nearGate = true;
-          break;
-        }
-      }
-      if (nearGate) continue;
-
-      // Also avoid blocking immediate Pit entrance water lip (only solid walls with sdf < -0.52)
-      const distBaron = Math.hypot(jx - BARON_CAMP_POS.x, jz - BARON_CAMP_POS.z);
-      const distDragon = Math.hypot(jx - DRAGON_CAMP_POS.x, jz - DRAGON_CAMP_POS.z);
-      const isPitRim = distBaron < 15.5 || distDragon < 15.5 || wPit > 0.35;
-
-      const baseScale = isPitRim ? 0.88 + f1 * 0.36 : 0.76 + f1 * 0.38;
-      const hScale = isPitRim ? 0.86 + f2 * 0.24 : 0.78 + f2 * 0.22;
-      const entry: CragEntry = {
-        x: jx,
-        y: -0.26,
-        z: jz,
-        sx: baseScale * (0.86 + f2 * 0.26),
-        sy: hScale,
-        sz: baseScale * (0.86 + (1 - f2) * 0.26),
-        ry: f1 * Math.PI * 2,
-        rx: (f2 - 0.5) * 0.12,
-        rz: (f1 - 0.5) * 0.12,
-        col: new THREE.Color(0xffffff),
-      };
-
-      if (distBaron < 15.5) {
-        entry.col.setRGB(0.84 + f2 * 0.10, 0.82 + f2 * 0.08, 1.06 + f1 * 0.10);
-      } else if (distDragon < 15.5) {
-        entry.col.setRGB(1.02 + f2 * 0.08, 1.00 + f2 * 0.06, 0.92 + f1 * 0.06);
-      } else if (wRedJg > 0.5) {
-        entry.col.setRGB(1.03 + f2 * 0.08, 0.99 + f1 * 0.06, 0.92 + f2 * 0.06);
-      } else {
-        entry.col.setRGB(0.92 + f2 * 0.08, 0.96 + f1 * 0.08, 1.05 + f2 * 0.08);
-      }
-
-      if (isPitRim) {
-        if (f2 > 0.68 && sdf < -0.78) {
-          pitSpires.push(entry);
-        } else {
-          pitButtresses.push(entry);
-        }
-      } else if (f2 > 0.78 && sdf < -0.92) {
-        jungleSpires.push(entry);
-      } else if (wRedJg > 0.5) {
-        redButtresses.push(entry);
-      } else {
-        blueButtresses.push(entry);
-      }
-    }
-  }
-
-  const addCragInst = (geo: THREE.BufferGeometry, tex: THREE.Texture | undefined, list: CragEntry[]) => {
-    if (!list.length) return;
-    const mat = new THREE.MeshStandardMaterial({
+  if (!hasOfficialMapgeo) {
+    // Procedural offline fallback ONLY: Marching-Squares cliff skirt + faceted rock buttresses + Gromp cave prop
+    const { cliffSkirtGeo, toeShadowGeo } = createRiftContourCliffAndShadow();
+    const skirtMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      map: tex,
+      map: blueJungleCliffTex ?? fullSrTex,
       vertexColors: true,
-      roughness: 0.88,
+      roughness: 0.86,
       metalness: 0.04,
     });
-    const inst = new THREE.InstancedMesh(geo, mat, list.length);
-    inst.castShadow = true;
-    inst.receiveShadow = true;
-    list.forEach((c, idx) => {
-      dummy.position.set(c.x, c.y, c.z);
-      dummy.rotation.set(c.rx, c.ry, c.rz);
-      dummy.scale.set(c.sx, c.sy, c.sz);
-      dummy.updateMatrix();
-      inst.setMatrixAt(idx, dummy.matrix);
-      inst.setColorAt(idx, c.col);
+    applyFiveBiomeWallShader(skirtMat, true);
+    const cliffSkirtMesh = new THREE.Mesh(cliffSkirtGeo, skirtMat);
+    cliffSkirtMesh.castShadow = true;
+    cliffSkirtMesh.receiveShadow = true;
+    group.add(cliffSkirtMesh);
+
+    const toeShadowMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      vertexShader: `
+        attribute float aAlpha;
+        varying float vAlpha;
+        void main() {
+          vAlpha = aAlpha;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying float vAlpha;
+        void main() {
+          gl_FragColor = vec4(0.02, 0.04, 0.06, vAlpha);
+        }
+      `,
     });
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    group.add(inst);
-  };
+    const toeShadowMesh = new THREE.Mesh(toeShadowGeo, toeShadowMat);
+    group.add(toeShadowMesh);
 
-  addCragInst(buttressGeo, dragonCliffTex, pitButtresses);
-  addCragInst(spireGeo, dragonCliffTex, pitSpires);
-  addCragInst(buttressGeo, blueJungleCliffTex, blueButtresses);
-  addCragInst(buttressGeo, redJungleCliffTex, redButtresses);
-  addCragInst(spireGeo, blueJungleCliffTex, jungleSpires);
+    const buttressGeo = createFacetedCliffCragGeo('buttress');
+    const spireGeo = createFacetedCliffCragGeo('spire');
 
-  // Official Riot 3D Gromp Jungle Cave Rock Props (sru_gromp_prop.glb) nested into Blue & Red Gromp cliffs!
-  for (const gp of [
-    { u: 0.118, v: 0.432, yaw: 0.35 },
-    { u: 0.882, v: 0.568, yaw: -2.78 },
-  ]) {
-    const cave = worldModelBank.createGrompPropVisual();
-    if (cave) {
-      const p = uvToRiftWorld(gp.u, gp.v);
-      cave.position.set(p.x, -0.05, p.z);
-      cave.rotation.y = gp.yaw;
-      cave.scale.setScalar(1.22);
-      group.add(cave);
+    type CragEntry = { x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number; rx: number; rz: number; col: THREE.Color };
+    const pitButtresses: CragEntry[] = [];
+    const blueButtresses: CragEntry[] = [];
+    const redButtresses: CragEntry[] = [];
+    const pitSpires: CragEntry[] = [];
+    const jungleSpires: CragEntry[] = [];
+
+    const cragStep = 2.75;
+    for (let gx = -74; gx <= 74; gx += cragStep) {
+      for (let gz = -74; gz <= 74; gz += cragStep) {
+        const h1 = Math.sin(gx * 17.13 + gz * 31.71) * 43758.5453;
+        const f1 = h1 - Math.floor(h1);
+        const h2 = Math.sin(gx * 41.37 - gz * 19.53) * 29143.2719;
+        const f2 = h2 - Math.floor(h2);
+        const jx = gx + (f1 - 0.5) * 1.75;
+        const jz = gz + (f2 - 0.5) * 1.75;
+
+        const sdf = sampleRiftSdf(jx, jz);
+        if (sdf > -0.45 || sdf < -2.65) continue;
+
+        const [wOrder, wChaos, wPit, wRedJg] = classifyRiftWallZone(jx, jz);
+        if (wOrder > 0.5 || wChaos > 0.5) continue;
+
+        let nearGate = false;
+        for (let g = 0; g < RIFT_BASE_GATE_SPOTS.length; g++) {
+          if (Math.hypot(jx - RIFT_BASE_GATE_SPOTS[g].pos.x, jz - RIFT_BASE_GATE_SPOTS[g].pos.z) < 6.0) {
+            nearGate = true;
+            break;
+          }
+        }
+        if (nearGate) continue;
+
+        const distBaron = Math.hypot(jx - BARON_CAMP_POS.x, jz - BARON_CAMP_POS.z);
+        const distDragon = Math.hypot(jx - DRAGON_CAMP_POS.x, jz - DRAGON_CAMP_POS.z);
+        const isPitRim = distBaron < 15.5 || distDragon < 15.5 || wPit > 0.35;
+
+        const baseScale = isPitRim ? 0.88 + f1 * 0.36 : 0.76 + f1 * 0.38;
+        const hScale = isPitRim ? 0.86 + f2 * 0.24 : 0.78 + f2 * 0.22;
+        const entry: CragEntry = {
+          x: jx,
+          y: -0.26,
+          z: jz,
+          sx: baseScale * (0.86 + f2 * 0.26),
+          sy: hScale,
+          sz: baseScale * (0.86 + (1 - f2) * 0.26),
+          ry: f1 * Math.PI * 2,
+          rx: (f2 - 0.5) * 0.12,
+          rz: (f1 - 0.5) * 0.12,
+          col: new THREE.Color(0xffffff),
+        };
+
+        if (distBaron < 15.5) {
+          entry.col.setRGB(0.84 + f2 * 0.10, 0.82 + f2 * 0.08, 1.06 + f1 * 0.10);
+        } else if (distDragon < 15.5) {
+          entry.col.setRGB(1.02 + f2 * 0.08, 1.00 + f2 * 0.06, 0.92 + f1 * 0.06);
+        } else if (wRedJg > 0.5) {
+          entry.col.setRGB(1.03 + f2 * 0.08, 0.99 + f1 * 0.06, 0.92 + f2 * 0.06);
+        } else {
+          entry.col.setRGB(0.92 + f2 * 0.08, 0.96 + f1 * 0.08, 1.05 + f2 * 0.08);
+        }
+
+        if (isPitRim) {
+          if (f2 > 0.68 && sdf < -0.78) pitSpires.push(entry);
+          else pitButtresses.push(entry);
+        } else if (f2 > 0.78 && sdf < -0.92) {
+          jungleSpires.push(entry);
+        } else if (wRedJg > 0.5) {
+          redButtresses.push(entry);
+        } else {
+          blueButtresses.push(entry);
+        }
+      }
+    }
+
+    const addCragInst = (geo: THREE.BufferGeometry, tex: THREE.Texture | undefined, list: CragEntry[]) => {
+      if (!list.length) return;
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: tex,
+        vertexColors: true,
+        roughness: 0.88,
+        metalness: 0.04,
+      });
+      const inst = new THREE.InstancedMesh(geo, mat, list.length);
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      list.forEach((c, idx) => {
+        dummy.position.set(c.x, c.y, c.z);
+        dummy.rotation.set(c.rx, c.ry, c.rz);
+        dummy.scale.set(c.sx, c.sy, c.sz);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx, dummy.matrix);
+        inst.setColorAt(idx, c.col);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      group.add(inst);
+    };
+
+    addCragInst(buttressGeo, dragonCliffTex, pitButtresses);
+    addCragInst(spireGeo, dragonCliffTex, pitSpires);
+    addCragInst(buttressGeo, blueJungleCliffTex, blueButtresses);
+    addCragInst(buttressGeo, redJungleCliffTex, redButtresses);
+    addCragInst(spireGeo, blueJungleCliffTex, jungleSpires);
+
+    for (const gp of [
+      { u: 0.118, v: 0.432, yaw: 0.35 },
+      { u: 0.882, v: 0.568, yaw: -2.78 },
+    ]) {
+      const cave = worldModelBank.createGrompPropVisual();
+      if (cave) {
+        const p = uvToRiftWorld(gp.u, gp.v);
+        cave.position.set(p.x, -0.05, p.z);
+        cave.rotation.y = gp.yaw;
+        cave.scale.setScalar(1.22);
+        group.add(cave);
+      }
     }
   }
 
@@ -1989,90 +2061,88 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     }
   }
 
-  // 5. Layer 3 — Volumetric 3-Tier Official Riot Hand-Painted Pine Canopies crowning 3D Jungle Cliff Plateaus
-  const canopyTex = !isInline ? loadMapTex('./assets/world/map/sr_foliage_canopy.webp') : undefined;
-  const canopyGeo = createLayeredPineCanopyGeo();
-  const canopyMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: canopyTex,
-    vertexColors: true,
-    alphaTest: 0.42,
-    side: THREE.DoubleSide,
-    roughness: 0.88,
-    metalness: 0.02,
-    emissive: 0x0b1f0e,
-    emissiveIntensity: 0.22,
-  });
+  // 5. Layer 3 — Procedural Pine Canopies (ONLY in offline fallback; official Map11 base.mapgeo already has all official 3D pines!)
+  if (!hasOfficialMapgeo) {
+    const canopyTex = !isInline ? loadMapTex('./assets/world/map/sr_foliage_canopy.webp') : undefined;
+    const canopyGeo = createLayeredPineCanopyGeo();
+    const canopyMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: canopyTex,
+      vertexColors: true,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.88,
+      metalness: 0.02,
+      emissive: 0x0b1f0e,
+      emissiveIntensity: 0.22,
+    });
 
-  const canopyList: [number, number, number, number, number][] = [];
-  const stepTree = 3.55;
-  for (let gx = -76; gx <= 76; gx += stepTree) {
-    for (let gz = -76; gz <= 76; gz += stepTree) {
-      const hash = Math.sin(gx * 12.9898 + gz * 78.233) * 43758.5453;
-      const frac = hash - Math.floor(hash);
-      const jx = gx + (frac - 0.5) * 1.8;
-      const jz = gz + (((frac * 17.3) % 1) - 0.5) * 1.8;
+    const canopyList: [number, number, number, number, number][] = [];
+    const stepTree = 3.55;
+    for (let gx = -76; gx <= 76; gx += stepTree) {
+      for (let gz = -76; gz <= 76; gz += stepTree) {
+        const hash = Math.sin(gx * 12.9898 + gz * 78.233) * 43758.5453;
+        const frac = hash - Math.floor(hash);
+        const jx = gx + (frac - 0.5) * 1.8;
+        const jz = gz + (((frac * 17.3) % 1) - 0.5) * 1.8;
 
-      const sdf = sampleRiftSdf(jx, jz);
-      // Sit solidly on cliff plateaus (sdf <= -0.68) so pine crowns frame jungle walls without overhanging monster pits!
-      if (sdf > -0.68) continue;
+        const sdf = sampleRiftSdf(jx, jz);
+        if (sdf > -0.68) continue;
 
-      const fl = getNavFlagsAtWorld(jx, jz);
-      // Keep Blue & Red stone Base Fortress Walls architectural (no trees sprouting out of stone base walls!)
-      if ((fl & (NAV_FLAG_BASE_BLUE | NAV_FLAG_BASE_RED)) !== 0) continue;
-      if (Math.hypot(jx - RIFT_NEXUS_POS.blue.x, jz - RIFT_NEXUS_POS.blue.z) < 42.5) continue;
-      if (Math.hypot(jx - RIFT_NEXUS_POS.red.x, jz - RIFT_NEXUS_POS.red.z) < 42.5) continue;
+        const fl = getNavFlagsAtWorld(jx, jz);
+        if ((fl & (NAV_FLAG_BASE_BLUE | NAV_FLAG_BASE_RED)) !== 0) continue;
+        if (Math.hypot(jx - RIFT_NEXUS_POS.blue.x, jz - RIFT_NEXUS_POS.blue.z) < 42.5) continue;
+        if (Math.hypot(jx - RIFT_NEXUS_POS.red.x, jz - RIFT_NEXUS_POS.red.z) < 42.5) continue;
 
-      // Keep immediate Baron & Dragon pit rims crisp while framing their outer ridges with evergreens
-      if (baronCamp && Math.hypot(jx - baronCamp.pos.x, jz - baronCamp.pos.z) < 10.8) continue;
-      if (dragonCamp && Math.hypot(jx - dragonCamp.pos.x, jz - dragonCamp.pos.z) < 10.8) continue;
+        if (baronCamp && Math.hypot(jx - baronCamp.pos.x, jz - baronCamp.pos.z) < 10.8) continue;
+        if (dragonCamp && Math.hypot(jx - dragonCamp.pos.x, jz - dragonCamp.pos.z) < 10.8) continue;
 
-      const elev = evaluateRiftElevation(jx, jz);
-      const scale = 0.68 + ((frac * 7.1) % 0.36);
-      const rotY = frac * Math.PI * 2;
-      canopyList.push([jx, Math.max(2.6, elev - 0.14), jz, scale, rotY]);
+        const elev = evaluateRiftElevation(jx, jz);
+        const scale = 0.68 + ((frac * 7.1) % 0.36);
+        const rotY = frac * Math.PI * 2;
+        canopyList.push([jx, Math.max(2.6, elev - 0.14), jz, scale, rotY]);
+      }
     }
-  }
 
-  // Dense outer valley pine forest rim framing all 4 edges & corners beyond the playable cliff perimeter
-  for (let s = 0; s < 22; s++) {
-    const t = 0.02 + (s / 21) * 0.96;
-    const sc = 1.45 + (s % 3) * 0.18;
-    const pW = uvToRiftWorld(-0.025, t);
-    const pE = uvToRiftWorld(1.025, t);
-    const pN = uvToRiftWorld(t, -0.025);
-    const pS = uvToRiftWorld(t, 1.025);
-    canopyList.push([pW.x, 1.5, pW.z, sc, s * 0.85]);
-    canopyList.push([pE.x, 1.5, pE.z, sc, s * 1.15]);
-    canopyList.push([pN.x, 1.5, pN.z, sc, s * 1.45]);
-    canopyList.push([pS.x, 1.5, pS.z, sc, s * 1.75]);
+    for (let s = 0; s < 22; s++) {
+      const t = 0.02 + (s / 21) * 0.96;
+      const sc = 1.45 + (s % 3) * 0.18;
+      const pW = uvToRiftWorld(-0.025, t);
+      const pE = uvToRiftWorld(1.025, t);
+      const pN = uvToRiftWorld(t, -0.025);
+      const pS = uvToRiftWorld(t, 1.025);
+      canopyList.push([pW.x, 1.5, pW.z, sc, s * 0.85]);
+      canopyList.push([pE.x, 1.5, pE.z, sc, s * 1.15]);
+      canopyList.push([pN.x, 1.5, pN.z, sc, s * 1.45]);
+      canopyList.push([pS.x, 1.5, pS.z, sc, s * 1.75]);
 
-    if (s % 2 === 0) {
-      const pW2 = uvToRiftWorld(-0.065, t);
-      const pE2 = uvToRiftWorld(1.065, t);
-      const pN2 = uvToRiftWorld(t, -0.065);
-      const pS2 = uvToRiftWorld(t, 1.065);
-      canopyList.push([pW2.x, 0.7, pW2.z, sc * 1.2, s * 1.2]);
-      canopyList.push([pE2.x, 0.7, pE2.z, sc * 1.2, s * 1.5]);
-      canopyList.push([pN2.x, 0.7, pN2.z, sc * 1.2, s * 1.8]);
-      canopyList.push([pS2.x, 0.7, pS2.z, sc * 1.2, s * 2.1]);
+      if (s % 2 === 0) {
+        const pW2 = uvToRiftWorld(-0.065, t);
+        const pE2 = uvToRiftWorld(1.065, t);
+        const pN2 = uvToRiftWorld(t, -0.065);
+        const pS2 = uvToRiftWorld(t, 1.065);
+        canopyList.push([pW2.x, 0.7, pW2.z, sc * 1.2, s * 1.2]);
+        canopyList.push([pE2.x, 0.7, pE2.z, sc * 1.2, s * 1.5]);
+        canopyList.push([pN2.x, 0.7, pN2.z, sc * 1.2, s * 1.8]);
+        canopyList.push([pS2.x, 0.7, pS2.z, sc * 1.2, s * 2.1]);
+      }
     }
-  }
 
-  const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, Math.max(1, canopyList.length));
-  canopyInst.receiveShadow = true;
-  const fCols = [new THREE.Color(0xdaf0cd), new THREE.Color(0xbce0b4), new THREE.Color(0xcce7bb)];
-  canopyList.forEach(([x, y, z, sc, ry], idx) => {
-    dummy.position.set(x, y, z);
-    dummy.rotation.set(0, ry, 0);
-    dummy.scale.set(sc, sc * 0.92, sc);
-    dummy.updateMatrix();
-    canopyInst.setMatrixAt(idx, dummy.matrix);
-    canopyInst.setColorAt(idx, fCols[idx % fCols.length]);
-  });
-  canopyInst.instanceMatrix.needsUpdate = true;
-  if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
-  group.add(canopyInst);
+    const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, Math.max(1, canopyList.length));
+    canopyInst.receiveShadow = true;
+    const fCols = [new THREE.Color(0xdaf0cd), new THREE.Color(0xbce0b4), new THREE.Color(0xcce7bb)];
+    canopyList.forEach(([x, y, z, sc, ry], idx) => {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, ry, 0);
+      dummy.scale.set(sc, sc * 0.92, sc);
+      dummy.updateMatrix();
+      canopyInst.setMatrixAt(idx, dummy.matrix);
+      canopyInst.setColorAt(idx, fCols[idx % fCols.length]);
+    });
+    canopyInst.instanceMatrix.needsUpdate = true;
+    if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+    group.add(canopyInst);
+  }
 
   // 6. All 28 Interactive Wind-Swaying Official Riot Stealth Brushes — Dual-Biome (12 lush tufts/spot!)
   //    Land brushes use sunlit vibrant Wild Rift emerald foliage; river brushes use pale seafoam river reeds!
@@ -2254,15 +2324,63 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     [0.268, 0.495], [0.315, 0.565], [0.732, 0.505], [0.685, 0.435],
     [0.485, 0.745], [0.515, 0.255],
   ];
-  const brazierCoords: THREE.Vector3[] = [];
+    const brazierCoords: THREE.Vector3[] = [];
   for (const [u, v] of brazierCandidates) {
     const p = uvToRiftWorld(u, v);
     const sdf = sampleRiftSdf(p.x, p.z);
-    if (sdf > -2.6 && sdf < 4.5) {
+    if (hasOfficialMapgeo ? sdf > 0.35 && sdf < 4.5 : sdf > -2.6 && sdf < 4.5) {
       brazierCoords.push(p);
     }
   }
-  if (brazierCoords.length > 0) {
+  if (hasOfficialMapgeo) {
+    // Riot's official Map11 base.mapgeo already includes sculpted stone brazier pedestals & carved fire bowls!
+    // Add warm Wild Rift flickering flames & subtle orange glow halos right inside the 4 iconic midlane bowls (zero fake blocks!).
+    const officialMidBowls: [number, number, number][] = [
+      [-11.15, 1.85, -1.95],
+      [-0.75, 1.88, -9.85],
+      [10.75, 1.88, 1.35],
+      [0.45, 1.85, 10.05],
+    ];
+    const flameTex = !isInline ? loadMapTex('./assets/vfx/map/torch_flame.webp') : undefined;
+    const flameGeo = createCrossedFoliageCardGeo(1.18, 1.48, 0.08);
+    const flameMat = new THREE.MeshBasicMaterial({
+      color: 0xffd074,
+      map: flameTex,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const glowTex = vfxTextureBank.get('./assets/vfx/common/glow.webp');
+    const warmHaloGeo = new THREE.PlaneGeometry(5.8, 5.8);
+    warmHaloGeo.rotateX(-Math.PI / 2);
+    const warmHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xff9428,
+      map: glowTex ?? undefined,
+      transparent: true,
+      opacity: 0.34,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const haloInst = new THREE.InstancedMesh(warmHaloGeo, warmHaloMat, officialMidBowls.length);
+    officialMidBowls.forEach(([bx, by, bz], idx) => {
+      dummy.position.set(bx, 0.06, bz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      haloInst.setMatrixAt(idx, dummy.matrix);
+
+      const flame = new THREE.Mesh(flameGeo, flameMat);
+      flame.position.set(bx, by, bz);
+      flame.rotation.y = idx * 1.1;
+      group.add(flame);
+      poroNodes.push({ obj: flame, baseY: by, phase: idx * 1.7 });
+    });
+    haloInst.instanceMatrix.needsUpdate = true;
+    group.add(haloInst);
+  } else if (brazierCoords.length > 0) {
     const pedGeo = new THREE.CylinderGeometry(0.52, 0.70, 1.28, 6);
     pedGeo.translate(0, 0.64, 0);
     const pedMat = makeMat(0x8a9298, {

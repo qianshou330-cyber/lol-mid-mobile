@@ -121,6 +121,7 @@ export class HUDManager {
   private elRedKills!: HTMLElement;
   private elTimer!: HTMLElement;
   private elCs!: HTMLElement;
+  private elKdaMini!: HTMLElement;
   private elFps!: HTMLElement;
   private elPingMs!: HTMLElement;
   private elQualityBtn!: HTMLButtonElement;
@@ -197,6 +198,8 @@ export class HUDManager {
     btn: HTMLElement;
     icon: HTMLImageElement;
     cdMask: HTMLElement;
+    chargePip: HTMLElement;
+    dmgPill: HTMLElement;
     lastSpellId: string;
   }> = {} as never;
 
@@ -215,6 +218,7 @@ export class HUDManager {
     const isMobileViewport = window.innerWidth <= 960 || window.innerHeight <= 520;
     const useWrMinimal = mode === 'mobile_minimal' || (mode === 'auto' && isMobileViewport);
     this.container.classList.toggle('hud-wr-minimal', useWrMinimal);
+    this.touchInput.refreshIdleGuide();
   }
 
   public setMirroredView(mirrored: boolean): void {
@@ -362,6 +366,7 @@ export class HUDManager {
           <div class="score-kda">
             <span class="score-blue" id="hud-blue-kills">0</span>
             <span class="score-sep">:</span>
+            <span class="score-vs-tag">VS</span>
             <span class="score-red" id="hud-red-kills">0</span>
           </div>
           <span class="score-divider"></span>
@@ -373,7 +378,10 @@ export class HUDManager {
 
         <div class="hud-tools-cluster hud-interactive">
           <span id="hud-ping-ms" class="hud-mini-chip ping-pill hidden">24ms</span>
-          <span class="hud-mini-chip fps-pill"><span id="hud-fps" class="fps-badge">60</span>FPS</span>
+          <div class="wr-stat-stack">
+            <span id="hud-kda-mini" class="hud-kda-mini">0/0/0</span>
+            <span class="hud-mini-chip fps-pill"><span class="fps-dot"></span><span class="fps-prefix">FPS:</span><span id="hud-fps" class="fps-badge">60</span><span class="fps-suffix">FPS</span></span>
+          </div>
           <button id="btn-quality" class="hud-mini-chip" type="button" title="切换画质档位">画质:高</button>
           <button id="btn-settings" class="hud-mini-chip icon-only" type="button" title="局内操控与音频设置">${SVG_GEAR}</button>
           <button id="btn-mute" class="hud-mini-chip icon-only" type="button" title="开关声音">${SVG_SOUND_ON}</button>
@@ -381,7 +389,7 @@ export class HUDManager {
         </div>
       </div>
 
-      <!-- 手游官方 4 键战术信号栏 + 快捷聊天气泡按钮 -->
+      <!-- 手游官方战术信号栏（手机极简模式显示3枚无框信号，按住拖拽唤出4向轮盘） -->
       <div id="hud-ping-bar" class="hud-ping-bar hud-interactive">
         <button type="button" class="ping-btn" data-ping="attack" title="进攻信号 (G) · 附近AI集火">
           <img src="./assets/ui/pings/attack.png" alt="进攻" />
@@ -392,13 +400,13 @@ export class HUDManager {
         <button type="button" class="ping-btn" data-ping="omw" title="正在路上信号">
           <img src="./assets/ui/pings/omw.png" alt="路上" />
         </button>
-        <button type="button" class="ping-btn" data-ping="assist" title="集合打龙/协助 (T) · 打野与队友靠拢">
+        <button type="button" class="ping-btn ping-extra-desktop" data-ping="assist" title="集合打龙/协助 (T) · 打野与队友靠拢">
           <img src="./assets/ui/pings/assist.png" alt="打龙" />
         </button>
         <button id="btn-quick-chat" type="button" class="ping-btn chat-toggle" title="快捷语音短语与队伍聊天">
           ${SVG_CHAT}
         </button>
-        <button id="btn-mastery" type="button" class="ping-btn mastery-btn" title="亮出 7 级英雄成就徽章 (快捷键 6)">
+        <button id="btn-mastery" type="button" class="ping-btn mastery-btn ping-extra-desktop" title="亮出 7 级英雄成就徽章 (快捷键 6)">
           ${SVG_MASTERY_7}
         </button>
       </div>
@@ -496,7 +504,22 @@ export class HUDManager {
       <!-- 英雄联盟手游：敌方英雄头像锁敌栏（视野内14.5米显示） -->
       <div id="hud-portrait-locks" class="hud-portrait-locks hud-interactive"></div>
 
-      <!-- 右下角：英雄联盟手游双弧技能轮盘 + 侦查守卫饰品眼 + 附魔主动技/先锋之眼 + 补兵/推塔三键 -->
+      <!-- 侦查守卫饰品眼（手机极简模式悬停右缘信号栏下方，端游保持技能轮盘外侧） -->
+      <button id="btn-ward" class="btn-ward hud-interactive" type="button" title="放置侦查守卫 / 饰品眼 (4) · 照亮迷雾与草丛90秒">
+        <div class="skill-icon-wrap">
+          <img id="ward-icon-img" src="./assets/ui/skills/ward.png" alt="饰品眼" />
+          <div id="ward-cd-mask" class="skill-cd-mask hidden"></div>
+        </div>
+        <span id="ward-charge-badge" class="ward-charge-badge">1</span>
+      </button>
+
+      <!-- 回城键（手机极简模式独立置于底栏中左，端游保持右下外侧） -->
+      <button id="btn-recall" class="btn-recall hud-interactive" type="button" title="回城 (B)">
+        <img id="recall-icon-img" src="./assets/ui/skills/recall.png" alt="回城" />
+        <span class="recall-key-badge">B</span>
+      </button>
+
+      <!-- 右下角：英雄联盟手游双弧技能轮盘 + 附魔主动技/先锋之眼 + 水平召唤师技能 D/F + 补兵/推塔三键 -->
       <div class="skill-wheel">
         <button id="btn-herald" class="btn-herald hud-interactive hidden" type="button" title="召唤峡谷先锋推塔 (H)">
           <div class="skill-icon-wrap">
@@ -513,19 +536,6 @@ export class HUDManager {
           <span id="enchant-key-badge" class="enchant-key-badge">1</span>
         </button>
 
-        <button id="btn-ward" class="btn-ward hud-interactive" type="button" title="放置侦查守卫 / 饰品眼 (4) · 照亮迷雾与草丛90秒">
-          <div class="skill-icon-wrap">
-            <img id="ward-icon-img" alt="饰品眼" />
-            <div id="ward-cd-mask" class="skill-cd-mask hidden"></div>
-          </div>
-          <span id="ward-charge-badge" class="ward-charge-badge">1</span>
-        </button>
-
-        <button id="btn-recall" class="btn-recall hud-interactive" type="button" title="回城 (B)">
-          <img id="recall-icon-img" alt="回城" />
-          <span class="recall-key-badge">B</span>
-        </button>
-
         ${(['D', 'F'] as SummonerSlot[])
           .map(
             (slot) => `
@@ -534,6 +544,8 @@ export class HUDManager {
               <img data-summoner-icon="${slot}" alt="${slot}" />
               <div class="skill-cd-mask hidden" data-summoner-cd="${slot}"></div>
             </div>
+            <span class="summoner-charge-pip hidden" data-summoner-charge="${slot}">1</span>
+            <span class="summoner-dmg-pill hidden" data-summoner-dmg="${slot}">600</span>
             <span class="summoner-key-badge">${slot}</span>
           </div>`,
           )
@@ -620,6 +632,7 @@ export class HUDManager {
     this.elRedKills = this.container.querySelector('#hud-red-kills')!;
     this.elTimer = this.container.querySelector('#hud-timer')!;
     this.elCs = this.container.querySelector('#hud-cs')!;
+    this.elKdaMini = this.container.querySelector('#hud-kda-mini')!;
     this.elFps = this.container.querySelector('#hud-fps')!;
     this.elPingMs = this.container.querySelector('#hud-ping-ms')!;
     this.elQualityBtn = this.container.querySelector('#btn-quality')!;
@@ -838,7 +851,9 @@ export class HUDManager {
       const btn = this.container.querySelector(`#btn-summoner-${slot}`) as HTMLElement;
       const icon = btn.querySelector(`[data-summoner-icon='${slot}']`) as HTMLImageElement;
       const cdMask = btn.querySelector(`[data-summoner-cd='${slot}']`) as HTMLElement;
-      this.summonerButtons[slot] = { btn, icon, cdMask, lastSpellId: '' };
+      const chargePip = btn.querySelector(`[data-summoner-charge='${slot}']`) as HTMLElement;
+      const dmgPill = btn.querySelector(`[data-summoner-dmg='${slot}']`) as HTMLElement;
+      this.summonerButtons[slot] = { btn, icon, cdMask, chargePip, dmgPill, lastSpellId: '' };
       this.touchInput.bindSummonerButton(btn, slot);
     }
 
@@ -995,6 +1010,19 @@ export class HUDManager {
             </div>
           </div>
           <div class="settings-row">
+            <span>画面画质档位</span>
+            <div class="select-pill-group">
+              ${QUALITY_ORDER.map((q) => `<button type="button" class="select-pill ${(this.lastSnap?.quality ?? 'high') === q ? 'active' : ''}" data-set-qual="${q}">${QUALITY_LABEL[q]}</button>`).join('')}
+            </div>
+          </div>
+          <div class="settings-row">
+            <span>全局声音开关</span>
+            <div class="select-pill-group">
+              <button type="button" class="select-pill ${!audioManager.isMuted() ? 'active' : ''}" data-set-mute="0">开启声音</button>
+              <button type="button" class="select-pill ${audioManager.isMuted() ? 'active' : ''}" data-set-mute="1">全部静音</button>
+            </div>
+          </div>
+          <div class="settings-row">
             <span>局内 HUD 界面布局</span>
             <div class="select-pill-group">
               <button type="button" class="select-pill ${(s.hudLayoutMode ?? 'auto') === 'auto' ? 'active' : ''}" data-set-hud="auto">自动(推荐)</button>
@@ -1018,6 +1046,21 @@ export class HUDManager {
     };
     this.elSettingsModal.querySelector('#btn-close-settings')?.addEventListener('click', close);
     this.elSettingsModal.querySelector('#btn-done-settings')?.addEventListener('click', close);
+
+    this.elSettingsModal.querySelectorAll<HTMLButtonElement>('[data-set-qual]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const q = b.dataset.setQual as QualityLevel;
+        audioManager.playSfx('ui_click');
+        this.callbacks.onQualityCycle(q);
+        this.renderSettingsModal();
+      });
+    });
+    this.elSettingsModal.querySelectorAll<HTMLButtonElement>('[data-set-mute]').forEach((b) => {
+      b.addEventListener('click', () => {
+        audioManager.setMuted(b.dataset.setMute === '1');
+        this.renderSettingsModal();
+      });
+    });
 
     this.elSettingsModal.querySelectorAll<HTMLButtonElement>('[data-set-joy]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -1355,43 +1398,33 @@ export class HUDManager {
       if (this.elHeraldTimer.textContent !== ht) this.elHeraldTimer.textContent = ht;
     }
 
-    // Compact Active Jungle Buff / Stealth Brush / Elemental Dragon Soul / Elder Execute Strip
-    const ownDragons = snap.localTeam === 'red' ? snap.redDragons : snap.blueDragons;
-    const ownElems = snap.localTeam === 'red' ? (snap.redDragonElements ?? []) : (snap.blueDragonElements ?? []);
-    const ownSoul = snap.localTeam === 'red' ? (snap.redSoul ?? null) : (snap.blueSoul ?? null);
-    const buffKey = `${snap.inStealthBrush ? 1 : 0}|${snap.hasRedBuff ? 1 : 0}|${snap.hasBlueBuff ? 1 : 0}|${snap.hasBaronBuff ? 1 : 0}|${snap.hasElderBuff ? 1 : 0}|${snap.hasHeraldEye ? 1 : 0}|${ownDragons}|${ownElems.join(',')}|${ownSoul ?? ''}`;
+    // Wild Rift 1:1 Official Square Status Icon Tray (Passive + Keystone Rune + Core Items + Active Jungle/Epic/Brush Buffs)
+    const statusList = snap.statusIcons ?? [];
+    const buffKey = statusList
+      .map((it) => `${it.id}:${it.iconPath}:${it.badgeText ?? ''}:${Math.round((it.cooldownRatio ?? 0) * 20)}:${it.accent ?? ''}`)
+      .join('|');
     if (buffKey !== c.buffKey) {
       c.buffKey = buffKey;
-      const pills: string[] = [];
-      if (snap.inStealthBrush) {
-        pills.push('<span class="buff-pill brush"><img src="./assets/world/map/sr_brush_tuft.webp" alt="" />草丛隐匿</span>');
+      this.elBuffStrip.innerHTML = '';
+      for (const item of statusList) {
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = `status-icon-tile kind-${item.kind} hud-interactive${item.accent ? ` accent-${item.accent}` : ''}`;
+        tile.title = `${item.title}：${item.desc}`;
+        tile.dataset.statusId = item.id;
+        const cdPct = item.cooldownRatio ? Math.max(0, Math.min(100, Math.round(item.cooldownRatio * 100))) : 0;
+        tile.innerHTML = `
+          <img src="${item.iconPath}" alt="${item.title}" draggable="false" />
+          ${cdPct > 0 ? `<span class="status-cd-veil" style="height:${cdPct}%"></span>` : ''}
+          ${item.badgeText ? `<span class="status-badge">${item.badgeText}</span>` : ''}
+        `;
+        tile.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          audioManager.playSfx('ui_click');
+          this.showAnnouncement(`${item.title}：${item.desc}`, item.accent === 'elder' || item.accent === 'baron' ? 'gold' : 'blue');
+        });
+        this.elBuffStrip.appendChild(tile);
       }
-      if (snap.hasElderBuff) {
-        pills.push('<span class="buff-pill elder"><img src="./assets/ui/buffs/dragon.png" alt="" />远古龙威 · 15%斩杀</span>');
-      }
-      if (ownSoul) {
-        pills.push(
-          `<span class="buff-pill soul soul-${ownSoul}"><img src="./assets/ui/buffs/dragon.png" alt="" />${DRAGON_ELEM_META[ownSoul].soul}</span>`,
-        );
-      } else if (ownElems.length > 0) {
-        const label = ownElems.map((el) => DRAGON_ELEM_META[el].short).join('·');
-        pills.push(`<span class="buff-pill dragon"><img src="./assets/ui/buffs/dragon.png" alt="" />${label}龙×${ownElems.length}</span>`);
-      } else if (ownDragons > 0) {
-        pills.push(`<span class="buff-pill dragon"><img src="./assets/ui/buffs/dragon.png" alt="" />亚龙×${ownDragons}</span>`);
-      }
-      if (snap.hasRedBuff) {
-        pills.push('<span class="buff-pill red"><img src="./assets/ui/buffs/red.png" alt="" />红Buff</span>');
-      }
-      if (snap.hasBlueBuff) {
-        pills.push('<span class="buff-pill blue"><img src="./assets/ui/buffs/blue.png" alt="" />蓝Buff</span>');
-      }
-      if (snap.hasHeraldEye) {
-        pills.push('<span class="buff-pill herald"><img src="./assets/ui/buffs/baron.png" alt="" />先锋之眼</span>');
-      }
-      if (snap.hasBaronBuff) {
-        pills.push('<span class="buff-pill baron"><img src="./assets/ui/buffs/baron.png" alt="" />男爵之手</span>');
-      }
-      this.elBuffStrip.innerHTML = pills.join('');
     }
 
     // Lane guidance HUD pill while marching from Fountain to assigned lane or Jungle
@@ -1424,6 +1457,10 @@ export class HUDManager {
     if (timerStr !== c.timer) {
       c.timer = timerStr;
       this.elTimer.textContent = timerStr;
+    }
+    const kdaMiniStr = `${snap.playerKills}/${snap.playerDeaths}/${snap.playerAssists}`;
+    if (this.elKdaMini.textContent !== kdaMiniStr) {
+      this.elKdaMini.textContent = kdaMiniStr;
     }
     if (snap.cs !== c.cs) {
       c.cs = snap.cs;
@@ -1630,7 +1667,7 @@ export class HUDManager {
       }
     }
 
-    // Official Summoner Spells (D: Ignite/Heal, F: Flash)
+    // Official Summoner Spells (D: Smite/Ignite/Heal, F: Flash)
     for (const slot of ['D', 'F'] as SummonerSlot[]) {
       const st = snap.summoners[slot];
       const ui = this.summonerButtons[slot];
@@ -1639,6 +1676,15 @@ export class HUDManager {
         ui.btn.dataset.spell = st.id;
         ui.btn.title = `${st.name} (${slot})`;
         bindImageWithFallback(ui.icon, getSummonerIconCandidates(st.id));
+      }
+      const isSmite = st.id === 'smite';
+      ui.chargePip.classList.toggle('hidden', !isSmite);
+      ui.dmgPill.classList.toggle('hidden', !isSmite);
+      if (isSmite) {
+        const ch = st.cooldownRemaining > 0.05 ? '0' : '1';
+        if (ui.chargePip.textContent !== ch) ui.chargePip.textContent = ch;
+        const dmgStr = String(snap.smiteDamage ?? 600);
+        if (ui.dmgPill.textContent !== dmgStr) ui.dmgPill.textContent = dmgStr;
       }
       ui.btn.classList.toggle('disabled', !st.canCast);
       if (st.cooldownRemaining > 0.05) {

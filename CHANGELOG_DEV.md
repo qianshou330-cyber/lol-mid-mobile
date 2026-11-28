@@ -6,6 +6,65 @@
 
 ---
 
+## [v2.4.0] - 2026-11-28
+**主题：P0 紧急修复局内英雄仅阴影动本体僵直 Bug + 真·Riot Patch 16.23 官方 3D 召唤师峡谷全图 `Map11 base.mapgeo`（87 张官方手绘区块贴图 · 17 视锥分块 · 6 张 RGBA WebP 图集）实装 + 1:1 对齐参考图手机横屏极简 HUD + 官方方格被动/符文/装备/Buff 图标栏**
+
+### Official Riot 3D `Map11 base.mapgeo` Compiler & Spatially-Culled Scene Pipeline
+- **`scripts/sync-v240-official-mapgeo.py` [NEW] & `package.json` (`sync-v240-map`) & `public/assets/local-manifest.json` (`v2.4.0`, `1,400` 项) & `public/sw.js` (`rift-moba-assets-v16`)**：
+  - 完整解析 Riot Patch 16.23 `Map11.wad.client` 中的官方原生 3D 召唤师峡谷模型 `data/maps/mapgeometry/map11/base.mapgeo`（`OEGM` v15，1,262 网格，Layer 1 基础图层 117/117 材质零漏配对 `base.materials.bin.json`）；
+  - 剔除 `sru_brush`（保留我们交互摇摆的 3D 草丛）与 `grnd_terrain_*`（保留我们平齐 `y = 0` 的 `sr_full_rift.webp` + 8× 微细节地表与透底焦散河道），完整保留全部 **87 张官方 3D 岩壁/野区孤岛/高低地石墙/小龙大龙坑洞窟/外围悬崖瀑布松林与远景云海地平线（`bk_distant_horizon_a`）**（`248,402` 三角面）；
+  - 将全部 87 张 `[0, 1]` 无越界官方手绘 `.png` 贴图执行柔和手游暖阳提亮与真 1-bit Alpha 锐化裁切，附带 4px 边缘延伸防 Mipmap 渗色，合批打包进 **6 张 `1536×1536` RGBA WebP 超级图集**（合计仅 `1.25 MB`）；
+  - 精确标定 Riot Map11 → 峡谷坐标刚体映射（`X0=406.6, Z0=221.0, SPAN=14128.5, FLOOR_Y=43.8`），对蓝红高地底座执行平滑 `-0.53u` 落地校准消除高地踏空/脚踝穿模，修正 Z 镜像三角绕序与法线，并按 **`4×4` 空间视锥裁剪网格 + 独立 `SR_Horizon` 节点（17 空间分块、`uint16` 索引、`UNSIGNED_SHORT` 归一化 UV、`EXT_texture_webp` 内嵌）** 编译输出单一自托管文件 `public/assets/world/sr_official_mapgeo.glb`（`11.94 MB`）；
+  - 同步自托管 5 张官方元素龙/远古龙状态方标至 `public/assets/ui/buffs/dragon_{infernal,mountain,ocean,ice,elder}.png`。
+- **`src/assets/WorldModelBank.ts` & `src/assets/BattlefieldMapBuilder.ts`**：
+  - 预加载并实例化 `sr_official_mapgeo.glb`（16 个空间分块开启 `frustumCulled = true` 自动剔除约 80%–85% 视野外几何与阴影；`SR_Horizon` 禁用阴影投射）；
+  - 启用官方 3D `Map11` 时，自动关闭所有程序化假土墙高度场、`cliffSkirtMesh`、锥体巨岩、程序化松树冠、`outerSkirt` 平面方片与程序化六棱石火盆，改用 `createOfficialMapgeoFloorGeometry()` 精确裁除外围深渊角并把中路 4 团动态火焰与暖橙光晕精准安放进 Riot 官方 3D 雕花石火盆盆心，同时保留离线兜底路径。
+
+### 1:1 Wild Rift Mobile HUD & Official Square Status Icon Tray
+- **`src/types/game.ts` & `src/gameplay/GameWorld.ts`**：
+  - `HudSnapshot` 新增结构化 `statusIcons: HudStatusIcon[]`、`keystoneId` 与随等级成长的惩戒真伤 `smiteDamage`（`getSmiteMonsterDamage(p.level)`）；
+  - 实时透出 **英雄被动（含亚索 Q / 安妮嗜火 / 诺手血怒层数）+ 基石符文（征服者 / 电刑 / 致命节奏 / 不灭之握，含层数与冷却遮罩）+ 核心装备/主动附魔效果 + 红/蓝/元素龙/龙魂/远古龙/男爵/草丛隐匿** 全套官方方格状态数据；
+  - `__RIFT_VERIFY__` 新增 `getHeroAnimDiagnostics()` 与 `v240Showcase()` 支持自动化验证 GPU 蒙皮着色器键与帧间像素运动差分。
+- **`src/ui/HUDManager.ts` & `src/input/TouchInputManager.ts` & `src/styles/main.css` & `src/assets/AssetManager.ts`**：
+  - 桌面端与手机端统一升级 `#hud-buff-strip` 为纯官方方格小图标列（`.status-icon-tile`，带冷却暗幕、右下角数字角标与点击轻提示）；
+  - 手机横屏极简模式（`#hud-layer.hud-wr-minimal`）1:1 对齐官方手游参考图重构：
+    - **左上角**：`96×96` 小地图 + 右侧紧邻圆形设置齿轮 `#btn-settings`（画质与静音收纳进设置弹窗）+ 下方金币与快捷买装方格；
+    - **右上角**：彻底去框极简两列半透信息（`0 VS 0 / 00:00` \| `0/0/0 / FPS` \| 退出图标）；
+    - **右缘**：保留 3 枚无框半透战术信号（进攻/撤退/路上，长按拖拽唤出 4 向轮盘）+ **黄色饰品眼 (`#btn-ward`) 上移悬停于信号栏正下方**（顶部中央黑底菱形充能标 `1`）；
+    - **底栏黄金动线**：左下角常驻极淡双环摇杆指引（`.joystick-base.idle-guide`，触摸即无感跟随）→ 底中左独立蓝色圆形 **回城键 (`#btn-recall`)** → 底正中官方方格 **被动/符文/装备/Buff 图标列** → 底中右 **水平并排召唤师技能 D（惩戒顶标 `1` + 底标真实伤害 `495..1000`）与 F（闪现）** → 右下角大青蓝普攻键 + 紧贴的 **纯图标补兵/推塔键（去汉字）** + 平滑 `Q/W/E/R` 外弧。
+
+### Root-Cause Bug Fixes
+1. **【P0】进入对局后全部 35 位英雄人物静止不动（T-Pose），仅地面阴影正常奔跑放技能**：
+   - **Root Cause**：`src/gameplay/HeroEntity.ts` 的 `attachModel()`（原 L402）对 `LolModelLoader` 创建的英雄材质执行了 `m.clone()`。Three.js `Material.clone()` 不会复制 `onBeforeCompile` 与 `customProgramCacheKey`，导致可见主材质丢失 `aLolSkinIndex/aLolSkinWeight` + `uLolBoneTex` GPU 硬件蒙皮及菲涅尔缘光着色器；而阴影用的 `mesh.customDepthMaterial` 未被克隆，造成“阴影正常动、人物僵直”。
+   - **Fix**：`HeroEntity.attachModel()` 对 `loaded.kind === 'lmesh'` 专属材质直接复用不克隆；其余需克隆材质分支显式拷贝 `cloned.onBeforeCompile = m.onBeforeCompile; cloned.customProgramCacheKey = m.customProgramCacheKey;`。
+2. **启动并发请求下黄色饰品眼 (`#ward-icon-img`) 偶发回退到外部不可达 CDN 导致破图**：
+   - **Root Cause**：`AssetManager.ts` 的 `getWardIconCandidates()` 仍残留外部 `ddragon` 兜底 URL，且 HTML 未预置本地 `src`。
+   - **Fix**：改为 100% 纯自托管 `./assets/ui/skills/ward.png`，并在 `#ward-icon-img` / `#recall-icon-img` 上直接内联本地 `src` 属性。
+3. **手机横屏 `852×393` 与 `667×375` 同时亮起 7 枚状态方标时左端与独立回城键轻微擦边**：
+   - **Root Cause**：初版 7×24px 状态栏居中在 `left: 48%` 触及 `left: 33%` 的回城键右缘。
+   - **Fix**：微调回城键至 `30.5%`（SE `27.5%`）、状态栏至 `49.5%`（`22px` / SE `19px`）并上移锁敌头像，实现双分辨率 7 标满载 `collisions: []` 零碰撞。
+
+### Verification & Test Screenshots (`verify_v240_mapgeo_anim_wrhud.mjs`)
+- **Build & Subpath**：`tsc --noEmit && vite build` 零报错，`dist/` 零 `/assets/` 绝对根路径泄漏（`CLEAN_SUBPATH_URLS`）；
+- **Headless Chrome CDP 全量断言 100% PASS（Desktop `1280×720` + Mobile `852×393` + SE `667×375`，`0` HTTP 404、`0` Console Error）**：
+  - GPU 蒙皮与本体运动验证：`hasSkinCompile: true`（`lol_gpu_skinning_wr_rim_v2` 完整保留）、`hasDepthMat: true`、英雄本体裁剪区 `0.35s` 帧间像素运动差分 **`67.37%`**（本体与阴影 100% 同步动作）；
+  - 真·官方 3D 峡谷验证：`officialMapgeoMounted: true`（`/assets/world/sr_official_mapgeo.glb` + `/assets/ui/buffs/dragon_infernal.png` 均 `HTTP 200`）；
+  - 双移动端 HUD 几何验收：`MOB852` 与 `MOB667` 均通过 `statusTiles: 7`、`dfHorizontal: true`、`wardAboveR: true`、`gearBesideMap: true`、`pingCount: 3`、`minionTextHidden: true`、`turretTextHidden: true`、`wardIconOk: true`、`collisions: []`。
+
+| 手机横屏 `852×393` 1:1 手游极简 HUD + 真·官方 3D 峡谷中路对线（水平惩戒/闪现 + 7 枚官方方格状态标 + 悬停饰品眼 + 去框顶栏 + 常驻摇杆指引） | P0 英雄动画修复实测：亚索全速疾跑（本体、长刀与阴影 100% 同步流畅，帧间本体像素运动差分 `67.37%`）+ 4 座官方雕花石火盆燃焰 |
+| :---: | :---: |
+| ![手机横屏852对齐官方参考图极简HUD](./docs/releases/v2.4.0/01_mobile_852_1to1_reference_match.jpg) | ![修复局内英雄动画本体与阴影同步](./docs/releases/v2.4.0/02_hero_anim_fixed_body_and_shadow.jpg) |
+
+| 真·Riot 官方 3D `Map11 base.mapgeo` 地图外围悬崖实景（立体石垛、苍松与深邃峡谷悬渊，彻底告别平面重复边缘） | 真·Riot 官方 3D 野区与小龙坑实景（官方手绘雕塑苔岩壁、落叶、苍松与透底焦散河道，彻底告别占位假土墙） |
+| :---: | :---: |
+| ![官方3D地图外围悬崖边缘](./docs/releases/v2.4.0/03_official_mapgeo_outer_cliff_edge.jpg) | ![官方3D野区岩壁与小龙坑](./docs/releases/v2.4.0/04_official_mapgeo_jungle_walls_dragon_pit.jpg) |
+
+| 小屏手机 `667×375` 实机验收（7 枚方格状态标、独立回城、水平惩戒/闪现、右缘饰品眼与三键轮盘全屏零重叠） | 桌面端 `1280×720` 全景实测（真·官方 3D 峡谷对决 + 保留经典底栏并升级官方方格被动/符文/装备/Buff 状态栏） |
+| :---: | :---: |
+| ![小屏667手机横屏零重叠HUD](./docs/releases/v2.4.0/05_mobile_667_se_compact_hud_icons.jpg) | ![桌面端1280官方3D峡谷全景](./docs/releases/v2.4.0/06_desktop_1280_official_rift_full_view.jpg) |
+
+---
+
 ## [v2.3.0] - 2026-11-28
 **主题：19 款官方 Riot 3D 换装皮肤（含 4 款 Patch 16.23 真 `.skl+.skn -> .lmesh v2` 全新建模皮肤 + 15 款同 UV 官方炫彩/经典重绘 + 腾讯官版皮肤载入卡片）+ 全 35 英雄 Wild Rift PBR 菲涅尔轮廓缘光 + 全 20 位缺失回城骨骼动画补齐 + 元素峡谷（四系亚龙 / 三龙永久龙魂 / 远古巨龙 15% 血量斩杀）+ 死亡回放（Death Recap）+ 4 向拖拽智能信号轮盘 + 7 级成就亮狗牌 + 技能前摇引导条**
 

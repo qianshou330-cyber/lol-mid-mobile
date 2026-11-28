@@ -306,4 +306,19 @@ export interface HudSnapshot {
     maxHp: number;
     shield: number;
   } | null;
+  keystoneId?: KeystoneId;
+  smiteDamage?: number;
+  statusIcons?: HudStatusIcon[];
+}
+
+export interface HudStatusIcon {
+  id: string;
+  kind: 'passive' | 'keystone' | 'item' | 'buff';
+  iconPath: string;
+  badgeText?: string;
+  /** 0..1 cooldown veil ratio (0 = ready, 1 = just triggered) */
+  cooldownRatio?: number;
+  accent?: 'gold' | 'red' | 'blue' | 'baron' | 'elder' | 'brush' | 'dragon' | 'rune';
+  title: string;
+  desc: string;
 }

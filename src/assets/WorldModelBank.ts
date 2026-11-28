@@ -253,6 +253,7 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/sru_gromp_prop.glb'),
         loadWorldGlb('./assets/world/sru_herald.glb'),
         loadWorldGlb('./assets/world/sightward.glb'),
+        loadWorldGlb('./assets/world/sr_official_mapgeo.glb'),
       );
     }
 
@@ -1051,6 +1052,46 @@ class WorldModelBankImpl {
       root.add(outerRing);
     }
     return root;
+  }
+
+  /**
+   * Instantiates the genuine Riot Patch 16.23 official 3D Summoner's Rift `Map11 base.mapgeo`
+   * (87 official hand-painted chunks packed into 6 RGBA WebP mega-atlases, 8 draw calls total):
+   * all jungle rock walls, Dragon/Baron pit caves, Blue/Red base fortresses, outer cliff precipices,
+   * waterfalls, pines, and distant canyon horizon.
+   */
+  public createOfficialMapgeoVisual(): THREE.Group | null {
+    const tpl = glbTemplateCache.get('./assets/world/sr_official_mapgeo.glb');
+    if (!tpl) return null;
+    const { group } = instantiateTemplate(tpl, {
+      castShadow: true,
+      receiveShadow: true,
+    });
+    group.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.frustumCulled = true;
+      const isHorizon = mesh.name.includes('SR_Horizon') || Boolean(mesh.parent?.name.includes('SR_Horizon'));
+      if (isHorizon) {
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+      }
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (m && (m as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+          const sm = m as THREE.MeshStandardMaterial;
+          sm.alphaTest = 0.44;
+          sm.transparent = false;
+          sm.side = THREE.DoubleSide;
+          sm.roughness = 0.90;
+          sm.metalness = 0.03;
+          if (sm.map) {
+            sm.map.anisotropy = 4;
+          }
+        }
+      }
+    });
+    return group;
   }
 }
 

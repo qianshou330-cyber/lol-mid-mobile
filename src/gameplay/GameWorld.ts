@@ -35,6 +35,8 @@ import {
   xpForNextLevel,
 } from '../config/constants';
 import { getRecommendedNextItems, ITEM_BY_ID } from '../config/items';
+import { KEYSTONE_BY_ID } from '../config/keystones';
+import { getPassiveIconCandidates } from '../assets/AssetManager';
 import {
   LANE_LABELS,
   ROLE_META,
@@ -4807,6 +4809,168 @@ export class GameWorld implements CombatContext {
           }
         : null;
 
+    // Wild Rift 1:1 Official Square Status Icon Tray (Passive + Keystone Rune + Core Items + Active Jungle/Epic/Brush Buffs)
+    const statusIcons: NonNullable<HudSnapshot['statusIcons']> = [];
+    // 1. Champion Passive icon (with live stack counter for stack-based passives)
+    let passiveBadge: string | undefined;
+    if (p.config.id === 'yasuo' && p.yasuoQStacks > 0) passiveBadge = `${p.yasuoQStacks}`;
+    else if (p.config.id === 'annie' && p.anniePassiveStacks > 0) passiveBadge = p.anniePassiveStacks >= 4 ? '晕' : `${p.anniePassiveStacks}`;
+    else if (p.config.id === 'darius' && p.dariusNoxianMightTimer > 0) passiveBadge = `${Math.ceil(p.dariusNoxianMightTimer)}`;
+    statusIcons.push({
+      id: `passive_${p.config.id}`,
+      kind: 'passive',
+      iconPath: getPassiveIconCandidates(p.config, passiveReady)[0] ?? `./assets/ui/passives/${p.config.id}_passive.png`,
+      badgeText: passiveBadge,
+      accent: passiveReady ? 'gold' : undefined,
+      title: `被动 · ${p.config.passive.name}`,
+      desc: p.config.passive.desc,
+    });
+
+    // 2. Keystone Rune square icon (Conqueror / Electrocute / Lethal Tempo / Grasp with live stacks or CD)
+    const ksCfg = KEYSTONE_BY_ID[p.keystoneId];
+    if (ksCfg) {
+      let ksBadge: string | undefined;
+      let ksCdRatio = 0;
+      if (p.keystoneId === 'conqueror' && p.conquerorStacks > 0) {
+        ksBadge = `${p.conquerorStacks}`;
+      } else if (p.keystoneId === 'lethal_tempo' && p.lethalStacks > 0) {
+        ksBadge = `${p.lethalStacks}`;
+      } else if (p.keystoneId === 'electrocute') {
+        if (p.electrocuteCd > 0.1) {
+          ksBadge = `${Math.ceil(p.electrocuteCd)}`;
+          ksCdRatio = Math.min(1, p.electrocuteCd / 16);
+        } else if (p.electrocuteHits > 0) {
+          ksBadge = `${p.electrocuteHits}`;
+        }
+      } else if (p.keystoneId === 'grasp') {
+        if (p.graspCd > 0.1) {
+          ksBadge = `${Math.ceil(p.graspCd)}`;
+          ksCdRatio = Math.min(1, p.graspCd / 4);
+        } else if (p.graspBonusHp > 0) {
+          ksBadge = `${Math.round(p.graspBonusHp)}`;
+        }
+      }
+      statusIcons.push({
+        id: `keystone_${ksCfg.id}`,
+        kind: 'keystone',
+        iconPath: ksCfg.iconPath,
+        badgeText: ksBadge,
+        cooldownRatio: ksCdRatio > 0 ? ksCdRatio : undefined,
+        accent: 'rune',
+        title: `基石符文 · ${ksCfg.name}`,
+        desc: ksCfg.desc,
+      });
+    }
+
+    // 3. Up to 2 highest-tier Owned Core Item / Active Enchantment effect square icons
+    if (p.ownedItemIds.length > 0) {
+      const seenItem = new Set<string>();
+      const rankedItems = p.ownedItemIds
+        .map((id) => ITEM_BY_ID.get(id))
+        .filter((it): it is NonNullable<typeof it> => Boolean(it))
+        .sort((a, b) => (b.enchantId ? 1 : 0) - (a.enchantId ? 1 : 0) || b.tier - a.tier || b.cost - a.cost);
+      let shownItems = 0;
+      for (const it of rankedItems) {
+        if (seenItem.has(it.id)) continue;
+        seenItem.add(it.id);
+        const isEnc = Boolean(it.enchantId);
+        const encCd = isEnc && p.enchantCooldown > 0.1 ? Math.ceil(p.enchantCooldown) : 0;
+        statusIcons.push({
+          id: `item_${it.id}`,
+          kind: 'item',
+          iconPath: it.localIconPath,
+          badgeText: encCd > 0 ? `${encCd}` : undefined,
+          cooldownRatio: isEnc && encCd > 0 ? Math.min(1, p.enchantCooldown / (it.enchantCooldownSec ?? 45)) : undefined,
+          accent: isEnc ? 'gold' : undefined,
+          title: `装备效果 · ${it.name}`,
+          desc: it.shortStats,
+        });
+        shownItems++;
+        if (shownItems >= 2) break;
+      }
+    }
+
+    // 4. Active Jungle / Dragon / Elder / Baron / Brush Buff square icons
+    if (p.elderBuffTimer > 0) {
+      statusIcons.push({
+        id: 'buff_elder',
+        kind: 'buff',
+        iconPath: './assets/ui/buffs/dragon_elder.png',
+        badgeText: `${Math.ceil(p.elderBuffTimer)}`,
+        accent: 'elder',
+        title: '远古龙威',
+        desc: '攻击附带真伤灼烧，敌方生命值低于 15% 时直接处决。',
+      });
+    }
+    const ownSoul = viewerTeam === 'red' ? this.redSoul : this.blueSoul;
+    const ownElems = viewerTeam === 'red' ? this.redDragonElements : this.blueDragonElements;
+    if (ownSoul) {
+      statusIcons.push({
+        id: `buff_soul_${ownSoul}`,
+        kind: 'buff',
+        iconPath: `./assets/ui/buffs/dragon_${ownSoul}.png`,
+        badgeText: '魂',
+        accent: 'dragon',
+        title: ownSoul === 'infernal' ? '炼狱龙魂' : ownSoul === 'mountain' ? '山脉龙魂' : ownSoul === 'ocean' ? '海洋龙魂' : '冰霜龙魂',
+        desc: '全队已获得永久元素龙魂强化效果。',
+      });
+    } else if (ownElems.length > 0) {
+      const latest = ownElems[ownElems.length - 1];
+      statusIcons.push({
+        id: `buff_dragon_${latest}`,
+        kind: 'buff',
+        iconPath: `./assets/ui/buffs/dragon_${latest}.png`,
+        badgeText: `${ownElems.length}`,
+        accent: 'dragon',
+        title: `元素亚龙 ×${ownElems.length}`,
+        desc: '累计击杀 3 条元素亚龙即可觉醒全队永久龙魂！',
+      });
+    }
+    if (p.baronBuffTimer > 0) {
+      statusIcons.push({
+        id: 'buff_baron',
+        kind: 'buff',
+        iconPath: './assets/ui/buffs/baron.png',
+        badgeText: `${Math.ceil(p.baronBuffTimer)}`,
+        accent: 'baron',
+        title: '男爵之手',
+        desc: '大幅提升攻击力、法强、快速回城并强化周围己方小兵。',
+      });
+    }
+    if (p.redBuffTimer > 0) {
+      statusIcons.push({
+        id: 'buff_red',
+        kind: 'buff',
+        iconPath: './assets/ui/buffs/red.png',
+        badgeText: `${Math.ceil(p.redBuffTimer)}`,
+        accent: 'red',
+        title: '绯红印记 (红Buff)',
+        desc: '普攻附带持续真伤灼烧与减速，脱战持续回复生命。',
+      });
+    }
+    if (p.blueBuffTimer > 0) {
+      statusIcons.push({
+        id: 'buff_blue',
+        kind: 'buff',
+        iconPath: './assets/ui/buffs/blue.png',
+        badgeText: `${Math.ceil(p.blueBuffTimer)}`,
+        accent: 'blue',
+        title: '苍蓝雕纹 (蓝Buff)',
+        desc: '大幅加速法力回复并额外提供 20 技能急速。',
+      });
+    }
+    if (p.inBrush) {
+      statusIcons.push({
+        id: 'buff_brush',
+        kind: 'buff',
+        iconPath: './assets/world/map/sr_brush_tuft.webp',
+        badgeText: '隐',
+        accent: 'brush',
+        title: '草丛隐匿',
+        desc: '敌方未插眼或未进入草丛时无法发现你的位置。',
+      });
+    }
+
     return {
       elapsedSec: this.elapsedSec,
       blueKills,
@@ -4893,6 +5057,9 @@ export class GameWorld implements CombatContext {
       surrenderVote: this.surrenderVote ? { ...this.surrenderVote } : null,
       allyMonitors,
       lockedTargetInfo,
+      keystoneId: p.keystoneId,
+      smiteDamage: getSmiteMonsterDamage(p.level),
+      statusIcons,
     };
   }
 
@@ -5536,6 +5703,98 @@ export class GameWorld implements CombatContext {
       sim10sActiveMinions: this.battlefield.minions.length,
       sim10sHeroesMoved,
     };
+  }
+
+  public verifyGetHeroAnimDiagnostics(): Record<string, unknown> {
+    const p = this.playerHero;
+    if (!p) return { ok: false };
+    const meshKeys: string[] = [];
+    let hasSkinCompile = false;
+    let hasDepthMat = false;
+    p.root.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh) return;
+      if (m.customDepthMaterial) hasDepthMat = true;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        const key = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey() : '';
+        meshKeys.push(key);
+        if (key.includes('lol_gpu_skinning')) hasSkinCompile = true;
+      }
+    });
+    const ndc = p.position.clone().add(new THREE.Vector3(0, 1.1, 0)).project(this.renderEngine.camera);
+    const screenX = Math.round(((ndc.x + 1) * 0.5) * window.innerWidth);
+    const screenY = Math.round(((1 - ndc.y) * 0.5) * window.innerHeight);
+    return {
+      ok: true,
+      heroId: p.config.id,
+      meshKeys,
+      hasSkinCompile,
+      hasDepthMat,
+      pos: { x: Number(p.position.x.toFixed(2)), z: Number(p.position.z.toFixed(2)) },
+      screen: { x: screenX, y: screenY },
+      officialMapgeoMounted: Boolean(this.mapRoot?.getObjectByName('SR_Map11_Official_3D')),
+    };
+  }
+
+  public verifyV240Showcase(
+    mode: 'mid_reference' | 'hero_run_pose' | 'outer_edge' | 'jungle_dragon',
+  ): Record<string, unknown> {
+    const p = this.playerHero;
+    if (!p) return { ok: false };
+    if (mode === 'mid_reference') {
+      // Stage a mid-lane clash with Smite, Red Buff, Elemental Dragon, Core Item & Keystone active (matching 下载_(37).jpg!)
+      p.summonerSpells.D = 'smite';
+      p.summonerSpells.F = 'flash';
+      p.summonerCooldowns.D = 0;
+      p.summonerCooldowns.F = 0;
+      p.redBuffTimer = 48;
+      p.blueBuffTimer = 62;
+      if (!this.blueDragonElements.includes('infernal')) this.blueDragonElements.push('infernal');
+      if (p.ownedItemIds.length === 0) p.ownedItemIds.push('amp_tome', 'zhonyas_hourglass');
+      p.recomputeStats(true);
+      p.gold = 506;
+      this.setPlayerMove(0, 0);
+      p.position.set(-2.4, 0, 2.6);
+      p.root.position.copy(p.position);
+      p.root.rotation.y = Math.PI * 0.75;
+      const foe = this.heroes.find((h) => h.team !== p.team && h.alive);
+      if (foe) {
+        foe.position.set(2.4, 0, -2.4);
+        foe.root.position.copy(foe.position);
+        foe.hp = Math.round(foe.maxHp * 0.92);
+        this.lockedTargetUid = foe.uid;
+      }
+      this.laneGuideActive = false;
+      this.disposeLaneGuidanceVisual();
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(p.position, 0.016, true);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+      return { ok: true, mode, statusCount: this.buildHudSnapshot().statusIcons?.length ?? 0 };
+    }
+    if (mode === 'hero_run_pose') {
+      // Position player clearly on sunlit mid stone path and drive continuous running input for unmistakable body+shadow motion!
+      p.position.set(-2.0, 0, 2.0);
+      p.root.position.copy(p.position);
+      p.root.rotation.y = Math.PI * 0.75;
+      this.setPlayerMove(0.85, -0.52);
+      p.animator?.playLoop('run');
+      this.laneGuideActive = false;
+      this.disposeLaneGuidanceVisual();
+      this.renderEngine.clearCameraPeek();
+      this.renderEngine.followTarget(p.position, 0.016, true);
+      this.pushHudSnapshot();
+      this.renderEngine.render();
+      return this.verifyGetHeroAnimDiagnostics();
+    }
+    if (mode === 'outer_edge') {
+      // Peek Top-Left outer canyon precipice & waterfalls edge
+      return { ok: true, mode, ...this.verifyPeekUv(0.08, 0.14) };
+    }
+    // jungle_dragon: Peek Dragon Pit + South Jungle sculpted 3D rock islands
+    return { ok: true, mode, ...this.verifyPeekUv(0.64, 0.67) };
   }
 
   public pushHudSnapshot(): void {

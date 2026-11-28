@@ -239,6 +239,9 @@ async function bootstrap(): Promise<void> {
       v220Showcase: (mode: 'herald_pit' | 'herald_summon' | 'zhonya_crit') => world.verifyV220Showcase(mode),
       v230Showcase: (mode: 'elder_soul' | 'death_recap' | 'cast_windup' | 'recall_anim') =>
         world.verifyV230Showcase(mode),
+      v240Showcase: (mode: 'mid_reference' | 'hero_run_pose' | 'outer_edge' | 'jungle_dragon') =>
+        world.verifyV240Showcase(mode),
+      getHeroAnimDiagnostics: () => world.verifyGetHeroAnimDiagnostics(),
       previewPingWheel: (dir: import('./types/game').PingKind | null, cx?: number, cy?: number) =>
         hudManager.previewPingWheel(dir, cx, cy),
       getRoomClient: () => roomClient,

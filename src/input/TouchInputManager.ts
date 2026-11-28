@@ -91,21 +91,35 @@ export class TouchInputManager {
     window.addEventListener('pointercancel', this.onWindowPointerUp, { passive: false });
   }
 
+  private shouldShowIdleGuide(): boolean {
+    if (!this.enabled) return false;
+    if (this.joystickMode === 'fixed') return true;
+    const hudEl = document.getElementById('hud-layer');
+    return Boolean(hudEl && hudEl.classList.contains('hud-wr-minimal') && !hudEl.classList.contains('hidden'));
+  }
+
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (!enabled) {
       this.resetAll();
-    } else if (this.joystickMode === 'fixed') {
-      this.showFixedJoystickIdle();
+    } else if (this.shouldShowIdleGuide()) {
+      this.showFixedJoystickIdle(this.joystickMode !== 'fixed');
     }
   }
 
   public setJoystickConfig(mode: JoystickMode, sensitivity: number): void {
     this.joystickMode = mode;
     this.sensitivity = Math.max(0.7, Math.min(1.4, sensitivity));
-    if (this.enabled && this.movePointerId === null) {
-      if (mode === 'fixed') this.showFixedJoystickIdle();
-      else this.joystickLayer.classList.add('hidden');
+    this.refreshIdleGuide();
+  }
+
+  public refreshIdleGuide(): void {
+    if (this.movePointerId !== null) return;
+    if (this.shouldShowIdleGuide()) {
+      this.showFixedJoystickIdle(this.joystickMode !== 'fixed');
+    } else {
+      this.joystickLayer.classList.add('hidden');
+      this.joystickBase.classList.remove('idle-guide');
     }
   }
 
@@ -125,16 +139,17 @@ export class TouchInputManager {
     const safeLeftStr = getComputedStyle(hudEl).getPropertyValue('--safe-left');
     const safeLeft = Number.parseFloat(safeLeftStr) || 0;
     return {
-      x: Math.max(82 + safeLeft, Math.min(144 + safeLeft, w * 0.14 + safeLeft)),
-      y: Math.max(h * 0.56, h - 92),
+      x: Math.max(76 + safeLeft, Math.min(138 + safeLeft, w * 0.13 + safeLeft)),
+      y: Math.max(h * 0.56, h - 86),
     };
   }
 
-  private showFixedJoystickIdle(): void {
+  private showFixedJoystickIdle(isSubtleGuide = false): void {
     const { x, y } = this.getFixedAnchor();
     this.moveOriginX = x;
     this.moveOriginY = y;
     this.joystickLayer.classList.remove('hidden');
+    this.joystickBase.classList.toggle('idle-guide', isSubtleGuide);
     this.joystickBase.style.left = `${x}px`;
     this.joystickBase.style.top = `${y}px`;
     this.joystickKnob.style.transform = 'translate(-50%, -50%)';
@@ -305,6 +320,7 @@ export class TouchInputManager {
       }
 
       this.joystickLayer.classList.remove('hidden');
+      this.joystickBase.classList.remove('idle-guide');
       this.joystickBase.style.left = `${this.moveOriginX}px`;
       this.joystickBase.style.top = `${this.moveOriginY}px`;
       this.joystickKnob.style.transform = 'translate(-50%, -50%)';
@@ -402,10 +418,11 @@ export class TouchInputManager {
     // 2. Release movement joystick pointer
     if (e.pointerId === this.movePointerId) {
       this.movePointerId = null;
-      if (this.joystickMode === 'fixed' && this.enabled) {
-        this.showFixedJoystickIdle();
+      if (this.shouldShowIdleGuide()) {
+        this.showFixedJoystickIdle(this.joystickMode !== 'fixed');
       } else {
         this.joystickLayer.classList.add('hidden');
+        this.joystickBase.classList.remove('idle-guide');
       }
       this.callbacks.onMoveVector(0, 0);
     }

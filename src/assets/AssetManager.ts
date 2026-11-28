@@ -154,7 +154,7 @@ export function getAttackIconCandidates(): string[] {
 }
 
 export function getWardIconCandidates(): string[] {
-  return ['./assets/ui/skills/ward.png', 'https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3340.png'];
+  return ['./assets/ui/skills/ward.png'];
 }
 
 export function getSummonerIconCandidates(id: 'flash' | 'ignite' | 'heal' | 'smite'): string[] {
