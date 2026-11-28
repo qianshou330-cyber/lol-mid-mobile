@@ -205,10 +205,27 @@ async function bootstrap(): Promise<void> {
       getAudioDiagnostics: () => audioManager.getDiagnostics(),
       audioOps: {
         unlock: () => audioManager.unlock(),
-        playSfx: (name: import('./assets/AudioManager').SfxName, gainScale?: number) => audioManager.playSfx(name, undefined, gainScale),
+        playSfx: (name: import('./assets/AudioManager').SfxName, gainScale?: number, pan?: number) =>
+          audioManager.playSfx(name, undefined, gainScale, pan),
+        playSfxPanned: (name: import('./assets/AudioManager').SfxName, pan: number, gainScale = 1.0) =>
+          audioManager.playSfx(name, undefined, gainScale, pan),
         playChooseVo: (heroId: import('./types/hero').HeroId) => audioManager.playChampionChooseVo(getHeroConfig(heroId)),
         playBanVo: (heroId: import('./types/hero').HeroId) => audioManager.playChampionBanVo(getHeroConfig(heroId)),
         playHeroSig: (heroId: import('./types/hero').HeroId) => audioManager.playHeroSignatureSfx(heroId),
+        playHeroSkillSfx: (
+          heroId: import('./types/hero').HeroId,
+          slot: 'Q' | 'W' | 'E' | 'R',
+          fallback: import('./assets/AudioManager').SfxName = 'skill_slash',
+          pan = 0,
+        ) => audioManager.playHeroSkillSfx(heroId, slot, fallback, 1.0, pan),
+        playHeroCombatVo: (
+          heroId: import('./types/hero').HeroId,
+          kind: import('./assets/AudioManager').HeroCombatVoKind,
+          bypassCooldown = true,
+        ) => audioManager.playHeroCombatVo(heroId, kind, bypassCooldown),
+        preloadHeroAudio: (heroId: import('./types/hero').HeroId) => audioManager.preloadHeroAudio(heroId),
+        playAnnouncer: (key: import('./assets/AudioManager').AnnouncerKey) => audioManager.playAnnouncer(key),
+        clearAnnouncerQueue: () => audioManager.clearAnnouncerQueue(),
         setMuted: (m: boolean) => audioManager.setMuted(m),
         setBgmVolume: (v: number) => audioManager.setBgmVolume(v),
         setSfxVolume: (v: number) => audioManager.setSfxVolume(v),

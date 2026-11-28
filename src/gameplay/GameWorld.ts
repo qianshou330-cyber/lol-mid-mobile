@@ -65,7 +65,7 @@ import type {
 } from '../net/protocol';
 import { getHeroConfig } from '../heroes/heroRegistry';
 import { executeAutoAttack, executeHeroSkill } from '../heroes/skillExecutors';
-import { audioManager, type SfxName } from '../assets/AudioManager';
+import { audioManager, type AnnouncerKey, type HeroCombatVoKind, type SfxName } from '../assets/AudioManager';
 import type { BuiltBattlefieldMap } from '../assets/BattlefieldMapBuilder';
 import {
   disposeObject3D,
@@ -222,6 +222,8 @@ export class GameWorld implements CombatContext {
   private lockedTargetUid: string | null = null;
   private playerMoveTarget: THREE.Vector3 | null = null;
   private activeAudioOrigin: THREE.Vector3 | null = null;
+  private activeSkillCastAudio: { heroId: string; slot: 'Q' | 'W' | 'E' | 'R'; consumed: boolean } | null = null;
+  private readonly stereoCamRight = new THREE.Vector3();
   private spatialFilteredCount = 0;
 
   private running = false;
@@ -491,6 +493,14 @@ export class GameWorld implements CombatContext {
     this.running = true;
     this.pushHudSnapshot();
 
+    // v2.1.0: Launch official Riot in-game BGM + preload active player's Q/W/E/R SFX & zh_CN combat VO + Welcome Announcer!
+    audioManager.clearAnnouncerQueue();
+    audioManager.preloadHeroAudio(this.playerHero.config.id);
+    audioManager.playBgm(theme === 'aram' ? 'ingame_aram' : 'ingame_sr');
+    if (theme === 'mid') {
+      audioManager.playAnnouncer('welcome_sr');
+    }
+
     if (theme === 'mid') {
       const roleLabel = ROLE_META[this.playerRole]?.label ?? LANE_LABELS[this.playerLane].name;
       const sideLabel = this.localTeam === 'red' ? '红方' : '蓝方';
@@ -656,6 +666,7 @@ export class GameWorld implements CombatContext {
         vfxTextureBank.preloadHero(newHeroId),
       ]);
       this.playerHero.attachModel(loaded);
+      audioManager.preloadHeroAudio(newHeroId);
       this.vfx.spawnRing(this.playerHero.position, 0.4, 3.2, 0x0ac8b9, 0.45);
       this.playSfx('level_up');
       this.callbacks.onHeroSwapped(newHeroId);
@@ -680,8 +691,12 @@ export class GameWorld implements CombatContext {
 
   public setPlayerMove(dx: number, dz: number): void {
     if (!this.playerHero) return;
-    if (Math.hypot(dx, dz) > 0.05) {
+    const mag = Math.hypot(dx, dz);
+    if (mag > 0.05) {
       this.playerMoveTarget = null;
+      if (mag > 0.35 && this.playerHero.alive && !this.winner) {
+        audioManager.playHeroCombatVo(this.playerHero.config.id, 'move');
+      }
     }
     this.playerHero.moveInputX = dx;
     this.playerHero.moveInputZ = dz;
@@ -698,6 +713,7 @@ export class GameWorld implements CombatContext {
     if (showRipple) {
       this.vfx.spawnRing(target, 0.14, 0.9, 0x22d3ee, 0.28, './assets/vfx/common/ring.webp');
     }
+    audioManager.playHeroCombatVo(this.playerHero.config.id, 'move');
     if (this.forwardGuestCmd({ kind: 'move_target', x: Number(target.x.toFixed(2)), z: Number(target.z.toFixed(2)) })) {
       return;
     }
@@ -952,7 +968,8 @@ export class GameWorld implements CombatContext {
         isQuickTap: aim.isQuickTap,
       })
     ) {
-      if (slot === 'R') audioManager.playHeroSignatureSfx(hero.config.id);
+      audioManager.playHeroSkillSfx(hero.config.id, slot, slot === 'R' ? 'skill_ult' : 'skill_slash');
+      if (slot === 'R') audioManager.playHeroCombatVo(hero.config.id, 'ult');
       return;
     }
 
@@ -971,7 +988,6 @@ export class GameWorld implements CombatContext {
       this,
     );
     if (ok) {
-      if (slot === 'R') audioManager.playHeroSignatureSfx(hero.config.id);
       this.pushHudSnapshot();
     }
   }
@@ -1010,7 +1026,8 @@ export class GameWorld implements CombatContext {
         isQuickTap: !worldPoint,
       })
     ) {
-      if (slot === 'R') audioManager.playHeroSignatureSfx(hero.config.id);
+      audioManager.playHeroSkillSfx(hero.config.id, slot, slot === 'R' ? 'skill_ult' : 'skill_slash');
+      if (slot === 'R') audioManager.playHeroCombatVo(hero.config.id, 'ult');
       return;
     }
 
@@ -1029,7 +1046,6 @@ export class GameWorld implements CombatContext {
       this,
     );
     if (ok) {
-      if (slot === 'R') audioManager.playHeroSignatureSfx(hero.config.id);
       this.pushHudSnapshot();
     }
   }
@@ -1521,7 +1537,7 @@ export class GameWorld implements CombatContext {
     const p = this.playerHero;
     if (!p) return;
     if (this.forwardGuestCmd({ kind: 'ping', pingKind: kind, x: worldX, z: worldZ })) {
-      this.playSfx('ping_alert');
+      this.playSfx(this.pingKindToSfx(kind));
       return;
     }
     this.triggerHeroPing(p, kind, worldX, worldZ);
@@ -1580,7 +1596,7 @@ export class GameWorld implements CombatContext {
       this.vfx.spawnRing(pingPos, 0.5, 4.8, colorByKind[kind], 0.85, './assets/vfx/common/ring.webp');
       this.pingRipples.push({ id: this.pingSeq++, kind, x: tx, z: tz, age: 0, duration: 3.2 });
       if (this.pingRipples.length > 8) this.pingRipples.shift();
-      this.playSfx('ping_alert');
+      this.playSfx(this.pingKindToSfx(kind), undefined, pingPos);
       this.callbacks.onAnnounce(`${p.displayName} ${labelByKind[kind]}`, kind === 'attack' ? 'red' : kind === 'retreat' ? 'gold' : 'blue');
       this.pushHudSnapshot();
     }
@@ -2174,6 +2190,7 @@ export class GameWorld implements CombatContext {
     this.castIndicator.hide();
     this.holdingAutoAttack = false;
     this.vfx.setTargetLockRing(null, 0.8);
+    audioManager.stopBgm();
 
     const finalSnap = this.buildHudSnapshot();
     this.pendingWinnerSnap = { winner, snap: finalSnap };
@@ -2189,6 +2206,7 @@ export class GameWorld implements CombatContext {
         }
       },
       onRevealCrest: () => {
+        audioManager.playAnnouncer(winner === this.localTeam ? 'victory' : 'defeat');
         this.callbacks.onNexusRevealCrest?.(winner, this.currentTheme, this.localTeam);
       },
       onShowDashboard: () => {
@@ -2960,10 +2978,16 @@ export class GameWorld implements CombatContext {
       const respawnSec = getRespawnDuration(victim.level, this.elapsedSec);
       victim.triggerDeath(respawnSec);
       this.vfx.spawnBurst(victim.position, 0xef4444, 22, 8);
-      this.playSfx('kill');
-      audioManager.playChampionBanVo(victim.config);
+      this.playSfx('kill', undefined, victim.position);
+      if (
+        victim === this.playerHero ||
+        creditedKiller === this.playerHero ||
+        this.isNearCamera(victim.position, 28)
+      ) {
+        audioManager.playHeroCombatVo(victim.config.id, 'death');
+      }
       if (this.netRole === 'host') {
-        this.pendingNetEvents.push({ kind: 'sfx', sfx: 'kill' });
+        this.pendingNetEvents.push({ kind: 'sfx', sfx: 'kill', x: victim.position.x, z: victim.position.z });
         this.pendingNetEvents.push({ kind: 'vo_ban', heroId: victim.config.id });
       }
 
@@ -2975,9 +2999,11 @@ export class GameWorld implements CombatContext {
 
         let bounty = HERO_KILL_GOLD;
         const tags: string[] = [];
+        let isFirstBlood = false;
 
         if (!this.firstBloodClaimed) {
           this.firstBloodClaimed = true;
+          isFirstBlood = true;
           bounty += FIRST_BLOOD_BONUS;
           tags.push('第一滴血!');
         }
@@ -2998,6 +3024,31 @@ export class GameWorld implements CombatContext {
         } else if (creditedKiller.killStreak >= 3) {
           const streakLabels = ['', '', '', '大杀特杀', '暴走', '无人能挡', '主宰比赛', '接近神了', '超神!'];
           tags.push(streakLabels[Math.min(8, creditedKiller.killStreak)]);
+        }
+
+        // Queue official Mandarin zh_CN Announcer VO in Riot broadcast priority order
+        if (isFirstBlood) {
+          this.playAnnouncer('first_blood');
+        } else if (creditedKiller.multiKillCount >= 5) {
+          this.playAnnouncer('penta_kill');
+        } else if (creditedKiller.multiKillCount === 4) {
+          this.playAnnouncer('quadra_kill');
+        } else if (creditedKiller.multiKillCount === 3) {
+          this.playAnnouncer('triple_kill');
+        } else if (creditedKiller.multiKillCount === 2) {
+          this.playAnnouncer('double_kill');
+        } else if (creditedKiller.killStreak >= 7) {
+          this.playAnnouncer('legendary');
+        } else if (creditedKiller.killStreak === 6) {
+          this.playAnnouncer('godlike');
+        } else if (creditedKiller.killStreak === 5) {
+          this.playAnnouncer('unstoppable');
+        } else if (creditedKiller.killStreak === 4) {
+          this.playAnnouncer('rampage');
+        } else if (creditedKiller.killStreak === 3) {
+          this.playAnnouncer('killing_spree');
+        } else {
+          this.playAnnouncer(creditedKiller.team === this.localTeam ? 'enemy_slain' : 'ally_slain');
         }
 
         creditedKiller.gold += bounty;
@@ -3042,6 +3093,7 @@ export class GameWorld implements CombatContext {
           creditedKiller.config.avatarPath,
         );
       } else {
+        this.playAnnouncer(victim.team === this.localTeam ? 'ally_slain' : 'enemy_slain');
         this.announce(
           killer === victim ? `${victim.name} 被泉水激光秒杀！` : `${victim.name} 被防御塔/小兵击杀！`,
           victim.team === 'blue' ? 'red' : 'blue',
@@ -3097,8 +3149,11 @@ export class GameWorld implements CombatContext {
               if (ally !== killerHero) ally.gold += 100;
             }
           }
-          this.playSfx('kill');
-          if (this.netRole === 'host') this.pendingNetEvents.push({ kind: 'sfx', sfx: 'kill' });
+          this.playSfx('dragon_roar', undefined, victim.position);
+          this.playAnnouncer('dragon_slain');
+          if (this.netRole === 'host') {
+            this.pendingNetEvents.push({ kind: 'sfx', sfx: 'dragon_roar', x: victim.position.x, z: victim.position.z });
+          }
           this.announce(
             `【炼狱亚龙】${sidePrefix} ${killerHero.name} 斩获元素亚龙！全队永久 +8% 双攻与移速`,
             killerHero.team,
@@ -3111,8 +3166,11 @@ export class GameWorld implements CombatContext {
               if (ally !== killerHero) ally.gold += 200;
             }
           }
-          this.playSfx('kill');
-          if (this.netRole === 'host') this.pendingNetEvents.push({ kind: 'sfx', sfx: 'kill' });
+          this.playSfx('baron_roar', undefined, victim.position);
+          this.playAnnouncer('baron_slain');
+          if (this.netRole === 'host') {
+            this.pendingNetEvents.push({ kind: 'sfx', sfx: 'baron_roar', x: victim.position.x, z: victim.position.z });
+          }
           this.announce(
             `【纳什男爵】${sidePrefix} ${killerHero.name} 击杀大龙！全队获得男爵之手与强化兵线`,
             killerHero.team,
@@ -3150,8 +3208,10 @@ export class GameWorld implements CombatContext {
       this.battlefield?.syncAllTurretVisuals(this);
       this.vfx.spawnBurst(victim.position, 0xfbbf24, 30, 10);
       this.vfx.spawnRing(victim.position, 0.8, 6.5, 0xf97316, 0.65);
-      this.playSfx('kill');
-      if (this.netRole === 'host') this.pendingNetEvents.push({ kind: 'sfx', sfx: 'kill' });
+      this.playSfx('turret_destroy', undefined, victim.position);
+      if (this.netRole === 'host') {
+        this.pendingNetEvents.push({ kind: 'sfx', sfx: 'turret_destroy', x: victim.position.x, z: victim.position.z });
+      }
 
       // Reward conquering team heroes with global +150G tower/inhibitor bounty!
       const winnerTeam: Team = victim.team === 'red' ? 'blue' : 'red';
@@ -3169,10 +3229,12 @@ export class GameWorld implements CombatContext {
         }
       }
       if (victim.kind === 'inhibitor') {
+        this.playAnnouncer('inhibitor_destroyed');
         this.announce(`${victim.name} 已被摧毁！进攻方该路将派出超级兵！`, winnerTeam);
       } else if (victim.kind === 'nexus') {
         this.announce(`${victim.name} 已被彻底摧毁！`, winnerTeam);
       } else {
+        this.playAnnouncer('turret_destroyed');
         this.announce(`${victim.name} 已被摧毁！(+150全队金币)`, winnerTeam);
       }
     } else {
@@ -3546,32 +3608,110 @@ export class GameWorld implements CombatContext {
     this.activeAudioOrigin = pos;
   }
 
+  public setActiveSkillCastAudio(
+    info: { heroId: string; slot: 'Q' | 'W' | 'E' | 'R'; consumed: boolean } | null,
+  ): void {
+    this.activeSkillCastAudio = info;
+  }
+
+  private pingKindToSfx(kind: PingKind): SfxName {
+    switch (kind) {
+      case 'attack':
+        return 'ping_attack';
+      case 'retreat':
+        return 'ping_retreat';
+      case 'omw':
+        return 'ping_omw';
+      case 'assist':
+        return 'ping_assist';
+      default:
+        return 'ping_alert';
+    }
+  }
+
+  private computeSpatialAudio(
+    srcPos: THREE.Vector3 | null | undefined,
+    isGlobal: boolean,
+  ): { audible: boolean; gainScale: number; pan: number } {
+    if (!srcPos) return { audible: true, gainScale: 1.0, pan: 0 };
+    const cam = this.renderEngine.getCameraFocus();
+    const dx = srcPos.x - cam.x;
+    const dz = srcPos.z - cam.z;
+    const dist = Math.hypot(dx, dz);
+
+    // Project (srcPos - camFocus) onto the active camera's horizontal right axis (works identically in normal & 180° mirrored Red views!)
+    this.stereoCamRight.set(1, 0, 0).applyQuaternion(this.renderEngine.camera.quaternion);
+    const rightLen = Math.hypot(this.stereoCamRight.x, this.stereoCamRight.z) || 1;
+    const screenHoriz = (dx * this.stereoCamRight.x + dz * this.stereoCamRight.z) / rightLen;
+    const pan = Math.max(-0.85, Math.min(0.85, screenHoriz / 22));
+
+    if (isGlobal) {
+      return { audible: true, gainScale: 1.0, pan: dist <= 40 ? pan * 0.45 : 0 };
+    }
+    if (dist >= 34) {
+      this.spatialFilteredCount++;
+      return { audible: false, gainScale: 0, pan: 0 };
+    }
+    const gainScale = dist > 16 ? Math.max(0.12, 1 - (dist - 16) / 18) : 1.0;
+    return { audible: true, gainScale, pan };
+  }
+
   public playSfx(sfx: SfxName, customKey?: string, worldPos?: THREE.Vector3): void {
+    // Automatically upgrade any champion's primary cast ctx.playSfx('skill_*') to its genuine Riot Wwise Q/W/E/R clip!
+    if (
+      this.activeSkillCastAudio &&
+      !this.activeSkillCastAudio.consumed &&
+      !customKey &&
+      sfx.startsWith('skill_')
+    ) {
+      this.activeSkillCastAudio.consumed = true;
+      this.playHeroSkillSfx(
+        this.activeSkillCastAudio.heroId,
+        this.activeSkillCastAudio.slot,
+        sfx,
+        worldPos ?? this.activeAudioOrigin ?? undefined,
+      );
+      return;
+    }
+
     const isGlobal =
       sfx === 'kill' ||
       sfx === 'level_up' ||
       sfx === 'gold' ||
-      sfx === 'ping_alert' ||
+      sfx === 'turret_destroy' ||
+      sfx === 'dragon_roar' ||
+      sfx === 'baron_roar' ||
+      sfx.startsWith('ping_') ||
       sfx === 'ui_click' ||
       sfx === 'ui_cancel' ||
       sfx.startsWith('eog_') ||
       sfx.startsWith('draft_') ||
       sfx.startsWith('match_');
 
-    let gainScale = 1.0;
     const srcPos = worldPos ?? this.activeAudioOrigin;
-    if (!isGlobal && srcPos) {
-      const cam = this.renderEngine.getCameraFocus();
-      const dist = Math.hypot(srcPos.x - cam.x, srcPos.z - cam.z);
-      if (dist >= 34) {
-        this.spatialFilteredCount++;
-        return;
-      }
-      if (dist > 16) {
-        gainScale = Math.max(0.12, 1 - (dist - 16) / 18);
-      }
-    }
-    audioManager.playSfx(sfx, customKey, gainScale);
+    const sp = this.computeSpatialAudio(srcPos, isGlobal);
+    if (!sp.audible) return;
+    audioManager.playSfx(sfx, customKey, sp.gainScale, sp.pan);
+  }
+
+  public playHeroSkillSfx(
+    heroId: string,
+    slot: 'Q' | 'W' | 'E' | 'R',
+    fallbackSfx: SfxName,
+    worldPos?: THREE.Vector3,
+  ): boolean {
+    const srcPos = worldPos ?? this.activeAudioOrigin;
+    const sp = this.computeSpatialAudio(srcPos, false);
+    if (!sp.audible) return false;
+    return audioManager.playHeroSkillSfx(heroId, slot, fallbackSfx, sp.gainScale, sp.pan);
+  }
+
+  public playHeroCombatVo(heroId: string, kind: HeroCombatVoKind): void {
+    audioManager.playHeroCombatVo(heroId, kind);
+  }
+
+  public playAnnouncer(key: AnnouncerKey): void {
+    audioManager.playAnnouncer(key);
   }
 
   public announce(text: string, tone: 'gold' | 'blue' | 'red' = 'gold', iconPath?: string): void {
@@ -3983,7 +4123,7 @@ export class GameWorld implements CombatContext {
         const pos = typeof ev.x === 'number' && typeof ev.z === 'number' ? new THREE.Vector3(ev.x, 0, ev.z) : undefined;
         this.playSfx(ev.sfx as SfxName, undefined, pos);
       } else if (ev.kind === 'vo_ban') {
-        audioManager.playChampionBanVo(getHeroConfig(ev.heroId));
+        audioManager.playHeroCombatVo(ev.heroId, 'death');
       } else if (ev.kind === 'ring') {
         this.vfx.spawnRing(new THREE.Vector3(ev.x, 0, ev.z), ev.r0, ev.r1, ev.color, ev.dur);
       } else if (ev.kind === 'popup') {
@@ -3992,7 +4132,7 @@ export class GameWorld implements CombatContext {
         const colorByKind: Record<PingKind, number> = { attack: 0xef4444, retreat: 0xfacc15, omw: 0x38bdf8, assist: 0x22c55e };
         this.vfx.spawnRing(new THREE.Vector3(ev.x, 0, ev.z), 0.5, 4.8, colorByKind[ev.pingKind], 0.85, './assets/vfx/common/ring.webp');
         this.pingRipples.push({ id: this.pingSeq++, kind: ev.pingKind, x: ev.x, z: ev.z, age: 0, duration: 3.2 });
-        this.playSfx('ping_alert');
+        this.playSfx(this.pingKindToSfx(ev.pingKind), undefined, new THREE.Vector3(ev.x, 0, ev.z));
       } else if (ev.kind === 'chat') {
         if (!this.quickChats.some((c) => c.id === ev.msg.id)) {
           this.quickChats.push(ev.msg);
@@ -4717,6 +4857,12 @@ export class GameWorld implements CombatContext {
 
   public cleanupMatch(): void {
     this.running = false;
+    this.activeSkillCastAudio = null;
+    audioManager.clearAnnouncerQueue();
+    const activeBgm = audioManager.getDiagnostics().bgmTrack;
+    if (activeBgm === 'ingame_sr' || activeBgm === 'ingame_aram') {
+      audioManager.stopBgm();
+    }
     this.aramRelicCooldowns = [0, 0];
     this.activeAimSlot = null;
     this.activeAimState = null;

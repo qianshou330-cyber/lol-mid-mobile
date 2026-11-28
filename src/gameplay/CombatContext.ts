@@ -186,6 +186,15 @@ export interface CombatContext {
   startChannel(spec: ActiveChannelSpec): void;
   revealVisionArea(team: Team, pos: THREE.Vector3, radius: number, duration: number): void;
   setAudioOrigin(pos: THREE.Vector3 | null): void;
+  setActiveSkillCastAudio(info: { heroId: string; slot: 'Q' | 'W' | 'E' | 'R'; consumed: boolean } | null): void;
   playSfx(sfx: SfxName, customKey?: string, worldPos?: THREE.Vector3): void;
+  playHeroSkillSfx(
+    heroId: string,
+    slot: 'Q' | 'W' | 'E' | 'R',
+    fallbackSfx: SfxName,
+    worldPos?: THREE.Vector3,
+  ): boolean;
+  playHeroCombatVo(heroId: string, kind: import('../assets/AudioManager').HeroCombatVoKind): void;
+  playAnnouncer(key: import('../assets/AudioManager').AnnouncerKey): void;
   announce(text: string, tone?: 'gold' | 'blue' | 'red', iconPath?: string): void;
 }

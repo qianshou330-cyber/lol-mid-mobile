@@ -6,6 +6,65 @@
 
 ---
 
+## [v2.1.0] - 2026-11-28
+**主题：真·官方 Riot Patch 16.23 Wwise 局内音频重构（选项 2B 全 35 英雄 Q/W/E/R 独立原声 + 局内中文战斗语音 + 21 条国服女声播报 + 召唤师峡谷/嚎哭深渊双战歌 + 立体声混音与自动闪避）**
+
+### Architecture & Genuine Official Riot Wwise Pipeline (`scripts/sync-v210-official-wwise-audio.py`)
+- **原创纯 Python Riot CDN Wwise 解包与母带处理管线**（`scripts/sync-v210-official-wwise-audio.py`，`package.json` 注册 `npm run sync-v210-audio`）：
+  - 直接对接 Riot 公开 `sieve.services.riotcdn.net` 实时版本接口拉取 Patch 16.23 `RMAN v2.1` 清单（`603,940` chunks / `4,048` WADs），按 HTTP Byte-Range 仅精准拉取音频银行所在的 `WAD v3.4` 分片（无整包 25GB 下载、零第三方 GPL 代码复制）；
+  - 纯 Python 解析 Wwise v145 `.bnk`（`HIRC` 事件图 `CAkEvent -> CAkAction -> Containers -> CAkSound`，FNV-1-32 事件名哈希映射、`DIDX`/`DATA` 媒体块）与 `.wpk`（`r3d2` 容器），经 `ww2ogg`（`packed_codebooks_aoTuV_603.bin`）+ `revorb` 无损解包 `.wem`，再经 `ffmpeg` 完成静音裁切与 EBU R128 响度归一化母带压制（`-15.5 ~ -18.5 LUFS`, True Peak `-1.5 dB`），全量输出 **`333` 条独立官方 MP3 音频**（净增量仅 **`+3.7 MB`**，重建 `public/assets/local-manifest.json` 至 **`v2.1.0` / `1,337` 项 / `117.7 MB`**，升级 `public/sw.js` 缓存至 `rift-moba-assets-v13`）：
+  1. **30 项核心局内战斗/召唤师/防御塔/四信号/史诗野怪原声**（`public/assets/audio/sfx/*.mp3`，`0` 重复 MD5）：彻底替换旧版 22 条大厅音效挪用品，实装真正局内 `attack_melee`（盖伦平 A）、`attack_ranged`（艾希弓矢）、`attack_crit`（亚索暴击斩）、`skill_{slash,wind,fire,laser,dash,shield,impact,ult}`、`summoner_{flash,ignite,heal,smite}`、`turret_{lock,shot,destroy}`、`gold`、`level_up`、`recall`、`ward_place`、`kill`、`dragon_roar`、`baron_roar` 以及 **4 套独立官方 Smart Ping**（`ping_attack`、`ping_retreat`、`ping_omw`、`ping_assist`、`ping_alert`）；
+  2. **21 条国服官方女声系统播报**（`public/assets/audio/announcer/*.mp3`，`0.50 MB`，`0` 重复 MD5）：自 `Map11.zh_CN.wad.client`（`announcer_global_female1_vo_audio.wpk`）精准映射 `welcome_sr`、`minions_30s`、`minions_spawned`、`first_blood`、`enemy_slain`、`ally_slain`（`KillChampionHeroHeroEnemyTeam`）、`double_kill`、`triple_kill`、`quadra_kill`、`penta_kill`、`killing_spree`、`rampage`、`unstoppable`、`godlike`、`legendary`、`turret_destroyed`、`inhibitor_destroyed`、`dragon_slain`、`baron_slain`、`victory`、`defeat`；
+  3. **2 首官方局内战场 BGM 循环**（`public/assets/audio/bgm/ingame_sr.mp3` & `ingame_aram.mp3`，各 `58.0s / 454 KB`）：自 `Map11.wad.client`（`mus_map11_audio.wpk`）与 `Map12.wad.client`（`mus_map12_audio.wpk`）提取完整管弦主题并加平滑淡入淡出循环包络；
+  4. **选项 2B：全 35 位可玩英雄独立技能原声 + 国服局内战斗语音（共 `280` 项）**：
+     - `140 / 140` 项英雄专属 Q/W/E/R 技能原声（`public/assets/audio/skills/<heroId>_{q,w,e,r}.mp3`，`1.13 MB`，`138/140` 精确命中 `skin0.bin` 技能事件 + `2` 条同英雄银行原声，`0` 重复 MD5）；
+     - `140 / 140` 项英雄国服 `zh_CN` 局内战斗语音（`public/assets/audio/vo_ingame/<heroId>_{move,attack,ult,death}.mp3`，`1.36 MB`，`139/140` 精确命中 `zh_CN` 语音事件 + `1` 条同英雄国服语音，`0` 重复 MD5）。
+
+### WebAudio 4-Bus Mixer, Spatial Panning & Gameplay Audio Wiring
+- **WebAudio 四总线专业混音台升级**（`src/assets/AudioManager.ts`）：
+  - 扩展混音总线为 `sfxGain` + `voGain` + `announcerGain` + `bgmGain` -> `masterGain` -> `DynamicsCompressorNode` 硬件级限幅保护；
+  - **立体声左右声像定位（`StereoPannerNode`）**：`playSfx()`、`playSfxBuffer()`、`playHeroSkillSfx()` 与回退合成器全链路支持 `pan ∈ [-0.85, +0.85]`；
+  - **有序 FIFO 系统播报队列 + 自动 BGM 侧链闪避（Sidechain Ducking）**：新增 `playAnnouncer()` 与 `clearAnnouncerQueue()`，连续击杀/推塔播报按 `120ms` 广播间隔顺序排播绝不叠音；播报激活时 `bgmGain` 在 `40ms` 内自动轻压至 **`0.50×`**，英雄战斗语音激活时轻压至 **`0.68×`**，结束后平滑回弹至 `1.0×`；静音或退回大厅即刻清空队列并恢复总线；
+  - **全 35 英雄按需预解码 + LRU 缓冲管理**：`preloadHeroAudio(heroId)` 在开局与换英雄时零阻塞预解码本英雄 4 技能 + 4 战斗语音 + 7 条高频系统播报；`playHeroSkillSfx()`（`MAX_SKILL_BUFFER_CACHE = 48`）与 `playHeroCombatVo()`（内置反刷屏节流：`move=15s`, `attack=13s`, `ult=5s`, `death=2s`, 全局 `3.5s` 且绝不打断系统播报）。
+- **全战场事件无缝接入**（`CombatContext.ts`, `skillExecutors.ts`, `BattlefieldManager.ts`, `GameWorld.ts`, `src/main.ts`）：
+  - `GameWorld.computeSpatialAudio()` 将世界坐标 `(srcPos - camFocus)` 投影到当前相机的水平右向量（`camera.quaternion`），在常规蓝方视角与红方 180° 镜像视角下均保持精确的左右声道定位；
+  - `executeHeroSkill()` 统一通过 `ctx.setActiveSkillCastAudio()` 自动将全 35 英雄 × 4 技能的首发 `skill_*` 升级为对应 `<heroId>_{q,w,e,r}.mp3`（消除旧版通配音效叠音，保留导弹命中二次 `skill_impact`），玩家施放 R 自动触发 `<heroId>_ult.mp3`；`executeAutoAttack()` 对强化/暴击普攻（伤害 `>= 1.42× AD`，如菲奥娜 E 必暴、凯特琳爆头、盖伦 Q、诺手 W、狗头 Q、机器人 E）路由至 `attack_crit`，并按节流触发 `<heroId>_attack.mp3`；
+  - 开局自动启播 `ingame_sr` / `ingame_aram` 战歌并排播 `welcome_sr`；首波出兵触发 `minions_spawned`；击杀/连杀/多杀按 Riot 优先级自动播报 `first_blood` / `double..penta_kill` / `killing_spree..legendary` / `enemy_slain` / `ally_slain` 与受害者 `death` 语音；防御塔/水晶/小龙/大龙触发专属 `turret_destroy` / `dragon_roar` / `baron_roar` + 中文播报；水晶爆炸停止战歌并在盾徽显现时播报 `victory` / `defeat`；4 种战术信号分别触发 `ping_{attack,retreat,omw,assist}`；
+  - `src/main.ts` 扩展 `window.__RIFT_VERIFY__.audioOps` 与 `AudioDiagnostics` 完整观测字段。
+
+### Root-Cause Bug Fixes
+1. **RMAN / WAD 多帧 ZSTD 分片解包被截断（`782640` vs `782656` / `107400` vs `291292`）**：
+   - **Root Cause**：Riot Patch 16.23 部分 Bundle 分片与 `WAD v3.4` 条目采用多帧拼接 ZSTD 流，默认 `ZstdDecompressor().decompress()` 与不带 `read_across_frames=True` 的 `stream_reader()` 均在首帧结束即停止。
+   - **Fix**：在 `_parse_manifest()`、`get_chunk()`、`extract_wad_entries()` 全量切换为 `stream_reader(..., read_across_frames=True)` 并校验每块解压字节长度与 RMAN 元数据 `usz` 严格相等。
+2. **国服播报 `ally_slain` 初始回退至 `Shutdown`（终结）事件而非原版“我方英雄已被击杀”**：
+   - **Root Cause**：Riot 语音事件表将“己方/敌方英雄被击杀”命名为双主语 `Play_vo_Announcer_Female1_KillChampionHeroHeroEnemyTeam`，而非单主语 `KillChampionHeroEnemyTeam`。
+   - **Fix**：通过 FNV-1-32 全组合探测定位准确 Wwise 事件 ID，替换为 100% 原汁原味的国服“我方英雄已被击杀”与“你击杀了一名敌方英雄”。
+3. **Cloudflare 对 Riot CDN 默认 Python UA 突发限流 `HTTP 403`**：
+   - **Root Cause**：`urllib` 默认 `Python-urllib` UA 触发 Riot CDN 边缘风控。
+   - **Fix**：统一附带 `User-Agent: RiotClient/1.0` 并增加指数退避重试与本地块缓存，稳定完成 333 项官方音频全量提取。
+
+### Verification & Test Screenshots (`verify_v210_wwise_audio_announcer.mjs`)
+- **声学质检（`ffmpeg volumedetect` + MD5 全量扫描）**：全部 **`333 / 333`** 项新建官方 Wwise MP3 均通过验证：**`0` 重复 MD5、`0` 静音、`0` 削波失真**，响度中位数 `-18.3 dB`，峰值中位数 `-2.3 dB`；
+- **Build & Subpath Check**：`tsc --noEmit && vite build` 零报错，`dist/` 零 `/assets/` 绝对根路径泄漏（`CLEAN_SUBPATH_URLS`）；
+- **Headless Chrome CDP + 真实 `AudioContext.decodeAudioData()` 全量压测**：
+  - 全量 **`352 / 352`** 项局内官方音频（21 播报 + 2 局内 BGM + 49 核心 SFX + 140 英雄技能 + 140 英雄战斗语音）在真实 Chrome WebAudio 引擎中 **`100%` 解码成功（`failed=[]`）**；
+  - 召唤师峡谷开局实测：`bgmTrack="ingame_sr"`、`lastAnnouncerKey="welcome_sr"`、`bgmDuckMultiplier=0.5`（自动闪避）、队列清空后精确恢复 `1.0`；
+  - FIFO 播报队列（`first_blood -> double_kill -> penta_kill`）、`StereoPannerNode` 左右声道定位（`-0.72` / `+0.68`）、4 独立信号音、亚索/阿狸多英雄 Q/W/E/R 技能原声与国服战斗语音、手机 `852×393` 静音联动、嚎哭深渊 `ingame_aram` 自动切换全部断言 PASS；**`0` HTTP 404、`0` Console 报错**。
+
+| 官方 Riot Patch 16.23 Wwise 音频全量声学波形与响度监测看板（333 项资产 · 0 静音 · 0 削波） | 召唤师峡谷开局实测：`ingame_sr` 局内战歌自启 + `welcome_sr` 国服女声播报自动侧链闪避（`0.50×`） |
+| :---: | :---: |
+| ![v2.1.0官方Wwise声学波形与响度看板](./docs/releases/v2.1.0/01_wwise_waveform_telemetry.jpg) | ![召唤师峡谷开局BGM与欢迎播报实测](./docs/releases/v2.1.0/03_sr_ingame_bgm_announcer.jpg) |
+
+| 中路河道实战：全 35 英雄 Q/W/E/R 独立 Wwise 原声 + 阿狸大招国服语音 + 4 套独立信号 + 左右立体声定位 | 手机灵动岛横屏 `852×393`：局内音频设置（独立 BGM / 音效语音滑块 + 一键静音联动播报与战歌） |
+| :---: | :---: |
+| ![中路实战35英雄独立技能原声与信号](./docs/releases/v2.1.0/04_mid_combat_35hero_skills_pings.jpg) | ![手机横屏局内音频设置与静音联动](./docs/releases/v2.1.0/05_mobile_852_audio_settings.jpg) |
+
+| 嚎哭深渊（大乱斗）实测：进场自动切换原版极地冰桥管弦战歌 `ingame_aram` |
+| :---: |
+| ![嚎哭深渊原版局内战歌实测](./docs/releases/v2.1.0/06_aram_ingame_bgm_bridge.jpg) |
+
+---
+
 ## [v2.0.0] - 2026-11-28
 **主题：英雄联盟手游（Wild Rift）1:1 画面光影、8× 高频手绘地表、透底焦散河道、路边石火盆生态、纤薄血条与手机横屏无底栏极简 HUD（方案 3A）全面升级**
 

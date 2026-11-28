@@ -5,6 +5,7 @@ import { hasLocalAsset, isLocalManifestLoaded } from './AssetManager';
 export type SfxName =
   | 'attack_melee'
   | 'attack_ranged'
+  | 'attack_crit'
   | 'skill_slash'
   | 'skill_wind'
   | 'skill_fire'
@@ -15,6 +16,7 @@ export type SfxName =
   | 'skill_ult'
   | 'turret_lock'
   | 'turret_shot'
+  | 'turret_destroy'
   | 'gold'
   | 'level_up'
   | 'recall'
@@ -24,6 +26,12 @@ export type SfxName =
   | 'summoner_smite'
   | 'ward_place'
   | 'ping_alert'
+  | 'ping_attack'
+  | 'ping_retreat'
+  | 'ping_omw'
+  | 'ping_assist'
+  | 'dragon_roar'
+  | 'baron_roar'
   | 'kill'
   | 'match_found'
   | 'match_accept'
@@ -50,7 +58,34 @@ export type BgmTrackName =
   | 'role_assign'
   | 'champ_select'
   | 'champ_select_pick'
-  | 'champ_select_final';
+  | 'champ_select_final'
+  | 'ingame_sr'
+  | 'ingame_aram';
+
+export type AnnouncerKey =
+  | 'welcome_sr'
+  | 'minions_30s'
+  | 'minions_spawned'
+  | 'first_blood'
+  | 'ally_slain'
+  | 'enemy_slain'
+  | 'double_kill'
+  | 'triple_kill'
+  | 'quadra_kill'
+  | 'penta_kill'
+  | 'killing_spree'
+  | 'rampage'
+  | 'unstoppable'
+  | 'godlike'
+  | 'legendary'
+  | 'turret_destroyed'
+  | 'inhibitor_destroyed'
+  | 'dragon_slain'
+  | 'baron_slain'
+  | 'victory'
+  | 'defeat';
+
+export type HeroCombatVoKind = 'move' | 'attack' | 'ult' | 'death';
 
 const PRELOAD_SFX_KEYS: SfxName[] = [
   'ui_click',
@@ -73,10 +108,15 @@ const PRELOAD_SFX_KEYS: SfxName[] = [
   'eog_edge_flare',
   'play_again',
   'ping_alert',
+  'ping_attack',
+  'ping_retreat',
+  'ping_omw',
+  'ping_assist',
   'ward_place',
   'summoner_smite',
   'attack_melee',
   'attack_ranged',
+  'attack_crit',
   'skill_slash',
   'skill_wind',
   'skill_fire',
@@ -87,6 +127,9 @@ const PRELOAD_SFX_KEYS: SfxName[] = [
   'skill_ult',
   'turret_lock',
   'turret_shot',
+  'turret_destroy',
+  'dragon_roar',
+  'baron_roar',
   'gold',
   'level_up',
   'recall',
@@ -102,6 +145,7 @@ const SFX_COOLDOWN_MS: Partial<Record<SfxName, number>> = {
   ui_cancel: 50,
   attack_melee: 65,
   attack_ranged: 65,
+  attack_crit: 70,
   gold: 70,
   skill_slash: 80,
   skill_wind: 85,
@@ -113,14 +157,30 @@ const SFX_COOLDOWN_MS: Partial<Record<SfxName, number>> = {
   skill_ult: 120,
   turret_shot: 110,
   turret_lock: 900,
+  turret_destroy: 300,
   ping_alert: 160,
+  ping_attack: 160,
+  ping_retreat: 160,
+  ping_omw: 160,
+  ping_assist: 160,
+  dragon_roar: 400,
+  baron_roar: 400,
   ward_place: 140,
   recall: 220,
   kill: 150,
 };
 
-const MAX_CONCURRENT_SFX_VOICES = 12;
-const MAX_VO_BUFFER_CACHE = 24;
+const COMBAT_VO_COOLDOWN_MS: Record<HeroCombatVoKind, number> = {
+  move: 15000,
+  attack: 13000,
+  ult: 5000,
+  death: 2000,
+};
+
+const MAX_CONCURRENT_SFX_VOICES = 14;
+const MAX_VO_BUFFER_CACHE = 40;
+const MAX_SKILL_BUFFER_CACHE = 48;
+const MAX_ANNOUNCER_QUEUE = 6;
 
 export interface AudioDiagnostics {
   ctxState: string;
@@ -129,14 +189,23 @@ export interface AudioDiagnostics {
   sfxVolume: number;
   bgmTrack: BgmTrackName | null;
   bgmPaused: boolean;
+  bgmDuckMultiplier: number;
   hasLimiterGraph: boolean;
   cachedSfxCount: number;
   cachedVoCount: number;
+  cachedSkillSfxCount: number;
+  cachedAnnouncerCount: number;
   activeSfxVoices: number;
   throttledCount: number;
   voSeq: number;
   lastVoKey: string | null;
   lastSfxKey: string | null;
+  lastStereoPan: number;
+  announcerActive: boolean;
+  announcerQueueLen: number;
+  lastAnnouncerKey: AnnouncerKey | null;
+  lastHeroSkillKey: string | null;
+  lastHeroCombatVoKey: string | null;
 }
 
 class AudioManagerImpl {
@@ -144,6 +213,7 @@ class AudioManagerImpl {
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private voGain: GainNode | null = null;
+  private announcerGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
 
@@ -159,9 +229,27 @@ class AudioManagerImpl {
   private voBufferCache = new Map<string, AudioBuffer | null>();
   private voLoading = new Map<string, Promise<AudioBuffer | null>>();
 
+  // v2.1.0: Per-champion Q/W/E/R skill SFX + Official zh_CN Announcer caches & FIFO queue
+  private skillBufferCache = new Map<string, AudioBuffer | null>();
+  private skillLoading = new Map<string, Promise<AudioBuffer | null>>();
+  private announcerBufferCache = new Map<AnnouncerKey, AudioBuffer | null>();
+  private announcerLoading = new Map<AnnouncerKey, Promise<AudioBuffer | null>>();
+  private announcerQueue: AnnouncerKey[] = [];
+  private announcerActive = false;
+  private announcerSource: AudioBufferSourceNode | null = null;
+  private announcerNextTimer: number | null = null;
+  private announcerSeq = 0;
+
+  // BGM Sidechain Ducking state
+  private announcerDuckActive = false;
+  private combatVoDuckActive = false;
+  private bgmDuckMultiplier = 1.0;
+
   private activeVoSource: AudioBufferSourceNode | null = null;
   private activeVoFallback: HTMLAudioElement | null = null;
   private voSeq = 0;
+  private lastCombatVoGlobalMs = -99999;
+  private lastCombatVoKindMs = new Map<HeroCombatVoKind, number>();
 
   private bgmAudio: HTMLAudioElement | null = null;
   private bgmMediaNode: MediaElementAudioSourceNode | null = null;
@@ -176,6 +264,10 @@ class AudioManagerImpl {
   private throttledCount = 0;
   private lastVoKey: string | null = null;
   private lastSfxKey: string | null = null;
+  private lastStereoPan = 0;
+  private lastAnnouncerKey: AnnouncerKey | null = null;
+  private lastHeroSkillKey: string | null = null;
+  private lastHeroCombatVoKey: string | null = null;
   private muteListeners = new Set<(muted: boolean) => void>();
 
   constructor() {
@@ -228,10 +320,12 @@ class AudioManagerImpl {
       this.masterGain = this.ctx.createGain();
       this.sfxGain = this.ctx.createGain();
       this.voGain = this.ctx.createGain();
+      this.announcerGain = this.ctx.createGain();
       this.bgmGain = this.ctx.createGain();
 
       this.sfxGain.connect(this.masterGain);
       this.voGain.connect(this.masterGain);
+      this.announcerGain.connect(this.masterGain);
       this.bgmGain.connect(this.masterGain);
       this.masterGain.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
@@ -250,16 +344,37 @@ class AudioManagerImpl {
     }
   }
 
+  private updateBgmDucking(immediate = false): void {
+    const mult = this.announcerDuckActive ? 0.5 : this.combatVoDuckActive ? 0.68 : 1.0;
+    this.bgmDuckMultiplier = mult;
+    const effective = this.bgmVolume * mult;
+    if (this.ctx && this.bgmGain) {
+      const now = this.ctx.currentTime;
+      this.bgmGain.gain.cancelScheduledValues(now);
+      if (immediate) {
+        this.bgmGain.gain.setValueAtTime(effective, now);
+      } else {
+        // Fast 40ms duck attack, silky ~350ms release recovery!
+        const tc = mult < 1.0 ? 0.04 : 0.12;
+        this.bgmGain.gain.setTargetAtTime(effective, now, tc);
+      }
+    }
+    if (this.bgmAudio && !this.bgmMediaNode) {
+      this.bgmAudio.volume = this.muted ? 0 : effective;
+    }
+  }
+
   private syncBusGains(): void {
     this.syncMasterBusGain();
-    if (this.ctx && this.sfxGain && this.voGain && this.bgmGain) {
+    if (this.ctx && this.sfxGain && this.voGain && this.announcerGain && this.bgmGain) {
       const now = this.ctx.currentTime;
       this.sfxGain.gain.setTargetAtTime(this.sfxVolume, now, 0.015);
       this.voGain.gain.setTargetAtTime(Math.min(1.0, this.sfxVolume * 1.05), now, 0.015);
-      this.bgmGain.gain.setTargetAtTime(this.bgmVolume, now, 0.02);
+      this.announcerGain.gain.setTargetAtTime(Math.min(1.15, this.sfxVolume * 1.12), now, 0.015);
+      this.bgmGain.gain.setTargetAtTime(this.bgmVolume * this.bgmDuckMultiplier, now, 0.02);
     }
     if (this.bgmAudio && !this.bgmMediaNode) {
-      this.bgmAudio.volume = this.muted ? 0 : this.bgmVolume;
+      this.bgmAudio.volume = this.muted ? 0 : this.bgmVolume * this.bgmDuckMultiplier;
     }
     if (this.activeVoFallback) {
       this.activeVoFallback.volume = this.muted ? 0 : Math.min(1, this.sfxVolume * 1.05);
@@ -335,6 +450,7 @@ class AudioManagerImpl {
     this.syncBusGains();
     if (m) {
       this.stopActiveVo();
+      this.clearAnnouncerQueue();
       if (this.bgmAudio) this.bgmAudio.pause();
     } else if (this.bgmAudio && this.bgmTrack && !this.pageHidden && this.bgmVolume > 0.01) {
       void this.bgmAudio.play().catch(() => {});
@@ -369,9 +485,36 @@ class AudioManagerImpl {
       this.activeVoFallback.currentTime = 0;
       this.activeVoFallback = null;
     }
+    if (this.combatVoDuckActive) {
+      this.combatVoDuckActive = false;
+      this.updateBgmDucking();
+    }
   }
 
-  /** Plays official Riot Lobby, Role Assignment, or Champion Select BGM routed through WebAudio bgmGain (iOS volume-safe) */
+  /** Cancels any active announcer clip, clears the FIFO announcer queue, and restores BGM gain */
+  public clearAnnouncerQueue(): void {
+    this.announcerSeq++;
+    this.announcerQueue.length = 0;
+    if (this.announcerNextTimer !== null) {
+      window.clearTimeout(this.announcerNextTimer);
+      this.announcerNextTimer = null;
+    }
+    if (this.announcerSource) {
+      try {
+        this.announcerSource.onended = null;
+        this.announcerSource.stop();
+        this.announcerSource.disconnect();
+      } catch {}
+      this.announcerSource = null;
+    }
+    this.announcerActive = false;
+    if (this.announcerDuckActive) {
+      this.announcerDuckActive = false;
+      this.updateBgmDucking();
+    }
+  }
+
+  /** Plays official Riot Lobby, Draft, or In-Game BGM routed through WebAudio bgmGain with smooth fade-in */
   public playBgm(track: BgmTrackName | null): void {
     if (track === this.bgmTrack) {
       if (track && this.bgmAudio && !this.muted && !this.pageHidden && this.bgmVolume > 0.01 && this.bgmAudio.paused) {
@@ -409,7 +552,7 @@ class AudioManagerImpl {
     audio.preload = 'auto';
     this.bgmAudio = audio;
 
-    // Route BGM through WebAudio bgmGain so volume slider works on iOS Safari (where audio.volume is read-only!)
+    // Route BGM through WebAudio bgmGain so volume slider & sidechain ducking work on iOS Safari too!
     const ctx = this.ctx;
     if (ctx && this.bgmGain) {
       try {
@@ -417,12 +560,16 @@ class AudioManagerImpl {
         mediaNode.connect(this.bgmGain);
         this.bgmMediaNode = mediaNode;
         audio.volume = 1.0;
+        const now = ctx.currentTime;
+        this.bgmGain.gain.cancelScheduledValues(now);
+        this.bgmGain.gain.setValueAtTime(0.001, now);
+        this.bgmGain.gain.setTargetAtTime(this.bgmVolume * this.bgmDuckMultiplier, now, 0.22);
       } catch {
         this.bgmMediaNode = null;
-        audio.volume = this.muted ? 0 : this.bgmVolume;
+        audio.volume = this.muted ? 0 : this.bgmVolume * this.bgmDuckMultiplier;
       }
     } else {
-      audio.volume = this.muted ? 0 : this.bgmVolume;
+      audio.volume = this.muted ? 0 : this.bgmVolume * this.bgmDuckMultiplier;
     }
 
     if (!this.muted && !this.pageHidden && this.bgmVolume > 0.01) {
@@ -436,9 +583,9 @@ class AudioManagerImpl {
 
   /**
    * Plays an official Riot sound effect from ./assets/audio/sfx/<key>.mp3 (universal iOS/Android/Desktop),
-   * with per-key rate-limiting, polyphony cap, optional spatial attenuation (gainScale), and sfxGain routing.
+   * with per-key rate-limiting, polyphony cap, distance attenuation (gainScale), and StereoPannerNode L/R pan.
    */
-  public playSfx(name: SfxName, customKey?: string, gainScale = 1.0): void {
+  public playSfx(name: SfxName, customKey?: string, gainScale = 1.0, pan = 0): void {
     if (this.muted || this.pageHidden || this.sfxVolume <= 0.01 || gainScale <= 0.02) return;
     const lookupKey = customKey ?? name;
 
@@ -458,8 +605,10 @@ class AudioManagerImpl {
       return;
     }
 
+    const clampedPan = Math.max(-0.85, Math.min(0.85, Number.isFinite(pan) ? pan : 0));
     this.lastPlayedMs.set(lookupKey, nowMs);
     this.lastSfxKey = lookupKey;
+    this.lastStereoPan = Number(clampedPan.toFixed(3));
 
     this.unlock();
     const ctx = this.ctx;
@@ -468,7 +617,7 @@ class AudioManagerImpl {
     const clampedScale = Math.max(0.05, Math.min(1.15, gainScale));
     const cached = this.bufferCache.get(lookupKey);
     if (cached) {
-      this.playSfxBuffer(ctx, cached, 0.78 * clampedScale);
+      this.playSfxBuffer(ctx, cached, 0.78 * clampedScale, clampedPan);
       return;
     }
 
@@ -477,7 +626,300 @@ class AudioManagerImpl {
       void this.tryLoadLocalBuffer(ctx, lookupKey);
     }
 
-    this.synthSfx(ctx, name, clampedScale);
+    this.synthSfx(ctx, name, clampedScale, clampedPan);
+  }
+
+  /**
+   * Preloads the active player's genuine Riot Wwise Q/W/E/R skill SFX + zh_CN combat VO + key announcer lines
+   * at match start so cast #1 has 0ms decode latency!
+   */
+  public preloadHeroAudio(heroId: string): void {
+    const ctx = this.ensureAudioGraph();
+    if (!ctx) return;
+    for (const slot of ['q', 'w', 'e', 'r'] as const) {
+      void this.loadSkillBuffer(ctx, `${heroId}_${slot}`);
+    }
+    for (const kind of ['move', 'attack', 'ult', 'death'] as const) {
+      const url = `./assets/audio/vo_ingame/${heroId}_${kind}.mp3`;
+      if (!isLocalManifestLoaded() || hasLocalAsset(url)) {
+        void this.loadVoBuffer(ctx, `combat_${heroId}_${kind}`, [url]);
+      }
+    }
+    const priorityAnnouncers: AnnouncerKey[] = [
+      'welcome_sr',
+      'minions_spawned',
+      'first_blood',
+      'enemy_slain',
+      'ally_slain',
+      'double_kill',
+      'turret_destroyed',
+    ];
+    for (const ak of priorityAnnouncers) {
+      void this.loadAnnouncerBuffer(ctx, ak);
+    }
+  }
+
+  /**
+   * Plays a genuine per-champion Q/W/E/R Riot Wwise skill SFX (all 35 champions!), with StereoPannerNode L/R pan.
+   * Falls back seamlessly to the generic archetype SFX only while the champion clip is decoding on first cast.
+   */
+  public playHeroSkillSfx(
+    heroId: string,
+    slot: 'Q' | 'W' | 'E' | 'R',
+    fallbackSfx: SfxName,
+    gainScale = 1.0,
+    pan = 0,
+  ): boolean {
+    if (this.muted || this.pageHidden || this.sfxVolume <= 0.01 || gainScale <= 0.02) return false;
+    const key = `${heroId}_${slot.toLowerCase()}`;
+    const throttleKey = `hskill_${key}`;
+    const nowMs = performance.now();
+    const prevMs = this.lastPlayedMs.get(throttleKey) ?? -9999;
+    if (nowMs - prevMs < 90) {
+      this.throttledCount++;
+      return false;
+    }
+
+    const clampedScale = Math.max(0.05, Math.min(1.15, gainScale));
+    const clampedPan = Math.max(-0.85, Math.min(0.85, Number.isFinite(pan) ? pan : 0));
+    this.lastPlayedMs.set(throttleKey, nowMs);
+    this.lastStereoPan = Number(clampedPan.toFixed(3));
+
+    this.unlock();
+    const ctx = this.ctx;
+    if (!ctx || !this.sfxGain) return false;
+
+    const cached = this.skillBufferCache.get(key);
+    if (cached) {
+      this.lastHeroSkillKey = key;
+      this.lastSfxKey = `skill:${key}`;
+      this.playSfxBuffer(ctx, cached, (slot === 'R' ? 0.88 : 0.82) * clampedScale, clampedPan);
+      return true;
+    }
+
+    if (!this.skillBufferCache.has(key)) {
+      void this.loadSkillBuffer(ctx, key);
+    }
+    this.playSfx(fallbackSfx, undefined, clampedScale, clampedPan);
+    return false;
+  }
+
+  /**
+   * Plays an official Mandarin zh_CN in-game combat voice line (move / attack / ult / death) for any of the 35 champions.
+   * Respects tasteful anti-spam cooldowns, never interrupts active Announcer VO, and ducks BGM to 0.68x while speaking.
+   */
+  public playHeroCombatVo(heroId: string, kind: HeroCombatVoKind, bypassCooldown = false): void {
+    if (this.muted || this.pageHidden || this.sfxVolume <= 0.01) return;
+    if (!bypassCooldown && (this.announcerActive || this.announcerQueue.length > 0)) return;
+
+    const nowMs = performance.now();
+    if (!bypassCooldown) {
+      const kindCd = COMBAT_VO_COOLDOWN_MS[kind];
+      const prevKind = this.lastCombatVoKindMs.get(kind) ?? -99999;
+      if (nowMs - prevKind < kindCd) return;
+      const globalCd = kind === 'death' ? 1500 : 3500;
+      if (nowMs - this.lastCombatVoGlobalMs < globalCd) return;
+    }
+
+    const url = `./assets/audio/vo_ingame/${heroId}_${kind}.mp3`;
+    if (isLocalManifestLoaded() && !hasLocalAsset(url)) return;
+
+    this.lastCombatVoGlobalMs = nowMs;
+    this.lastCombatVoKindMs.set(kind, nowMs);
+
+    this.unlock();
+    const seq = ++this.voSeq;
+    this.stopActiveVo();
+
+    const cacheKey = `combat_${heroId}_${kind}`;
+    this.lastHeroCombatVoKey = `${heroId}_${kind}`;
+    this.lastVoKey = this.lastHeroCombatVoKey;
+    const gainVal = kind === 'ult' || kind === 'death' ? 0.94 : 0.82;
+    void this.playVoWithCandidates(cacheKey, [url], seq, gainVal, false, true);
+  }
+
+  /**
+   * Queues an official Riot Mandarin zh_CN system announcer voice line into the ordered FIFO announcerQueue
+   * with automatic BGM Sidechain Ducking (BGM smoothly drops to 0.50x while announcer speaks).
+   */
+  public playAnnouncer(key: AnnouncerKey): void {
+    if (this.muted || this.pageHidden || this.sfxVolume <= 0.01) return;
+    this.unlock();
+
+    // Prevent exact back-to-back duplicate spam in the queue
+    const tail = this.announcerQueue[this.announcerQueue.length - 1];
+    if (tail === key && this.announcerQueue.length > 0) return;
+
+    if (this.announcerQueue.length >= MAX_ANNOUNCER_QUEUE) {
+      // Drop the oldest low-priority kill line to keep milestones (Penta / Baron / Victory) responsive
+      const dropIdx = this.announcerQueue.findIndex((k) => k === 'enemy_slain' || k === 'ally_slain');
+      if (dropIdx >= 0) this.announcerQueue.splice(dropIdx, 1);
+      else this.announcerQueue.shift();
+    }
+    this.announcerQueue.push(key);
+
+    if (!this.announcerActive) {
+      void this.pumpAnnouncerQueue();
+    }
+  }
+
+  private async pumpAnnouncerQueue(): Promise<void> {
+    if (this.announcerActive) return;
+    const nextKey = this.announcerQueue.shift();
+    if (!nextKey) {
+      if (this.announcerDuckActive) {
+        this.announcerDuckActive = false;
+        this.updateBgmDucking();
+      }
+      return;
+    }
+
+    const ctx = this.ensureAudioGraph();
+    if (!ctx || !this.announcerGain || this.muted || this.pageHidden) {
+      this.announcerQueue.length = 0;
+      return;
+    }
+
+    const seq = ++this.announcerSeq;
+    this.announcerActive = true;
+    this.lastAnnouncerKey = nextKey;
+
+    const buf = await this.loadAnnouncerBuffer(ctx, nextKey);
+    if (seq !== this.announcerSeq || this.muted || this.pageHidden) {
+      this.announcerActive = false;
+      if (this.announcerDuckActive) {
+        this.announcerDuckActive = false;
+        this.updateBgmDucking();
+      }
+      return;
+    }
+
+    if (!buf) {
+      this.announcerActive = false;
+      void this.pumpAnnouncerQueue();
+      return;
+    }
+
+    // Duck BGM cleanly while the official announcer speaks!
+    this.announcerDuckActive = true;
+    this.updateBgmDucking();
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = 1.02;
+    src.connect(g);
+    g.connect(this.announcerGain);
+    this.announcerSource = src;
+
+    src.onended = () => {
+      try {
+        src.disconnect();
+        g.disconnect();
+      } catch {}
+      if (this.announcerSource === src) this.announcerSource = null;
+      if (seq !== this.announcerSeq) return;
+      this.announcerActive = false;
+      if (this.announcerQueue.length > 0) {
+        // Crisp 120ms broadcast cadence gap between queued announcements (e.g. First Blood -> Double Kill!)
+        this.announcerNextTimer = window.setTimeout(() => {
+          this.announcerNextTimer = null;
+          if (seq === this.announcerSeq) {
+            void this.pumpAnnouncerQueue();
+          }
+        }, 120);
+      } else {
+        this.announcerDuckActive = false;
+        this.updateBgmDucking();
+      }
+    };
+    src.start();
+  }
+
+  private async loadAnnouncerBuffer(ctx: AudioContext, key: AnnouncerKey): Promise<AudioBuffer | null> {
+    if (this.announcerBufferCache.has(key)) {
+      return this.announcerBufferCache.get(key) ?? null;
+    }
+    const existing = this.announcerLoading.get(key);
+    if (existing) return existing;
+
+    const promise = (async (): Promise<AudioBuffer | null> => {
+      const rel = `./assets/audio/announcer/${key}.mp3`;
+      const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+      if (!isDev && isLocalManifestLoaded() && !hasLocalAsset(rel)) {
+        this.announcerBufferCache.set(key, null);
+        return null;
+      }
+      try {
+        const res = await fetch(rel);
+        if (!res.ok) {
+          this.announcerBufferCache.set(key, null);
+          return null;
+        }
+        const ct = res.headers.get('content-type') ?? '';
+        if (ct.includes('text/html')) {
+          this.announcerBufferCache.set(key, null);
+          return null;
+        }
+        const ab = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(ab);
+        this.announcerBufferCache.set(key, decoded);
+        return decoded;
+      } catch {
+        this.announcerBufferCache.set(key, null);
+        return null;
+      }
+    })().finally(() => {
+      this.announcerLoading.delete(key);
+    });
+
+    this.announcerLoading.set(key, promise);
+    return promise;
+  }
+
+  private async loadSkillBuffer(ctx: AudioContext, key: string): Promise<AudioBuffer | null> {
+    if (this.skillBufferCache.has(key)) {
+      return this.skillBufferCache.get(key) ?? null;
+    }
+    const existing = this.skillLoading.get(key);
+    if (existing) return existing;
+
+    const promise = (async (): Promise<AudioBuffer | null> => {
+      const rel = `./assets/audio/skills/${key}.mp3`;
+      const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+      if (!isDev && isLocalManifestLoaded() && !hasLocalAsset(rel)) {
+        this.skillBufferCache.set(key, null);
+        return null;
+      }
+      try {
+        const res = await fetch(rel);
+        if (!res.ok) {
+          this.skillBufferCache.set(key, null);
+          return null;
+        }
+        const ct = res.headers.get('content-type') ?? '';
+        if (ct.includes('text/html')) {
+          this.skillBufferCache.set(key, null);
+          return null;
+        }
+        const ab = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(ab);
+        if (this.skillBufferCache.size >= MAX_SKILL_BUFFER_CACHE) {
+          const oldest = this.skillBufferCache.keys().next().value;
+          if (oldest !== undefined) this.skillBufferCache.delete(oldest);
+        }
+        this.skillBufferCache.set(key, decoded);
+        return decoded;
+      } catch {
+        this.skillBufferCache.set(key, null);
+        return null;
+      }
+    })().finally(() => {
+      this.skillLoading.delete(key);
+    });
+
+    this.skillLoading.set(key, promise);
+    return promise;
   }
 
   /**
@@ -507,11 +949,11 @@ class AudioManagerImpl {
 
     const voKey = `${hero.id}_choose`;
     this.lastVoKey = voKey;
-    void this.playVoWithCandidates(voKey, candidates, seq, 0.96, true);
+    void this.playVoWithCandidates(voKey, candidates, seq, 0.96, true, false);
   }
 
-  /** Plays the champion's official Riot signature audio cue (e.g. on Ultimate cast) with optional spatial gain */
-  public playHeroSignatureSfx(heroId: string, gainScale = 1.0): void {
+  /** Plays the champion's official Riot signature audio cue (e.g. on Ultimate cast) with optional spatial gain & pan */
+  public playHeroSignatureSfx(heroId: string, gainScale = 1.0, pan = 0): void {
     if (this.muted || this.pageHidden || this.sfxVolume <= 0.01 || gainScale <= 0.05) return;
     this.unlock();
     const ctx = this.ctx;
@@ -523,9 +965,10 @@ class AudioManagerImpl {
     this.lastPlayedMs.set(key, nowMs);
 
     const clamped = Math.max(0.1, Math.min(1.0, gainScale));
+    const clampedPan = Math.max(-0.85, Math.min(0.85, Number.isFinite(pan) ? pan : 0));
     const cached = this.bufferCache.get(key);
     if (cached) {
-      this.playSfxBuffer(ctx, cached, 0.72 * clamped);
+      this.playSfxBuffer(ctx, cached, 0.72 * clamped, clampedPan);
       return;
     }
     if (!this.bufferCache.has(key) && !this.loadingKeys.has(key)) {
@@ -533,7 +976,7 @@ class AudioManagerImpl {
       void this.tryLoadLocalBuffer(ctx, key).then(() => {
         const loaded = this.bufferCache.get(key);
         if (loaded && !this.muted && !this.pageHidden && this.ctx) {
-          this.playSfxBuffer(this.ctx, loaded, 0.72 * clamped);
+          this.playSfxBuffer(this.ctx, loaded, 0.72 * clamped, clampedPan);
         }
       });
     }
@@ -555,7 +998,7 @@ class AudioManagerImpl {
 
     const voKey = `${hero.id}_ban`;
     this.lastVoKey = voKey;
-    void this.playVoWithCandidates(voKey, candidates, seq, 0.9, false);
+    void this.playVoWithCandidates(voKey, candidates, seq, 0.9, false, false);
   }
 
   private async playVoWithCandidates(
@@ -564,12 +1007,17 @@ class AudioManagerImpl {
     seq: number,
     gainVal: number,
     fallbackClick: boolean,
+    duckBgm = false,
   ): Promise<void> {
     const ctx = this.ctx;
     if (ctx && this.voGain) {
       const buf = await this.loadVoBuffer(ctx, cacheKey, candidates);
       if (seq !== this.voSeq || this.muted || this.pageHidden) return;
       if (buf) {
+        if (duckBgm) {
+          this.combatVoDuckActive = true;
+          this.updateBgmDucking();
+        }
         const src = ctx.createBufferSource();
         src.buffer = buf;
         const g = ctx.createGain();
@@ -582,7 +1030,13 @@ class AudioManagerImpl {
             src.disconnect();
             g.disconnect();
           } catch {}
-          if (this.activeVoSource === src) this.activeVoSource = null;
+          if (this.activeVoSource === src) {
+            this.activeVoSource = null;
+            if (this.combatVoDuckActive) {
+              this.combatVoDuckActive = false;
+              this.updateBgmDucking();
+            }
+          }
         };
         src.start();
         return;
@@ -678,40 +1132,59 @@ class AudioManagerImpl {
     this.loadingKeys.delete(key);
   }
 
-  private playSfxBuffer(ctx: AudioContext, buf: AudioBuffer, gainVal: number): void {
+  private playSfxBuffer(ctx: AudioContext, buf: AudioBuffer, gainVal: number, pan = 0): void {
     if (!this.sfxGain) return;
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const gain = ctx.createGain();
     gain.gain.value = gainVal;
     src.connect(gain);
-    gain.connect(this.sfxGain);
+
+    let panner: StereoPannerNode | null = null;
+    if (Math.abs(pan) > 0.01 && typeof ctx.createStereoPanner === 'function') {
+      panner = ctx.createStereoPanner();
+      panner.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+      gain.connect(panner);
+      panner.connect(this.sfxGain);
+    } else {
+      gain.connect(this.sfxGain);
+    }
+
     this.activeSfxVoices++;
     src.onended = () => {
       this.activeSfxVoices = Math.max(0, this.activeSfxVoices - 1);
       try {
         src.disconnect();
         gain.disconnect();
+        panner?.disconnect();
       } catch {}
     };
     src.start();
   }
 
-  /** Lightweight fallback synthesizer routed strictly through sfxGain (respects sfxVolume, mute & compressor!) */
-  private synthSfx(ctx: AudioContext, name: SfxName, gainScale: number): void {
+  /** Lightweight fallback synthesizer routed strictly through sfxGain (respects sfxVolume, mute, pan & compressor!) */
+  private synthSfx(ctx: AudioContext, name: SfxName, gainScale: number, pan = 0): void {
     if (!this.sfxGain) return;
     const now = ctx.currentTime;
     const localGain = ctx.createGain();
     localGain.gain.value = gainScale;
-    localGain.connect(this.sfxGain);
+    if (Math.abs(pan) > 0.01 && typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+      localGain.connect(panner);
+      panner.connect(this.sfxGain);
+    } else {
+      localGain.connect(this.sfxGain);
+    }
 
     switch (name) {
       case 'attack_melee':
+      case 'attack_crit':
       case 'skill_slash': {
-        this.noiseBurst(ctx, localGain, now, 0.16, 1100, 3400, name === 'skill_slash' ? 0.24 : 0.15);
-        this.tone(ctx, localGain, 'sawtooth', now, 0.13, 420, 140, 0.13);
-        if (name === 'skill_slash') {
-          this.tone(ctx, localGain, 'triangle', now + 0.01, 0.18, 1680, 1120, 0.09);
+        this.noiseBurst(ctx, localGain, now, 0.16, 1100, 3400, name === 'attack_melee' ? 0.15 : 0.24);
+        this.tone(ctx, localGain, 'sawtooth', now, 0.13, name === 'attack_crit' ? 640 : 420, 140, 0.14);
+        if (name === 'skill_slash' || name === 'attack_crit') {
+          this.tone(ctx, localGain, 'triangle', now + 0.01, 0.18, 1680, 1120, 0.1);
         }
         break;
       }
@@ -771,6 +1244,13 @@ class AudioManagerImpl {
         this.noiseBurst(ctx, localGain, now, 0.12, 300, 1400, 0.12);
         break;
       }
+      case 'turret_destroy':
+      case 'dragon_roar':
+      case 'baron_roar': {
+        this.noiseBurst(ctx, localGain, now, 0.48, 90, 950, 0.28);
+        this.tone(ctx, localGain, 'sawtooth', now, 0.42, 140, 44, 0.22);
+        break;
+      }
       case 'gold': {
         this.tone(ctx, localGain, 'sine', now, 0.08, 1320, 1320, 0.12);
         this.tone(ctx, localGain, 'sine', now + 0.06, 0.13, 1760, 1760, 0.12);
@@ -816,9 +1296,15 @@ class AudioManagerImpl {
         this.tone(ctx, localGain, 'triangle', now + 0.06, 0.15, 1180, 1480, 0.1);
         break;
       }
-      case 'ping_alert': {
-        this.tone(ctx, localGain, 'sine', now, 0.1, 1046, 1318, 0.15);
-        this.tone(ctx, localGain, 'triangle', now + 0.08, 0.17, 1318, 1568, 0.13);
+      case 'ping_alert':
+      case 'ping_attack':
+      case 'ping_retreat':
+      case 'ping_omw':
+      case 'ping_assist': {
+        const f0 = name === 'ping_retreat' ? 780 : name === 'ping_attack' ? 1180 : name === 'ping_omw' ? 920 : 1046;
+        const f1 = name === 'ping_retreat' ? 520 : f0 * 1.25;
+        this.tone(ctx, localGain, 'sine', now, 0.1, f0, f1, 0.15);
+        this.tone(ctx, localGain, 'triangle', now + 0.08, 0.17, f1, f1 * 1.15, 0.13);
         break;
       }
       case 'kill': {
@@ -963,6 +1449,14 @@ class AudioManagerImpl {
     for (const v of this.voBufferCache.values()) {
       if (v) cachedVoCount++;
     }
+    let cachedSkillSfxCount = 0;
+    for (const v of this.skillBufferCache.values()) {
+      if (v) cachedSkillSfxCount++;
+    }
+    let cachedAnnouncerCount = 0;
+    for (const v of this.announcerBufferCache.values()) {
+      if (v) cachedAnnouncerCount++;
+    }
     return {
       ctxState: this.ctx?.state ?? 'none',
       muted: this.muted,
@@ -970,14 +1464,25 @@ class AudioManagerImpl {
       sfxVolume: this.sfxVolume,
       bgmTrack: this.bgmTrack,
       bgmPaused: this.bgmAudio ? this.bgmAudio.paused : true,
-      hasLimiterGraph: Boolean(this.compressor && this.masterGain && this.sfxGain && this.voGain && this.bgmGain),
+      bgmDuckMultiplier: this.bgmDuckMultiplier,
+      hasLimiterGraph: Boolean(
+        this.compressor && this.masterGain && this.sfxGain && this.voGain && this.announcerGain && this.bgmGain,
+      ),
       cachedSfxCount,
       cachedVoCount,
+      cachedSkillSfxCount,
+      cachedAnnouncerCount,
       activeSfxVoices: this.activeSfxVoices,
       throttledCount: this.throttledCount,
       voSeq: this.voSeq,
       lastVoKey: this.lastVoKey,
       lastSfxKey: this.lastSfxKey,
+      lastStereoPan: this.lastStereoPan,
+      announcerActive: this.announcerActive,
+      announcerQueueLen: this.announcerQueue.length,
+      lastAnnouncerKey: this.lastAnnouncerKey,
+      lastHeroSkillKey: this.lastHeroSkillKey,
+      lastHeroCombatVoKey: this.lastHeroCombatVoKey,
     };
   }
 }

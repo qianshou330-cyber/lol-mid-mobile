@@ -112,10 +112,10 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
 
   const applyOnHitEffects = (victim: CombatUnit) => {
     if (!victim.alive) return;
-    let dmg = hero.getAttackDamage();
+    const baseAd = hero.getAttackDamage();
+    let dmg = baseAd;
     const hid = hero.config.id;
-    const sfxKey = hero.config.stats.isRanged ? 'attack_ranged' : 'attack_melee';
-    ctx.playSfx(sfxKey, undefined, hero.position);
+    let isCritStrike = false;
 
     // Garen Q empowered silence strike
     if (hid === 'garen' && hero.garenQBuffTimer > 0) {
@@ -216,6 +216,15 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       victim.marks.j4_passive_cd = { remaining: 6.0, sourceId: hero.uid };
       dmg += Math.max(25, Math.round(victim.hp * 0.08));
       ctx.vfx.spawnBurst(victim.position, 0xfacc15, 10, 5);
+    }
+
+    if (dmg >= baseAd * 1.42) {
+      isCritStrike = true;
+    }
+    const sfxKey = isCritStrike ? 'attack_crit' : hero.config.stats.isRanged ? 'attack_ranged' : 'attack_melee';
+    ctx.playSfx(sfxKey, undefined, hero.position);
+    if (hero === ctx.getLocalPlayerHero()) {
+      ctx.playHeroCombatVo(hero.config.id, 'attack');
     }
 
     const res = ctx.dealDamage(hero, victim, dmg, 'physical', { isAutoAttack: true });
@@ -570,7 +579,9 @@ export function executeHeroSkill(hero: HeroEntity, payload: CastPayload, ctx: Co
   }
 
   let ok = false;
+  const castAudio = { heroId: hero.config.id, slot, consumed: false };
   ctx.setAudioOrigin(hero.position);
+  ctx.setActiveSkillCastAudio(castAudio);
   try {
     switch (hero.config.id) {
       // Original 10
@@ -686,6 +697,7 @@ export function executeHeroSkill(hero: HeroEntity, payload: CastPayload, ctx: Co
         break;
     }
   } finally {
+    ctx.setActiveSkillCastAudio(null);
     ctx.setAudioOrigin(null);
   }
 
@@ -694,6 +706,14 @@ export function executeHeroSkill(hero: HeroEntity, payload: CastPayload, ctx: Co
     hero.resource = prevResource;
     hero.facingYaw = prevYaw;
     return false;
+  }
+
+  // Ensure every successful Q/W/E/R cast plays its genuine champion Wwise SFX even if the executor didn't call ctx.playSfx
+  if (!castAudio.consumed) {
+    ctx.playHeroSkillSfx(hero.config.id, slot, slot === 'R' ? 'skill_ult' : 'skill_slash', hero.position);
+  }
+  if (slot === 'R' && hero === ctx.getLocalPlayerHero()) {
+    ctx.playHeroCombatVo(hero.config.id, 'ult');
   }
 
   hero.cancelRecall();

@@ -1331,6 +1331,9 @@ export class BattlefieldManager {
     if (this.nextWaveTimer <= 0) {
       this.nextWaveTimer = WAVE_INTERVAL;
       this.enqueueWave();
+      if (this.waveNumber === 1) {
+        ctx.playAnnouncer('minions_spawned');
+      }
     }
 
     // Drain staggered minion spawns
