@@ -71,6 +71,10 @@ import {
   buildWelcomeGiftBannerHtml,
 } from './WildRiftClientModals';
 
+function escapeHtmlAttr(raw: string): string {
+  return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 export interface HeroSelectStartPayload {
   playerHeroId: HeroId;
   enemyHeroId: HeroId;
@@ -240,23 +244,79 @@ function getLobbyBgThemeMeta(id: LobbyBgThemeId): LobbyBgThemeMeta {
   return LOBBY_BG_THEMES.find((t) => t.id === id) ?? LOBBY_BG_THEMES[0];
 }
 
-/** SVG polyline tactical paths in 0..100 normalized Rift minimap coordinates */
-/** Calibrated to official pos_map_south.png (512x288) isometric Summoner's Rift island */
-const ROLE_ISO_ANCHORS: Record<RoleSlotId, [number, number]> = {
-  top: [0.33, 0.27],
-  roam: [0.39, 0.46],
-  mid: [0.50, 0.44],
-  bot_adc: [0.66, 0.58],
-  bot_sup: [0.55, 0.64],
+/** Calibrated v2.7.1 pixel-true landmarks in 0..100% space on pos_map_south_clean.webp (1024x576 exact 16:9) */
+const ROLE_REVEAL_LANDMARKS = {
+  blueNexus: [29.1, 63.0] as const,
+  baronPit: [43.2, 34.5] as const,
+  dragonPit: [54.6, 51.8] as const,
+  roles: {
+    top: [33.5, 30.0] as const,
+    roam: [39.0, 42.0] as const,
+    mid: [48.2, 46.5] as const,
+    bot_sup: [58.5, 62.6] as const,
+    bot_adc: [64.2, 62.6] as const,
+  } satisfies Record<RoleSlotId, readonly [number, number]>,
 };
 
-const ROLE_MAP_PATHS: Record<RoleSlotId, string> = {
-  top: '30,62 31,44 33,27 46,28 56,28',
-  roam: '30,62 36,54 39,46 47,37 54,52',
-  mid: '30,62 40,53 50,44 58,36 62,30',
-  bot_adc: '30,62 45,64 63,62 67,54 66,40',
-  bot_sup: '30,62 44,64 55,64 64,60',
+/** 1:1 Wild Rift pure-white high-contrast vector crests matching IMG_9451.PNG shield medallions */
+const ROLE_CREST_WHITE_SVG: Record<RoleSlotId, string> = {
+  // Baron Nashor horned helm crest (sweeping upper horns, cheek barbs, central ridge & pointed fang)
+  top: `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path fill="#ffffff" fill-rule="evenodd" clip-rule="evenodd" d="M20 7.2L23.2 13.8L29.6 6.8C32.4 10.6 34.2 15.2 33.4 20.4C32.8 23.6 31.1 26.2 28.4 28.0L29.8 21.8L25.5 23.8L23.8 27.6L20 34.6L16.2 27.6L14.5 23.8L10.2 21.8L11.6 28.0C8.9 26.2 7.2 23.6 6.6 20.4C5.8 15.2 7.6 10.6 10.4 6.8L16.8 13.8L20 7.2ZM13.6 17.8L17.4 19.6L15.4 22.0L12.6 20.4L13.6 17.8ZM26.4 17.8L27.4 20.4L24.6 22.0L22.6 19.6L26.4 17.8Z"/>
+  </svg>`,
+  // Wild Rift Jungle 3-blade curved wild-grass / claw tuft
+  roam: `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path fill="#ffffff" d="M18.6 32.8C15.6 24.4 17.0 13.8 21.8 6.4C22.3 13.2 22.8 22.4 21.8 32.8H18.6Z"/>
+    <path fill="#ffffff" d="M15.8 32.2C11.4 26.2 8.2 19.8 8.8 12.6C12.8 16.6 15.4 23.4 17.8 32.2H15.8Z"/>
+    <path fill="#ffffff" d="M24.2 32.2C26.4 23.4 28.4 16.8 32.0 12.2C32.4 19.4 29.2 26.2 25.4 32.2H24.2Z"/>
+  </svg>`,
+  // Wild Rift Mid Lane central diamond spear + twin side chevron shards
+  mid: `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path fill="#ffffff" d="M20 5.5L25.4 20.0L20 34.5L14.6 20.0L20 5.5Z"/>
+    <path fill="#ffffff" d="M7.6 14.4L13.2 18.6L12.8 25.8L8.4 21.6L7.6 14.4Z"/>
+    <path fill="#ffffff" d="M32.4 14.4L31.6 21.6L27.2 25.8L26.8 18.6L32.4 14.4Z"/>
+  </svg>`,
+  // Wild Rift Support holy outstretched twin wings + crown core + goblet pillar
+  bot_sup: `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path fill="#ffffff" d="M20 7.2L23.2 11.4L20 14.8L16.8 11.4L20 7.2Z"/>
+    <path fill="#ffffff" d="M6.4 13.8L16.8 16.8L15.6 20.2L8.8 18.4L6.4 13.8Z"/>
+    <path fill="#ffffff" d="M9.6 19.8L16.4 21.6L15.6 24.4L11.6 23.4L9.6 19.8Z"/>
+    <path fill="#ffffff" d="M33.6 13.8L31.2 18.4L24.4 20.2L23.2 16.8L33.6 13.8Z"/>
+    <path fill="#ffffff" d="M30.4 19.8L28.4 23.4L24.4 24.4L23.6 21.6L30.4 19.8Z"/>
+    <path fill="#ffffff" d="M17.2 16.8H22.8L22.2 27.6L20 33.8L17.8 27.6L17.2 16.8Z"/>
+  </svg>`,
+  // Wild Rift Dragon / Duo Lane twin jagged upright dragon wings + central pointed spire
+  bot_adc: `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path fill="#ffffff" d="M9.4 9.2L16.2 14.8L14.4 18.4L10.4 15.8L12.6 20.2L16.6 21.8L16.4 28.4L11.0 24.4L8.4 16.4L9.4 9.2Z"/>
+    <path fill="#ffffff" d="M30.6 9.2L31.6 16.4L29.0 24.4L23.6 28.4L23.4 21.8L27.4 20.2L29.6 15.8L25.6 18.4L23.8 14.8L30.6 9.2Z"/>
+    <path fill="#ffffff" d="M20 11.4L22.6 19.4L20 34.4L17.4 19.4L20 11.4Z"/>
+  </svg>`,
 };
+
+/** Glowing neon purple Baron Nashor pit holographic crest (IMG_9451.PNG) */
+const HOLO_BARON_CREST_SVG = `<svg class="wr27-pit-svg" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="wr27BaronHoloG" x1="24" y1="6" x2="24" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fdf4ff"/>
+      <stop offset="45%" stop-color="#f0abfc"/>
+      <stop offset="100%" stop-color="#c026d3"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#wr27BaronHoloG)" fill-rule="evenodd" clip-rule="evenodd" d="M24 9L28 16.5L35.5 8.5C38.8 13.2 40.6 18.6 39.4 24.6C38.5 28.6 36.2 31.8 32.8 34.0L34.4 26.8L29.6 29.2L27.6 33.4L24 41.2L20.4 33.4L18.4 29.2L13.6 26.8L15.2 34.0C11.8 31.8 9.5 28.6 8.6 24.6C7.4 18.6 9.2 13.2 12.5 8.5L20 16.5L24 9ZM16.8 21.2L21.4 23.2L19.0 26.0L15.6 24.0L16.8 21.2ZM31.2 21.2L32.4 24.0L29.0 26.0L26.6 23.2L31.2 21.2Z"/>
+</svg>`;
+
+/** Glowing electric-cyan Elemental Dragon pit holographic crest (IMG_9451.PNG) */
+const HOLO_DRAGON_CREST_SVG = `<svg class="wr27-pit-svg" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="wr27DragonHoloG" x1="24" y1="6" x2="24" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e0f9ff"/>
+      <stop offset="48%" stop-color="#38d9ff"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#wr27DragonHoloG)" d="M24 9.5L26.6 17.0L31.4 12.2L39.6 11.4L34.4 18.8L41.8 19.6L34.6 25.4L36.8 31.0L29.0 29.2L24 41.2L19.0 29.2L11.2 31.0L13.4 25.4L6.2 19.6L13.6 18.8L8.4 11.4L16.6 12.2L21.4 17.0L24 9.5Z"/>
+  <path fill="#f0f9ff" opacity="0.82" d="M24 14.5L26.0 22.0L24 33.4L22.0 22.0L24 14.5Z"/>
+</svg>`;
 
 export class HeroSelectUI {
   private readonly container: HTMLElement;
@@ -311,10 +371,13 @@ export class HeroSelectUI {
   private matchFoundReadyCount = 9;
   private matchFoundCountdown = 12;
   private matchAcceptedFlash = false;
-  private roleCountdownSec = 15;
+  private roleCountdownSec = 4;
+  private roleRevealLive = false;
+  private matchFoundStartMs = 0;
 
   private queueInterval: number | null = null;
   private readyCheckInterval: number | null = null;
+  private matchFoundRafId: number | null = null;
   private roleInterval: number | null = null;
   private draftPickInterval: number | null = null;
   private draftClockInterval: number | null = null;
@@ -600,6 +663,10 @@ export class HeroSelectUI {
       window.clearInterval(this.readyCheckInterval);
       this.readyCheckInterval = null;
     }
+    if (this.matchFoundRafId !== null) {
+      window.cancelAnimationFrame(this.matchFoundRafId);
+      this.matchFoundRafId = null;
+    }
     if (this.roleInterval !== null) {
       window.clearInterval(this.roleInterval);
       this.roleInterval = null;
@@ -758,6 +825,7 @@ export class HeroSelectUI {
       if (rec) {
         this.playerHeroId = rec;
         this.playerSkinId = getHeroConfig(rec).skins?.[0]?.id ?? 'classic';
+        this.playerKeystone = getRecommendedKeystone(rec);
       }
     }
     this.rebuildRoster();
@@ -808,6 +876,7 @@ export class HeroSelectUI {
   }
 
   private triggerMatchFound(): void {
+    this.clearTimers();
     this.phase = 'match_found';
     this.matchAcceptedFlash = false;
     this.matchFoundCountdown = 12;
@@ -816,24 +885,44 @@ export class HeroSelectUI {
     this.rebuildRoster();
     this.render();
 
-    const targetBeforePlayer = this.mapTheme === 'aram' ? 1 : 9;
-    let subTick = 0;
-    this.readyCheckInterval = window.setInterval(() => {
-      subTick++;
-      if (this.matchFoundReadyCount < targetBeforePlayer) {
-        this.matchFoundReadyCount = Math.min(targetBeforePlayer, this.matchFoundReadyCount + 1);
-      }
-      if (subTick % 3 === 0) {
-        this.matchFoundCountdown = Math.max(0, this.matchFoundCountdown - 1);
-      }
-      this.syncMatchFoundRingDom();
+    const totalSec = 12;
+    const circ = 2 * Math.PI * 96;
+    this.matchFoundStartMs = performance.now();
 
-      if (this.matchFoundCountdown <= 0) {
+    const stepArc = (now: number) => {
+      if (this.phase !== 'match_found' || this.matchAcceptedFlash) {
+        this.matchFoundRafId = null;
+        return;
+      }
+      const elapsed = Math.max(0, (now - this.matchFoundStartMs) / 1000);
+      const frac = Math.max(0, Math.min(1, 1 - elapsed / totalSec));
+      const arcEl = this.container.querySelector<SVGCircleElement>('#wr-mf-arc');
+      if (arcEl) {
+        arcEl.style.strokeDashoffset = (circ * (1 - frac)).toFixed(2);
+      }
+      const secRemain = Math.max(0, Math.ceil(totalSec - elapsed));
+      if (secRemain !== this.matchFoundCountdown) {
+        this.matchFoundCountdown = secRemain;
+        const secEl = this.container.querySelector('#wr-mf-sec');
+        if (secEl) secEl.textContent = `${this.matchFoundCountdown}s`;
+      }
+      if (elapsed >= totalSec) {
         this.clearTimers();
         this.phase = 'room';
         audioManager.playSfx('ui_cancel');
         this.render();
+        return;
       }
+      this.matchFoundRafId = window.requestAnimationFrame(stepArc);
+    };
+    this.matchFoundRafId = window.requestAnimationFrame(stepArc);
+
+    const targetBeforePlayer = this.mapTheme === 'aram' ? 1 : 9;
+    this.readyCheckInterval = window.setInterval(() => {
+      if (this.matchFoundReadyCount < targetBeforePlayer) {
+        this.matchFoundReadyCount = Math.min(targetBeforePlayer, this.matchFoundReadyCount + 1);
+      }
+      this.syncMatchFoundRingDom();
     }, 330);
   }
 
@@ -842,12 +931,12 @@ export class HeroSelectUI {
     const countEl = this.container.querySelector('#wr-mf-count');
     const secEl = this.container.querySelector('#wr-mf-sec');
     const arcEl = this.container.querySelector<SVGCircleElement>('#wr-mf-arc');
-    if (countEl) countEl.textContent = `已确认：${this.matchFoundReadyCount}/${total}`;
+    if (countEl) countEl.textContent = `已接受：${this.matchFoundReadyCount}/${total}`;
     if (secEl) secEl.textContent = `${this.matchFoundCountdown}s`;
-    if (arcEl) {
+    if (arcEl && this.matchFoundRafId === null && !this.matchAcceptedFlash) {
       const circ = 2 * Math.PI * 96;
       const frac = Math.max(0, Math.min(1, this.matchFoundCountdown / 12));
-      arcEl.style.strokeDashoffset = String(circ * (1 - frac));
+      arcEl.style.strokeDashoffset = (circ * (1 - frac)).toFixed(2);
     }
     this.container.querySelectorAll<HTMLElement>('.wr-mf-orbit-pip').forEach((pip, idx) => {
       pip.classList.toggle('accepted', idx < this.matchFoundReadyCount);
@@ -877,20 +966,41 @@ export class HeroSelectUI {
   private enterRoleSelectPhase(): void {
     this.clearTimers();
     this.phase = 'role_select';
-    this.roleCountdownSec = 15;
+    this.roleRevealLive = true;
+    this.roleCountdownSec = 4;
+
+    // When "任何位置" is checked in Role Preference, perform genuine weighted random role assignment
+    if (this.rolePrefAny) {
+      const candidates: RoleSlotId[] =
+        this.rolePrefOrder.length === 5 && new Set(this.rolePrefOrder).size === 5
+          ? this.rolePrefOrder
+          : ALL_ROLES;
+      const weights = [0.26, 0.22, 0.19, 0.17, 0.16];
+      let roll = Math.random();
+      let picked: RoleSlotId = candidates[candidates.length - 1];
+      for (let i = 0; i < candidates.length; i++) {
+        roll -= weights[i] ?? 0.2;
+        if (roll <= 0) {
+          picked = candidates[i];
+          break;
+        }
+      }
+      this.selectPlayerRole(picked, true);
+    } else {
+      this.rebuildRoster();
+    }
+
     audioManager.playSfx('role_primary');
     audioManager.playBgm('role_assign');
-    this.rebuildRoster();
     this.render();
 
     this.roleInterval = window.setInterval(() => {
       this.roleCountdownSec = Math.max(0, this.roleCountdownSec - 1);
       const secEl = this.container.querySelector('#wr-role-sec');
-      const barEl = this.container.querySelector<HTMLElement>('#wr-role-timer-fill');
       if (secEl) secEl.textContent = `${this.roleCountdownSec}`;
-      if (barEl) barEl.style.width = `${(this.roleCountdownSec / 15) * 100}%`;
       if (this.roleCountdownSec <= 0) {
         this.clearTimers();
+        this.roleRevealLive = false;
         this.enterDraftPhase();
       }
     }, 1000);
@@ -906,6 +1016,11 @@ export class HeroSelectUI {
     this.draftTimerSec = 35;
     this.draftRevealedUids.clear();
     this.draftShow3dModal = false;
+    this.draftSearchOpen = false;
+    this.draftSearchQuery = '';
+    this.draftFilterRecommended = false;
+    this.draftSkillPopoverOpen = false;
+    this.skinDraftNotice = '';
     audioManager.playBgm('champ_select_pick');
     audioManager.playSfx('draft_pick_intro');
     this.rebuildRoster();
@@ -1045,10 +1160,37 @@ export class HeroSelectUI {
     });
   }
 
-  public verifyJumpToScreen(screenId: string): boolean {
+  public getVerifyState(): {
+    phase: ClientPhase;
+    playerRole: RoleSlotId;
+    rolePrefAny: boolean;
+    rolePrefOrder: RoleSlotId[];
+    roleCountdownSec: number;
+    matchFoundCountdown: number;
+    roster: { uid: string; team: 'blue' | 'red'; role: RoleSlotId; heroId: HeroId; isHuman: boolean }[];
+  } {
+    return {
+      phase: this.phase,
+      playerRole: this.playerRole,
+      rolePrefAny: this.rolePrefAny,
+      rolePrefOrder: [...this.rolePrefOrder],
+      roleCountdownSec: this.roleCountdownSec,
+      matchFoundCountdown: this.matchFoundCountdown,
+      roster: this.roster.map((r) => ({
+        uid: r.uid,
+        team: r.team,
+        role: r.role,
+        heroId: r.heroId,
+        isHuman: r.isHuman,
+      })),
+    };
+  }
+
+  public verifyJumpToScreen(screenId: string, role?: RoleSlotId): boolean {
     this.clearTimers();
     this.stage3d.unmount();
     this.container.classList.remove('hidden');
+    this.roleRevealLive = false;
     this.bgPickerOpen = false;
     this.homeDrawer = 'none';
     this.welcomeBannerOpen = false;
@@ -1062,56 +1204,68 @@ export class HeroSelectUI {
     this.draftShow3dModal = false;
     this.draftSearchOpen = false;
 
-    if (screenId === 'welcome') {
+    const validRoles = new Set<RoleSlotId>(['top', 'roam', 'mid', 'bot_adc', 'bot_sup']);
+    let parsedScreen = screenId;
+    let parsedRole = role;
+    if (screenId.startsWith('role_reveal:')) {
+      const suffix = screenId.slice('role_reveal:'.length) as RoleSlotId;
+      if (validRoles.has(suffix)) {
+        parsedScreen = 'role_reveal';
+        parsedRole = suffix;
+      }
+    }
+
+    if (parsedScreen === 'welcome') {
       this.phase = 'home';
       this.welcomeBannerOpen = true;
-    } else if (screenId === 'home') {
+    } else if (parsedScreen === 'home') {
       this.phase = 'home';
-    } else if (screenId === 'home_friends_status') {
+    } else if (parsedScreen === 'home_friends_status') {
       this.phase = 'home';
       this.friendsDrawerOpen = true;
       this.statusMenuOpen = true;
-    } else if (screenId === 'add_friends') {
+    } else if (parsedScreen === 'add_friends') {
       this.phase = 'home';
       this.addFriendsModalOpen = true;
       this.addFriendsTab = 'recommend';
-    } else if (screenId === 'mode_select') {
+    } else if (parsedScreen === 'mode_select') {
       this.phase = 'mode_select';
       this.modeSelectTab = 'main';
       this.modeSelectSub = 'pvp';
-    } else if (screenId === 'role_preference') {
+    } else if (parsedScreen === 'role_preference') {
       this.phase = 'room';
       this.mapTheme = 'mid';
       this.rolePrefModalOpen = true;
-    } else if (screenId === 'party_qr') {
+    } else if (parsedScreen === 'party_qr') {
       this.phase = 'room';
       this.mapTheme = 'mid';
       this.partyQrOpen = true;
-    } else if (screenId === 'room_numpad') {
+    } else if (parsedScreen === 'room_numpad') {
       this.phase = 'room';
       this.mapTheme = 'mid';
       this.numpadModalOpen = true;
       this.numpadDigits = '262173';
-    } else if (screenId === 'queueing') {
+    } else if (parsedScreen === 'queueing') {
       this.phase = 'matching';
       this.mapTheme = 'mid';
       this.queueElapsedSec = 4;
       this.queueReadySlots = 2;
-    } else if (screenId === 'match_found') {
+    } else if (parsedScreen === 'match_found') {
       this.phase = 'match_found';
       this.mapTheme = 'mid';
+      this.matchAcceptedFlash = false;
       this.matchFoundReadyCount = 3;
       this.matchFoundCountdown = 9;
-    } else if (screenId === 'role_reveal') {
+    } else if (parsedScreen === 'role_reveal') {
       this.phase = 'role_select';
       this.mapTheme = 'mid';
-      this.playerRole = 'top';
-      this.roleCountdownSec = 8;
-      this.rebuildRoster();
-    } else if (screenId === 'draft_empty') {
+      this.roleCountdownSec = 4;
+      const targetRole: RoleSlotId = parsedRole && validRoles.has(parsedRole) ? parsedRole : 'top';
+      this.selectPlayerRole(targetRole, true);
+    } else if (parsedScreen === 'draft_empty') {
       this.phase = 'draft';
       this.mapTheme = 'mid';
-      this.playerRole = 'top';
+      this.playerRole = parsedRole && validRoles.has(parsedRole) ? parsedRole : 'top';
       this.draftFilterRole = 'all';
       this.draftPlayerPicked = false;
       this.draftPlayerLocked = false;
@@ -1120,10 +1274,10 @@ export class HeroSelectUI {
       this.rebuildRoster();
       const blues = this.roster.filter((r) => r.team === 'blue');
       this.draftRevealedUids = new Set(blues.filter((b) => !b.isHuman).map((b) => b.uid));
-    } else if (screenId === 'draft_picked') {
+    } else if (parsedScreen === 'draft_picked') {
       this.phase = 'draft';
       this.mapTheme = 'mid';
-      this.playerRole = 'top';
+      this.playerRole = parsedRole && validRoles.has(parsedRole) ? parsedRole : 'top';
       this.playerHeroId = 'garen';
       this.draftFilterRole = 'top';
       this.draftPlayerPicked = true;
@@ -2962,7 +3116,7 @@ export class HeroSelectUI {
   private buildEventsDrawerHtml(): string {
     const events = [
       { badge: '热门', title: '2021 魔女降临 · 动态大厅全系免费解锁', desc: '全员 / 阿狸 / 艾希 / 墨菲特 / 伊芙琳 / 蛇女 / 沃里克 7 套官方动态视频随时切换' },
-      { badge: '福利', title: '35 位英雄五路均分全员免费畅玩', desc: '上单 / 中路 / 打野 / 射手 / 辅助各 7 位官方 3D 英雄全部开放试玩' },
+      { badge: '福利', title: '35 位英雄五路均分全员免费畅玩', desc: '巴龙路 / 打野 / 中路 / 双人路 / 辅助各 7 位官方 3D 英雄全部开放试玩' },
       { badge: '等级', title: '等级 5 专属里程碑 · 寒冰射手艾希', desc: '累计完成对局升级即可领取专属头像框与蓝色晶石奖励' },
       { badge: '地图', title: '召唤师峡谷 1:1 地形全景开放', desc: '完整三路外/内/高地塔、基地门禁、双河道迅捷蟹与大小龙巢穴' },
     ];
@@ -3993,8 +4147,8 @@ export class HeroSelectUI {
                             <img class="wr-hang-avatar-ring" src="./assets/ui/client/banner_ring_main.png" alt="" />
                           </div>
                           <strong class="wr-hang-name">${s.name}</strong>
-                          <button id="btn-banner-role-chip" type="button" class="wr27-banner-role-badge" title="点击设置位置偏好（当前：${prefMeta.label}）">
-                            <img src="${WR_ROLE_ICON_PATH[this.playerRole]}" alt="${prefMeta.label}" />
+                          <button id="btn-banner-role-chip" type="button" class="wr27-banner-role-badge" title="点击设置位置偏好（当前：${this.rolePrefAny ? '任何位置' : prefMeta.label}）">
+                            <img src="${this.rolePrefAny ? './assets/ui/lobby/pos_fill.png' : WR_ROLE_ICON_PATH[this.playerRole]}" alt="${this.rolePrefAny ? '任何位置' : prefMeta.label}" />
                           </button>
                         </div>
                         <div class="wr-hang-vtail" aria-hidden="true"></div>
@@ -4044,8 +4198,8 @@ export class HeroSelectUI {
             <div class="wr27-party-tools">
               ${
                 isFullRift
-                  ? `<button id="btn-open-role-pref" type="button" class="wr27-ptool-btn" title="设定位置偏好（当前：${prefMeta.label}）">
-                       <img src="${WR_ROLE_ICON_PATH[this.playerRole]}" alt="${prefMeta.label}" />
+                  ? `<button id="btn-open-role-pref" type="button" class="wr27-ptool-btn" title="设定位置偏好（当前：${this.rolePrefAny ? '任何位置' : prefMeta.label}）">
+                       <img src="${this.rolePrefAny ? './assets/ui/lobby/pos_fill.png' : WR_ROLE_ICON_PATH[this.playerRole]}" alt="${this.rolePrefAny ? '任何位置' : prefMeta.label}" />
                      </button>`
                   : ''
               }
@@ -4063,7 +4217,7 @@ export class HeroSelectUI {
             <span class="wr27-pfs-caret">▾</span>
           </div>
           <div class="wr27-pfs-search">
-            <input id="wr27-pfs-search-input" type="text" value="${this.partyFriendSearch}" placeholder="全部(${filteredFriends.length}/${playerProf.friendsList.length})" />
+            <input id="wr27-pfs-search-input" type="text" value="${escapeHtmlAttr(this.partyFriendSearch)}" placeholder="全部(${filteredFriends.length}/${playerProf.friendsList.length})" />
             <span>🔍</span>
           </div>
           <div class="wr27-pfs-body">
@@ -4182,9 +4336,13 @@ export class HeroSelectUI {
     const openRolePref = () => {
       if (isMatching || !isFullRift) return;
       this.partyQrOpen = false;
-      // Sync order so current playerRole is slot 0
-      const others = ALL_ROLES.filter((r) => r !== this.playerRole && r !== this.preferredSecondaryRole);
-      this.rolePrefOrder = [this.playerRole, this.preferredSecondaryRole, ...others].slice(0, 5);
+      // Sync order so current playerRole is slot 0 without ever duplicating preferredSecondaryRole
+      const safeSecondary: RoleSlotId =
+        this.preferredSecondaryRole !== this.playerRole
+          ? this.preferredSecondaryRole
+          : (ALL_ROLES.find((r) => r !== this.playerRole) ?? 'mid');
+      const others = ALL_ROLES.filter((r) => r !== this.playerRole && r !== safeSecondary);
+      this.rolePrefOrder = [this.playerRole, safeSecondary, ...others].slice(0, 5);
       this.rolePrefSelectedIdx = null;
       this.rolePrefModalOpen = true;
       audioManager.playSfx('ui_click');
@@ -4254,6 +4412,7 @@ export class HeroSelectUI {
 
     this.container.querySelector('#btn-decline-match')?.addEventListener('click', () => {
       this.clearTimers();
+      this.matchAcceptedFlash = false;
       this.phase = 'room';
       audioManager.playSfx('ui_cancel');
       this.render();
@@ -4271,80 +4430,131 @@ export class HeroSelectUI {
       : './assets/ui/client/aram_ready_check_bg.png';
     const modeIcon = isFullRift ? './assets/ui/lobby/map_sr.png' : './assets/ui/lobby/map_ha.png';
 
-    // 96-tick outer dashed calibration ring matching IMG_9450.PNG
-    const ticks96 = Array.from({ length: 96 }, (_, i) => {
-      const a = (i * 3.75 * Math.PI) / 180;
-      const x1 = 120 + Math.cos(a) * 112;
-      const y1 = 120 + Math.sin(a) * 112;
-      const x2 = 120 + Math.cos(a) * 118;
-      const y2 = 120 + Math.sin(a) * 118;
-      return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" />`;
+    // 120 fine radial ticks (step 3deg, r=107.5..114.0) + single concentric thin gold outer ring (r=103.5)
+    const ticks120 = Array.from({ length: 120 }, (_, i) => {
+      const a = (i * 3 * Math.PI) / 180;
+      const isMajor = i % 10 === 0;
+      const r1 = isMajor ? 106.8 : 107.5;
+      const r2 = isMajor ? 114.5 : 114.0;
+      const x1 = 120 + Math.cos(a) * r1;
+      const y1 = 120 + Math.sin(a) * r1;
+      const x2 = 120 + Math.cos(a) * r2;
+      const y2 = 120 + Math.sin(a) * r2;
+      return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"${isMajor ? ' class="major"' : ''} />`;
     }).join('');
 
     return `
       <div class="wr-match-found-overlay wr27-mf-overlay" role="dialog" aria-label="进入对战">
+        <button id="btn-decline-match" type="button" class="wr27-mf-close-x" title="暂不接受对局" aria-label="关闭">✕</button>
         <div class="wr-mf-portal-shell wr27-mf-shell">
-          <svg class="wr27-mf-outer-ticks" viewBox="0 0 240 240" aria-hidden="true">
-            <g class="wr27-mf-tick-g">${ticks96}</g>
-            <circle cx="120" cy="120" r="106" fill="none" stroke="rgba(200,170,110,0.42)" stroke-width="0.9" />
-          </svg>
           <div class="wr-mf-portal wr27-mf-portal">
-            <span class="wr-mf-gold-outer" aria-hidden="true"></span>
-            <img class="wr-mf-portal-art" src="${portalArt}" alt="" />
-            <span class="wr-mf-cyan-mist" aria-hidden="true"></span>
+            <svg class="wr27-mf-outer-ticks" viewBox="0 0 240 240" aria-hidden="true">
+              <g class="wr27-mf-tick-g">${ticks120}</g>
+              <circle cx="120" cy="120" r="103.5" fill="none" stroke="rgba(222, 192, 128, 0.62)" stroke-width="0.95" />
+            </svg>
+            <span class="wr27-mf-burst-ring" aria-hidden="true"></span>
+
+            <div class="wr27-mf-inner-clip">
+              <img class="wr-mf-portal-art" src="${portalArt}" alt="" />
+              <span class="wr-mf-cyan-mist" aria-hidden="true"></span>
+              <div class="wr-mf-core">
+                <img class="wr-mf-map-icon" src="${modeIcon}" alt="" />
+                <h2>进入对战</h2>
+                <span class="wr-mf-mode-sub">${isFullRift ? '召唤师峡谷 · 玩家 vs 玩家 · 5V5' : '嚎哭深渊 · 极地大乱斗'}</span>
+                <span id="wr-mf-count" class="wr-mf-count">已接受：${this.matchFoundReadyCount}/${totalPlayers}</span>
+                <span id="wr-mf-sec" class="sr-only">${this.matchFoundCountdown}s</span>
+              </div>
+              <!-- 1:1 IMG_9450 正圆内胆底部裁剪的皇家蓝金属金框「接受」按钮 -->
+              <button id="btn-accept-match" type="button" class="wr-mf-notch-accept wr27-mf-accept">
+                <svg class="wr27-mf-accept-svg" viewBox="0 0 220 60" preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="wr27AcceptGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stop-color="#2296f4" />
+                      <stop offset="48%" stop-color="#1464c4" />
+                      <stop offset="100%" stop-color="#0b4c98" />
+                    </linearGradient>
+                    <linearGradient id="wr27AcceptSheen" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="rgba(191, 237, 255, 0.34)" />
+                      <stop offset="55%" stop-color="rgba(125, 211, 252, 0.14)" />
+                      <stop offset="100%" stop-color="rgba(255, 255, 255, 0)" />
+                    </linearGradient>
+                    <clipPath id="wr27AcceptClip">
+                      <polygon points="34,2 186,2 220,60 0,60" />
+                    </clipPath>
+                  </defs>
+                  <g clip-path="url(#wr27AcceptClip)">
+                    <polygon points="34,2 186,2 220,60 0,60" fill="url(#wr27AcceptGrad)" />
+                    <polygon points="122,2 172,2 134,60 84,60" fill="url(#wr27AcceptSheen)" />
+                    <polygon points="178,2 194,2 158,60 142,60" fill="rgba(224, 246, 255, 0.20)" />
+                    <line x1="34" y1="3.5" x2="186" y2="3.5" stroke="rgba(255, 246, 222, 0.45)" stroke-width="1" />
+                  </g>
+                  <polyline points="1,60 34,2 186,2 219,60" fill="none" stroke="#ebd49d" stroke-width="1.65" stroke-linejoin="miter" />
+                </svg>
+                <strong>接受</strong>
+              </button>
+            </div>
+
             <svg class="wr-mf-svg" viewBox="0 0 200 200" aria-hidden="true">
+              <defs>
+                <linearGradient id="wr27MfGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#1e6ef0" />
+                  <stop offset="48%" stop-color="#22c8fa" />
+                  <stop offset="82%" stop-color="#9cf2ff" />
+                  <stop offset="100%" stop-color="#f4fdff" />
+                </linearGradient>
+                <filter id="wr27MfGlow" x="-18%" y="-18%" width="136%" height="136%">
+                  <feGaussianBlur stdDeviation="2.2" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+              <circle class="wr27-mf-bezel" cx="100" cy="100" r="98"></circle>
               <circle class="wr-mf-track" cx="100" cy="100" r="96"></circle>
               <circle id="wr-mf-arc" class="wr-mf-arc" cx="100" cy="100" r="96"
+                stroke="url(#wr27MfGrad)"
+                filter="url(#wr27MfGlow)"
                 stroke-dasharray="${circ.toFixed(1)}"
                 stroke-dashoffset="${offset.toFixed(1)}"></circle>
             </svg>
-            <div class="wr-mf-core">
-              <img class="wr-mf-map-icon" src="${modeIcon}" alt="" />
-              <h2>进入对战</h2>
-              <span class="wr-mf-mode-sub">${isFullRift ? '召唤师峡谷 · 玩家 vs 玩家 · 5V5' : '嚎哭深渊 · 极地大乱斗'}</span>
-              <span id="wr-mf-count" class="wr-mf-count">已接受：${this.matchFoundReadyCount}/${totalPlayers}</span>
-              <span id="wr-mf-sec" class="sr-only">${this.matchFoundCountdown}s</span>
-            </div>
-            <!-- 1:1 IMG_9450 紧嵌圆环底缘缺口的蓝金切角「接受」按钮 -->
-            <button id="btn-accept-match" type="button" class="wr-mf-notch-accept wr27-mf-accept">
-              <strong>接受</strong>
-            </button>
           </div>
-          <button id="btn-decline-match" type="button" class="wr-mf-decline-link">拒绝</button>
         </div>
       </div>
     `;
   }
 
   /* ============================================================================
-   * 3. 1:1 85% FULL-SCREEN 3D RIFT ROLE REVEAL (IMG_9451.PNG)
+   * 3. 1:1 FULL-BLEED 3D RIFT ROLE REVEAL (IMG_9451.PNG) — 4s Locked Reveal
    * ============================================================================ */
   private renderRoleSelectScreen(): void {
     const activeMeta = ROLE_META[this.playerRole];
     const roleTitle = WR_ROLE_LABEL_CN[this.playerRole]?.title ?? activeMeta.label;
-    const isRightCallout = this.playerRole === 'bot_adc' || this.playerRole === 'bot_sup';
+    const isRightCallout = this.playerRole === 'bot_sup';
 
-    // 5 clean laser paths radiating from Blue Nexus (29, 77) to all 5 lane anchors in IMG_9451 viewBox
-    const laserPaths: Record<RoleSlotId, string> = {
-      top: '29,77 32,29',
-      roam: '29,77 39,46',
-      mid: '29,77 50,48',
-      bot_adc: '29,77 69,75',
-      bot_sup: '29,77 61,75',
-    };
-    const pinAnchors: Record<RoleSlotId, [number, number]> = {
-      top: [33, 27],
-      roam: [39, 44],
-      mid: [49, 49],
-      bot_sup: [63, 71],
-      bot_adc: [71, 71],
-    };
+    const sx = (xPct: number) => (xPct * 16).toFixed(1);
+    const sy = (yPct: number) => (yPct * 9).toFixed(1);
+    const [nxX, nxY] = ROLE_REVEAL_LANDMARKS.blueNexus;
+    const [topX, topY] = ROLE_REVEAL_LANDMARKS.roles.top;
+    const [jgX, jgY] = ROLE_REVEAL_LANDMARKS.roles.roam;
+    const [midX, midY] = ROLE_REVEAL_LANDMARKS.roles.mid;
+    const [adcX, adcY] = ROLE_REVEAL_LANDMARKS.roles.bot_adc;
+    const [bpX, bpY] = ROLE_REVEAL_LANDMARKS.baronPit;
+    const [dpX, dpY] = ROLE_REVEAL_LANDMARKS.dragonPit;
+
+    const isTopMe = this.playerRole === 'top';
+    const isJgMe = this.playerRole === 'roam';
+    const isMidMe = this.playerRole === 'mid';
+    const isBotMe = this.playerRole === 'bot_adc' || this.playerRole === 'bot_sup';
+
+    const baronLine = `${sx(nxX)},${sy(nxY)} ${sx(topX)},${sy(topY)}`;
+    const midLine = `${sx(nxX)},${sy(nxY)} ${sx(midX)},${sy(midY)}`;
+    const botLine = `${sx(nxX)},${sy(nxY)} ${sx(adcX)},${sy(adcY)}`;
 
     this.container.innerHTML = `
       <div class="wr-role-root wr-role-1to1 wr27-role-reveal-root">
-        <div class="wr-role-ambient-bg" aria-hidden="true"></div>
-        <div class="wr-timer-track thin">
-          <div id="wr-role-timer-fill" class="wr-timer-fill" style="width:${(this.roleCountdownSec / 15) * 100}%"></div>
+        <div class="wr-timer-track thin wr27-role-timer-track">
+          <div id="wr-role-timer-fill" class="wr-timer-fill wr27-role-timer-fill ${this.roleRevealLive ? 'running' : ''}" style="${this.roleRevealLive ? '' : `width:${(this.roleCountdownSec / 4) * 100}%`}"></div>
         </div>
 
         <header class="wr27-role-top-minimal">
@@ -4354,46 +4564,108 @@ export class HeroSelectUI {
 
         <main class="wr27-role-map-fullscreen">
           <div class="wr27-role-map-box">
-            <img class="wr27-role-map-img" src="./assets/ui/client/pos_map_south.png" alt="召唤师峡谷分路落位" />
+            <img class="wr27-role-map-img" src="./assets/ui/client/pos_map_south_clean.webp" alt="召唤师峡谷分路落位" />
 
-            <!-- 蓝方水晶发射的 5 条进军激光束（玩家分路为耀眼金光，队友为冰青荧光） -->
-            <svg class="wr27-role-lasers" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <circle class="wr27-nexus-glow" cx="29" cy="77" r="4.2" />
-              ${ALL_ROLES.map((r) => {
-                const isMe = r === this.playerRole;
-                return `
-                  <polyline class="wr27-laser-outer ${isMe ? 'me' : 'ally'}" points="${laserPaths[r]}" />
-                  <polyline class="wr27-laser-core ${isMe ? 'me' : 'ally'}" points="${laserPaths[r]}" />`;
-              }).join('')}
+            <!-- 1:1 IMG_9451 Exact 16:9 (1600x900) SVG Layer: Blue Nexus Ring + 3 Ground Arrow Runways + Jungle Rune Ring + 3 Slim Lasers -->
+            <svg class="wr27-role-lasers" viewBox="0 0 1600 900" aria-hidden="true">
+              <defs>
+                <filter id="wr27LaserGlowGold" x="-25%" y="-25%" width="150%" height="150%">
+                  <feGaussianBlur stdDeviation="5.5" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+                <filter id="wr27LaserGlowCyan" x="-25%" y="-25%" width="150%" height="150%">
+                  <feGaussianBlur stdDeviation="4.5" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+                <radialGradient id="wr27NexusCoreG" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#e0f9ff" stop-opacity="0.92" />
+                  <stop offset="48%" stop-color="#38d9ff" stop-opacity="0.45" />
+                  <stop offset="100%" stop-color="#0284c7" stop-opacity="0" />
+                </radialGradient>
+              </defs>
+
+              <!-- Layer 1: Ground-Perspective Glowing Arrow Runway Tracks (Baron, Mid, Bot) + Jungle Ground Rune Ring -->
+              <g class="wr27-runway ${isTopMe ? 'me' : 'ally'}">
+                <polygon class="wr27-runway-fill" points="510.3,314.0 528.8,244.0 546.4,226.5 554.6,250.2 539.5,320.8" />
+                <polygon class="wr27-runway-stroke" points="510.3,314.0 528.8,244.0 546.4,226.5 554.6,250.2 539.5,320.8" />
+                <polyline class="wr27-runway-chev" points="521.5,274.5 538.0,258.5 546.5,280.2" />
+                <circle class="wr27-runway-node" cx="524.9" cy="317.4" r="3.4" />
+              </g>
+
+              <g class="wr27-runway ${isMidMe ? 'me' : 'ally'}">
+                <polygon class="wr27-runway-fill" points="695.0,442.5 803.0,389.5 837.5,386.8 820.5,410.0 716.8,460.0" />
+                <polygon class="wr27-runway-stroke" points="695.0,442.5 803.0,389.5 837.5,386.8 820.5,410.0 716.8,460.0" />
+                <polyline class="wr27-runway-chev" points="774.0,407.0 808.0,398.5 788.0,425.0" />
+                <circle class="wr27-runway-node" cx="706.5" cy="450.5" r="3.4" />
+              </g>
+
+              <g class="wr27-runway ${isBotMe ? 'me' : 'ally'}">
+                <polygon class="wr27-runway-fill" points="892.0,548.5 1054.0,548.5 1078.0,563.4 1054.0,578.5 892.0,578.5" />
+                <polygon class="wr27-runway-stroke" points="892.0,548.5 1054.0,548.5 1078.0,563.4 1054.0,578.5 892.0,578.5" />
+                <polyline class="wr27-runway-chev" points="1038.0,554.5 1062.0,563.4 1038.0,572.3" />
+                <circle class="wr27-runway-node" cx="902.0" cy="563.4" r="3.6" />
+              </g>
+
+              <!-- Jungle Ground Perspective Rune Ring (no thick beam cutting through forest trees) -->
+              <g class="wr27-jg-rune ${isJgMe ? 'me' : 'ally'}" transform="translate(${sx(jgX)}, ${sy(jgY)})">
+                <ellipse class="wr27-jg-ring-outer" cx="0" cy="0" rx="34" ry="20" />
+                <ellipse class="wr27-jg-ring-inner" cx="0" cy="0" rx="22" ry="13" />
+                <circle class="wr27-jg-dot" cx="0" cy="0" r="4.2" />
+              </g>
+
+              <!-- Layer 2: Slim Razor-Sharp Energy Laser Beams shooting out from Blue Nexus -->
+              <polyline class="wr27-laser-outer ${isTopMe ? 'me' : 'ally'}" points="${baronLine}" filter="url(#${isTopMe ? 'wr27LaserGlowGold' : 'wr27LaserGlowCyan'})" />
+              <polyline class="wr27-laser-core ${isTopMe ? 'me' : 'ally'}" points="${baronLine}" />
+
+              <polyline class="wr27-laser-outer ${isMidMe ? 'me' : 'ally'}" points="${midLine}" filter="url(#${isMidMe ? 'wr27LaserGlowGold' : 'wr27LaserGlowCyan'})" />
+              <polyline class="wr27-laser-core ${isMidMe ? 'me' : 'ally'}" points="${midLine}" />
+
+              <polyline class="wr27-laser-outer ${isBotMe ? 'me' : 'ally'}" points="${botLine}" filter="url(#${isBotMe ? 'wr27LaserGlowGold' : 'wr27LaserGlowCyan'})" />
+              <polyline class="wr27-laser-core ${isBotMe ? 'me' : 'ally'}" points="${botLine}" />
+
+              <!-- Layer 3: Blue Nexus Isometric Rotating Arcane Ring -->
+              <g class="wr27-nexus-ring-g" transform="translate(${sx(nxX)}, ${sy(nxY)})">
+                <ellipse cx="0" cy="0" rx="52" ry="33" fill="url(#wr27NexusCoreG)" />
+                <ellipse class="wr27-nexus-outer-ring" cx="0" cy="0" rx="44" ry="27" />
+                <g class="wr27-nexus-spin-ell">
+                  <ellipse class="wr27-nexus-dashed-ring" cx="0" cy="0" rx="34" ry="21" />
+                </g>
+                <ellipse class="wr27-nexus-inner-ring" cx="0" cy="0" rx="22" ry="13.5" />
+              </g>
             </svg>
 
-            <!-- 大小龙坑全息徽章 + 垂直光柱 -->
-            <div class="wr27-pit-holo baron" style="left:45%;top:36%" aria-hidden="true">
+            <!-- 大小龙坑霓虹紫 / 电光青全息矢量纹章 + 竖直上升光柱 -->
+            <div class="wr27-pit-holo baron" style="left:${bpX}%;top:${bpY}%" aria-hidden="true">
               <i class="wr27-pit-beam purple"></i>
-              <img src="./assets/ui/buffs/baron.png" alt="纳什男爵" />
+              ${HOLO_BARON_CREST_SVG}
             </div>
-            <div class="wr27-pit-holo dragon" style="left:58%;top:59%" aria-hidden="true">
+            <div class="wr27-pit-holo dragon" style="left:${dpX}%;top:${dpY}%" aria-hidden="true">
               <i class="wr27-pit-beam cyan"></i>
-              <img src="./assets/ui/buffs/dragon.png" alt="元素亚龙" />
+              ${HOLO_DRAGON_CREST_SVG}
             </div>
 
-            <!-- 5 枚可点击水滴形分路图钉（选中分路高亮放大并展开「你的位置」半透横标） -->
-            ${ALL_ROLES.map((r) => {
+            <!-- 5 枚官方高清盾标（排位锁定不可换路；玩家高亮金盾 + 纯白纹章 + 左实右透无边框横标） -->
+            ${ALL_ROLES.map((r, idx) => {
               const m = ROLE_META[r];
               const isSel = r === this.playerRole;
-              const [px, py] = pinAnchors[r];
+              const [px, py] = ROLE_REVEAL_LANDMARKS.roles[r];
               return `
-                <button
-                  type="button"
+                <div
                   class="wr27-teardrop-pin ${isSel ? 'active' : ''}"
-                  data-pick-role="${r}"
-                  style="left:${px}%;top:${py}%"
-                  title="点击切换至【${m.label}】"
+                  data-role="${r}"
+                  style="left:${px}%;top:${py}%;--pin-stagger:${idx * 45}ms"
                 >
-                  <span class="wr27-pin-disc">
-                    <img src="${WR_ROLE_ICON_PATH[r]}" alt="${m.label}" />
+                  <span class="wr27-pin-body">
+                    ${isSel ? '<span class="wr27-pin-burst" aria-hidden="true"></span>' : ''}
+                    <img class="wr27-pin-shield-img" src="./assets/ui/client/${isSel ? 'pos_pin_me.png' : 'pos_pin.png'}" alt="${m.label}" />
+                    <span class="wr27-pin-crest-svg">${ROLE_CREST_WHITE_SVG[r]}</span>
                   </span>
-                  <span class="wr27-pin-tip"></span>
                   ${
                     isSel
                       ? `<span class="wr27-pin-callout ${isRightCallout ? 'flip-left' : ''}">
@@ -4403,32 +4675,12 @@ export class HeroSelectUI {
                          </span>`
                       : ''
                   }
-                </button>`;
+                </div>`;
             }).join('')}
           </div>
         </main>
-
-        <!-- 极简右下确认入口（零底部厚栏，点击任意水滴图钉即可无缝换路） -->
-        <div class="wr27-role-corner-confirm">
-          <span class="wr27-role-tip-inline">点击地图分路徽章可切换位置</span>
-          <button id="btn-confirm-role" type="button" class="wr27-gold-sharp-btn confirm-role">进入选人 · ${roleTitle}</button>
-        </div>
       </div>
     `;
-
-    this.container.querySelectorAll<HTMLButtonElement>('[data-pick-role]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const nextRole = btn.dataset.pickRole as RoleSlotId;
-        audioManager.playSfx('ui_click');
-        this.selectPlayerRole(nextRole, true);
-        this.render();
-      });
-    });
-
-    this.container.querySelector('#btn-confirm-role')?.addEventListener('click', () => {
-      audioManager.playSfx('ui_click');
-      this.enterDraftPhase();
-    });
   }
 
   /* ============================================================================
@@ -4483,13 +4735,13 @@ export class HeroSelectUI {
             <img src="${flashIcon}" alt="闪现" />
           </div>
           <div class="wr27-cs-slot-av-wrap">
-            <img class="wr27-cs-slot-av ${!revealed ? 'role-placeholder' : ''}" src="${avatarSrc}" alt="${hCfg?.name ?? roleInfo.short}" />
+            <img class="wr27-cs-slot-av ${!revealed ? 'role-placeholder' : ''}" src="${avatarSrc}" alt="${hCfg?.name ?? roleInfo.label}" />
             <span class="wr27-cs-slot-role-dot" title="${roleInfo.label}">
-              <img src="${WR_ROLE_ICON_PATH[slot.role]}" alt="${roleInfo.short}" />
+              <img src="${WR_ROLE_ICON_PATH[slot.role]}" alt="${roleInfo.label}" />
             </span>
           </div>
           <div class="wr27-cs-slot-txt">
-            <strong>${hCfg ? hCfg.name : roleInfo.short}</strong>
+            <strong>${hCfg ? hCfg.name : roleInfo.label}</strong>
             <small>${slot.displayName}</small>
           </div>
         </div>`;
@@ -4522,7 +4774,7 @@ export class HeroSelectUI {
         <!-- 1:1 IMG_9453 / 9455 极简顶部标题 + 大号倒计时 -->
         <header class="wr27-draft-header">
           <div class="wr27-dh-left">
-            <button id="btn-back-lobby" type="button" class="wr27-dh-back" title="${isFullRift ? '重选分路' : '返回房间'}">‹ ${isFullRift ? '分路' : '房间'}</button>
+            <button id="btn-back-lobby" type="button" class="wr27-dh-back" title="返回房间">‹ 房间</button>
           </div>
           <div class="wr27-dh-center">
             <h1>${headerTitle}</h1>
@@ -4558,13 +4810,13 @@ export class HeroSelectUI {
                 .map((r) => {
                   const m = ROLE_META[r];
                   const act = this.draftFilterRole === r && !this.draftFilterRecommended;
-                  return `<button type="button" class="wr27-df-ico ${act ? 'active' : ''}" data-filter="${r}" title="${m.label}"><img src="${act ? WR_ROLE_BLUE_ICON_PATH[r] : WR_ROLE_ICON_PATH[r]}" alt="${m.short}" /></button>`;
+                  return `<button type="button" class="wr27-df-ico ${act ? 'active' : ''}" data-filter="${r}" title="${m.label}"><img src="${act ? WR_ROLE_BLUE_ICON_PATH[r] : WR_ROLE_ICON_PATH[r]}" alt="${m.label}" /></button>`;
                 })
                 .join('')}
               <button type="button" class="wr27-df-ico ${this.draftSearchOpen ? 'active' : ''}" id="btn-draft-search-toggle" title="搜索英雄">🔍</button>
               ${
                 this.draftSearchOpen
-                  ? `<input id="wr27-draft-search-input" class="wr27-draft-search-input" type="text" value="${this.draftSearchQuery}" placeholder="搜索英雄名..." />`
+                  ? `<input id="wr27-draft-search-input" class="wr27-draft-search-input" type="text" value="${escapeHtmlAttr(this.draftSearchQuery)}" placeholder="搜索英雄名..." />`
                   : ''
               }
             </div>
@@ -4839,16 +5091,26 @@ export class HeroSelectUI {
 
     this.container.querySelector('#btn-back-lobby')?.addEventListener('click', () => {
       this.clearTimers();
+      this.roleRevealLive = false;
       this.draftShow3dModal = false;
+      this.draftSearchOpen = false;
+      this.draftSearchQuery = '';
+      this.draftFilterRecommended = false;
+      this.draftSkillPopoverOpen = false;
+      this.draftPlayerPicked = false;
+      this.draftPlayerLocked = false;
+      this.draftStage = 'picking';
+      this.draftActiveUid = null;
+      this.draftRevealedUids.clear();
       this.skinDraftNotice = '';
+      this.matchAcceptedFlash = false;
+      this.partyQrOpen = false;
+      this.rolePrefModalOpen = false;
       this.stage3d.unmount();
       audioManager.playSfx('ui_cancel');
-      if (isFullRift) this.enterRoleSelectPhase();
-      else {
-        audioManager.playBgm('home_lobby');
-        this.phase = 'room';
-        this.render();
-      }
+      audioManager.playBgm('home_lobby');
+      this.phase = 'room';
+      this.render();
     });
 
     this.container.querySelectorAll<HTMLButtonElement>('[data-draft-skin]').forEach((btn) => {

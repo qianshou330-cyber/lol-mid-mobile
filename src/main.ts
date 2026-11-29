@@ -323,7 +323,7 @@ async function bootstrap(): Promise<void> {
 
   const LOADING_TIPS = [
     '装备和增幅效果提供的伤害增幅与减免同样会影响真实伤害。',
-    '单人路英雄前期较不易被干扰，通常前往大龙坑附近的单人线发育。',
+    '巴龙路英雄前期较不易被干扰，通常前往大龙坑附近的巴龙路发育。',
     '插眼点亮河道草丛与龙坑视野，能第一时间掌控元素亚龙与峡谷先锋。',
     '回城泉水后点击左上角展开的推荐装备卡，单指即可秒买核心成装！',
   ];
@@ -511,11 +511,12 @@ async function bootstrap(): Promise<void> {
         syncLoadingRouteMap();
         loadingOverlay.classList.add('hidden');
       };
-      v.jumpClientScreen = (screenId: string) => {
+      v.jumpClientScreen = (screenId: string, role?: import('./types/game').RoleSlotId) => {
         loadingOverlay.classList.add('hidden');
         hudManager.hide();
-        return heroSelect.verifyJumpToScreen(screenId);
+        return heroSelect.verifyJumpToScreen(screenId, role);
       };
+      v.getClientVerifyState = () => heroSelect.getVerifyState();
       v.previewEogStage = (stage: 'crest' | 'levelup' | 'scoreboard', winner: 'blue' | 'red' = 'blue') =>
         hudManager.verifyPreviewEogStage(stage, winner);
       v.getLobbyVideoState = () => heroSelect.getLobbyVideoState();

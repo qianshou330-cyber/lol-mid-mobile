@@ -6,6 +6,61 @@
 
 ---
 
+## [v2.7.1] - 2026-11-29
+**主题：「进入对战传送门」(`IMG_9450.PNG`) &「3D 峡谷分路揭示」(`IMG_9451.PNG`) 1:1 电影级精修：纯 Pillow 斜墙保真去静态硬光柱 + 2× 锐化超分洁净底图管线、同心 120 刻度传送门与 60fps 连续扫光弧底蓝金按钮、精确 16:9 全出血烟雾羽化舞台与 8 地标校准、官方高清盾标 + 5 枚纯白矢量纹章、4 秒锁定分路揭示与上下游称呼/随机补位/返回房间一致性收口**
+
+### 1. Root-Cause Bug Fixes（基于 `v2.7.0` (`535333f`) 实机审计发现的 6 项根因缺陷）
+| 编号 | 暴露问题 | 根本原因（Root Cause） | 精准修复方案（涉及文件） | 验收结果 |
+| :--- | :--- | :--- | :--- | :--- |
+| **BUG-P1** | 「进入对战传送门」外圈刻度环整体偏移飘移至视口右下角 | `<svg class="wr27-mf-outer-ticks">` 挂载于含底部「拒绝」按钮的非正方形 `.wr-mf-portal-shell`，且 CSS 同时设置 `transform: translate(-50%, -50%)` 与 `@keyframes wr27SlowSpin`（关键帧 `transform: rotate(...)` 覆盖了位移变换） | 移入正方形 `.wr-mf-portal` 内部并改用 `inset: -16%; width: 132%; height: 132%; transform: none; transform-origin: 50% 50%`，绘制 120 道径向细刻度 + 单条 `r=103.5` 同心细金外环并移除重复 `.wr-mf-gold-outer`，遮罩层新增 `overflow: hidden`（`src/ui/HeroSelectUI.ts`、`src/styles/main.css`） | 三分辨率（`852×393` / `667×375` / `1280×720`）静止及旋转 600ms 后圆心偏差均为 **`0.00px`**（`< 1.5px`），零水平/垂直溢出 |
+| **BUG-P2** | 传送门圆环「接受」按钮上方裸露白色 `"9s"` 倒计时文字 | 全站 `main.css` 仅存在 `#loading-overlay .sr-only`，缺少全局 `.sr-only` 无障碍隐藏工具类，导致 `#wr-mf-sec.sr-only` 渲染为可见文本 | 扩展为全局 `.sr-only, #loading-overlay .sr-only`（`1×1px`, `clip-path: inset(50%)`, `pointer-events: none`）（`src/styles/main.css`） | 三分辨率 `#wr-mf-sec` 包围盒实测 `1×1px`，画面零裸文字泄露 |
+| **BUG-P3** | 手机端传送门被旧响应式规则压小至 `260px`，接受按钮梯形底边超出圆弧、且 330ms 后文案从 `已接受：` 跳变为 `已确认：` | `main.css:9992` 旧 `@media (max-width: 820px), (max-height: 450px)` 将 `.wr-mf-portal` 锁死为 `min(260px, 72dvh)`；按钮使用平底 `clip-path: polygon` 伸出圆外；`syncMatchFoundRingDom()` 硬编码 `已确认：` | 以高优先级 `.wr-mf-portal.wr27-mf-portal` 锁定 `min(430px, 76dvh, 76vw)`；引入 `border-radius: 50%; overflow: hidden` 正圆内胆 `.wr27-mf-inner-clip` 包裹 `scale(1.06)` 背景图与内嵌 SVG 皇家蓝金框梯形按钮；统一文案为 `已接受：`（`src/ui/HeroSelectUI.ts`、`src/styles/main.css`） | 三分辨率直径精准命中 `298.7px / 285.0px / 430.0px`；接受按钮 100% 沿数学圆弧无缝裁剪，运行期文案稳定保持 `已接受：` |
+| **BUG-R1** | 3D 峡谷分路揭示出现明显矩形黑框、蓝水晶偏移 14%、双人路飘出地图悬崖、且顶部倒计时细条居中横穿屏幕 | 旧 `.wr27-role-map-box` 混用 `width`/`aspect-ratio`/`max-height` + `object-fit: contain` 在 `852×393` 产生 `32.6px` 水平坐标漂移；旧 `viewBox="0 0 100 100" preserveAspectRatio="none"` 造成纵向线宽失真；`.wr-timer-track.thin` 优先级盖过 `.wr27-role-timer-track` 导致在 flex 居中容器内落于 `y=50%` | 锁定精确 16:9 全出血舞台 `--wr-stage-w: max(108vw, 217dvh)` + `height: calc(var(--wr-stage-w) * 0.5625)` + `object-fit: fill` + 烟雾径向羽化遮罩；升级 `viewBox="0 0 1600 900"` 与实测 8 地标像素真值；加固 `.wr-timer-track.thin.wr27-role-timer-track { position: absolute !important; top: 0 !important; }`（`src/ui/HeroSelectUI.ts`、`src/styles/main.css`） | 三分辨率舞台长宽比恒为 `1.7778`，4 边 100% 全出血零黑框，顶部进度光丝稳固贴顶 `top=0.0px, h=2.0px`，5 分路全部精准钉在路面跑道中心 |
+| **BUG-R2** | 桌面端 `1280×720` 下分路横标内边距固定像素偏窄轻触金盾右缘；且 `bot_adc` 左翻横标遮挡相邻 `bot_sup` 队友盾标纹章与小龙坑全息、`roam` 横标在 `667×375` 轻触 `mid` 盾标顶缘 | `.wr27-pin-callout` 固定 `padding-left: 34px` 小于桌面端放大后金盾半宽（`40px`）；`HeroSelectUI.ts:4523` 对 `bot_adc` 误开 `flip-left` 横跨间距仅 `5.7%` 的 `bot_sup`；`roam` 横标默认行高与偏移略压近 `mid` 顶部 | 横标宽度/内边距/字号改为随 `--wr-stage-w` 等比缩放并收紧 `line-height: 1.15`；仅对 `bot_sup` 启用 `flip-left` 使 `bot_adc` 向右展开至留白暗雾区（移除废弃 `bot_adc` `flip-left` 覆盖）；微调 `roam` 横标 `top: -2%`（`src/ui/HeroSelectUI.ts`、`src/styles/main.css`） | 全 5 路 × 3 分辨率（15 组合）CDP 自动断言横标文字 100% 避让自身金盾且 **0 遮挡**任意队友盾标上半纹章区与小龙坑全息 |
+| **BUG-D1** | 位置偏好勾选「任何位置」未生效、且随机分路撞车次选位置后重开弹窗出现重复分路卡；选人页左上「‹ 分路」会退回锁定揭示动画；跨局不经「‹ 房间」直入 `enterDraftPhase()` 会残留搜索/推荐筛选/技能浮层状态，且搜索框 `value` 未做 HTML 属性转义 | `enterRoleSelectPhase()` 未读取 `this.rolePrefAny`；`openRolePref()` 直接拼接 `[playerRole, preferredSecondaryRole, ...]` 未去重；`#btn-back-lobby` 在 5V5 分支调用 `enterRoleSelectPhase()`；`enterDraftPhase()` 漏清 5 项瞬态筛选字段；`value="${...}"` 直接插值未转义 `"` | `enterRoleSelectPhase()` 对 `rolePrefAny === true` 执行 `[0.26, 0.22, 0.19, 0.17, 0.16]` 真实加权随机分配并同步基石符文与无重复 10 人阵容；`openRolePref()` 引入 `safeSecondary` 去重保护；`#btn-back-lobby` 统一改为 `‹ 房间` 返回 `room`；`enterDraftPhase()` 入口清零 5 项瞬态选人 UI 状态；新增 `escapeHtmlAttr` 转义 `#wr27-draft-search-input` 与 `#wr27-pfs-search-input`（`src/ui/HeroSelectUI.ts`） | 15 轮实测随机命中全部 5 条分路（`[top, bot_adc, mid, bot_sup, roam]`），每轮 5 蓝 5 红 10 英雄零重复；重开偏好弹窗保持 5 路唯一；跨局直入选人零脏状态；`a"b` 双引号转义实测通过 |
+
+### 2. Module 1–4 Architectural & Asset Changes
+- **Module 1 — Clean 3D Rift Map Pipeline, Manifest & SW**：
+  - `scripts/polish-v271-role-map-clean.py` [NEW]：纯 Python 3 + Pillow（零 `numpy/scipy/cv2` 依赖）4-Pass 算法处理 `public/assets/ui/client/pos_map_south.png`（保留原图）：顶部天空辉光衰减 → 沿巴龙路外侧斜城墙切线（`slope_dydx = -3.65`）连续宽度平滑剥离蓝水晶上方静态竖直硬光柱并平滑融入底座自然晶光 → 微缝羽化 → Lanczos 2× 超分至 `1024×576` + `UnsharpMask(radius=1.2, percent=65, threshold=3)` 导出 `public/assets/ui/client/pos_map_south_clean.webp`（**`48.6 KB`**，重开解码 WebP 自检 `sky_beam_mean_lum = 81.77 < 125`、`nexus_crystal_peak_lum = 253.80 > 210`）；
+  - 同步重建压缩排序清单 `public/assets/local-manifest.json`（`version: "v2.7.1"`, `count: 1483`）并将 `public/sw.js` 缓存键升级至 `rift-moba-assets-v21`。
+- **Module 2 — Match Found Portal 1:1 Polish (`IMG_9450.PNG`)**：
+  - `src/ui/HeroSelectUI.ts` & `src/styles/main.css`：新增 `requestAnimationFrame` 60fps 连续倒计时光弧扫光（`transition: none` 消除冗余 80ms CSS 滞后、含 `#wr27MfGrad` 皇家蓝→电光青→冰白渐变与 `#wr27MfGlow` 滤镜，在 `clearTimers()` 精准注销）、`syncMatchFoundRingDom()` 增加 `!this.matchAcceptedFlash` 保护防止接受瞬间弧线回跳、接受瞬间 `.wr27-mf-burst-ring` 青金爆发波纹、移除底部「拒绝」并在遮罩右上角放置低饱和极淡 `✕`（`#btn-decline-match.wr27-mf-close-x`，点击同步重置 `matchAcceptedFlash = false`，遮罩采用纯透明度 `@keyframes wr27OverlayFadeIn` 消除入场 `scale` 位移）。
+- **Module 3 — 3D Rift Role Reveal 1:1 Overhaul (`IMG_9451.PNG`)**：
+  - `src/ui/HeroSelectUI.ts` & `src/styles/main.css`：严格排位锁定 4 秒纯演出（移除 `#btn-confirm-role` / `.wr27-role-corner-confirm` / `.wr27-role-tip-inline` 及 `[data-pick-role]` 监听，顶部 2px 光丝 4s 线性推进并自动进入选人）；
+  - 启用官方高清盾标 `pos_pin_me.png`（尖锋锚点 `-88.8%`，58% 纹章）与 `pos_pin.png`（尖锋锚点 `-84.4%`，40% 纹章）+ 5 枚高对比纯白手游矢量纹章（`ROLE_CREST_WHITE_SVG`），保留 `.wr27-teardrop-pin` / `.active` 类名兼容旧回归测试；
+  - 精确校准 8 处坐标（蓝水晶 `29.1,63.0`、巴龙路 `33.5,30.0`、打野 `39.0,42.0`、中路 `48.2,46.5`、辅助 `58.5,62.6`、双人路 `64.2,62.6`、大龙坑 `43.2,34.5`、小龙坑 `54.6,51.8`），分层绘制蓝水晶旋转法阵、3 条纤细激光束（打野采用贴地青/金符文环不拉穿树粗线）、3 条贴地透视箭头跑道、紫/青全息大小龙矢量纹章（`HOLO_BARON_CREST_SVG` / `HOLO_DRAGON_CREST_SVG`）与上升光柱、以及 0.9s 揭示编排动效与左实右透无边框横标（仅 `bot_sup` 左翻，`bot_adc` 右展，15 组合零遮挡队友盾标）。
+- **Module 4 — Downstream Consistency & Unified Lane Naming**：
+  - `src/ui/WildRiftClientModals.ts`、`src/config/riftMap.ts`、`src/ui/HeroSelectUI.ts`、`src/main.ts`：全端统一分路称呼为 **`巴龙路 / 打野 / 中路 / 双人路 / 辅助`**（覆盖 `WR_ROLE_LABEL_CN`、`LANE_LABELS`、`ROLE_META`、位置偏好弹窗、房间按钮提示与 `pos_fill.png`「任何位置」态、选人槽位/筛选条/空提示、活动抽屉与载入提示），严格保留英雄职业枚举 `HeroRole`（`'射手'`）与艾希称号 `'寒冰射手'` 不变；
+  - 扩展 `?verify=1` 钩子 `jumpClientScreen(screenId, role?)`（同时兼容 `'role_reveal:<role>'`，默认 `roleCountdownSec = 4`）并暴露只读 `getClientVerifyState()`。
+
+### 3. Build, Static Audit & Multi-Viewport CDP Verification — 100% PASS
+- **Build & Static Leak Audit**：`npx tsc --noEmit && npm run build` 退出码 `0`；`DIST_ABS_ASSET_LEAKS === 0`；
+- **专项三分辨率严格 CDP 验收（`verify_v271_portal_role_reveal.mjs`）**：**454/454 项断言全部 PASS**（覆盖 `852×393`、`667×375`、`1280×720`；传送门外环旋转偏差 `0.00px`、60fps 无滞后逐帧 `rAF` 连续扫光实测通过、全部 5 条分路 × 3 分辨率 15 组合全出血无黑框零溢出且 0 遮挡任意队友盾标上半纹章区、4 秒自动跳转选人实测 `4.04s`、`enterDraftPhase()` 跨局脏状态自动重置、搜索框双引号属性安全转义、`‹ 房间` 直返房间、15 轮「任何位置」真实随机命中全部 5 条分路且阵容零重复）；
+- **全量回归总验收（`verify_v270_master_audit.mjs`）**：**100% PASS**（全部 21 屏 + 4 项手机/下路修复 + 10 种野怪 GPU 真骨骼 + 40 条官方 Wwise 音效 + 2 端 WebRTC P2P 开黑）；
+- **洁净门禁**：`consoleErrors === 0`、`httpErrors === 0`、无残留后台 Chrome 进程。
+
+| 进入对战传送门（`852×393` 1:1）：120 细刻度零偏移 + 弧底蓝金接受 | 进入对战传送门（`1280×720` 桌面端 1:1）：全分辨率居中无溢出 |
+| :---: | :---: |
+| ![进入对战传送门手机端实拍](./docs/releases/v2.7.1/01_match_found_portal_852.jpg) | ![进入对战传送门桌面端实拍](./docs/releases/v2.7.1/02_match_found_portal_1280.jpg) |
+
+| 3D 峡谷分路揭示 · 巴龙路（`852×393` 1:1）：全出血洁净底图 + 官方金盾 | 3D 峡谷分路揭示 · 打野（`852×393` 1:1）：贴地符文环不穿树 + 零遮挡中路盾标 |
+| :---: | :---: |
+| ![3D分路揭示巴龙路实拍](./docs/releases/v2.7.1/03_role_reveal_baron_852.jpg) | ![3D分路揭示打野实拍](./docs/releases/v2.7.1/04_role_reveal_jungle_852.jpg) |
+
+| 3D 峡谷分路揭示 · 中路（`852×393` 1:1）：斜向金光跑道与全息龙坑 | 3D 峡谷分路揭示 · 辅助（`852×393` 1:1）：左翻无边框横标与下路跑道 |
+| :---: | :---: |
+| ![3D分路揭示中路实拍](./docs/releases/v2.7.1/05_role_reveal_mid_852.jpg) | ![3D分路揭示辅助实拍](./docs/releases/v2.7.1/06_role_reveal_support_852.jpg) |
+
+| 3D 峡谷分路揭示 · 双人路（`852×393` 1:1）：右展横标零遮挡辅助盾标与小龙坑 | 3D 峡谷分路揭示 · 桌面端（`1280×720` 1:1）：等比横标零重叠全出血 |
+| :---: | :---: |
+| ![3D分路揭示双人路实拍](./docs/releases/v2.7.1/07_role_reveal_duo_852.jpg) | ![3D分路揭示桌面端实拍](./docs/releases/v2.7.1/08_role_reveal_desktop_1280.jpg) |
+
+| 位置偏好弹窗称呼统一（`巴龙路等级1 / 双人路等级1` + 任何位置真实随机） | 选人界面上下游一致（左上 `‹ 房间` 直返房间 + 统一 `巴龙路` 标签） |
+| :---: | :---: |
+| ![位置偏好统一称呼实拍](./docs/releases/v2.7.1/09_role_pref_unified_852.jpg) | ![选人界面返回房间与统一称呼实拍](./docs/releases/v2.7.1/10_draft_back_room_852.jpg) |
+
+---
+
 ## [v2.7.0] - 2026-11-28
 **主题：21 屏 1:1 英雄联盟手游全链路 UI 重构（欢迎礼 / 好友抽屉与状态菜单 / 独立模式选择 / 3 阶位置偏好 / 实时可扫房间二维码 & 3×4 触控数字键盘 / 96 刻度接受传送门 / 3D 分路揭示 / 选人 5 列图鉴 / 载入路线地图 / 3 态局内 HUD / 3 阶段结算与升级庆典）+ 全 10 种野怪 Riot Patch 16.23 真 GPU 骨骼动画（74 条零静止帧动作）& 40 条官方 Wwise 音轨 + 真机手游端 & 下路 4 大缺陷根治**
 

@@ -592,9 +592,9 @@ export function getAramBrushIndex(pos: THREE.Vector3): number {
 }
 
 export const LANE_LABELS: Record<LaneId, { name: string; short: string; badgeColor: string; desc: string }> = {
-  top: { name: '上路', short: '上单', badgeColor: '#f59e0b', desc: '单人战士抗压推塔线' },
-  mid: { name: '中路', short: '中单', badgeColor: '#38bdf8', desc: '法师刺客核心节奏线' },
-  bot: { name: '下路', short: '下路', badgeColor: '#4ade80', desc: '双人射手辅助对拼线' },
+  top: { name: '巴龙路', short: '巴龙路', badgeColor: '#f59e0b', desc: '战士坦克单挑抗压推塔线' },
+  mid: { name: '中路', short: '中路', badgeColor: '#38bdf8', desc: '法师刺客核心节奏线' },
+  bot: { name: '双人路', short: '双人路', badgeColor: '#4ade80', desc: '双人射手辅助对拼线' },
 };
 
 export interface RoleMetaInfo {
@@ -613,12 +613,12 @@ export interface RoleMetaInfo {
 
 export const ROLE_META: Record<RoleSlotId, RoleMetaInfo> = {
   top: {
-    label: '单人路',
-    fullName: '单人路 · 凯旋男爵线',
-    short: '上',
+    label: '巴龙路',
+    fullName: '巴龙路 · 凯旋男爵线',
+    short: '巴龙',
     lane: 'top',
     badgeColor: '#f59e0b',
-    desc: '战士坦克单挑推塔 · 掌控上路男爵河道',
+    desc: '战士坦克单挑推塔 · 掌控巴龙路男爵河道',
     iconPath: './assets/ui/lobby/pos_top.png',
     activeIconPath: './assets/ui/lobby/pos_top_blue.png',
     mapAnchor: [0.16, 0.2],
@@ -628,7 +628,7 @@ export const ROLE_META: Record<RoleSlotId, RoleMetaInfo> = {
   roam: {
     label: '打野',
     fullName: '打野 · 全图野区控龙',
-    short: '野',
+    short: '打野',
     lane: 'mid',
     badgeColor: '#a855f7',
     desc: '默认携带【惩戒】· 刷红蓝 Buff 游走控大小龙',
@@ -641,7 +641,7 @@ export const ROLE_META: Record<RoleSlotId, RoleMetaInfo> = {
   mid: {
     label: '中路',
     fullName: '中路 · 核心节奏线',
-    short: '中',
+    short: '中路',
     lane: 'mid',
     badgeColor: '#38bdf8',
     desc: '刺客法师线权压制 · 快速支援上下两路与河道',
@@ -654,10 +654,10 @@ export const ROLE_META: Record<RoleSlotId, RoleMetaInfo> = {
   bot_adc: {
     label: '双人路',
     fullName: '双人路 · 射手主力',
-    short: '下',
+    short: '双人',
     lane: 'bot',
     badgeColor: '#4ade80',
-    desc: '远程高输出核心 · 携手辅助压制下路与小龙坑',
+    desc: '远程高输出核心 · 携手辅助压制双人路与小龙坑',
     iconPath: './assets/ui/lobby/pos_bottom.png',
     activeIconPath: './assets/ui/lobby/pos_bottom_blue.png',
     mapAnchor: [0.82, 0.84],
@@ -667,10 +667,10 @@ export const ROLE_META: Record<RoleSlotId, RoleMetaInfo> = {
   bot_sup: {
     label: '辅助',
     fullName: '辅助 · 游走护航',
-    short: '辅',
+    short: '辅助',
     lane: 'bot',
     badgeColor: '#2dd4bf',
-    desc: '视野布控与保护开团 · 下路双人协同推进',
+    desc: '视野布控与保护开团 · 双人路协同推进',
     iconPath: './assets/ui/lobby/pos_utility.png',
     activeIconPath: './assets/ui/lobby/pos_utility_blue.png',
     mapAnchor: [0.69, 0.88],

@@ -21,9 +21,9 @@ export const WR_ROLE_BLUE_ICON_PATH: Record<RoleSlotId, string> = {
 };
 
 export const WR_ROLE_LABEL_CN: Record<RoleSlotId, { title: string; short: string; levelLabel: string; heroes: HeroId[] }> = {
-  top: { title: '单人路', short: '上路', levelLabel: '单人路等级1', heroes: ['garen', 'darius', 'malphite'] },
+  top: { title: '巴龙路', short: '巴龙路', levelLabel: '巴龙路等级1', heroes: ['garen', 'darius', 'malphite'] },
   mid: { title: '中路', short: '中路', levelLabel: '中路等级1', heroes: ['ahri', 'yasuo', 'zed'] },
-  bot_adc: { title: '双人路', short: '下路', levelLabel: '射手等级1', heroes: ['jinx', 'ashe', 'caitlyn'] },
+  bot_adc: { title: '双人路', short: '双人路', levelLabel: '双人路等级1', heroes: ['jinx', 'ashe', 'caitlyn'] },
   bot_sup: { title: '辅助', short: '辅助', levelLabel: '辅助等级1', heroes: ['lux', 'blitzcrank', 'soraka'] },
   roam: { title: '打野', short: '打野', levelLabel: '打野等级1', heroes: ['lee_sin', 'amumu', 'khazix'] },
 };
