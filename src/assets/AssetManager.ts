@@ -158,13 +158,15 @@ export function getWardIconCandidates(): string[] {
 }
 
 export function getSummonerIconCandidates(id: 'flash' | 'ignite' | 'heal' | 'smite'): string[] {
-  const local = id === 'smite' ? './assets/ui/summoners/smite.png' : `./assets/ui/skills/summoner_${id}.png`;
+  const safeId: 'flash' | 'ignite' | 'heal' | 'smite' =
+    id === 'flash' || id === 'ignite' || id === 'heal' || id === 'smite' ? id : 'ignite';
+  const local = safeId === 'smite' ? './assets/ui/summoners/smite.png' : `./assets/ui/skills/summoner_${safeId}.png`;
   const ddName =
-    id === 'flash'
+    safeId === 'flash'
       ? 'SummonerFlash'
-      : id === 'ignite'
+      : safeId === 'ignite'
         ? 'SummonerDot'
-        : id === 'smite'
+        : safeId === 'smite'
           ? 'SummonerSmite'
           : 'SummonerHeal';
   return [local, `https://ddragon.leagueoflegends.com/cdn/16.23.1/img/spell/${ddName}.png`];

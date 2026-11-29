@@ -76,6 +76,8 @@ export interface LolAnimationClip {
   durationSec: number;
   bones: LolAnimBone[];
   lookup: Record<string, number>;
+  motionMagnitude: number;
+  maxFrames: number;
 }
 
 /** Row-major 4x4 SlimDX multiplication matching tengge1/lol-model-viewer exactly */
@@ -269,6 +271,7 @@ export class LolSkeletalDriver {
   private animTime = 0;
   private loop = true;
   private speed = 1;
+  private finishedOneShot = false;
   private onComplete: (() => void) | null = null;
 
   constructor(params: {
@@ -338,6 +341,15 @@ export class LolSkeletalDriver {
     return this.animTime;
   }
 
+  public isFinished(): boolean {
+    return !this.loop && this.finishedOneShot;
+  }
+
+  public getClipMotion(clipName: string): number {
+    const c = this.clips.find((x) => x.name === clipName);
+    return c?.motionMagnitude ?? 0;
+  }
+
   public getClipDuration(clipName?: string): number {
     const c = clipName ? this.clips.find((x) => x.name === clipName) : this.currentClip;
     return c?.durationSec ?? 0;
@@ -369,6 +381,7 @@ export class LolSkeletalDriver {
     this.animTime = 0;
     this.loop = loop;
     this.speed = speed;
+    this.finishedOneShot = false;
     this.onComplete = onComplete ?? null;
     this.evaluatePose();
     return true;
@@ -378,12 +391,17 @@ export class LolSkeletalDriver {
     const clip = this.currentClip;
     if (!clip || this.bones.length === 0) return;
 
+    if (!this.loop && this.finishedOneShot) {
+      return;
+    }
+
     this.animTime += dt * this.speed;
     if (clip.durationSec > 0 && this.animTime >= clip.durationSec) {
       if (this.loop) {
         this.animTime = this.animTime % clip.durationSec;
       } else {
-        this.animTime = Math.max(0, clip.durationSec - 0.001);
+        this.animTime = clip.durationSec;
+        this.finishedOneShot = true;
         this.evaluatePose();
         const cb = this.onComplete;
         this.onComplete = null;
@@ -556,14 +574,27 @@ export class LolSkeletalDriver {
   ): void {
     const len = ab.frames.length;
     if (len === 0) return;
-    const f0 = ab.frames[frame % len];
-    const f1 = ab.frames[(frame + 1) % len];
 
-    const px = f0.pos[0] + (f1.pos[0] - f0.pos[0]) * frac;
-    const py = f0.pos[1] + (f1.pos[1] - f0.pos[1]) * frac;
-    const pz = f0.pos[2] + (f1.pos[2] - f0.pos[2]) * frac;
+    let idx0: number;
+    let idx1: number;
+    let f: number;
+    if (this.loop) {
+      idx0 = ((frame % len) + len) % len;
+      idx1 = (idx0 + 1) % len;
+      f = frac;
+    } else {
+      idx0 = Math.min(Math.max(0, frame), len - 1);
+      idx1 = Math.min(idx0 + 1, len - 1);
+      f = idx0 === idx1 ? 0 : frac;
+    }
+    const f0 = ab.frames[idx0];
+    const f1 = ab.frames[idx1];
 
-    slerpQuat(this.scratchQuat, f0.rot, f1.rot, frac);
+    const px = f0.pos[0] + (f1.pos[0] - f0.pos[0]) * f;
+    const py = f0.pos[1] + (f1.pos[1] - f0.pos[1]) * f;
+    const pz = f0.pos[2] + (f1.pos[2] - f0.pos[2]) * f;
+
+    slerpQuat(this.scratchQuat, f0.rot, f1.rot, f);
     setRotationQuatSlimDX(
       this.rotMat,
       this.scratchQuat[0],
@@ -650,9 +681,13 @@ function parseLanim(buffer: ArrayBuffer): LolAnimationClip[] {
     const numBones = r.getUint32();
     const bones: LolAnimBone[] = [];
     const lookup: Record<string, number> = {};
+    let maxFrames = 0;
+    let maxRotRad = 0;
+    let maxPosDelta = 0;
 
     for (let b = 0; b < numBones; b++) {
       const numFrames = r.getUint32();
+      if (numFrames > maxFrames) maxFrames = numFrames;
       const bone = r.getString().toLowerCase();
       r.getUint32(); // flags
       const frames: LolAnimFrame[] = new Array(numFrames);
@@ -671,13 +706,27 @@ function parseLanim(buffer: ArrayBuffer): LolAnimationClip[] {
         }
         frames[f] = { pos, rot };
       }
+      if (numFrames >= 2) {
+        const p0 = frames[0].pos;
+        const r0 = frames[0].rot;
+        for (let f = 1; f < numFrames; f++) {
+          const rf = frames[f].rot;
+          const dot = Math.min(1, Math.abs(r0[0] * rf[0] + r0[1] * rf[1] + r0[2] * rf[2] + r0[3] * rf[3]));
+          const ang = 2 * Math.acos(dot);
+          if (ang > maxRotRad) maxRotRad = ang;
+          const pf = frames[f].pos;
+          const dp = Math.hypot(pf[0] - p0[0], pf[1] - p0[1], pf[2] - p0[2]);
+          if (dp > maxPosDelta) maxPosDelta = dp;
+        }
+      }
       lookup[bone] = b;
       bones.push({ bone, frames });
     }
 
-    const durationSec =
-      numBones === 0 || fps <= 1 ? 1.0 : Math.max(0.1, (bones[0]?.frames.length ?? 1) / fps);
-    clips.push({ name, fps, durationSec, bones, lookup });
+    const motionMagnitude = maxRotRad + Math.min(10, maxPosDelta) * 0.02;
+    const frameSpan = maxFrames > 0 ? maxFrames : (bones[0]?.frames.length ?? 1);
+    const durationSec = numBones === 0 || fps <= 1 ? 1.0 : Math.max(0.1, frameSpan / fps);
+    clips.push({ name, fps, durationSec, bones, lookup, motionMagnitude, maxFrames });
   }
   return clips;
 }
@@ -902,10 +951,13 @@ function buildFromParsedBuffers(
   depthMat.customProgramCacheKey = () => 'lol_gpu_skinning_depth_v1';
   mesh.customDepthMaterial = depthMat;
 
+  const nonStaticClips = clips.filter((c) => c.motionMagnitude >= 0.05);
+  const idlePool = nonStaticClips.length > 0 ? nonStaticClips : clips;
   const idleClip =
-    clips.find((c) => c.name === 'idle1') ??
-    clips.find((c) => c.name.includes('idle')) ??
-    clips[0];
+    idlePool.find((c) => c.name === 'idle1') ??
+    idlePool.find((c) => c.name === 'idle2') ??
+    idlePool.find((c) => c.name.includes('idle')) ??
+    idlePool[0];
   if (idleClip) {
     driver.playClip(idleClip.name, true, 1);
   }
@@ -962,7 +1014,7 @@ export async function loadLolModelFromSources(
   }
 
   for (const base of LOL_MODEL_CDN_BASES) {
-    const timeoutMs = base.startsWith('./') ? 1800 : 7500;
+    const timeoutMs = base.startsWith('./') ? 12000 : 14000;
     onProgress?.(`尝试加载原版模型 (${stem})...`);
     const meshBuf = await fetchBinaryWithTimeout(`${base}models/${stem}.lmesh`, timeoutMs);
     if (!meshBuf || meshBuf.byteLength < 16) continue;
@@ -980,7 +1032,7 @@ export async function loadLolModelFromSources(
         ? loadTextureSafe(`${base}textures/${championKey}/${textureFile}.png`)
         : Promise.resolve(null),
       animFile
-        ? fetchBinaryWithTimeout(`${base}models/${animFile}.lanim`, base.startsWith('./') ? 2500 : 10000)
+        ? fetchBinaryWithTimeout(`${base}models/${animFile}.lanim`, base.startsWith('./') ? 18000 : 20000)
         : Promise.resolve(null),
     ]);
     const finalTex =
@@ -1014,8 +1066,8 @@ export async function preloadLolSkinnedTemplate(
   texUrl: string,
 ): Promise<LolSkinnedTemplate | null> {
   const [meshBuf, animBuf, tex] = await Promise.all([
-    fetchBinaryWithTimeout(meshUrl, 4500),
-    fetchBinaryWithTimeout(animUrl, 5500),
+    fetchBinaryWithTimeout(meshUrl, 12000),
+    fetchBinaryWithTimeout(animUrl, 18000),
     loadTextureSafe(texUrl),
   ]);
   if (!meshBuf || meshBuf.byteLength < 16) return null;

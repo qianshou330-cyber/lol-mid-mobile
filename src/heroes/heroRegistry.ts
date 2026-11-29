@@ -1076,5 +1076,7 @@ export const HERO_REGISTRY: Record<HeroId, HeroConfig> = {
 export const HERO_LIST: HeroConfig[] = Object.values(HERO_REGISTRY);
 
 export function getHeroConfig(id: HeroId): HeroConfig {
-  return HERO_REGISTRY[id];
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(HERO_REGISTRY, id)
+    ? HERO_REGISTRY[id]
+    : (undefined as unknown as HeroConfig);
 }

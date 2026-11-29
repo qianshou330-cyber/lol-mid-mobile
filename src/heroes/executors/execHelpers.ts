@@ -131,12 +131,33 @@ export function clampCastPoint(
   ctx: CombatContext,
   radius = 0.6,
 ): THREE.Vector3 {
+  if (!Number.isFinite(targetX) || !Number.isFinite(targetZ)) {
+    const fallback = origin.clone();
+    ctx.clampToArena(fallback, radius);
+    return fallback;
+  }
   const dx = targetX - origin.x;
   const dz = targetZ - origin.z;
-  const dist = Math.hypot(dx, dz);
-  const clamped = dist > maxRange && dist > 0.01 ? maxRange : dist;
-  const nx = dist > 0.01 ? dx / dist : 0;
-  const nz = dist > 0.01 ? dz / dist : 1;
+  const maxAbs = Math.max(Math.abs(dx), Math.abs(dz));
+  if (!Number.isFinite(maxAbs)) {
+    const fallback = origin.clone();
+    ctx.clampToArena(fallback, radius);
+    return fallback;
+  }
+  let nx = 0;
+  let nz = 1;
+  let dist = 0;
+  if (maxAbs > 1e-6) {
+    const sx = dx / maxAbs;
+    const sz = dz / maxAbs;
+    const sLen = Math.hypot(sx, sz);
+    dist = maxAbs * sLen;
+    if (sLen > 1e-6 && Number.isFinite(sLen)) {
+      nx = sx / sLen;
+      nz = sz / sLen;
+    }
+  }
+  const clamped = !Number.isFinite(dist) || dist > maxRange ? maxRange : dist;
   const dest = new THREE.Vector3(origin.x + nx * clamped, 0, origin.z + nz * clamped);
   ctx.clampToArena(dest, radius);
   return dest;

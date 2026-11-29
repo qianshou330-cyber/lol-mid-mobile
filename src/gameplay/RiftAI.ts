@@ -232,11 +232,11 @@ export class RiftAIController {
       }
     }
 
-    // 2. Auto-buy hero-tailored recommended items ONLY in Fountain or while respawning!
+    // 2. v2.8.0 D2: Auto-buy hero-tailored recommended items remotely anywhere on the map (parity with player remote shop)
     this.shopCheckTimer -= dt;
     if (this.shopCheckTimer <= 0) {
       this.shopCheckTimer = 1.8;
-      const canShop = !ai.alive || ai.position.distanceTo(ownFountain) <= FOUNTAIN_HEAL_RADIUS + 4.5;
+      const canShop = true;
       if (canShop) {
         const recs = getRecommendedNextItems(ai.config.id, ai.ownedItemIds, ai.gold);
         for (const id of recs) {

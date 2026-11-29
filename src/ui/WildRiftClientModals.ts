@@ -1,8 +1,13 @@
 import type { OnlineStatusId, PlayerProfile, SavedFriendRecord } from '../config/playerProfile';
 import type { RoleSlotId } from '../types/game';
 import type { HeroId } from '../types/hero';
-import { getHeroConfig } from '../heroes/heroRegistry';
+import { HERO_REGISTRY, getHeroConfig } from '../heroes/heroRegistry';
 import { generateQrCodeSvg } from './QrCodeGenerator';
+import {
+  HOLO_BARON_CREST_SVG,
+  HOLO_DRAGON_CREST_SVG,
+  getWildRiftRoleEmblemSvg,
+} from './WildRiftRoleEmblems';
 
 export const WR_ROLE_ICON_PATH: Record<RoleSlotId, string> = {
   top: './assets/ui/lobby/pos_top.png',
@@ -27,6 +32,12 @@ export const WR_ROLE_LABEL_CN: Record<RoleSlotId, { title: string; short: string
   bot_sup: { title: '辅助', short: '辅助', levelLabel: '辅助等级1', heroes: ['lux', 'blitzcrank', 'soraka'] },
   roam: { title: '打野', short: '打野', levelLabel: '打野等级1', heroes: ['lee_sin', 'amumu', 'khazix'] },
 };
+
+const SVG_AF_ADD_FRIEND = `<svg class="wr27-af-svg-add" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="9.5" cy="7.5" r="3.6"/><path d="M3.2 19.2c.3-3.6 3.1-5.8 6.3-5.8s6 2.2 6.3 5.8H3.2z"/><path d="M18.2 10.2h-1.6v2.2h-2.2V14h2.2v2.2h1.6V14h2.2v-1.6h-2.2v-2.2z"/></svg>`;
+const SVG_AF_COPY_ID = `<svg class="wr27-af-svg-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6.5" y="2.8" width="9.8" height="11.4" rx="1.2"/><path d="M13.2 14.2v2a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 16.2V6.8a1.2 1.2 0 0 1 1.2-1.2h2.3" fill="currentColor" fill-opacity="0.16"/></svg>`;
+const SVG_AF_SCOPE_GRID = `<svg class="wr27-af-svg-scope" viewBox="0 0 16 16" width="11" height="11" fill="currentColor" aria-hidden="true"><rect x="1.5" y="1.5" width="3.4" height="3.4" rx="0.6"/><rect x="6.3" y="1.5" width="3.4" height="3.4" rx="0.6"/><rect x="11.1" y="1.5" width="3.4" height="3.4" rx="0.6"/><rect x="1.5" y="6.3" width="3.4" height="3.4" rx="0.6"/><rect x="6.3" y="6.3" width="3.4" height="3.4" rx="0.6"/><rect x="11.1" y="6.3" width="3.4" height="3.4" rx="0.6"/><rect x="1.5" y="11.1" width="3.4" height="3.4" rx="0.6"/><rect x="6.3" y="11.1" width="3.4" height="3.4" rx="0.6"/><rect x="11.1" y="11.1" width="3.4" height="3.4" rx="0.6"/></svg>`;
+const SVG_AF_THUMBS_UP = `<svg class="wr27-af-svg-thumb" viewBox="0 0 16 16" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M2 7.2h2.6V14H2V7.2zm12 .9c0-.8-.6-1.4-1.4-1.4H9.4l.5-2.6.1-.4c0-.3-.1-.6-.4-.8L8.8 2 5.4 5.4c-.3.3-.4.6-.4 1v6.2c0 .8.6 1.4 1.4 1.4h4.8c.6 0 1.1-.4 1.3-.9l1.4-3.4c.1-.2.1-.4.1-.6V8.1z"/></svg>`;
+const SVG_AF_CHECK = `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5l3.8 3.8L15.8 6.5"/></svg>`;
 
 export const WR_SLEEPING_PORO_SVG = `
 <svg class="wr27-poro-svg" viewBox="0 0 120 110" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -81,10 +92,15 @@ export const RECOMMENDED_SUMMONERS_POOL: RecommendedSummoner[] = [
 ];
 
 function escapeHtml(raw: string): string {
-  return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-/** 1. IMG_9433.PNG — Welcome Gift Full-Width Banner */
+/** 1. IMG_9433.PNG — Welcome Gift Full-Width Banner (S1 sharpened overhang & graffiti blend) */
 export function buildWelcomeGiftBannerHtml(): string {
   return `
     <div class="wr27-welcome-backdrop" id="wr27-welcome-overlay">
@@ -92,9 +108,11 @@ export function buildWelcomeGiftBannerHtml(): string {
         <div class="wr27-welcome-bg"></div>
         <div class="wr27-welcome-hero-wrap">
           <div class="wr27-jinx-graffiti" aria-hidden="true">
-            <svg viewBox="0 0 260 96" xmlns="http://www.w3.org/2000/svg">
-              <text x="12" y="74" font-family="'Arial Black',Impact,sans-serif" font-weight="900" font-size="74" letter-spacing="-4" transform="skewX(-12) rotate(-6 120 48)" fill="#06b6d4" dx="5" dy="5">JINX</text>
-              <text x="12" y="74" font-family="'Arial Black',Impact,sans-serif" font-weight="900" font-size="74" letter-spacing="-4" transform="skewX(-12) rotate(-6 120 48)" fill="#f41c86" stroke="#ff7ec6" stroke-width="1.5">JINX</text>
+            <svg viewBox="0 0 280 104" xmlns="http://www.w3.org/2000/svg">
+              <g transform="skewX(-14) rotate(-8 140 52)">
+                <text x="20" y="78" font-family="'Arial Black',Impact,sans-serif" font-weight="900" font-size="78" letter-spacing="-5" fill="#22d3ee" dx="4" dy="5" opacity="0.86">JINX</text>
+                <text x="20" y="78" font-family="'Arial Black',Impact,sans-serif" font-weight="900" font-size="78" letter-spacing="-5" fill="#f41c86" stroke="#ff6cc0" stroke-width="1.2">JINX</text>
+              </g>
             </svg>
           </div>
           <img class="wr27-welcome-jinx-art" src="./assets/ui/splash/jinx.jpg" alt="金克丝" />
@@ -110,7 +128,7 @@ export function buildWelcomeGiftBannerHtml(): string {
     </div>`;
 }
 
-/** 2. IMG_9441.PNG — Right Slide-Over Friends Drawer + Gold-Bordered Online Status Popover */
+/** 2. IMG_9441.PNG — Right Slide-Over Friends Drawer + Directly Attached Gold Status Popover (S2) */
 export function buildFriendsDrawerHtml(opts: {
   profile: PlayerProfile;
   statusMenuOpen: boolean;
@@ -123,6 +141,7 @@ export function buildFriendsDrawerHtml(opts: {
   const statusPopover = statusMenuOpen
     ? `
       <div class="wr27-status-popover" id="wr27-status-popover">
+        <span class="wr27-st-pointer" aria-hidden="true"></span>
         <button class="wr27-st-row ${st === 'party' ? 'active' : ''}" data-online-status="party" type="button">
           <div class="wr27-st-head"><span class="wr27-st-dot party"></span><strong class="gold">来组队吧！</strong><span class="wr27-st-q">?</span></div>
           <small>好友可直接邀请或进入房间</small>
@@ -184,8 +203,8 @@ export function buildFriendsDrawerHtml(opts: {
   return `
     <div class="wr27-friends-drawer-wrap" id="wr27-friends-drawer-wrap">
       <div class="wr27-friends-scrim" id="wr27-friends-scrim"></div>
-      ${statusPopover}
       <aside class="wr27-friends-drawer">
+        ${statusPopover}
         <div class="wr27-fd-topbar">
           <button id="btn-wr27-toggle-status" class="wr27-fd-status-trigger" type="button" title="切换在线状态">
             <span class="wr27-st-dot ${dotCls}"></span>
@@ -211,7 +230,7 @@ export function buildFriendsDrawerHtml(opts: {
     </div>`;
 }
 
-/** 3. IMG_9440.PNG — Add Friends 2-Pane Modal */
+/** 3. IMG_9440.PNG — Add Friends 2-Pane Modal (S3 strict 3-column cards + monochrome gold SVGs) */
 export function buildAddFriendsModalHtml(opts: {
   profile: PlayerProfile;
   tab: 'recommend' | 'invite';
@@ -238,19 +257,24 @@ export function buildAddFriendsModalHtml(opts: {
               const isAdded = addedIds.has(p.id);
               return `
                 <div class="wr27-af-card">
-                  <div class="wr27-af-av">
-                    <img src="./assets/ui/profile/icon_0${p.avatarIdx % 10}.webp" alt="" />
-                  </div>
-                  <div class="wr27-af-info">
-                    <strong>${escapeHtml(p.name)}</strong>
-                    <div class="wr27-af-meta-row">
-                      <span class="wr27-af-rank">✦ ${escapeHtml(p.rank)}</span>
-                      <span class="wr27-af-scope">⊞ 全部</span>
+                  <div class="wr27-af-col-profile">
+                    <div class="wr27-af-av">
+                      <img src="./assets/ui/profile/icon_0${p.avatarIdx % 10}.webp" alt="" />
                     </div>
-                    <div class="wr27-af-tag-row">👍 ${escapeHtml(p.modeLabel)}</div>
+                    <div class="wr27-af-info">
+                      <strong>${escapeHtml(p.name)}</strong>
+                      <div class="wr27-af-meta-row">
+                        <span class="wr27-af-rank">✦ ${escapeHtml(p.rank)}</span>
+                      </div>
+                      <div class="wr27-af-tag-row">${SVG_AF_THUMBS_UP}<span>${escapeHtml(p.modeLabel)}</span></div>
+                    </div>
                   </div>
-                  <button class="wr27-af-add-btn ${isAdded ? 'added' : ''}" data-add-rec-id="${escapeHtml(p.id)}" type="button" ${isAdded ? 'disabled' : ''}>
-                    ${isAdded ? '✓' : '👤+'}
+                  <div class="wr27-af-col-scope" title="所有模式">
+                    ${SVG_AF_SCOPE_GRID}
+                    <span>全部</span>
+                  </div>
+                  <button class="wr27-af-add-btn ${isAdded ? 'added' : ''}" data-add-rec-id="${escapeHtml(p.id)}" type="button" aria-label="添加好友" ${isAdded ? 'disabled' : ''}>
+                    ${isAdded ? SVG_AF_CHECK : SVG_AF_ADD_FRIEND}
                   </button>
                 </div>`;
             })
@@ -272,11 +296,11 @@ export function buildAddFriendsModalHtml(opts: {
         <div class="wr27-af-topbar">
           <div class="wr27-af-search-box">
             <input id="wr27-af-riot-input" type="text" value="${escapeHtml(searchQuery)}" placeholder="Riot ID：名字#标签" maxlength="24" />
-            <button id="btn-wr27-af-add-by-id" type="button" title="按 Riot ID 添加">👤+</button>
+            <button id="btn-wr27-af-add-by-id" type="button" title="按 Riot ID 添加" aria-label="按 Riot ID 添加">${SVG_AF_ADD_FRIEND}</button>
           </div>
           <div class="wr27-af-myid">
             <span>我的ID：${escapeHtml(myRiotId)}</span>
-            <button id="btn-wr27-af-copy-id" type="button" title="复制我的 Riot ID">❐</button>
+            <button id="btn-wr27-af-copy-id" type="button" title="复制我的 Riot ID" aria-label="复制我的 Riot ID">${SVG_AF_COPY_ID}</button>
           </div>
           <button id="btn-wr27-af-close" class="wr27-modal-x" type="button" aria-label="关闭">✕</button>
         </div>
@@ -292,7 +316,7 @@ export function buildAddFriendsModalHtml(opts: {
     </div>`;
 }
 
-/** 4. IMG_9443.PNG — 3-Tier Role Preference Modal */
+/** 4. IMG_9443.PNG — 3-Tier Role Preference Modal (S5 large 3D-shaded bronze-gold Wild Rift vector emblems) */
 export function buildRolePreferenceModalHtml(opts: {
   order: RoleSlotId[];
   anyRole: boolean;
@@ -306,13 +330,13 @@ export function buildRolePreferenceModalHtml(opts: {
   const renderCard = (role: RoleSlotId, idx: number, tier: 'primary' | 'secondary' | 'fill') => {
     const meta = WR_ROLE_LABEL_CN[role];
     const heroesHtml = meta.heroes
-      .map((hid) => `<img src="${getHeroConfig(hid).avatarPath}" alt="${hid}" />`)
+      .map((hid) => `<img src="${getHeroConfig(hid).avatarPath}" alt="${hid}" draggable="false" />`)
       .join('');
     const selCls = selectedIdx === idx ? 'swap-picked' : '';
     return `
-      <button class="wr27-rp-card ${tier} ${selCls}" data-rp-idx="${idx}" data-rp-role="${role}" type="button">
+      <button class="wr27-rp-card ${tier} ${selCls}" data-rp-idx="${idx}" data-rp-role="${role}" type="button" title="${idx === 0 ? '当前首选分路（可拖拽排序）' : `单击立即设为首选 ${meta.title}，或拖拽调整优先级`}">
         <div class="wr27-rp-diamond">
-          <img src="${WR_ROLE_ICON_PATH[role]}" alt="${meta.title}" />
+          <span class="wr27-rp-emblem">${getWildRiftRoleEmblemSvg(role, 'bronze')}</span>
         </div>
         <div class="wr27-rp-label">${meta.levelLabel}</div>
         <div class="wr27-rp-avatars">${heroesHtml}</div>
@@ -336,7 +360,7 @@ export function buildRolePreferenceModalHtml(opts: {
             ${renderCard(secondary, 1, 'secondary')}
           </div>
           <div class="wr27-rp-col fill">
-            <div class="wr27-rp-col-head"><strong>填补位置</strong><small>点击任意两张卡互换优先级</small></div>
+            <div class="wr27-rp-col-head"><strong>填补位置</strong><small>单击设为首选 · 拖拽调整顺序</small></div>
             <div class="wr27-rp-fill-row">
               ${fills.map((r, i) => renderCard(r, i + 2, 'fill')).join('')}
             </div>
@@ -361,7 +385,8 @@ export function buildRoomCodeQrDropdownHtml(opts: {
   inviteUrl: string;
   copiedHint?: boolean;
 }): string {
-  const spacedCode = opts.roomCode.split('').join(' ');
+  const cleanCode = String(opts.roomCode ?? '').replace(/\D/g, '').slice(0, 6);
+  const spacedCode = escapeHtml((cleanCode || String(opts.roomCode ?? '')).split('').join(' '));
   const qrSvg = generateQrCodeSvg(opts.inviteUrl, { className: 'wr27-qr-svg', quietZone: 2 });
   return `
     <div class="wr27-qr-dropdown" id="wr27-qr-dropdown">
@@ -386,7 +411,7 @@ export function buildRoomCodeQrDropdownHtml(opts: {
     </div>`;
 }
 
-/** 6. IMG_9446.PNG — 3x4 Custom Touch Numeric Keypad Modal */
+/** 6. IMG_9446.PNG — 3x4 Custom Touch Numeric Keypad Modal (S7) */
 export function buildRoomCodeNumpadModalHtml(digits: string, statusText?: string): string {
   const clean = digits.replace(/\D/g, '').slice(0, 6);
   const spaced = clean.length > 0 ? clean.split('').join('   ') : '';
@@ -417,13 +442,14 @@ export function buildRoomCodeNumpadModalHtml(digits: string, statusText?: string
     </div>`;
 }
 
-/** 7. IMG_9462.PNG — VS Loading Interactive Route Map Overlay */
+/** 7. IMG_9462.PNG — VS Loading Interactive Route Map Overlay (S9 pure-white vector role emblems + Baron/Dragon crests) */
 export function buildVsLoadingRouteMapHtml(opts: {
   playerRole: RoleSlotId;
   playerHeroId: HeroId;
   team: 'blue' | 'red';
 }): string {
-  const hero = getHeroConfig(opts.playerHeroId);
+  const hero = getHeroConfig(opts.playerHeroId) ?? HERO_REGISTRY.garen;
+  const safeTeam = opts.team === 'red' ? 'red' : 'blue';
   const pins: Array<{ role: RoleSlotId; left: number; top: number }> = [
     { role: 'top', left: 19, top: 22 },
     { role: 'mid', left: 53, top: 47 },
@@ -444,9 +470,9 @@ export function buildVsLoadingRouteMapHtml(opts: {
           <path d="M22 170 A28 28 0 0 1 50 198" stroke="rgba(56,189,248,0.45)" stroke-width="1.5"/>
           <path d="M198 50 A28 28 0 0 1 170 22" stroke="rgba(248,113,113,0.45)" stroke-width="1.5"/>
         </svg>
-        <img class="wr27-rm-epic baron" src="./assets/ui/buffs/baron.png" alt="纳什男爵" />
-        <img class="wr27-rm-epic dragon" src="./assets/ui/buffs/dragon.png" alt="元素亚龙" />
-        <span class="wr27-rm-base-pin ${opts.team}"></span>
+        <span class="wr27-rm-epic baron" aria-label="纳什男爵">${HOLO_BARON_CREST_SVG}</span>
+        <span class="wr27-rm-epic dragon" aria-label="元素亚龙">${HOLO_DRAGON_CREST_SVG}</span>
+        <span class="wr27-rm-base-pin ${safeTeam}"></span>
         ${pins
           .map((p) => {
             const isMe = p.role === opts.playerRole;
@@ -454,12 +480,12 @@ export function buildVsLoadingRouteMapHtml(opts: {
               return `
                 <div class="wr27-rm-node me" style="left:${p.left}%;top:${p.top}%">
                   <img class="wr27-rm-hero-av" src="${hero.avatarPath}" alt="${hero.name}" />
-                  <span class="wr27-rm-role-sub"><img src="${WR_ROLE_ICON_PATH[p.role]}" alt="" /></span>
+                  <span class="wr27-rm-role-sub">${getWildRiftRoleEmblemSvg(p.role, 'white')}</span>
                 </div>`;
             }
             return `
               <div class="wr27-rm-node" style="left:${p.left}%;top:${p.top}%">
-                <img src="${WR_ROLE_ICON_PATH[p.role]}" alt="" />
+                ${getWildRiftRoleEmblemSvg(p.role, 'white')}
               </div>`;
           })
           .join('')}

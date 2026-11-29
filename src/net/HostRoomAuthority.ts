@@ -9,6 +9,8 @@ import type {
 } from './protocol';
 import type { HeroId } from '../types/hero';
 import type { KeystoneId, LaneId, MapTheme, RoleSlotId, SecondarySummonerId } from '../types/game';
+import { KEYSTONE_BY_ID } from '../config/keystones';
+import { HERO_REGISTRY } from '../heroes/heroRegistry';
 
 interface RoleSpec {
   role: RoleSlotId;
@@ -24,6 +26,8 @@ const ALL_ROLES: RoleSpec[] = [
   { role: 'bot_adc', lane: 'bot', sum: 'heal', rec: ['ezreal', 'vayne', 'jinx', 'ashe', 'caitlyn', 'miss_fortune', 'lucian'] },
   { role: 'bot_sup', lane: 'bot', sum: 'heal', rec: ['lux', 'blitzcrank', 'thresh', 'leona', 'nami', 'lulu', 'soraka'] },
 ];
+
+const VALID_ROLE_SET = new Set<RoleSlotId>(ALL_ROLES.map((r) => r.role));
 
 const ALL_HEROES: HeroId[] = [
   'yasuo', 'lee_sin', 'ezreal', 'garen', 'annie', 'lux', 'zed', 'riven', 'darius', 'vayne',
@@ -141,6 +145,7 @@ export class HostRoomAuthority {
   private chat: RoomStateSnapshot['chat'] = [];
   private chatSeq = 1;
   private connectedPeers = new Map<string, { peerId: string; nickname: string }>();
+  private preferredRoles = new Map<string, RoleSlotId>();
 
   private readonly sendToPeer: (peerId: string, msg: ServerToClientMsg) => void;
   private readonly kickPeerConnection?: (peerId: string) => void;
@@ -152,6 +157,7 @@ export class HostRoomAuthority {
     mode: FriendRoomMode,
     sendToPeer: (peerId: string, msg: ServerToClientMsg) => void,
     kickPeerConnection?: (peerId: string) => void,
+    hostPreferredRole?: RoleSlotId,
   ) {
     this.roomCode = roomCode;
     this.hostPeerId = hostPeerId;
@@ -162,9 +168,13 @@ export class HostRoomAuthority {
     this.sendToPeer = sendToPeer;
     this.kickPeerConnection = kickPeerConnection;
 
-    const cleanNick = (hostNickname || '房主').slice(0, 14);
+    const cleanNick = (String(hostNickname ?? '').replace(/[<>"']/g, '').trim() || '房主').slice(0, 14);
+    const validHostRole = hostPreferredRole && VALID_ROLE_SET.has(hostPreferredRole) ? hostPreferredRole : undefined;
     this.connectedPeers.set(hostPeerId, { peerId: hostPeerId, nickname: cleanNick });
-    this.assignSeat(hostPeerId, cleanNick);
+    if (validHostRole) {
+      this.preferredRoles.set(hostPeerId, validHostRole);
+    }
+    this.assignSeat(hostPeerId, cleanNick, validHostRole);
     this.pushSystemChat(`${cleanNick} 创建了零中继 P2P 房间 [${roomCode}]（空位自动 AI 补齐）`);
     this.broadcastRoomState();
   }
@@ -213,18 +223,26 @@ export class HostRoomAuthority {
   }
 
   public handleClientMessage(fromPeerId: string, msg: ClientToServerMsg): void {
+    if (!msg || typeof msg !== 'object') return;
     const isHost = fromPeerId === this.hostPeerId;
 
     if (msg.type === 'ping') {
-      this.sendToPeer(fromPeerId, { type: 'pong', t: msg.t });
+      this.sendToPeer(fromPeerId, {
+        type: 'pong',
+        t: typeof msg.t === 'number' && Number.isFinite(msg.t) ? msg.t : 0,
+      });
       return;
     }
 
     if (msg.type === 'join_room') {
-      const nick = (msg.nickname || '好友').slice(0, 14);
+      const nick = (String(msg.nickname ?? '').replace(/[<>"']/g, '').trim() || '召唤师').slice(0, 14);
+      const validPrefRole = msg.preferredRole && VALID_ROLE_SET.has(msg.preferredRole) ? msg.preferredRole : undefined;
       this.connectedPeers.set(fromPeerId, { peerId: fromPeerId, nickname: nick });
+      if (validPrefRole) {
+        this.preferredRoles.set(fromPeerId, validPrefRole);
+      }
       const existing = this.seats.find((s) => s.peerId === fromPeerId);
-      const seat = this.assignSeat(fromPeerId, nick);
+      const seat = this.assignSeat(fromPeerId, nick, validPrefRole);
       if (!seat) {
         this.sendToPeer(fromPeerId, { type: 'error', message: '该房间所有席位已满' });
         return;
@@ -257,12 +275,12 @@ export class HostRoomAuthority {
     if (msg.type === 'set_mode' && isHost && this.phase === 'room') {
       const prevHumans = this.seats
         .filter((s) => s.peerId !== null)
-        .map((s) => ({ peerId: s.peerId!, displayName: s.displayName }));
+        .map((s) => ({ peerId: s.peerId!, displayName: s.displayName, role: s.role }));
       this.mode = msg.mode;
       this.mapTheme = msg.mode === 'aram_duel' ? 'aram' : 'mid';
       this.allowMirrorHeroes = msg.mode !== 'coop_5v5';
       this.seats = createInitialSeats(msg.mode);
-      for (const h of prevHumans) this.assignSeat(h.peerId, h.displayName);
+      for (const h of prevHumans) this.assignSeat(h.peerId, h.displayName, h.role);
       this.broadcastRoomState();
       return;
     }
@@ -274,15 +292,54 @@ export class HostRoomAuthority {
     }
 
     if (msg.type === 'switch_seat' && this.phase === 'room') {
-      const target = this.seats[msg.seatIndex];
+      const target = Number.isInteger(msg.seatIndex) ? this.seats[msg.seatIndex] : undefined;
       if (!target || target.peerId !== null) return;
       if (this.mode === 'coop_5v5' && target.team === 'red') return;
       const cur = this.seats.find((s) => s.peerId === fromPeerId);
       const nick = this.connectedPeers.get(fromPeerId)?.nickname ?? cur?.displayName ?? '召唤师';
+      const prevReady = cur?.ready ?? false;
       if (cur) this.resetSeatToBot(cur);
       target.peerId = fromPeerId;
       target.displayName = nick;
-      target.ready = isHost;
+      target.ready = isHost || prevReady;
+      target.locked = false;
+      target.connected = true;
+      this.preferredRoles.set(fromPeerId, target.role);
+      this.broadcastRoomState();
+      return;
+    }
+
+    if (msg.type === 'set_seat_role' && this.phase === 'room') {
+      const cur = this.seats.find((s) => s.peerId === fromPeerId);
+      if (!cur) return;
+      if (!VALID_ROLE_SET.has(msg.role)) {
+        this.sendToPeer(fromPeerId, { type: 'error', message: '无效的分路参数' });
+        return;
+      }
+      if (cur.role === msg.role) {
+        this.preferredRoles.set(fromPeerId, msg.role);
+        this.broadcastRoomState();
+        return;
+      }
+      const target = this.seats.find((s) => s.team === cur.team && s.role === msg.role);
+      if (!target) {
+        this.sendToPeer(fromPeerId, { type: 'error', message: '当前模式暂不支持切换到该分路' });
+        return;
+      }
+      if (target.peerId !== null) {
+        this.sendToPeer(fromPeerId, {
+          type: 'error',
+          message: `该分路已被 ${target.displayName} 占用，请先换到其他空闲分路`,
+        });
+        return;
+      }
+      const nick = this.connectedPeers.get(fromPeerId)?.nickname ?? cur.displayName;
+      const prevReady = cur.ready;
+      this.preferredRoles.set(fromPeerId, msg.role);
+      this.resetSeatToBot(cur);
+      target.peerId = fromPeerId;
+      target.displayName = nick;
+      target.ready = isHost || prevReady;
       target.locked = false;
       target.connected = true;
       this.broadcastRoomState();
@@ -290,7 +347,7 @@ export class HostRoomAuthority {
     }
 
     if (msg.type === 'kick_seat' && isHost && this.phase === 'room') {
-      const target = this.seats[msg.seatIndex];
+      const target = Number.isInteger(msg.seatIndex) ? this.seats[msg.seatIndex] : undefined;
       if (!target || !target.peerId || target.peerId === this.hostPeerId) return;
       const kickedId = target.peerId;
       const kickedName = target.displayName;
@@ -338,22 +395,28 @@ export class HostRoomAuthority {
     if (msg.type === 'update_pick' && this.phase === 'draft') {
       const cur = this.seats.find((s) => s.peerId === fromPeerId);
       if (!cur) return;
-      if (msg.heroId) {
+      const validHeroId =
+        typeof msg.heroId === 'string' && Object.prototype.hasOwnProperty.call(HERO_REGISTRY, msg.heroId)
+          ? (msg.heroId as HeroId)
+          : null;
+      const validSkinId =
+        typeof msg.skinId === 'string' && msg.skinId.length > 0 && msg.skinId.length <= 64 ? msg.skinId : null;
+      if (validHeroId) {
         const conflict = this.seats.find(
           (s) =>
             s.uid !== cur.uid &&
             s.peerId !== null &&
-            s.heroId === msg.heroId &&
+            s.heroId === validHeroId &&
             (s.team === cur.team || !this.allowMirrorHeroes),
         );
         if (!conflict) {
-          if (cur.heroId !== msg.heroId && !msg.skinId) {
+          if (cur.heroId !== validHeroId && !validSkinId) {
             cur.skinId = 'classic';
           }
-          cur.heroId = msg.heroId;
+          cur.heroId = validHeroId;
           // Auto-rebalance any AI bot on the same team holding the chosen hero
           const botDup = this.seats.find(
-            (s) => s.peerId === null && s.heroId === msg.heroId && (s.team === cur.team || !this.allowMirrorHeroes),
+            (s) => s.peerId === null && s.heroId === validHeroId && (s.team === cur.team || !this.allowMirrorHeroes),
           );
           if (botDup) {
             const used = new Set(this.seats.map((s) => s.heroId).filter(Boolean));
@@ -367,9 +430,13 @@ export class HostRoomAuthority {
           }
         }
       }
-      if (msg.skinId) cur.skinId = msg.skinId;
-      if (msg.secondarySummoner) cur.secondarySummoner = msg.secondarySummoner;
-      if (msg.keystoneId) cur.keystoneId = msg.keystoneId;
+      if (validSkinId) cur.skinId = validSkinId;
+      if (msg.secondarySummoner === 'ignite' || msg.secondarySummoner === 'heal' || msg.secondarySummoner === 'smite') {
+        cur.secondarySummoner = msg.secondarySummoner;
+      }
+      if (typeof msg.keystoneId === 'string' && Object.prototype.hasOwnProperty.call(KEYSTONE_BY_ID, msg.keystoneId)) {
+        cur.keystoneId = msg.keystoneId as KeystoneId;
+      }
       if (typeof msg.locked === 'boolean' && cur.heroId) cur.locked = msg.locked;
       this.broadcastRoomState();
 
@@ -402,11 +469,14 @@ export class HostRoomAuthority {
       return;
     }
 
-    if (msg.type === 'guest_cmd' && !isHost) {
+    if (msg.type === 'guest_cmd' && !isHost && this.phase === 'playing') {
+      if (!msg.cmd || typeof msg.cmd !== 'object') return;
+      const seat = this.seats.find((s) => s.peerId === fromPeerId);
+      if (!seat) return;
       this.sendToPeer(this.hostPeerId, {
         type: 'guest_cmd',
         fromPeerId,
-        uid: msg.uid,
+        uid: seat.uid,
         cmd: msg.cmd,
       });
     }
@@ -465,7 +535,12 @@ export class HostRoomAuthority {
     };
   }
 
-  private assignSeat(peerId: string, nickname: string): RoomSeat | null {
+  private assignSeat(peerId: string, nickname: string, preferredRole?: RoleSlotId): RoomSeat | null {
+    const wantRole = preferredRole ?? this.preferredRoles.get(peerId);
+    if (wantRole) {
+      this.preferredRoles.set(peerId, wantRole);
+    }
+
     const existing = this.seats.find((s) => s.peerId === peerId);
     if (existing) {
       existing.displayName = nickname;
@@ -479,11 +554,18 @@ export class HostRoomAuthority {
       const redHumans = this.seats.filter((s) => s.team === 'red' && s.peerId !== null).length;
       const preferTeam = blueHumans > redHumans ? 'red' : 'blue';
       candidate =
+        (wantRole
+          ? this.seats.find((s) => s.team === preferTeam && s.role === wantRole && s.peerId === null)
+          : undefined) ||
         this.seats.find((s) => s.team === preferTeam && s.role === 'mid' && s.peerId === null) ||
         this.seats.find((s) => s.team === preferTeam && s.peerId === null) ||
+        (wantRole ? this.seats.find((s) => s.role === wantRole && s.peerId === null) : undefined) ||
         this.seats.find((s) => s.peerId === null);
     } else {
       candidate =
+        (wantRole
+          ? this.seats.find((s) => s.team === 'blue' && s.role === wantRole && s.peerId === null)
+          : undefined) ||
         this.seats.find((s) => s.team === 'blue' && s.role === 'mid' && s.peerId === null) ||
         this.seats.find((s) => s.team === 'blue' && s.peerId === null) ||
         this.seats.find((s) => s.peerId === null);

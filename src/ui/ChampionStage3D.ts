@@ -3,6 +3,7 @@ import { disposeObject3D, loadHeroModelOnDemand, type LoadedHeroModel } from '..
 import { AnimationController } from '../engine/AnimationController';
 import { getHeroConfig } from '../heroes/heroRegistry';
 import type { HeroId } from '../types/hero';
+import { viewportStage } from './ViewportStage';
 
 /**
  * Lightweight reusable 3D Hextech Champion Showcase Stage for Champion Select & Hero Gallery.
@@ -139,13 +140,14 @@ export class ChampionStage3D {
 
   private onPointerDown = (e: PointerEvent): void => {
     this.dragging = true;
-    this.lastDragX = e.clientX;
+    this.lastDragX = viewportStage.toStagePoint(e.clientX, e.clientY).x;
   };
 
   private onPointerMove = (e: PointerEvent): void => {
     if (!this.dragging) return;
-    const dx = e.clientX - this.lastDragX;
-    this.lastDragX = e.clientX;
+    const x = viewportStage.toStagePoint(e.clientX, e.clientY).x;
+    const dx = x - this.lastDragX;
+    this.lastDragX = x;
     this.yaw += dx * 0.012;
   };
 

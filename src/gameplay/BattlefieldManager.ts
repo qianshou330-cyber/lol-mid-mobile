@@ -467,6 +467,7 @@ export class CoreStructureEntity extends BaseNpcUnit {
   private readonly destroyedGroup: THREE.Group;
   private readonly shieldRing: THREE.Mesh;
   private readonly setHitFlashFn: (amount: number) => void;
+  private readonly crystalBaseScale: THREE.Vector3;
   private hitFlash = 0;
   public respawnTimer = 0;
   public justRespawned = false;
@@ -499,6 +500,7 @@ export class CoreStructureEntity extends BaseNpcUnit {
     this.prereqAll = spec.prereqAll;
     this.prereqAnyDestroyed = spec.prereqAnyDestroyed;
     this.crystal = vis.crystal;
+    this.crystalBaseScale = vis.crystal.scale.clone();
     this.intactGroup = vis.intactGroup;
     this.destroyedGroup = vis.destroyedGroup;
     this.setHitFlashFn = vis.setHitFlash;
@@ -533,11 +535,15 @@ export class CoreStructureEntity extends BaseNpcUnit {
     return this.hitFlash;
   }
 
-  /** Starts violent pre-explosion Nexus shaking right before shattering into official Destroyed.obj ruins */
+  /** Starts violent pre-explosion Nexus overload & singularity collapse right before shattering into official Destroyed.obj ruins */
   public beginNexusPreDetonate(): void {
     this.preDetonateActive = true;
     this.preDetonateElapsed = 0;
     this.shattered = false;
+    this.intactGroup.position.set(0, 0, 0);
+    this.intactGroup.scale.set(1, 1, 1);
+    this.crystal.scale.copy(this.crystalBaseScale);
+    this.crystal.position.y = this.kind === 'nexus' ? 2.65 : 1.72;
     this.intactGroup.visible = true;
     this.destroyedGroup.visible = false;
     this.shieldRing.visible = false;
@@ -548,6 +554,9 @@ export class CoreStructureEntity extends BaseNpcUnit {
     this.preDetonateActive = false;
     this.shattered = true;
     this.intactGroup.position.set(0, 0, 0);
+    this.intactGroup.scale.set(1, 1, 1);
+    this.crystal.scale.copy(this.crystalBaseScale);
+    this.setHitFlashFn(0);
     this.intactGroup.visible = false;
     this.destroyedGroup.visible = true;
     this.shieldRing.visible = false;
@@ -558,6 +567,10 @@ export class CoreStructureEntity extends BaseNpcUnit {
       this.preDetonateActive = false;
       this.shattered = false;
       this.intactGroup.position.set(0, 0, 0);
+      this.intactGroup.scale.set(1, 1, 1);
+      this.crystal.scale.copy(this.crystalBaseScale);
+      this.crystal.position.y = this.kind === 'nexus' ? 2.65 : 1.72;
+      this.setHitFlashFn(0);
       this.intactGroup.visible = true;
       this.destroyedGroup.visible = false;
     } else if (!this.preDetonateActive) {
@@ -606,14 +619,35 @@ export class CoreStructureEntity extends BaseNpcUnit {
 
     if (this.preDetonateActive && !this.shattered) {
       this.preDetonateElapsed += dt;
-      const intensity = Math.min(0.42, 0.06 + this.preDetonateElapsed * 0.42);
+      const t = this.preDetonateElapsed;
+      // 0.00s -> 1.15s: Clamped crystal levitation + violent overload jitter, rapid spin & emissive ramp
+      const overloadT = Math.min(1, t / 1.15);
+      const collapseT = Math.min(1, Math.max(0, (t - 1.15) / 0.40));
+      const collapseEase = collapseT * collapseT;
+
+      const jitter = Math.min(0.44, 0.06 + overloadT * 0.34 + collapseEase * 0.14);
       this.intactGroup.position.set(
-        (Math.random() - 0.5) * intensity,
-        Math.sin(this.preDetonateElapsed * 42) * intensity * 0.3,
-        (Math.random() - 0.5) * intensity,
+        (Math.random() - 0.5) * jitter,
+        Math.sin(t * 46) * jitter * 0.32,
+        (Math.random() - 0.5) * jitter,
       );
-      this.crystal.rotation.y += dt * (4.5 + this.preDetonateElapsed * 14);
-      this.crystal.position.y = 2.65 + this.preDetonateElapsed * 1.15;
+
+      // Clamped crystal levitation (peaks cleanly at y=3.47u, never runs away!) then snaps toward singularity core (y=2.75u)
+      const peakRiseY = 2.65 + 0.82 * (1 - (1 - overloadT) * (1 - overloadT));
+      this.crystal.position.y = peakRiseY + (2.75 - peakRiseY) * collapseEase;
+
+      // Spin accelerates from 4.5 -> 26 rad/s during overload and spikes to 44 rad/s during collapse
+      this.crystal.rotation.y += dt * (4.5 + overloadT * 21.5 + collapseEase * 18.0);
+
+      // Rapid singularity inward scale-collapse (1.15s -> 1.55s) right before shattering into Destroyed.obj ruins
+      const crystalScaleMult = 1.0 + overloadT * 0.12 - collapseEase * 0.78;
+      this.crystal.scale.copy(this.crystalBaseScale).multiplyScalar(Math.max(0.28, crystalScaleMult));
+      const baseCollapseScale = 1.0 - collapseEase * 0.18;
+      this.intactGroup.scale.set(baseCollapseScale, 1.0 - collapseEase * 0.12, baseCollapseScale);
+
+      // Pulsing white-hot emissive overload across the Nexus crown
+      const emissiveOverload = Math.min(1.0, overloadT * 0.82 + collapseEase * 0.35 + Math.sin(t * 32) * 0.14);
+      this.setHitFlashFn(Math.max(0, emissiveOverload));
       return;
     }
 

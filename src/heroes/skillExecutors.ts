@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { vfxTextureBank } from '../assets/VfxTextureBank';
 import type { CastPayload, CombatUnit } from '../types/combat';
 import type { HeroEntity } from '../gameplay/HeroEntity';
-import { isStructureKind, type CombatContext } from '../gameplay/CombatContext';
+import { isStructureKind, type CombatContext, type SkillWindupProfile } from '../gameplay/CombatContext';
+import { pullUnitToward } from './executors/execHelpers';
 import { execFiora, execJax, execMalphite, execNasus } from './executors/topExecutors';
 import { execAhri, execAkali, execFizz, execKatarina } from './executors/midExecutors';
 import {
@@ -99,7 +100,7 @@ function findBestEnemyInDirection(
   return best;
 }
 
-/** Triggers hero auto-attack including all 35 champions' empowered AA passives! */
+/** Triggers hero auto-attack including all 35 champions' empowered AA passives & Garen Q 0.14s lunge! */
 export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: CombatContext): void {
   if (!hero.alive || !target.alive || target.isUntargetable() || hero.isPolymorphed() || hero.isCharmed()) return;
   hero.cancelRecall();
@@ -108,22 +109,49 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
   const dz = target.position.z - hero.position.z;
   hero.facingYaw = Math.atan2(dx, dz);
   hero.attackCooldown = 1 / Math.max(0.4, hero.getAttackSpeed());
-  hero.animator?.playOnce('attack', Math.min(0.42, hero.attackCooldown * 0.8), 1.35);
 
-  const applyOnHitEffects = (victim: CombatUnit) => {
+  const hidInit = hero.config.id;
+  const isGarenQEmpowered = hidInit === 'garen' && hero.garenQBuffTimer > 0;
+  const aaDur = Math.min(0.42, hero.attackCooldown * 0.8);
+  let playedCustomAA = false;
+  if (isGarenQEmpowered) {
+    playedCustomAA = hero.animator?.playClipOnce('spell1', 0.45, 1.3) ?? false;
+  } else if (hidInit === 'caitlyn' && (hero.getBuff('cait_headshot') > 0 || hero.getCounter('cait_aa_cnt') + 1 >= 5)) {
+    playedCustomAA = hero.animator?.playClipOnce('passive', 0.42, 1.25) ?? false;
+  } else if (hidInit === 'jinx' && hero.getBuff('jinx_rocket') > 0) {
+    playedCustomAA = hero.animator?.playClipOnce('r_attack1', aaDur, 1.3) ?? false;
+  } else if (hidInit === 'xin_zhao' && hero.getBuff('xin_q_buff') > 0 && hero.getCounter('xin_q_hits') === 1) {
+    playedCustomAA = hero.animator?.playClipOnce('crit', 0.45, 1.3) ?? false;
+  } else if (hidInit === 'lucian' && hero.getBuff('lucian_passive') > 0) {
+    playedCustomAA = hero.animator?.playClipOnce('passive', 0.36, 1.3) ?? false;
+  } else if (hidInit === 'master_yi' && hero.getCounter('yi_ds') + 1 >= 4) {
+    playedCustomAA = hero.animator?.playClipOnce('passive', 0.38, 1.25) ?? false;
+  } else if (hidInit === 'leona' && hero.getBuff('leona_w_active') > 0) {
+    playedCustomAA = hero.animator?.playClipOnce('spell2_attack', 0.4, 1.2) ?? false;
+  }
+  if (!playedCustomAA) {
+    hero.animator?.playOnce('attack', aaDur, 1.35);
+  }
+
+  const applyOnHitEffects = (victim: CombatUnit, garenQTriggered = false) => {
     if (!victim.alive) return;
     const baseAd = hero.getAttackDamage();
     let dmg = baseAd;
     const hid = hero.config.id;
     let isCritStrike = false;
 
-    // Garen Q empowered silence strike
-    if (hid === 'garen' && hero.garenQBuffTimer > 0) {
+    // Garen Q empowered silence cleave strike (Decisive Strike)
+    if (hid === 'garen' && (garenQTriggered || hero.garenQBuffTimer > 0)) {
       hero.garenQBuffTimer = 0;
       dmg += 55 + hero.skillRanks.Q * 25;
-      victim.addStatus({ id: 'garen_silence', type: 'silence', duration: 1.5, value: 1 });
-      ctx.vfx.spawnPopup(victim.position, '沉默!', 'status');
-      ctx.vfx.spawnGroundDecal(victim.position, 2.2, 0xfde047, 0.45, './assets/vfx/garen/q_decal.webp');
+      if (!isStructureKind(victim.kind)) {
+        victim.addStatus({ id: 'garen_silence', type: 'silence', duration: 1.5, value: 1, sourceId: hero.uid });
+        ctx.vfx.spawnPopup(victim.position, '沉默!', 'status');
+      }
+      ctx.vfx.spawnGroundDecal(victim.position, 2.4, 0xfde047, 0.5, './assets/vfx/garen/q_decal.webp');
+      const sDir = normalizeDir(victim.position.x - hero.position.x, victim.position.z - hero.position.z, hero.facingYaw);
+      ctx.vfx.spawnDirectionalHitSparks(victim.position, sDir.x, sDir.z, 0xfde047, true);
+      ctx.triggerCameraShake?.(0.22, 0.16);
       ctx.playSfx('skill_impact', undefined, victim.position);
     }
 
@@ -362,6 +390,8 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
         if (rem === 1 && !isStructureKind(victim.kind)) {
           hero.setBuff('xin_q_buff', 0);
           victim.addStatus({ id: 'xin_q_ku', type: 'knockup', duration: 0.85, value: 1, sourceId: hero.uid });
+          ctx.vfx.spawnDirectionalHitSparks(victim.position, Math.sin(hero.facingYaw), Math.cos(hero.facingYaw), 0x60a5fa, true);
+          ctx.triggerCameraShake?.(0.16, 0.12);
           ctx.vfx.spawnPopup(victim.position, '挑飞!', 'status');
         }
       }
@@ -508,6 +538,47 @@ export function executeAutoAttack(hero: HeroEntity, target: CombatUnit, ctx: Com
       xin_zhao: './assets/vfx/xin_zhao/w_wave.webp',
     };
     const slashTex = MELEE_SLASH_VFX[hero.config.id] ?? './assets/vfx/common/hit_phys.webp';
+
+    // Authentic Wild Rift Garen Q: snappy 0.14s forward lunge leap before golden silence cleave!
+    if (isGarenQEmpowered) {
+      hero.garenQBuffTimer = 0;
+      const distToTarget = Math.hypot(dx, dz);
+      const stopGap = hero.radius + target.radius + 0.45;
+      const dir = normalizeDir(dx, dz, hero.facingYaw);
+      if (distToTarget > stopGap + 0.25) {
+        const lungeDist = Math.max(0.2, distToTarget - stopGap);
+        const lungeDest = hero.position.clone().add(new THREE.Vector3(dir.x * lungeDist, 0, dir.z * lungeDist));
+        ctx.clampToArena(lungeDest, hero.radius, hero.team);
+        const lungeSpeed = Math.max(18, lungeDist / 0.14);
+        ctx.playSfx('skill_dash', undefined, hero.position);
+        hero.startDash(lungeDest, lungeSpeed, () => {
+          if (!target.alive) return;
+          ctx.vfx.spawnSlashArc(
+            hero.position,
+            Math.sin(hero.facingYaw),
+            Math.cos(hero.facingYaw),
+            3.1,
+            0xfde047,
+            0.26,
+            slashTex,
+          );
+          applyOnHitEffects(target, true);
+        });
+        return;
+      }
+      ctx.vfx.spawnSlashArc(
+        hero.position,
+        Math.sin(hero.facingYaw),
+        Math.cos(hero.facingYaw),
+        3.1,
+        0xfde047,
+        0.26,
+        slashTex,
+      );
+      applyOnHitEffects(target, true);
+      return;
+    }
+
     ctx.vfx.spawnSlashArc(
       hero.position,
       Math.sin(hero.facingYaw),
@@ -575,10 +646,155 @@ function consumeAnnieStun(annie: HeroEntity): boolean {
 }
 
 /**
- * Executes ALL 35 heroes × 4 skills (140 distinct authentic Wild Rift mechanics!).
+ * Authentic Wild Rift per-skill cast windup & backswing profiles (D4).
+ * Self-buffs, shields, dashes, and recasts stay 0ms (omitted) for crisp mobile responsiveness.
+ * Ultimates carry `uninterruptible: true` so mid-windup CC never cancels iconic R casts.
+ */
+export const SKILL_WINDUP_PROFILES: Record<string, SkillWindupProfile> = {
+  // Original 10
+  'yasuo:Q': { windupSec: 0.15, backswingSec: 0.12 },
+  'yasuo:R': { windupSec: 0.2, uninterruptible: true, label: '狂风绝息斩', requiresTarget: { range: 13.5, airborneOnly: true } },
+  'lee_sin:Q': { windupSec: 0.18, backswingSec: 0.14 },
+  'lee_sin:R': { windupSec: 0.22, uninterruptible: true, label: '猛龙摆尾', requiresTarget: { range: 5.2, preferHero: true } },
+  'ezreal:Q': { windupSec: 0.16, backswingSec: 0.12 },
+  'ezreal:W': { windupSec: 0.16, backswingSec: 0.12 },
+  'ezreal:R': { windupSec: 0.55, uninterruptible: true, label: '精准弹幕 · 蓄力', clipName: 'spell4', telegraphKind: 'line', telegraphColor: 0xfbbf24, telegraphRange: 22.0 },
+  'garen:R': { windupSec: 0.32, uninterruptible: true, label: '德玛西亚正义', clipName: 'spell4', requiresTarget: { range: 6.8, preferHero: true } },
+  'annie:Q': { windupSec: 0.18, backswingSec: 0.14, requiresTarget: { range: 9.0, preferHero: false } },
+  'annie:W': { windupSec: 0.18, backswingSec: 0.14 },
+  'annie:R': { windupSec: 0.24, uninterruptible: true, label: '提伯斯之怒' },
+  'lux:Q': { windupSec: 0.22, backswingSec: 0.16, clipName: 'spell1' },
+  'zed:Q': { windupSec: 0.18, backswingSec: 0.12 },
+  'zed:R': { windupSec: 0.2, uninterruptible: true, label: '瞬狱影杀阵', requiresTarget: { range: 9.6, heroOnly: true, preferHero: true } },
+  'riven:W': { windupSec: 0.16, backswingSec: 0.12 },
+  'riven:R': { windupSec: 0.18, uninterruptible: true },
+  'darius:E': { windupSec: 0.22, backswingSec: 0.15, clipName: 'spell3' },
+  'darius:R': { windupSec: 0.3, uninterruptible: true, label: '诺克萨斯断头台', clipName: 'spell4', requiresTarget: { range: 6.2, heroOnly: true, preferHero: true } },
+  'vayne:E': { windupSec: 0.2, backswingSec: 0.14, requiresTarget: { range: 8.2, preferHero: true } },
+  // Top (+4)
+  'malphite:Q': { windupSec: 0.2, backswingSec: 0.14, requiresTarget: { range: 9.5, preferHero: true } },
+  'malphite:E': { windupSec: 0.18, backswingSec: 0.14 },
+  'malphite:R': { windupSec: 0.14, uninterruptible: true, label: '势不可挡' },
+  'fiora:R': { windupSec: 0.18, uninterruptible: true, requiresTarget: { range: 7.8, heroOnly: true, preferHero: true } },
+  'nasus:W': { windupSec: 0.18, backswingSec: 0.14, requiresTarget: { range: 9.2, preferHero: true } },
+  'nasus:E': { windupSec: 0.2, backswingSec: 0.14 },
+  // Mid (+4)
+  'ahri:Q': { windupSec: 0.18, backswingSec: 0.12 },
+  'ahri:E': { windupSec: 0.22, backswingSec: 0.14 },
+  'akali:Q': { windupSec: 0.16, backswingSec: 0.12 },
+  'akali:E': { windupSec: 0.16, backswingSec: 0.12 },
+  'katarina:Q': { windupSec: 0.18, backswingSec: 0.12, requiresTarget: { range: 8.8, preferHero: true } },
+  'fizz:R': { windupSec: 0.22, uninterruptible: true, label: '巨鲨强袭' },
+  // Jungle (+6)
+  'vi:Q': { windupSec: 0.18, backswingSec: 0.14, clipName: 'spell1_run' },
+  'vi:R': { windupSec: 0.22, uninterruptible: true, label: '天霸横空烈轰', requiresTarget: { range: 10.6, heroOnly: true, preferHero: true } },
+  'amumu:Q': { windupSec: 0.22, backswingSec: 0.14, clipName: 'spell1', telegraphKind: 'line', telegraphColor: 0x4ade80, telegraphRange: 11.4 },
+  'amumu:R': { windupSec: 0.22, uninterruptible: true, label: '木乃伊之咒' },
+  'khazix:Q': { windupSec: 0.15, backswingSec: 0.12, requiresTarget: { range: 4.6, preferHero: true } },
+  'khazix:W': { windupSec: 0.18, backswingSec: 0.12 },
+  'xin_zhao:W': { windupSec: 0.24, backswingSec: 0.14 },
+  'xin_zhao:R': { windupSec: 0.22, uninterruptible: true, label: '新月护卫' },
+  'jarvan_iv:Q': { windupSec: 0.22, backswingSec: 0.14 },
+  'jarvan_iv:R': { windupSec: 0.22, uninterruptible: true, label: '天崩地裂', requiresTarget: { range: 8.8, heroOnly: true, preferHero: true } },
+  // ADC (+5)
+  'jinx:W': { windupSec: 0.36, backswingSec: 0.16, label: '震荡电磁波', telegraphKind: 'jinx_w', telegraphColor: 0x38bdf8, telegraphRange: 13.8 },
+  'jinx:R': { windupSec: 0.42, uninterruptible: true, label: '超究极死神飞弹', telegraphKind: 'line', telegraphColor: 0xec4899, telegraphRange: 18.0 },
+  'ashe:W': { windupSec: 0.2, backswingSec: 0.14 },
+  'ashe:R': { windupSec: 0.28, uninterruptible: true, label: '魔法水晶箭' },
+  'caitlyn:Q': { windupSec: 0.3, backswingSec: 0.16, telegraphKind: 'line', telegraphColor: 0xa78bfa, telegraphRange: 12.4 },
+  'caitlyn:R': { windupSec: 0.75, uninterruptible: true, label: '让子弹飞 · 锁定', clipName: 'spell4', telegraphKind: 'caitlyn_r', telegraphColor: 0xef4444, telegraphRange: 20.0, requiresTarget: { range: 20.0, heroOnly: true, preferHero: true } },
+  'miss_fortune:Q': { windupSec: 0.18, backswingSec: 0.14 },
+  'miss_fortune:E': { windupSec: 0.18, backswingSec: 0.14 },
+  'lucian:Q': { windupSec: 0.2, backswingSec: 0.14 },
+  'lucian:W': { windupSec: 0.18, backswingSec: 0.12 },
+  // Support (+6)
+  'blitzcrank:Q': { windupSec: 0.24, backswingSec: 0.18, label: '机械飞爪', clipName: 'spell1', telegraphKind: 'line', telegraphColor: 0xfacc15, telegraphRange: 12.0 },
+  'blitzcrank:R': { windupSec: 0.2, uninterruptible: true, label: '静电力场' },
+  'thresh:Q': { windupSec: 0.34, backswingSec: 0.2, label: '死亡判决 · 甩钩', clipName: 'spell1_grab', telegraphKind: 'line', telegraphColor: 0x2dd4bf, telegraphRange: 11.6 },
+  'thresh:E': { windupSec: 0.2, backswingSec: 0.14 },
+  'thresh:R': { windupSec: 0.26, uninterruptible: true, label: '幽冥监牢' },
+  'leona:E': { windupSec: 0.2, backswingSec: 0.14, telegraphKind: 'line', telegraphColor: 0xfb923c, telegraphRange: 10.2 },
+  'leona:R': { windupSec: 0.22, uninterruptible: true, label: '日炎耀斑' },
+  'nami:Q': { windupSec: 0.22, backswingSec: 0.14 },
+  'nami:R': { windupSec: 0.32, uninterruptible: true, label: '怒涛之啸' },
+  'lulu:Q': { windupSec: 0.18, backswingSec: 0.12 },
+  'soraka:Q': { windupSec: 0.2, backswingSec: 0.14 },
+  'soraka:E': { windupSec: 0.2, backswingSec: 0.14 },
+  'soraka:R': { windupSec: 0.24, uninterruptible: true, label: '祈愿' },
+};
+
+/** Returns the active windup profile for a skill cast, or null for instant skills, recasts, and Yasuo EQ */
+export function getSkillWindupProfile(hero: HeroEntity, payload: CastPayload): SkillWindupProfile | null {
+  if (hero.recasts[payload.slot]) return null;
+  if (hero.config.id === 'yasuo' && payload.slot === 'Q' && (hero.isDashing() || hero.getBuff('yasuo_e_dash') > 0)) {
+    return null;
+  }
+  const p = SKILL_WINDUP_PROFILES[`${hero.config.id}:${payload.slot}`];
+  return p && p.windupSec > 0 ? p : null;
+}
+
+/** Pre-validates target requirements before queuing a PendingSkillCast so targeted skills never burn windup on air */
+export function prevalidateSkillTarget(
+  hero: HeroEntity,
+  payload: CastPayload,
+  profile: SkillWindupProfile,
+  ctx: CombatContext,
+): { valid: boolean; targetUnit?: CombatUnit | null } {
+  const req = profile.requiresTarget;
+  if (!req) return { valid: true, targetUnit: payload.targetUnit ?? null };
+  const dir = normalizeDir(payload.dirX, payload.dirZ, hero.facingYaw);
+  if (req.airborneOnly) {
+    const airborne = ctx
+      .getEnemyUnits(hero.team)
+      .find((u) => u.alive && !isStructureKind(u.kind) && u.isAirborne() && u.position.distanceTo(hero.position) <= req.range);
+    return { valid: Boolean(airborne), targetUnit: airborne ?? null };
+  }
+  if (
+    payload.targetUnit &&
+    payload.targetUnit.alive &&
+    !payload.targetUnit.isUntargetable() &&
+    payload.targetUnit.team !== hero.team &&
+    (!req.heroOnly || payload.targetUnit.kind === 'hero') &&
+    payload.targetUnit.position.distanceTo(hero.position) <= req.range + payload.targetUnit.radius + 0.5
+  ) {
+    return { valid: true, targetUnit: payload.targetUnit };
+  }
+  const found = findBestEnemyInDirection(hero, ctx, dir.x, dir.z, req.range, req.preferHero ?? true, false);
+  if (!found || (req.heroOnly && found.kind !== 'hero')) {
+    return { valid: false, targetUnit: null };
+  }
+  return { valid: true, targetUnit: found };
+}
+
+/**
+ * Public skill cast entrypoint: routes through deterministic PendingSkillCast windup scheduler when available
+ * and `payload.skipWindup` is not set; otherwise executes `executeHeroSkillBody` immediately.
  */
 export function executeHeroSkill(hero: HeroEntity, payload: CastPayload, ctx: CombatContext): boolean {
-  if (!hero.canCastSkill(payload.slot, ctx)) return false;
+  if (!payload.skipWindup && !hero.canCastSkill(payload.slot, ctx)) return false;
+
+  if (!payload.skipWindup && ctx.scheduleSkillWindup) {
+    const profile = getSkillWindupProfile(hero, payload);
+    if (profile && profile.windupSec > 0) {
+      const check = prevalidateSkillTarget(hero, payload, profile, ctx);
+      if (!check.valid) return false;
+      const enrichedPayload: CastPayload = check.targetUnit
+        ? { ...payload, targetUnit: check.targetUnit }
+        : payload;
+      return ctx.scheduleSkillWindup(hero, enrichedPayload, profile);
+    }
+  }
+
+  return executeHeroSkillBody(hero, payload, ctx);
+}
+
+/**
+ * Executes ALL 35 heroes × 4 skills (140 distinct authentic Wild Rift mechanics!).
+ * Called directly by `executeHeroSkill` or by Wave 2 `GameWorld` when a queued `PendingSkillCast` finishes windup.
+ */
+export function executeHeroSkillBody(hero: HeroEntity, payload: CastPayload, ctx: CombatContext): boolean {
+  if (!hero.alive) return false;
+  if (!payload.skipWindup && !hero.canCastSkill(payload.slot, ctx)) return false;
 
   const slot = payload.slot;
   const cfg = hero.config.skills[slot];
@@ -591,8 +807,8 @@ export function executeHeroSkill(hero: HeroEntity, payload: CastPayload, ctx: Co
     hero.facingYaw = Math.atan2(dir.x, dir.z);
   }
 
-  // Tentatively deduct primary cast cost (rolled back cleanly if a targeted skill returns false!)
-  if (!isRecast && cfg.cost > 0) {
+  // Tentatively deduct primary cast cost (skipped if windup scheduler already reserved it; rolled back on !ok)
+  if (!isRecast && !payload.skipWindup && cfg.cost > 0) {
     hero.resource = Math.max(0, hero.resource - cfg.cost);
   }
 
@@ -735,36 +951,61 @@ export function executeHeroSkill(hero: HeroEntity, payload: CastPayload, ctx: Co
   }
 
   hero.cancelRecall();
-  const ICONIC_CAST_WINDUPS: Record<string, { duration: number; label?: string }> = {
-    'lux:R': { duration: 0.75, label: '终极闪光 · 聚能' },
-    'lux:Q': { duration: 0.28 },
-    'ezreal:R': { duration: 0.85, label: '精准弹幕 · 蓄力' },
-    'blitzcrank:Q': { duration: 0.32, label: '机械飞爪' },
-    'thresh:Q': { duration: 0.42, label: '死亡判决 · 甩钩' },
-    'ahri:E': { duration: 0.28 },
-    'malphite:R': { duration: 0.45, label: '势不可挡' },
-    'caitlyn:R': { duration: 0.9, label: '让子弹飞 · 锁定' },
-    'darius:Q': { duration: 0.65, label: '大杀四方 · 蓄力' },
-    'darius:R': { duration: 0.45, label: '诺克萨斯断头台' },
-    'jinx:W': { duration: 0.45 },
-    'jinx:R': { duration: 0.55, label: '超究极死神飞弹' },
-    'yasuo:R': { duration: 0.65, label: '狂风绝息斩' },
-    'garen:R': { duration: 0.42, label: '德玛西亚正义' },
-    'ashe:R': { duration: 0.38, label: '魔法水晶箭' },
-    'miss_fortune:R': { duration: 1.4, label: '弹幕时间 · 扫射' },
-    'katarina:R': { duration: 1.5, label: '死亡莲华 · 引导' },
-    'zed:R': { duration: 0.48, label: '瞬狱影杀阵' },
-    'lee_sin:R': { duration: 0.35 },
-    'vi:R': { duration: 0.55, label: '天霸横空烈轰' },
-  };
-  const windup = !isRecast ? ICONIC_CAST_WINDUPS[`${hero.config.id}:${slot}`] : undefined;
-  if (windup) {
-    hero.castWindupLabel = windup.label ?? cfg.name;
-    hero.castWindupTotal = windup.duration;
-    hero.castWindupTimer = windup.duration;
+  const profile = SKILL_WINDUP_PROFILES[`${hero.config.id}:${slot}`];
+  if (!payload.skipWindup) {
+    const ICONIC_CAST_WINDUPS: Record<string, { duration: number; label?: string }> = {
+      'lux:R': { duration: 0.65, label: '终极闪光 · 聚能' },
+      'lux:Q': { duration: 0.22 },
+      'ezreal:R': { duration: 0.55, label: '精准弹幕 · 蓄力' },
+      'blitzcrank:Q': { duration: 0.24, label: '机械飞爪' },
+      'thresh:Q': { duration: 0.34, label: '死亡判决 · 甩钩' },
+      'ahri:E': { duration: 0.22 },
+      'malphite:R': { duration: 0.45, label: '势不可挡' },
+      'caitlyn:R': { duration: 0.75, label: '让子弹飞 · 锁定' },
+      'darius:Q': { duration: 0.62, label: '大杀四方 · 蓄力' },
+      'darius:R': { duration: 0.35, label: '诺克萨斯断头台' },
+      'jinx:W': { duration: 0.36 },
+      'jinx:R': { duration: 0.42, label: '超究极死神飞弹' },
+      'yasuo:R': { duration: 0.55, label: '狂风绝息斩' },
+      'garen:R': { duration: 0.32, label: '德玛西亚正义' },
+      'ashe:R': { duration: 0.28, label: '魔法水晶箭' },
+      'miss_fortune:R': { duration: 1.4, label: '弹幕时间 · 扫射' },
+      'katarina:R': { duration: 1.5, label: '死亡莲华 · 引导' },
+      'zed:R': { duration: 0.48, label: '瞬狱影杀阵' },
+      'lee_sin:R': { duration: 0.22 },
+      'vi:R': { duration: 0.55, label: '天霸横空烈轰' },
+    };
+    const windup = !isRecast ? ICONIC_CAST_WINDUPS[`${hero.config.id}:${slot}`] : undefined;
+    if (windup) {
+      hero.castWindupLabel = windup.label ?? cfg.name;
+      hero.castWindupTotal = windup.duration;
+      hero.castWindupTimer = windup.duration;
+    }
   }
-  const animKey = slot === 'Q' ? 'spellQ' : slot === 'W' ? 'spellW' : slot === 'E' ? 'spellE' : 'spellR';
-  hero.animator?.playOnce(animKey, 0.42, 1.2);
+
+  // Do NOT overwrite explicit multi-stage clips or Garen Q's sprint stance (`run_spell1`) with generic spellQ/W/E/R!
+  const cid = hero.config.id;
+  const skipGenericAnim =
+    (cid === 'garen' && (slot === 'Q' || slot === 'E')) ||
+    (cid === 'darius' && slot === 'Q') ||
+    (cid === 'yasuo' && slot === 'Q') ||
+    (cid === 'riven' && (slot === 'Q' || slot === 'R')) ||
+    (cid === 'thresh' && slot === 'Q') ||
+    (cid === 'fiora' && slot === 'W') ||
+    (cid === 'jax' && slot === 'E') ||
+    (cid === 'katarina' && (slot === 'W' || slot === 'R')) ||
+    (cid === 'fizz' && slot === 'E') ||
+    (cid === 'vi' && slot === 'Q') ||
+    (cid === 'jinx' && (slot === 'W' || slot === 'R')) ||
+    (cid === 'lee_sin' && slot === 'Q' && isRecast);
+
+  if (!skipGenericAnim) {
+    const animKey = slot === 'Q' ? 'spellQ' : slot === 'W' ? 'spellW' : slot === 'E' ? 'spellE' : 'spellR';
+    hero.animator?.playOnce(animKey, 0.42, 1.2);
+  }
+  if (profile?.backswingSec && !hero.isDashing() && cfg.indicatorType !== 'self') {
+    hero.backswingTimer = Math.max(hero.backswingTimer, profile.backswingSec);
+  }
   if (hero.config.id === 'riven') {
     hero.rivenPassiveCharges = Math.min(3, hero.rivenPassiveCharges + 1);
   }
@@ -785,11 +1026,65 @@ function execYasuo(
     case 'Q': {
       hero.cooldowns.Q = hero.getSkillCooldown('Q');
       const dmg = 35 + ad * 1.05 + (hero.skillRanks.Q - 1) * 25;
+      const isEQ = hero.isDashing() || hero.getBuff('yasuo_e_dash') > 0;
+
+      if (isEQ) {
+        // Authentic Yasuo EQ Circular Sweeping Blade Spin (360° AoE + spell1_dash clip)!
+        hero.setBuff('yasuo_e_dash', 0);
+        hero.animator?.playClipOnce('spell1_dash', 0.45, 1.35);
+        const eqRadius = 3.6;
+        const isTornadoEQ = hero.yasuoQStacks >= 2;
+        if (isTornadoEQ) {
+          hero.yasuoQStacks = 0;
+          hero.yasuoQTimer = 0;
+          ctx.playSfx('skill_wind');
+          ctx.triggerCameraShake?.(0.22, 0.16);
+        } else {
+          ctx.playSfx('skill_slash');
+        }
+        ctx.vfx.spawnGroundDecal(
+          hero.position,
+          eqRadius,
+          isTornadoEQ ? 0xbae6fd : 0x38bdf8,
+          0.42,
+          './assets/vfx/yasuo/wind_swirl.webp',
+          { spinSpeed: 10 },
+        );
+        ctx.vfx.spawnRing(hero.position, 0.5, eqRadius + 0.4, isTornadoEQ ? 0xe0f2fe : 0x38bdf8, 0.36, './assets/vfx/yasuo/wind_swirl.webp');
+        let hitAny = false;
+        for (const u of ctx.getEnemyUnits(hero.team)) {
+          if (!u.alive || u.isUntargetable() || isStructureKind(u.kind)) continue;
+          if (u.position.distanceTo(hero.position) <= eqRadius + u.radius) {
+            ctx.dealDamage(hero, u, isTornadoEQ ? dmg * 1.15 : dmg, 'physical', {
+              skillTag: isTornadoEQ ? 'yasuo_eq3' : 'yasuo_eq',
+            });
+            const sd = normalizeDir(u.position.x - hero.position.x, u.position.z - hero.position.z, hero.facingYaw);
+            ctx.vfx.spawnDirectionalHitSparks(u.position, sd.x, sd.z, 0x7dd3fc, isTornadoEQ);
+            if (isTornadoEQ) {
+              u.addStatus({ id: 'yasuo_q3_air', type: 'knockup', duration: 1.05, value: 1, sourceId: hero.uid });
+              ctx.vfx.spawnPopup(u.position, 'EQ 击飞!', 'status');
+            }
+            hitAny = true;
+          }
+        }
+        if (isTornadoEQ) {
+          ctx.vfx.spawnPopup(hero.position, 'EQ 旋风斩!', 'status');
+        } else if (hitAny) {
+          hero.yasuoQStacks = Math.min(2, hero.yasuoQStacks + 1);
+          hero.yasuoQTimer = 6.5;
+          if (hero.yasuoQStacks === 2) {
+            ctx.vfx.spawnRing(hero.position, 0.4, 2.4, 0x7dd3fc, 0.38, './assets/vfx/yasuo/wind_swirl.webp');
+            ctx.vfx.spawnPopup(hero.position, '旋风就绪!', 'status');
+          }
+        }
+        return true;
+      }
 
       if (hero.yasuoQStacks >= 2) {
         // Q3 Whirlwind Tornado Knockup!
         hero.yasuoQStacks = 0;
         hero.yasuoQTimer = 0;
+        hero.animator?.playClipOnce('spell1c', 0.45, 1.25);
         ctx.playSfx('skill_wind');
         ctx.spawnProjectile({
           team: hero.team,
@@ -809,14 +1104,16 @@ function execYasuo(
           onHit: (victim) => {
             ctx.dealDamage(hero, victim, dmg * 1.15, 'physical', { skillTag: 'yasuo_q3' });
             if (!isStructureKind(victim.kind)) {
-              victim.addStatus({ id: 'yasuo_q3_air', type: 'knockup', duration: 1.05, value: 1 });
+              victim.addStatus({ id: 'yasuo_q3_air', type: 'knockup', duration: 1.05, value: 1, sourceId: hero.uid });
               ctx.vfx.spawnBurst(victim.position, 0xbae6fd, 10, 5.5, './assets/vfx/yasuo/wind_swirl.webp');
+              ctx.vfx.spawnDirectionalHitSparks(victim.position, dir.x, dir.z, 0xbae6fd, true);
               ctx.vfx.spawnPopup(victim.position, '击飞!', 'status');
             }
           },
         });
       } else {
-        // Linear steel thrust
+        // Linear steel thrust (Q1 -> spell1a, Q2 -> spell1b)
+        hero.animator?.playClipOnce(hero.yasuoQStacks === 0 ? 'spell1a' : 'spell1b', 0.42, 1.25);
         ctx.playSfx('skill_slash');
         ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, 6.2, 0.9, 0x38bdf8, 0.22, './assets/vfx/yasuo/weapon_trail.webp');
         const endX = hero.position.x + dir.x * 6.2;
@@ -828,6 +1125,7 @@ function execYasuo(
           if (d <= u.radius + 0.9) {
             ctx.dealDamage(hero, u, dmg, 'physical', { skillTag: 'yasuo_q' });
             ctx.vfx.spawnBurst(u.position, 0x38bdf8, 6, 4.5, './assets/vfx/yasuo/wind_swirl.webp');
+            ctx.vfx.spawnDirectionalHitSparks(u.position, dir.x, dir.z, 0x38bdf8, false);
             hitAny = true;
           }
         }
@@ -858,13 +1156,17 @@ function execYasuo(
         const dest = hero.position.clone().add(new THREE.Vector3(dir.x * 4.2, 0, dir.z * 4.2));
         ctx.clampToArena(dest, hero.radius);
         hero.cooldowns.E = 1.4;
+        hero.setBuff('yasuo_e_dash', 0.4);
         ctx.playSfx('skill_dash');
-        hero.startDash(dest, 22);
+        hero.startDash(dest, 22, () => {
+          hero.setBuff('yasuo_e_dash', 0);
+        });
         return true;
       }
 
       hero.cooldowns.E = hero.getSkillCooldown('E');
       hero.yasuoELockout.set(target.uid, 5.5);
+      hero.setBuff('yasuo_e_dash', 0.45);
       const tDir = normalizeDir(target.position.x - hero.position.x, target.position.z - hero.position.z, hero.facingYaw);
       const dest = hero.position.clone().add(new THREE.Vector3(tDir.x * 5.8, 0, tDir.z * 5.8));
       ctx.clampToArena(dest, hero.radius);
@@ -873,6 +1175,7 @@ function execYasuo(
 
       const dmg = 65 + hero.getAbilityPower() * 0.6 + ad * 0.25 + (hero.skillRanks.E - 1) * 18;
       hero.startDash(dest, 24, () => {
+        hero.setBuff('yasuo_e_dash', 0);
         if (target.alive) {
           ctx.dealDamage(hero, target, dmg, 'magic', { skillTag: 'yasuo_e' });
           ctx.vfx.spawnBurst(target.position, 0x22d3ee, 8, 5, './assets/vfx/yasuo/wind_swirl.webp');
@@ -908,6 +1211,7 @@ function execYasuo(
           ctx.vfx.spawnBurst(victim.position, 0x38bdf8, 18, 7.5, './assets/vfx/yasuo/wind_swirl.webp');
         }
       }
+      ctx.triggerCameraShake?.(0.24, 0.18);
       ctx.vfx.spawnPopup(primary.position, '狂风绝息斩!', 'status');
       return true;
     }
@@ -934,6 +1238,7 @@ function execLeeSin(
         if (!marked || !marked.alive) return true;
 
         ctx.playSfx('skill_dash');
+        hero.animator?.playClipOnce('spell1b', 0.5, 1.15);
         const dest = marked.position.clone();
         hero.startDash(dest, 28, () => {
           if (!marked.alive) return;
@@ -943,6 +1248,7 @@ function execLeeSin(
           ctx.dealDamage(hero, marked, dmg, 'physical', { skillTag: 'lee_q2' });
           ctx.vfx.spawnBurst(marked.position, 0x38bdf8, 14, 7, './assets/vfx/lee_sin/q_orb.webp');
           ctx.vfx.spawnRing(marked.position, 0.4, 2.3, 0x7dd3fc, 0.32, './assets/vfx/lee_sin/q_mark.webp');
+          ctx.vfx.spawnDirectionalHitSparks(marked.position, dir.x, dir.z, 0x38bdf8, true);
           ctx.playSfx('skill_impact');
         });
         return true;
@@ -1022,6 +1328,8 @@ function execLeeSin(
       target.addStatus({ id: 'lee_r_air', type: 'knockup', duration: 0.85, value: 1 });
       ctx.vfx.spawnBeam(hero.position, kickDir.x, kickDir.z, 9.5, 1.45, 0xf97316, 0.36, './assets/vfx/lee_sin/r_trail.webp');
       ctx.vfx.spawnBurst(target.position, 0xef4444, 18, 8, './assets/vfx/lee_sin/r_trail.webp');
+      ctx.vfx.spawnDirectionalHitSparks(target.position, kickDir.x, kickDir.z, 0xf97316, true);
+      ctx.triggerCameraShake?.(0.22, 0.16);
       ctx.vfx.spawnPopup(target.position, '猛龙摆尾!', 'status');
 
       if ('applyKnockback' in target && typeof (target as HeroEntity).applyKnockback === 'function') {
@@ -1168,6 +1476,7 @@ function execEzreal(
       hero.cooldowns.R = hero.getSkillCooldown('R');
       ctx.playSfx('skill_ult');
       ctx.vfx.spawnRing(hero.position, 2.6, 0.4, 0xfbbf24, 0.45, './assets/vfx/ezreal/w_ring.webp');
+      ctx.triggerCameraShake?.(0.18, 0.14);
       const dmg = 260 + ad * 1.0 + ap * 0.9 + (hero.skillRanks.R - 1) * 120;
       ctx.spawnProjectile({
         team: hero.team,
@@ -1188,6 +1497,7 @@ function execEzreal(
           const mult = Math.max(0.5, 1 - hitIdx * 0.1);
           ctx.dealDamage(hero, victim, dmg * mult, 'magic', { skillTag: 'ezreal_r' });
           ctx.vfx.spawnBurst(victim.position, 0xfde047, 10, 6, './assets/vfx/ezreal/r_glow.webp');
+          ctx.vfx.spawnDirectionalHitSparks(victim.position, dir.x, dir.z, 0xfde047, victim.kind === 'hero');
           if (victim.marks.ezreal_w?.sourceId === hero.uid) detonateEzrealW(hero, victim, ctx);
         },
       });
@@ -1207,9 +1517,12 @@ function execGaren(
 ): boolean {
   switch (payload.slot) {
     case 'Q': {
+      // Authentic Wild Rift Garen Q (D3): cleanse slows + 0.38 MS haste + AA reset + 4.5s empowered sprint (`run_spell1`).
+      // NEVER triggers an automatic attack or cleave animation without player pressing A!
       hero.cooldowns.Q = hero.getSkillCooldown('Q');
+      hero.attackCooldown = 0;
       hero.removeStatusesByType('slow');
-      hero.addStatus({ id: 'garen_q_haste', type: 'haste', duration: 2.6, value: 0.36 });
+      hero.addStatus({ id: 'garen_q_haste', type: 'haste', duration: 2.8, value: 0.38 });
       hero.garenQBuffTimer = 4.5;
       ctx.playSfx('skill_shield');
       ctx.vfx.spawnRing(hero.position, 0.4, 2.5, 0xfde047, 0.35, './assets/vfx/garen/q_decal.webp');
@@ -1253,6 +1566,8 @@ function execGaren(
       ctx.vfx.spawnSkySword(target.position, 0xfde047, 0.8, 'garen');
       ctx.vfx.spawnRing(target.position, 0.5, 3.8, 0xfbbf24, 0.55, './assets/vfx/garen/r_decal.webp');
       ctx.vfx.spawnBurst(target.position, 0xfef08a, 22, 8.5, './assets/vfx/common/spark.webp');
+      ctx.vfx.spawnDirectionalHitSparks(target.position, dir.x, dir.z, 0xfde047, true);
+      ctx.triggerCameraShake?.(0.28, 0.22);
       ctx.dealDamage(hero, target, dmg, 'true', { skillTag: 'garen_r' });
       ctx.vfx.spawnPopup(target.position, '德玛西亚正义!', 'status');
       return true;
@@ -1487,6 +1802,7 @@ function execLux(
 
     case 'R': {
       hero.cooldowns.R = hero.getSkillCooldown('R');
+      hero.castLockTimer = Math.max(hero.castLockTimer, 0.65);
       ctx.playSfx('skill_laser');
       const range = 28.0;
       const startPos = hero.position.clone();
@@ -1511,6 +1827,7 @@ function execLux(
           if (!completed || !hero.alive) return;
           c.playSfx('skill_ult');
           c.vfx.spawnBeam(startPos, beamDirX, beamDirZ, range, 2.8, 0xfef08a, 0.52, './assets/vfx/lux/r_beam.webp');
+          c.triggerCameraShake?.(0.26, 0.2);
           const endX = startPos.x + beamDirX * range;
           const endZ = startPos.z + beamDirZ * range;
           for (const u of c.getEnemyUnits(hero.team)) {
@@ -1524,6 +1841,7 @@ function execLux(
               }
               c.dealDamage(hero, u, total, 'magic', { skillTag: 'lux_r' });
               c.vfx.spawnBurst(u.position, 0xfef08a, 14, 7, './assets/vfx/lux/e_flare.webp');
+              c.vfx.spawnDirectionalHitSparks(u.position, beamDirX, beamDirZ, 0xfef08a, u.kind === 'hero');
             }
           }
         },
@@ -1669,10 +1987,13 @@ function execZed(
       ctx.clampToArena(behind, hero.radius);
       hero.startDash(behind, 34, () => {
         if (!target.alive) return;
+        hero.animator?.playClipOnce('spell4_strike', 0.48, 1.2);
         target.marks.zed_r = { remaining: 3.0, sourceId: hero.uid, data: { accum: 0 } };
         ctx.dealDamage(hero, target, ad * 0.75, 'physical', { skillTag: 'zed_r_init' });
         ctx.vfx.spawnGroundDecal(target.position, 2.3, 0xef4444, 2.9, './assets/vfx/zed/r_marker.webp', { spinSpeed: 2.2 });
         ctx.vfx.spawnRing(target.position, 2.4, 0.5, 0xef4444, 0.5, './assets/vfx/zed/ult_swirls.webp');
+        ctx.vfx.spawnDirectionalHitSparks(target.position, dir.x, dir.z, 0xef4444, true);
+        ctx.triggerCameraShake?.(0.18, 0.14);
         ctx.vfx.spawnPopup(target.position, '死亡印记!', 'status');
       });
       return true;
@@ -1694,6 +2015,10 @@ function execRiven(
     case 'Q': {
       const stage = hero.rivenQCombo; // 0, 1, 2
       const isThird = stage >= 2;
+      const ultSuffix = hero.rivenRTimer > 0 ? '_ult' : '';
+      const qClip = stage === 0 ? `spell1a${ultSuffix}` : stage === 1 ? `spell1b${ultSuffix}` : `spell1c${ultSuffix}`;
+      hero.animator?.playClipOnce(qClip, isThird ? 0.5 : 0.4, 1.25);
+
       const dashDist = isThird ? 3.8 : 3.2;
       const dest = hero.position.clone().add(new THREE.Vector3(dir.x * dashDist, 0, dir.z * dashDist));
       ctx.clampToArena(dest, hero.radius);
@@ -1720,6 +2045,7 @@ function execRiven(
       hero.startDash(dest, 19, () => {
         if (isThird) {
           ctx.vfx.spawnGroundDecal(hero.position, radius, 0x34d399, 0.65, './assets/vfx/riven/q3_cracks.webp', { spinSpeed: 0 });
+          ctx.triggerCameraShake?.(0.18, 0.14);
         }
         ctx.vfx.spawnRing(hero.position, 0.5, radius, 0x34d399, 0.3, './assets/vfx/riven/w_runes.webp');
         ctx.vfx.spawnSlashArc(hero.position, dir.x, dir.z, radius, 0x6ee7b7, 0.28, './assets/vfx/riven/slash_green.webp');
@@ -1769,7 +2095,9 @@ function execRiven(
         // R2 Wind Slash triple energy wave!
         delete hero.recasts.R;
         hero.cooldowns.R = hero.getSkillCooldown('R');
+        hero.animator?.playClipOnce('spell4b', 0.48, 1.2);
         ctx.playSfx('skill_ult');
+        ctx.triggerCameraShake?.(0.2, 0.16);
         ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, 11.5, Math.PI * 0.36, 0x34d399, 0.38, './assets/vfx/riven/r_wind.webp');
 
         const baseAngle = Math.atan2(dir.x, dir.z);
@@ -1803,6 +2131,7 @@ function execRiven(
       // R1 Activate Blade of the Exile
       hero.rivenRTimer = 12.0;
       hero.recasts.R = { label: '疾风斩', remaining: 12.0, tag: 'riven_r2' };
+      hero.animator?.playClipOnce('spell4a', 0.45, 1.15);
       ctx.playSfx('skill_ult');
       ctx.vfx.spawnGroundDecal(hero.position, 3.6, 0x34d399, 0.55, './assets/vfx/riven/w_runes.webp', { spinSpeed: 2.5 });
       ctx.vfx.spawnPopup(hero.position, '放逐之锋!', 'status');
@@ -1887,17 +2216,21 @@ function execDarius(
       const halfAngle = Math.PI * 0.19;
       ctx.vfx.spawnConeFlash(hero.position, dir.x, dir.z, range, halfAngle * 2, 0xef4444, 0.34, './assets/vfx/darius/q_spin.webp');
 
+      let pulledAny = false;
       for (const u of ctx.getEnemyUnits(hero.team)) {
         if (!u.alive || isStructureKind(u.kind)) continue;
         if (isInsideCone(hero.position, dir.x, dir.z, u.position, range, halfAngle, u.radius)) {
-          const pullDest = hero.position.clone().add(new THREE.Vector3(dir.x * 1.65, 0, dir.z * 1.65));
-          ctx.clampToArena(pullDest, u.radius);
-          u.position.copy(pullDest);
-          u.getRootObject().position.set(pullDest.x, 0, pullDest.z);
-          u.addStatus({ id: 'darius_e_slow', type: 'slow', duration: 1.0, value: 0.4 });
-          u.addStatus({ id: 'darius_e_pull', type: 'knockup', duration: 0.35, value: 1 });
-          ctx.vfx.spawnBurst(pullDest, 0xdc2626, 10, 5, './assets/vfx/darius/blood_splat.webp');
+          // Smooth multi-frame Apprehend yank via PullState (no more jarring 1-frame teleport!)
+          pullUnitToward(u, hero.position, 1.65, 28, ctx);
+          u.addStatus({ id: 'darius_e_slow', type: 'slow', duration: 1.0, value: 0.4, sourceId: hero.uid });
+          u.addStatus({ id: 'darius_e_pull', type: 'knockup', duration: 0.35, value: 1, sourceId: hero.uid });
+          ctx.vfx.spawnBurst(u.position, 0xdc2626, 10, 5, './assets/vfx/darius/blood_splat.webp');
+          ctx.vfx.spawnDirectionalHitSparks(u.position, -dir.x, -dir.z, 0xdc2626, true);
+          pulledAny = true;
         }
+      }
+      if (pulledAny) {
+        ctx.triggerCameraShake?.(0.14, 0.1);
       }
       return true;
     }
@@ -1920,6 +2253,8 @@ function execDarius(
         ctx.vfx.spawnSkySword(target.position, 0xdc2626, 0.62, 'darius');
         ctx.vfx.spawnRing(target.position, 0.5, 3.8, 0x991b1b, 0.45, './assets/vfx/darius/r_swipe.webp');
         ctx.vfx.spawnBurst(target.position, 0xef4444, 24, 8, './assets/vfx/darius/blood_splat.webp');
+        ctx.vfx.spawnDirectionalHitSparks(target.position, dir.x, dir.z, 0xdc2626, true);
+        ctx.triggerCameraShake?.(0.28, 0.22);
         const res = ctx.dealDamage(hero, target, totalTrue, 'true', { skillTag: 'darius_r' });
         if (res.killed) {
           hero.cooldowns.R = 0;

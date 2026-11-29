@@ -126,6 +126,7 @@ export function execAhri(
           ctx.dealDamage(hero, v, dmg, 'magic', { skillTag: 'ahri_e' });
           v.addStatus({ id: 'ahri_charm', type: 'charm', duration: 1.45, value: 1, sourceId: hero.uid });
           ctx.vfx.spawnRing(v.position, 0.3, 2.5, 0xf472b6, 0.45, './assets/vfx/ahri/blastring.webp');
+          ctx.vfx.spawnDirectionalHitSparks(v.position, dir.x, dir.z, 0xf472b6, true);
           ctx.vfx.spawnPopup(v.position, '魅惑!', 'status');
           procPassive();
         },
@@ -411,6 +412,7 @@ export function execKatarina(
       hero.cooldowns.W = hero.getSkillCooldown('W');
       hero.addStatus({ id: 'kata_w_ms', type: 'haste', duration: 1.5, value: 0.5 });
       hero.setBuff('kata_w_dagger', 0.9);
+      hero.animator?.playClipOnce('spell2_throw', 0.36, 1.25);
       ctx.playSfx('skill_wind');
       ctx.vfx.spawnGroundDecal(hero.position, 3.4, 0xfb7185, 0.9, './assets/vfx/katarina/q_crack.webp', { spinSpeed: 2.6 });
       ctx.vfx.spawnRing(hero.position, 0.3, 3.6, 0xfb7185, 0.9, './assets/vfx/katarina/e_ring.webp');
@@ -442,6 +444,7 @@ export function execKatarina(
       ctx.playSfx('skill_ult');
       ctx.vfx.spawnPopup(hero.position, '死亡莲华!', 'status');
       const tickDmg = 46 + ap * 0.28 + ad * 0.24 + (hero.skillRanks.R - 1) * 22;
+      hero.setBuff('kata_r_spin', 2.5);
       hero.animator?.setSpinning(true);
       ctx.startChannel({
         owner: hero,
@@ -464,6 +467,7 @@ export function execKatarina(
           }
         },
         onEnd: () => {
+          hero.setBuff('kata_r_spin', 0);
           hero.animator?.setSpinning(false);
         },
       });
@@ -520,6 +524,7 @@ export function execFizz(
       ctx.playSfx('skill_dash');
       hero.addStatus({ id: 'fizz_e_untarget', type: 'untargetable', duration: 0.85, value: 1 });
       hero.setBuff('fizz_e_air', 0.85);
+      hero.animator?.playClipOnce('spell3a', 0.48, 1.15);
       const dest = clampCastPoint(hero.position, payload.targetX, payload.targetZ, 6.2, ctx, hero.radius);
       ctx.vfx.spawnRing(dest, 0.4, 3.8, 0x38bdf8, 0.85, './assets/vfx/fizz/e_ring.webp');
       ctx.vfx.spawnPopup(hero.position, '古灵精怪!', 'status');

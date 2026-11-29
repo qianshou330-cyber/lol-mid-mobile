@@ -104,6 +104,30 @@ export interface PlayerProfile {
   riftPathProgress: number; // 0..100
   champScores: Record<string, number>;
   friendsList: SavedFriendRecord[];
+  /** v2.8.0 D7 persisted 5-role preference permutation & Fill ("任何位置") toggle across offline & online rooms */
+  rolePrefOrder: RoleSlotId[];
+  rolePrefAny: boolean;
+}
+
+export const DEFAULT_ROLE_PREF_ORDER: RoleSlotId[] = ['mid', 'top', 'roam', 'bot_adc', 'bot_sup'];
+
+const VALID_ROLE_SLOTS = new Set<RoleSlotId>(['top', 'roam', 'mid', 'bot_adc', 'bot_sup']);
+
+export function normalizeRolePrefOrder(raw: unknown): RoleSlotId[] {
+  const out: RoleSlotId[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string' && VALID_ROLE_SLOTS.has(item as RoleSlotId) && !out.includes(item as RoleSlotId)) {
+        out.push(item as RoleSlotId);
+      }
+    }
+  }
+  for (const fallbackRole of DEFAULT_ROLE_PREF_ORDER) {
+    if (!out.includes(fallbackRole)) {
+      out.push(fallbackRole);
+    }
+  }
+  return out.slice(0, 5);
 }
 
 const STORAGE_KEY = 'lol_mid_mobile_profile_v2';
@@ -144,7 +168,7 @@ function defaultProfile(): PlayerProfile {
       bgmVolume: 0.3,
       sfxVolume: 0.65,
       muted: false,
-      targetPriority: 'low_hp',
+      targetPriority: 'nearest',
       redSideMirrorCamera: true,
       lobbyBgTheme: 'coven_all',
       hudLayoutMode: 'auto',
@@ -163,6 +187,8 @@ function defaultProfile(): PlayerProfile {
     riftPathProgress: 28,
     champScores: {},
     friendsList: [],
+    rolePrefOrder: [...DEFAULT_ROLE_PREF_ORDER],
+    rolePrefAny: false,
   };
 }
 
@@ -312,6 +338,8 @@ export function loadPlayerProfile(): PlayerProfile {
               Boolean(f) && typeof f.id === 'string' && typeof f.name === 'string' && typeof f.tag === 'string',
           )
         : [],
+      rolePrefOrder: normalizeRolePrefOrder(parsed.rolePrefOrder),
+      rolePrefAny: Boolean(parsed.rolePrefAny),
     };
     cachedProfile = merged;
     return merged;
@@ -428,6 +456,14 @@ export function addFriendToProfile(friend: SavedFriendRecord): { added: boolean;
   prof.friendsList = [friend, ...prof.friendsList].slice(0, 40);
   savePlayerProfile(prof);
   return { added: true, profile: prof };
+}
+
+export function updateRolePreference(order: RoleSlotId[], anyRole: boolean): PlayerProfile {
+  const prof = loadPlayerProfile();
+  prof.rolePrefOrder = normalizeRolePrefOrder(order);
+  prof.rolePrefAny = Boolean(anyRole);
+  savePlayerProfile(prof);
+  return prof;
 }
 
 export function applyMatchProgression(

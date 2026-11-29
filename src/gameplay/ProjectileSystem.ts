@@ -8,6 +8,7 @@ interface LiveProjectile {
   spec: ProjectileSpec;
   position: THREE.Vector3;
   prevPosition: THREE.Vector3;
+  isFirstTick: boolean;
   startY: number;
   initialDist: number;
   dirX: number;
@@ -16,6 +17,7 @@ interface LiveProjectile {
   returning: boolean;
   hitIds: Set<string>;
   mesh: THREE.Object3D;
+  tetherMesh?: THREE.Group;
   trailTimer: number;
 }
 
@@ -400,6 +402,59 @@ function distPointToSegment2D(
   return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
 }
 
+function createProjectileTetherMesh(color: number, width: number, texPath?: string): THREE.Group {
+  const tex = vfxTextureBank.get(texPath ?? './assets/vfx/common/glow.webp') ?? vfxTextureBank.get('./assets/vfx/common/glow.webp');
+  const edgeAlpha = vfxTextureBank.getEdgeFeatherAlphaMap() ?? undefined;
+  const g = new THREE.Group();
+  const outerMat = new THREE.MeshBasicMaterial({
+    color,
+    map: tex ?? undefined,
+    alphaMap: edgeAlpha,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.94,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    alphaMap: edgeAlpha,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.84,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const planeGeo = new THREE.PlaneGeometry(width, 1);
+  const hRibbon = new THREE.Mesh(planeGeo, outerMat);
+  hRibbon.rotation.x = -Math.PI / 2;
+  const vRibbon = new THREE.Mesh(planeGeo.clone(), outerMat);
+  vRibbon.rotation.x = -Math.PI / 2;
+  vRibbon.rotation.y = Math.PI * 0.42;
+  const coreRibbon = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.34, 1), coreMat);
+  coreRibbon.rotation.x = -Math.PI / 2;
+  coreRibbon.position.y = 0.03;
+  g.add(hRibbon, vRibbon, coreRibbon);
+  return g;
+}
+
+function syncProjectileTetherMesh(
+  tether: THREE.Group,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+): void {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const dist = Math.hypot(dx, dz);
+  tether.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
+  tether.rotation.y = dist > 0.001 ? Math.atan2(dx, dz) : 0;
+  tether.scale.set(1, 1, Math.max(0.08, dist));
+}
+
 export class ProjectileSystem {
   private readonly scene: THREE.Scene;
   private readonly projectiles: LiveProjectile[] = [];
@@ -412,6 +467,14 @@ export class ProjectileSystem {
 
   public getWindWalls(): readonly WindWallSegment[] {
     return this.windWalls;
+  }
+
+  public getActiveTetherCount(): number {
+    let count = 0;
+    for (let i = 0; i < this.projectiles.length; i++) {
+      if (this.projectiles[i].tetherMesh) count++;
+    }
+    return count;
   }
 
   public getActiveProjectileInfo(): ActiveProjectileInfo[] {
@@ -433,6 +496,28 @@ export class ProjectileSystem {
     mesh.rotation.y = Math.atan2(spec.dirX, spec.dirZ);
     this.scene.add(mesh);
 
+    // Back-extend prevPosition by 0.35u along (-dirX, -dirZ) for linear/boomerang to eliminate point-blank tunneling!
+    const prevPos = start.clone();
+    if (spec.kind === 'linear' || spec.kind === 'boomerang') {
+      prevPos.x -= spec.dirX * 0.35;
+      prevPos.z -= spec.dirZ * 0.35;
+    }
+
+    let tetherMesh: THREE.Group | undefined;
+    if (spec.tether) {
+      tetherMesh = createProjectileTetherMesh(spec.tether.color, spec.tether.width, spec.tether.texPath);
+      syncProjectileTetherMesh(
+        tetherMesh,
+        spec.owner.position.x,
+        1.0,
+        spec.owner.position.z,
+        start.x,
+        start.y,
+        start.z,
+      );
+      this.scene.add(tetherMesh);
+    }
+
     const initDist =
       spec.kind === 'homing' && spec.target
         ? Math.max(0.5, Math.hypot(spec.target.position.x - start.x, spec.target.position.z - start.z))
@@ -441,7 +526,8 @@ export class ProjectileSystem {
     this.projectiles.push({
       spec,
       position: start.clone(),
-      prevPosition: start.clone(),
+      prevPosition: prevPos,
+      isFirstTick: true,
       startY: start.y,
       initialDist: initDist,
       dirX: spec.dirX,
@@ -450,6 +536,7 @@ export class ProjectileSystem {
       returning: false,
       hitIds: new Set(),
       mesh,
+      tetherMesh,
       trailTimer: 0,
     });
   }
@@ -679,9 +766,14 @@ export class ProjectileSystem {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       const spec = p.spec;
-      p.prevPosition.copy(p.position);
+      if (p.isFirstTick) {
+        p.isFirstTick = false;
+      } else {
+        p.prevPosition.copy(p.position);
+      }
 
       let expired = false;
+      let reachedMaxRange = false;
 
       if (spec.kind === 'homing') {
         const tgt = spec.target;
@@ -697,17 +789,58 @@ export class ProjectileSystem {
             p.dirZ = dz / dist;
           }
           const targetY = 1.15;
-          if (dist <= step + tgt.radius * 0.7) {
+          const willReachTarget = dist <= step + tgt.radius * 0.7;
+          if (willReachTarget) {
             p.position.set(tgt.position.x, targetY, tgt.position.z);
-            if (!(spec.blockedByWindWall !== false && this.checkWindWallBlock(p, ctx))) {
-              spec.onHit(tgt, 0);
-            }
-            expired = true;
           } else {
             p.position.x += p.dirX * step;
             p.position.z += p.dirZ * step;
             const remFrac = Math.max(0, Math.min(1, (dist - step) / Math.max(0.5, p.initialDist)));
             p.position.y = targetY + (p.startY - targetY) * remFrac;
+          }
+
+          // Caitlyn R Ace in the Hole: enemy allied champion standing in the flight path intercepts the shot!
+          let intercepted = false;
+          if (spec.interceptableByEnemyHeroes) {
+            const segX = p.position.x - p.prevPosition.x;
+            const segZ = p.position.z - p.prevPosition.z;
+            const segLenSq = segX * segX + segZ * segZ;
+            let bestBlocker: CombatUnit | null = null;
+            let bestT = Infinity;
+            for (const u of ctx.getEnemyUnits(spec.team)) {
+              if (!u.alive || u.kind !== 'hero' || u.uid === tgt.uid || u.isUntargetable()) continue;
+              let t = 1;
+              if (segLenSq > 1e-6) {
+                t = Math.max(
+                  0,
+                  Math.min(1, ((u.position.x - p.prevPosition.x) * segX + (u.position.z - p.prevPosition.z) * segZ) / segLenSq),
+                );
+              }
+              const cx = p.prevPosition.x + segX * t;
+              const cz = p.prevPosition.z + segZ * t;
+              const d = Math.hypot(u.position.x - cx, u.position.z - cz);
+              if (d <= spec.radius + u.radius + 0.18 && t < bestT) {
+                bestT = t;
+                bestBlocker = u;
+              }
+            }
+            if (bestBlocker) {
+              intercepted = true;
+              p.position.set(bestBlocker.position.x, targetY, bestBlocker.position.z);
+              if (!(spec.blockedByWindWall !== false && this.checkWindWallBlock(p, ctx))) {
+                ctx.vfx.spawnPopup(bestBlocker.position, '替队友挡枪!', 'status');
+                ctx.vfx.spawnRing(bestBlocker.position, 0.35, 2.5, 0xfef08a, 0.36, './assets/vfx/common/shockwave.webp');
+                spec.onHit(bestBlocker, 0);
+              }
+              expired = true;
+            }
+          }
+
+          if (!intercepted && willReachTarget) {
+            if (!(spec.blockedByWindWall !== false && this.checkWindWallBlock(p, ctx))) {
+              spec.onHit(tgt, 0);
+            }
+            expired = true;
           }
         }
       } else if (spec.kind === 'boomerang') {
@@ -740,7 +873,7 @@ export class ProjectileSystem {
         p.position.z += p.dirZ * step;
         p.traveled += step;
         if (p.traveled >= spec.maxRange) {
-          expired = true;
+          reachedMaxRange = true;
         }
       }
 
@@ -749,13 +882,15 @@ export class ProjectileSystem {
         expired = true;
       }
 
-      // Swept segment-vs-circle collision test against enemies (prevents tunneling on low-FPS mobile frames + enables boomerang Ahri Q)
+      // Swept segment-vs-circle collision test with +0.18u edge forgiveness & smallest parametric t sorting!
       if (!expired && (spec.kind === 'linear' || spec.kind === 'boomerang')) {
         const enemies = ctx.getEnemyUnits(spec.team);
         const maxHits = spec.kind === 'boomerang' ? (spec.maxHits ?? 99) : (spec.maxHits ?? 1);
         const segX = p.position.x - p.prevPosition.x;
         const segZ = p.position.z - p.prevPosition.z;
         const segLenSq = segX * segX + segZ * segZ;
+        const hitCandidates: Array<{ unit: CombatUnit; t: number }> = [];
+
         for (const u of enemies) {
           if (!u.alive || u.isUntargetable() || p.hitIds.has(u.uid)) continue;
           if (u.kind === 'turret' || u.kind === 'inhibitor' || u.kind === 'nexus') {
@@ -774,22 +909,48 @@ export class ProjectileSystem {
           const cx = p.prevPosition.x + segX * t;
           const cz = p.prevPosition.z + segZ * t;
           const dist = Math.hypot(u.position.x - cx, u.position.z - cz);
-          if (dist <= spec.radius + u.radius) {
-            const hitIndex = p.hitIds.size;
-            p.hitIds.add(u.uid);
-            spec.onHit(u, hitIndex);
-            if (spec.kind === 'linear' && p.hitIds.size >= maxHits) {
-              expired = true;
-              break;
-            }
+          if (dist <= spec.radius + u.radius + 0.18) {
+            hitCandidates.push({ unit: u, t });
+          }
+        }
+
+        if (hitCandidates.length > 1) {
+          hitCandidates.sort((a, b) => a.t - b.t);
+        }
+
+        for (let h = 0; h < hitCandidates.length; h++) {
+          const u = hitCandidates[h].unit;
+          if (!u.alive || p.hitIds.has(u.uid)) continue;
+          const hitIndex = p.hitIds.size;
+          p.hitIds.add(u.uid);
+          spec.onHit(u, hitIndex);
+          if (spec.kind === 'linear' && p.hitIds.size >= maxHits) {
+            expired = true;
+            break;
           }
         }
       }
 
-      // Animate visual projectile & cull distant off-screen projectiles cleanly
+      if (!expired && reachedMaxRange) {
+        expired = true;
+      }
+
+      // Animate visual projectile, live 3D tether ribbon & cull distant off-screen projectiles cleanly
       const nearCam = ctx.isNearCamera(p.position, 30);
       p.mesh.visible = nearCam;
       p.mesh.position.copy(p.position);
+      if (p.tetherMesh) {
+        p.tetherMesh.visible = nearCam || ctx.isNearCamera(spec.owner.position, 30);
+        syncProjectileTetherMesh(
+          p.tetherMesh,
+          spec.owner.position.x,
+          1.0,
+          spec.owner.position.z,
+          p.position.x,
+          Math.max(0.85, p.position.y),
+          p.position.z,
+        );
+      }
       if (nearCam) {
         if (spec.shape === 'tornado' || spec.shape === 'shuriken' || spec.shape === 'wand') {
           p.mesh.rotation.y += dt * (spec.shape === 'tornado' ? 12.5 : 16);
@@ -811,7 +972,9 @@ export class ProjectileSystem {
       }
 
       if (expired) {
+        spec.onExpire?.();
         this.removeObj(p.mesh);
+        if (p.tetherMesh) this.removeObj(p.tetherMesh);
         this.projectiles.splice(i, 1);
       }
     }
@@ -849,7 +1012,10 @@ export class ProjectileSystem {
   }
 
   public clearAll(): void {
-    for (const p of this.projectiles) this.removeObj(p.mesh);
+    for (const p of this.projectiles) {
+      this.removeObj(p.mesh);
+      if (p.tetherMesh) this.removeObj(p.tetherMesh);
+    }
     this.projectiles.length = 0;
     for (const w of this.windWalls) this.removeObj(w.mesh);
     this.windWalls.length = 0;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HeroEntity } from '../gameplay/HeroEntity';
 import type { CombatUnit, DamagePopup } from '../types/combat';
+import { viewportStage } from './ViewportStage';
 
 interface UnitBarElements {
   root: HTMLElement;
@@ -8,6 +9,7 @@ interface UnitBarElements {
   shieldFill?: HTMLElement;
   resFill?: HTMLElement;
   levelEl?: HTMLElement;
+  remoteCartEl?: HTMLElement;
   statusRow?: HTMLElement;
   trackEl?: HTMLElement;
   hpNumEl?: HTMLElement;
@@ -22,6 +24,7 @@ interface UnitBarElements {
   lastResClass: string;
   lastLevel: number;
   lastInFountain: boolean;
+  lastRemoteCart: boolean;
   lastStealthed: boolean;
   lastStatusHtml: string;
   lastExecutable: boolean;
@@ -54,21 +57,31 @@ export class OverheadBarsOverlay {
   private viewW = 1;
   private viewH = 1;
   private readonly resizeObserver: ResizeObserver;
+  private unsubViewport: (() => void) | null = null;
   private orientTimers: number[] = [];
+  private remoteCartActive = false;
+  private fountainCartActive = false;
 
   private readonly syncViewportSize = () => {
     const lw = this.layer.clientWidth;
     const lh = this.layer.clientHeight;
-    this.viewW = Math.max(1, lw > 0 ? lw : window.innerWidth);
-    this.viewH = Math.max(1, lh > 0 ? lh : window.innerHeight);
+    const stage = viewportStage.getSize();
+    this.viewW = Math.max(1, lw > 0 ? lw : stage.width);
+    this.viewH = Math.max(1, lh > 0 ? lh : stage.height);
+  };
+
+  private readonly onViewportResize = () => {
+    viewportStage.sync();
+    this.syncViewportSize();
   };
 
   private readonly onOrientationChange = () => {
+    viewportStage.sync();
     this.syncViewportSize();
     for (const t of this.orientTimers) window.clearTimeout(t);
     this.orientTimers = [
-      window.setTimeout(this.syncViewportSize, 120),
-      window.setTimeout(this.syncViewportSize, 350),
+      window.setTimeout(this.onViewportResize, 120),
+      window.setTimeout(this.onViewportResize, 350),
     ];
   };
 
@@ -80,20 +93,31 @@ export class OverheadBarsOverlay {
     this.syncViewportSize();
     this.resizeObserver = new ResizeObserver(this.syncViewportSize);
     this.resizeObserver.observe(this.layer);
-    window.addEventListener('resize', this.syncViewportSize, { passive: true });
+    this.unsubViewport = viewportStage.onChange(() => this.syncViewportSize());
+    window.addEventListener('resize', this.onViewportResize, { passive: true });
     window.addEventListener('orientationchange', this.onOrientationChange, { passive: true });
-    window.visualViewport?.addEventListener('resize', this.syncViewportSize, { passive: true });
+    window.visualViewport?.addEventListener('resize', this.onViewportResize, { passive: true });
   }
 
   public getViewportSize(): { width: number; height: number } {
     return { width: this.viewW, height: this.viewH };
   }
 
+  public isRemoteCartActive(): boolean {
+    return this.remoteCartActive;
+  }
+
+  public isFountainCartActive(): boolean {
+    return this.fountainCartActive;
+  }
+
   public dispose(): void {
     this.resizeObserver.disconnect();
-    window.removeEventListener('resize', this.syncViewportSize);
+    this.unsubViewport?.();
+    this.unsubViewport = null;
+    window.removeEventListener('resize', this.onViewportResize);
     window.removeEventListener('orientationchange', this.onOrientationChange);
-    window.visualViewport?.removeEventListener('resize', this.syncViewportSize);
+    window.visualViewport?.removeEventListener('resize', this.onViewportResize);
     for (const t of this.orientTimers) window.clearTimeout(t);
     this.orientTimers = [];
     this.clear();
@@ -113,6 +137,7 @@ export class OverheadBarsOverlay {
     popups: readonly DamagePopup[],
     playerAd: number,
     localPlayerInFountain = false,
+    hasAffordableRemoteItem = false,
   ): void {
     // O(1) mobile iOS Safari portrait->landscape guard: if camera aspect ever diverges from cached overlay size, re-sync immediately!
     if (camera instanceof THREE.PerspectiveCamera) {
@@ -126,6 +151,8 @@ export class OverheadBarsOverlay {
     const seenUids = this.seenUids;
     seenUids.clear();
 
+    let nextRemoteCartActive = false;
+    let nextFountainCartActive = false;
     const placedHeroBars: { x: number; y: number }[] = [];
 
     for (let i = 0; i < units.length; i++) {
@@ -208,6 +235,9 @@ export class OverheadBarsOverlay {
       if (unit instanceof HeroEntity) {
         const isSelf = unit.uid === this.localPlayerUid;
         const showFountainCart = isSelf && localPlayerInFountain;
+        const showRemoteCart = isSelf && !localPlayerInFountain && hasAffordableRemoteItem;
+        if (showFountainCart) nextFountainCartActive = true;
+        if (showRemoteCart) nextRemoteCartActive = true;
         if (entry.levelEl && (unit.level !== entry.lastLevel || showFountainCart !== entry.lastInFountain)) {
           entry.lastLevel = unit.level;
           entry.lastInFountain = showFountainCart;
@@ -218,6 +248,10 @@ export class OverheadBarsOverlay {
             entry.levelEl.textContent = String(unit.level);
             entry.levelEl.classList.remove('fountain-cart');
           }
+        }
+        if (entry.remoteCartEl && showRemoteCart !== entry.lastRemoteCart) {
+          entry.lastRemoteCart = showRemoteCart;
+          entry.remoteCartEl.classList.toggle('hidden', !showRemoteCart);
         }
         if (entry.stealthEyeEl) {
           const isStealthVis = Boolean(unit.brushConcealedFromEnemy && unit.team === this.localTeam);
@@ -264,6 +298,9 @@ export class OverheadBarsOverlay {
       }
     }
 
+    this.remoteCartActive = nextRemoteCartActive;
+    this.fountainCartActive = nextFountainCartActive;
+
     // Remove dead/despawned unit bars
     for (const [uid, entry] of this.unitBars.entries()) {
       if (!seenUids.has(uid)) {
@@ -281,7 +318,15 @@ export class OverheadBarsOverlay {
       let cache = this.popupEls.get(pop.id);
       if (!cache) {
         const el = document.createElement('div');
-        el.className = `oh-popup ${pop.type}${pop.isCrit ? ' crit' : ''}`;
+        const safePopType =
+          pop.type === 'physical' ||
+          pop.type === 'magic' ||
+          pop.type === 'true' ||
+          pop.type === 'heal' ||
+          pop.type === 'gold'
+            ? pop.type
+            : 'status';
+        el.className = `oh-popup ${safePopType}${pop.isCrit ? ' crit' : ''}`;
         if (pop.isCrit) {
           const critSrc =
             pop.type === 'magic'
@@ -289,11 +334,23 @@ export class OverheadBarsOverlay {
               : pop.type === 'true'
                 ? './assets/ui/floating/crit_true.png'
                 : './assets/ui/floating/crit_phys.png';
-          el.innerHTML = `<img class="oh-crit-ico" src="${critSrc}" alt="" /><span>${pop.text}!</span>`;
+          const img = document.createElement('img');
+          img.className = 'oh-crit-ico';
+          img.src = critSrc;
+          img.alt = '';
+          const span = document.createElement('span');
+          span.textContent = `${String(pop.text ?? '')}!`;
+          el.replaceChildren(img, span);
         } else if (pop.type === 'gold') {
-          el.innerHTML = `<img class="oh-gold-ico" src="./assets/ui/floating/gold_icon.png" alt="" /><span>${pop.text}</span>`;
+          const img = document.createElement('img');
+          img.className = 'oh-gold-ico';
+          img.src = './assets/ui/floating/gold_icon.png';
+          img.alt = '';
+          const span = document.createElement('span');
+          span.textContent = String(pop.text ?? '');
+          el.replaceChildren(img, span);
         } else {
-          el.textContent = pop.text;
+          el.textContent = String(pop.text ?? '');
         }
         this.layer.appendChild(el);
         cache = { el, lastVisible: true, lastAlpha: '', lastTransform: '' };
@@ -392,6 +449,7 @@ export class OverheadBarsOverlay {
       lastResClass: '',
       lastLevel: -1,
       lastInFountain: false,
+      lastRemoteCart: false,
       lastStealthed: false,
       lastStatusHtml: '',
       lastExecutable: false,
@@ -425,6 +483,13 @@ export class OverheadBarsOverlay {
       levelEl.className = `oh-level-badge ${barTone}`;
       levelEl.textContent = `${unit.level}`;
 
+      let remoteCartEl: HTMLElement | undefined;
+      if (isSelf) {
+        remoteCartEl = document.createElement('div');
+        remoteCartEl.className = 'oh-remote-cart-badge hidden';
+        remoteCartEl.innerHTML = SVG_FOUNTAIN_CART;
+      }
+
       const hpTrack = document.createElement('div');
       hpTrack.className = 'oh-hp-track';
       const hpFill = document.createElement('div');
@@ -449,10 +514,14 @@ export class OverheadBarsOverlay {
       stealthEyeEl.innerHTML = SVG_BRUSH_EYE;
       stealthEyeEl.style.display = 'none';
 
-      wrap.append(levelBg, frameBg, levelEl, hpTrack, resTrack);
+      if (remoteCartEl) {
+        wrap.append(remoteCartEl, levelBg, frameBg, levelEl, hpTrack, resTrack);
+      } else {
+        wrap.append(levelBg, frameBg, levelEl, hpTrack, resTrack);
+      }
       root.append(statusRow, nameTag, wrap, stealthEyeEl);
 
-      return { ...baseCache, root, hpFill, shieldFill, resFill, levelEl, statusRow, stealthEyeEl };
+      return { ...baseCache, root, hpFill, shieldFill, resFill, levelEl, remoteCartEl, statusRow, stealthEyeEl };
     }
 
     if (unit.kind === 'turret' || unit.kind === 'inhibitor' || unit.kind === 'nexus') {
@@ -562,5 +631,7 @@ export class OverheadBarsOverlay {
     this.layer.innerHTML = '';
     this.unitBars.clear();
     this.popupEls.clear();
+    this.remoteCartActive = false;
+    this.fountainCartActive = false;
   }
 }

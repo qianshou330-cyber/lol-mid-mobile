@@ -28,7 +28,7 @@ import {
   type MatchProgressionResult,
   type PlayerSettings,
 } from '../config/playerProfile';
-import { getHeroConfig } from '../heroes/heroRegistry';
+import { HERO_REGISTRY, getHeroConfig } from '../heroes/heroRegistry';
 import type { TouchInputManager } from '../input/TouchInputManager';
 import type { Team } from '../types/combat';
 import type {
@@ -44,7 +44,23 @@ import type {
 } from '../types/game';
 import type { HeroId, SkillSlot } from '../types/hero';
 import { MinimapOverlay } from './MinimapOverlay';
-import { WR_BLUE_MOTE_SVG, WR_ROLE_ICON_PATH } from './WildRiftClientModals';
+import { viewportStage } from './ViewportStage';
+import { WR_BLUE_MOTE_SVG } from './WildRiftClientModals';
+import { getWildRiftRoleEmblemSvg } from './WildRiftRoleEmblems';
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeInt(v: unknown, min = 0): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(min, Math.trunc(n)) : min;
+}
 
 export interface HudCallbacks {
   onQualityCycle: (next: QualityLevel) => void;
@@ -64,6 +80,8 @@ export interface HudCallbacks {
   onMinimapPeekEnd: () => void;
   onReturnSelect: () => void;
   onPlayAgain: () => void;
+  onCrestUserInteract?: () => void;
+  onTryTapSkipCinematic?: () => boolean;
 }
 
 const QUALITY_ORDER: QualityLevel[] = ['low', 'medium', 'high'];
@@ -90,6 +108,54 @@ const SVG_CHAT = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" st
 const SVG_WR_SWORD = `<svg class="wr-atk-svg" viewBox="0 0 48 48" fill="none"><path d="M9 9l10 3 16 16-6 6-16-16L9 9z" fill="url(#wrAtkG)" stroke="#bff7ff" stroke-width="2" stroke-linejoin="round"/><path d="M29 36l7-7m-3 4l6 6" stroke="#7de8ff" stroke-width="3.2" stroke-linecap="round"/><defs><linearGradient id="wrAtkG" x1="9" y1="9" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop stop-color="#e0fbff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`;
 const SVG_WR_ARROW = `<svg class="wr-atk-svg" viewBox="0 0 48 48" fill="none"><path d="M10 10l12 4-4 4 19 19-3 3-19-19-4 4-4-12 3-3z" fill="url(#wrArrG)" stroke="#bff7ff" stroke-width="1.9" stroke-linejoin="round"/><path d="M30 33l8 2-2-8" stroke="#7de8ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="wrArrG" x1="10" y1="10" x2="38" y2="38" gradientUnits="userSpaceOnUse"><stop stop-color="#e0fbff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`;
 const SVG_MASTERY_7 = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none"><path d="M12 2.2l3.1 4.1 5.1-.6-2.4 4.6 2.8 4.4-5.1.2-3.5 6.9-3.5-6.9-5.1-.2 2.8-4.4-2.4-4.6 5.1.6L12 2.2z" fill="url(#m7G)" stroke="#fef08a" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 6.8l2.2 3.2-2.2 5.4-2.2-5.4L12 6.8z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="0.9"/><defs><linearGradient id="m7G" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse"><stop stop-color="#fde047"/><stop offset="1" stop-color="#b45309"/></linearGradient></defs></svg>`;
+
+// Monochrome Wild Rift EOG3 inline SVGs (IMG_9470.PNG — zero colored emojis!)
+const SVG_EOG_EXPORT = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11.5v4a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5v-4"/><path d="M10 3.2v8.8M6.6 6.6L10 3.2l3.4 3.4"/></svg>`;
+const SVG_EOG_WARN = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true"><path d="M10 2.6L18 16.6H2L10 2.6Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 7.4v4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14.2" r="1.05" fill="currentColor"/></svg>`;
+const SVG_EOG_ADD_FRIEND = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true"><circle cx="8.2" cy="6.6" r="3.1" fill="currentColor"/><path d="M2.6 16.4c.5-3.1 2.7-4.8 5.6-4.8s5.1 1.7 5.6 4.8H2.6Z" fill="currentColor"/><path d="M15.4 6.2v4.8M13 8.6h4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+const SVG_EOG_THUMBS_UP = `<svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M3 9.2h3.1v7.6H3a1 1 0 0 1-1-1v-5.6a1 1 0 0 1 1-1Zm4.6 7.6V9.1l2.8-5.4a1.25 1.25 0 0 1 2.28.74l-.52 3.16h3.72a1.6 1.6 0 0 1 1.56 1.95l-1.15 5.2a2.2 2.2 0 0 1-2.15 1.75H7.6v.3Z"/></svg>`;
+const SVG_EOG_STATS = `<svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor" aria-hidden="true"><rect x="3" y="10.2" width="3.2" height="6.8" rx="0.8"/><rect x="8.4" y="4.2" width="3.2" height="12.8" rx="0.8"/><rect x="13.8" y="7.4" width="3.2" height="9.6" rx="0.8"/></svg>`;
+const SVG_EOG_REPLAY = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true"><rect x="2.2" y="4.2" width="11.2" height="11.6" rx="1.8" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.5"/><path d="M13.4 8.2l4.4-2.5v8.6l-4.4-2.5V8.2Z" fill="currentColor"/><path d="M6.4 7.7l3.6 2.3-3.6 2.3V7.7Z" fill="currentColor"/></svg>`;
+const SVG_EOG_SHIELD = `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M10 2.2L16.4 5v5.2c0 4.1-2.7 6.9-6.4 8.1-3.7-1.2-6.4-4-6.4-8.1V5L10 2.2Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 5.6L12.6 9.8 10 14.4 7.4 9.8 10 5.6Z" fill="currentColor"/></svg>`;
+const SVG_EOG_COL_KILL = `<svg viewBox="0 0 14 14" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.2 11.8L11.5 2.5M7.8 2.5h3.7v3.7M2.5 6.8l4.7 4.7"/></svg>`;
+const SVG_EOG_COL_DEATH = `<svg viewBox="0 0 14 14" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="6" r="4"/><circle cx="5.6" cy="5.7" r="0.8" fill="currentColor"/><circle cx="8.4" cy="5.7" r="0.8" fill="currentColor"/><path d="M5.2 10.2v1.6h3.6v-1.6" stroke-linecap="round"/></svg>`;
+const SVG_EOG_COL_ASSIST = `<svg viewBox="0 0 14 14" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M4.2 6.8V3.3a.9.9 0 1 1 1.8 0v2.4h.7V2.6a.9.9 0 1 1 1.8 0v3.1h.7V3.6a.9.9 0 1 1 1.8 0v4.8c0 2.1-1.5 3.6-3.6 3.6H6.2C4.6 12 3.2 10.8 3 9.1l-.4-2.3a.85.85 0 0 1 1.6-.3v.3Z"/></svg>`;
+const SVG_EOG_COL_GOLD = `<svg viewBox="0 0 14 14" width="11" height="11" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.8" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.4"/><circle cx="7" cy="7" r="2.1" fill="currentColor"/></svg>`;
+const SVG_EOG_ACH_SWORD = `<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2 10l8-8M7.2 2H10v2.8M3.2 7.2l1.6 1.6"/></svg>`;
+const SVG_EOG_ACH_SHIELD = `<svg viewBox="0 0 12 12" width="10" height="10" fill="currentColor" aria-hidden="true"><path d="M6 1.2L10.4 3v3.2c0 2.5-1.8 4.3-4.4 5-2.6-.7-4.4-2.5-4.4-5V3L6 1.2Z"/></svg>`;
+const SVG_EOG_ACH_TOWER = `<svg viewBox="0 0 12 12" width="10" height="10" fill="currentColor" aria-hidden="true"><path d="M2.5 2h1.6v1.4h1.1V2h1.6v1.4h1.1V2h1.6v2.8l-1 1v4.4H3.5V5.8l-1-1V2Z"/></svg>`;
+
+function buildEogMedalHtml(badge: 'MVP' | 'SVP'): string {
+  const isMvp = badge === 'MVP';
+  const cls = isMvp ? 'mvp' : 'svp';
+  const gOuter = isMvp ? 'wr28MvpOuter' : 'wr28SvpOuter';
+  const gInner = isMvp ? 'wr28MvpInner' : 'wr28SvpInner';
+  const c1 = isMvp ? '#fff6cc' : '#f8fafc';
+  const c2 = isMvp ? '#e6bc5c' : '#94a3b8';
+  const c3 = isMvp ? '#8a5d17' : '#475569';
+  const bg1 = isMvp ? '#47310d' : '#263449';
+  const bg2 = isMvp ? '#1e1405' : '#0f172a';
+  return `<span class="wr27-eog-medal ${cls}" title="${badge}">
+    <svg class="wr28-medal-svg" viewBox="0 0 44 36" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="${gOuter}" x1="22" y1="2" x2="22" y2="34" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="${c1}"/>
+          <stop offset="52%" stop-color="${c2}"/>
+          <stop offset="100%" stop-color="${c3}"/>
+        </linearGradient>
+        <linearGradient id="${gInner}" x1="22" y1="5" x2="22" y2="31" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="${bg1}"/>
+          <stop offset="100%" stop-color="${bg2}"/>
+        </linearGradient>
+      </defs>
+      <path d="M2 12.5L9.5 10L7.5 18L9.5 25.5L2 22.5L4.5 18L2 12.5Z" fill="url(#${gOuter})" opacity="0.88"/>
+      <path d="M42 12.5L34.5 10L36.5 18L34.5 25.5L42 22.5L39.5 18L42 12.5Z" fill="url(#${gOuter})" opacity="0.88"/>
+      <path d="M22 2.2L35.5 9.2L33.2 25.4L22 33.8L10.8 25.4L8.5 9.2L22 2.2Z" fill="url(#${gInner})" stroke="url(#${gOuter})" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M22 5.4L32.2 10.8L30.4 23.6L22 30.2L13.6 23.6L11.8 10.8L22 5.4Z" stroke="${c1}" stroke-opacity="0.35" stroke-width="0.8"/>
+    </svg>
+    <b>${badge}</b>
+  </span>`;
+}
 
 const DRAGON_ELEM_META: Record<
   'infernal' | 'mountain' | 'ocean' | 'ice' | 'elder',
@@ -276,19 +342,39 @@ export class HUDManager {
     }
   >();
 
+  private unsubViewport: (() => void) | null = null;
+  private readonly onWindowResize = (): void => {
+    viewportStage.sync();
+    this.applyHudLayoutMode();
+  };
+
   constructor(container: HTMLElement, touchInput: TouchInputManager, callbacks: HudCallbacks) {
     this.container = container;
     this.touchInput = touchInput;
     this.callbacks = callbacks;
     this.buildDom();
     this.applyHudLayoutMode();
-    window.addEventListener('resize', () => this.applyHudLayoutMode(), { passive: true });
+    this.unsubViewport = viewportStage.onChange(() => this.applyHudLayoutMode());
+    window.addEventListener('resize', this.onWindowResize, { passive: true });
+  }
+
+  public dispose(): void {
+    this.unsubViewport?.();
+    this.unsubViewport = null;
+    window.removeEventListener('resize', this.onWindowResize);
+    this.clearDeadSpectate();
+  }
+
+  private clearDeadSpectate(): void {
+    document.getElementById('canvas-root')?.classList.remove('dead-spectate');
+    this.hudCache.deadSpectate = false;
   }
 
   /** Option 3A: Mobile landscape defaults to 1:1 Wild Rift bottomless transparent HUD; Desktop keeps classic bottom bar */
   public applyHudLayoutMode(): void {
     const mode = loadPlayerProfile().settings.hudLayoutMode ?? 'auto';
-    const isMobileViewport = window.innerWidth <= 960 || window.innerHeight <= 520;
+    const stage = viewportStage.getSize();
+    const isMobileViewport = stage.width <= 960 || stage.height <= 520;
     const useWrMinimal = mode === 'mobile_minimal' || (mode === 'auto' && isMobileViewport);
     this.container.classList.toggle('hud-wr-minimal', useWrMinimal);
     this.touchInput.refreshIdleGuide();
@@ -303,8 +389,9 @@ export class HUDManager {
       this.elPingWheel.classList.add('hidden');
       return;
     }
-    this.elPingWheel.style.left = `${cx ?? Math.round(window.innerWidth * 0.78)}px`;
-    this.elPingWheel.style.top = `${cy ?? Math.round(window.innerHeight * 0.42)}px`;
+    const stage = viewportStage.getSize();
+    this.elPingWheel.style.left = `${cx ?? Math.round(stage.width * 0.78)}px`;
+    this.elPingWheel.style.top = `${cy ?? Math.round(stage.height * 0.42)}px`;
     this.elPingWheel.classList.remove('hidden');
     this.elPingWheel.querySelectorAll<HTMLElement>('.pw-petal[data-pw]').forEach((el) => {
       el.classList.toggle('active', el.dataset.pw === activeDir);
@@ -313,6 +400,9 @@ export class HUDManager {
 
   public show(): void {
     document.body.classList.remove('cinematic-nexus');
+    this.clearDeadSpectate();
+    this.pendingProgression = null;
+    this.pendingProgressionConsumed = false;
     this.container.classList.remove('hidden', 'cinematic-mode');
     this.applyHudLayoutMode();
     this.elCinematicCrest.classList.add('hidden');
@@ -325,6 +415,9 @@ export class HUDManager {
 
   public hide(): void {
     document.body.classList.remove('cinematic-nexus');
+    this.clearDeadSpectate();
+    this.pendingProgression = null;
+    this.pendingProgressionConsumed = false;
     this.container.classList.add('hidden');
     this.container.classList.remove('cinematic-mode');
     this.elMatchEnd.classList.add('hidden');
@@ -345,6 +438,7 @@ export class HUDManager {
 
   public enterNexusCinematicMode(): void {
     document.body.classList.add('cinematic-nexus');
+    this.clearDeadSpectate();
     this.shopOpen = false;
     this.scoreboardOpen = false;
     this.settingsOpen = false;
@@ -375,38 +469,105 @@ export class HUDManager {
     const isWin = winner === localTeam;
     const snap = this.lastSnap;
     const heroId: HeroId = snap?.playerHeroId ?? 'garen';
+    const existing = !this.pendingProgressionConsumed ? this.pendingProgression : null;
     const prog =
       forcedProgression ??
-      this.pendingProgression ??
+      existing ??
       applyMatchProgression(isWin, heroId, snap?.playerKills ?? 3, snap?.playerAssists ?? 5);
-    this.pendingProgression = prog;
-    this.pendingProgressionConsumed = false;
+    if (!forcedProgression) {
+      this.pendingProgression = prog;
+      this.pendingProgressionConsumed = false;
+    }
 
-    const heroCfg = getHeroConfig(prog.heroId);
+    const heroCfg = getHeroConfig(prog.heroId) ?? HERO_REGISTRY.garen;
     const heroAv = getHeroAvatarCandidates(heroCfg)[0] ?? heroCfg.avatarPath;
     const xpBarPct = Math.max(12, Math.min(100, Math.round(prog.xpPct)));
     const riftPct = Math.max(12, Math.min(100, prog.riftPathAfter));
+
+    const energyHi = isWin ? '#7dd3fc' : '#fda4af';
+    const energyMid = isWin ? '#0ea5e9' : '#f43f5e';
+    const energyDeep = isWin ? '#075985' : '#881337';
+    const bodyTop = isWin ? '#3a2f1d' : '#431a23';
+    const bodyMid = isWin ? '#241c11' : '#260f15';
+    const bodyBot = isWin ? '#17110a' : '#15080c';
+    const rimHi = isWin ? '#fff4cf' : '#ffe4e6';
+    const rimMid = isWin ? '#dfb867' : '#e4a382';
+    const rimLow = isWin ? '#8d6627' : '#8c4438';
 
     this.elCinematicCrest.classList.remove('hidden');
     this.elCinematicCrest.innerHTML = `
       <div class="wr27-eog1-stage ${isWin ? 'victory' : 'defeat'} hud-interactive" id="btn-crest-continue" role="button" tabindex="0">
         <div class="wr27-eog1-beam" aria-hidden="true"></div>
 
-        <!-- 中央金边暗铜「胜利 / 失败」羽翼大纹章 (IMG_9467.PNG) -->
+        <!-- 中央金边暗铜「胜利 / 失败」雕纹羽翼大纹章 (IMG_9467.PNG) -->
         <div class="wr27-eog1-crest-wrap">
-          <svg class="wr27-eog1-wings" viewBox="0 0 640 220" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-            <path d="M220 96 L82 40 M210 112 L56 68 M204 128 L76 112 M214 144 L112 152" stroke="url(#wrWingL)" stroke-width="1.6" stroke-linecap="round"/>
-            <path d="M420 96 L558 40 M430 112 L584 68 M436 128 L564 112 M426 144 L528 152" stroke="url(#wrWingR)" stroke-width="1.6" stroke-linecap="round"/>
-            <path d="M180 62 C140 82 140 144 196 168 M460 62 C500 82 500 144 444 168" stroke="rgba(56,189,248,0.45)" stroke-width="1.4"/>
+          <svg class="wr27-eog1-wings" viewBox="0 0 680 260" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <defs>
-              <linearGradient id="wrWingL" x1="220" y1="90" x2="60" y2="50" gradientUnits="userSpaceOnUse"><stop stop-color="#f3d692"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0.1"/></linearGradient>
-              <linearGradient id="wrWingR" x1="420" y1="90" x2="580" y2="50" gradientUnits="userSpaceOnUse"><stop stop-color="#f3d692"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0.1"/></linearGradient>
+              <linearGradient id="wr28WingGoldL" x1="252" y1="118" x2="48" y2="28" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="${rimHi}"/>
+                <stop offset="45%" stop-color="${rimMid}" stop-opacity="0.88"/>
+                <stop offset="100%" stop-color="${energyHi}" stop-opacity="0.06"/>
+              </linearGradient>
+              <linearGradient id="wr28WingGoldR" x1="428" y1="118" x2="632" y2="28" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="${rimHi}"/>
+                <stop offset="45%" stop-color="${rimMid}" stop-opacity="0.88"/>
+                <stop offset="100%" stop-color="${energyHi}" stop-opacity="0.06"/>
+              </linearGradient>
+              <linearGradient id="wr28WingEnergyL" x1="245" y1="130" x2="68" y2="95" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="${energyHi}" stop-opacity="0.72"/>
+                <stop offset="55%" stop-color="${energyMid}" stop-opacity="0.34"/>
+                <stop offset="100%" stop-color="${energyDeep}" stop-opacity="0"/>
+              </linearGradient>
+              <linearGradient id="wr28WingEnergyR" x1="435" y1="130" x2="612" y2="95" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="${energyHi}" stop-opacity="0.72"/>
+                <stop offset="55%" stop-color="${energyMid}" stop-opacity="0.34"/>
+                <stop offset="100%" stop-color="${energyDeep}" stop-opacity="0"/>
+              </linearGradient>
             </defs>
+            <!-- Layered translucent cyan/crimson energy filigree wings -->
+            <path d="M242 96 C192 78 134 56 72 22 C110 64 136 96 184 114 C132 104 94 86 58 64 C94 106 130 132 184 138 C144 136 106 126 78 110 C114 146 154 166 218 164 Z" fill="url(#wr28WingEnergyL)"/>
+            <path d="M438 96 C488 78 546 56 608 22 C570 64 544 96 496 114 C548 104 586 86 622 64 C586 106 550 132 496 138 C536 136 574 126 602 110 C566 146 526 166 462 164 Z" fill="url(#wr28WingEnergyR)"/>
+            <!-- Swirling inner filigree arcs -->
+            <path d="M226 78 C178 96 154 148 192 188 M208 62 C148 92 126 152 174 202 M186 54 C124 88 106 144 152 186" stroke="url(#wr28WingEnergyL)" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M454 78 C502 96 526 148 488 188 M472 62 C532 92 554 152 506 202 M494 54 C556 88 574 144 528 186" stroke="url(#wr28WingEnergyR)" stroke-width="1.5" stroke-linecap="round"/>
+            <!-- Sweeping metallic gold outer wing spears -->
+            <path d="M254 90 L98 22 M244 100 L66 44 M236 114 L92 86" stroke="url(#wr28WingGoldL)" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M426 90 L582 22 M436 100 L614 44 M444 114 L588 86" stroke="url(#wr28WingGoldR)" stroke-width="1.8" stroke-linecap="round"/>
+            <!-- Subtle energy wisps vertically behind plaque -->
+            <path d="M340 16 C322 64 316 116 340 246 C364 116 358 64 340 16 Z" fill="${energyMid}" opacity="0.16"/>
           </svg>
           <div class="wr27-eog1-plaque">
-            <span class="wr27-eog1-top-crown"></span>
+            <svg class="wr27-eog1-plaque-svg" viewBox="0 0 380 156" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="wr28PlaqueBody" x1="190" y1="22" x2="190" y2="134" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="${bodyTop}"/>
+                  <stop offset="52%" stop-color="${bodyMid}"/>
+                  <stop offset="100%" stop-color="${bodyBot}"/>
+                </linearGradient>
+                <linearGradient id="wr28PlaqueGold" x1="190" y1="6" x2="190" y2="150" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="${rimHi}"/>
+                  <stop offset="46%" stop-color="${rimMid}"/>
+                  <stop offset="100%" stop-color="${rimLow}"/>
+                </linearGradient>
+                <linearGradient id="wr28PlaqueGem" x1="190" y1="8" x2="190" y2="148" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="${energyHi}"/>
+                  <stop offset="100%" stop-color="${energyMid}"/>
+                </linearGradient>
+              </defs>
+              <!-- Flanking top & bottom crystal wedges -->
+              <polygon points="154,24 134,30 144,18" fill="url(#wr28PlaqueGem)" opacity="0.88"/>
+              <polygon points="226,24 246,30 236,18" fill="url(#wr28PlaqueGem)" opacity="0.88"/>
+              <polygon points="156,132 134,126 146,142" fill="url(#wr28PlaqueGem)" opacity="0.82"/>
+              <polygon points="224,132 246,126 234,142" fill="url(#wr28PlaqueGem)" opacity="0.82"/>
+              <!-- Ornate carved metallic body (zero CSS clip-path clipping!) -->
+              <path d="M190 12 L214 26 L312 26 C324 26 332 34 338 40 C346 32 362 40 364 56 L372 78 L364 100 C362 116 346 124 338 116 C332 122 324 130 312 130 L214 130 L190 144 L166 130 L68 130 C56 130 48 122 42 116 C34 124 18 116 16 100 L8 78 L16 56 C18 40 34 32 42 40 C48 34 56 26 68 26 L166 26 Z" fill="url(#wr28PlaqueBody)" stroke="url(#wr28PlaqueGold)" stroke-width="4.5" stroke-linejoin="round"/>
+              <!-- Recessed inner carved filigree bevel -->
+              <path d="M190 22 L210 34 L308 34 C318 34 326 42 332 49 C342 44 353 50 355 62 L361 78 L355 94 C353 106 342 112 332 107 C326 114 318 122 308 122 L210 122 L190 134 L170 122 L72 122 C62 122 54 114 48 107 C38 112 27 106 25 94 L19 78 L25 62 C27 50 38 44 48 49 C54 42 62 34 72 34 L170 34 Z" stroke="${rimMid}" stroke-opacity="0.42" stroke-width="1.2" fill="none"/>
+              <!-- Top & bottom central crown crests -->
+              <polygon points="190,6 208,24 190,32 172,24" fill="url(#wr28PlaqueGold)" stroke="${rimHi}" stroke-width="0.9"/>
+              <polygon points="190,150 206,133 190,126 174,133" fill="url(#wr28PlaqueGold)" stroke="${rimHi}" stroke-width="0.9"/>
+            </svg>
             <h1 class="wr27-eog1-title">${isWin ? '胜 利' : '失 败'}</h1>
-            <span class="wr27-eog1-bot-crown"></span>
           </div>
         </div>
 
@@ -456,7 +617,7 @@ export class HUDManager {
             </div>
             <div class="wr27-eog1-meta">
               <small>峡谷之路</small>
-              <strong>🏆 ${prog.riftPathAfter}% 进度达成</strong>
+              <strong><span class="wr27-eog1-trophy">${SVG_EOG_SHIELD}</span> ${prog.riftPathAfter}% 进度达成</strong>
               <div class="wr27-eog1-bar"><i class="blue" style="width:${riftPct}%"></i></div>
             </div>
           </div>
@@ -464,7 +625,9 @@ export class HUDManager {
       </div>
     `;
 
-    const advance = () => {
+    const advance = (e: Event) => {
+      e.stopPropagation();
+      this.callbacks.onCrestUserInteract?.();
       audioManager.playSfx('ui_click');
       if (prog.leveledUp) {
         this.showLevelUpCelebration(prog.newLevel, onContinue);
@@ -486,12 +649,75 @@ export class HUDManager {
         </div>
 
         <div class="wr27-lvlup-medallion-wrap">
-          <div class="wr27-lvlup-wing left" aria-hidden="true"></div>
-          <div class="wr27-lvlup-wing right" aria-hidden="true"></div>
+          <!-- Double-layered metallic gold-rimmed SVG wings + concentric gold hairlines (IMG_9471.PNG, zero clipped borders!) -->
+          <svg class="wr27-lvlup-wings-svg" viewBox="0 0 560 250" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="wr28LvlGold" x1="280" y1="20" x2="280" y2="230" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fff4cd"/>
+                <stop offset="48%" stop-color="#d8b263"/>
+                <stop offset="100%" stop-color="#87632a"/>
+              </linearGradient>
+              <linearGradient id="wr28LvlWingFillL" x1="74" y1="78" x2="200" y2="152" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#0b283c" stop-opacity="0.96"/>
+                <stop offset="58%" stop-color="#114b6c" stop-opacity="0.88"/>
+                <stop offset="100%" stop-color="#071928" stop-opacity="0.95"/>
+              </linearGradient>
+              <linearGradient id="wr28LvlWingFillR" x1="486" y1="78" x2="360" y2="152" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#0b283c" stop-opacity="0.96"/>
+                <stop offset="58%" stop-color="#114b6c" stop-opacity="0.88"/>
+                <stop offset="100%" stop-color="#071928" stop-opacity="0.95"/>
+              </linearGradient>
+            </defs>
+            <!-- Upper thin radiating gold accent rays -->
+            <path d="M188 76 L138 38 M178 88 L128 54" stroke="url(#wr28LvlGold)" stroke-opacity="0.65" stroke-width="1.2"/>
+            <path d="M372 76 L422 38 M382 88 L432 54" stroke="url(#wr28LvlGold)" stroke-opacity="0.65" stroke-width="1.2"/>
+            <!-- Left double-tiered wings -->
+            <polygon points="74,46 184,102 184,142 96,104 74,90" fill="url(#wr28LvlWingFillL)" stroke="url(#wr28LvlGold)" stroke-width="2" stroke-linejoin="round"/>
+            <polygon points="94,106 184,144 190,174 102,134" fill="url(#wr28LvlWingFillL)" stroke="url(#wr28LvlGold)" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M84 72 Q126 88 172 118" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M102 122 Q138 138 178 158" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="2" stroke-linecap="round"/>
+            <!-- Right double-tiered wings -->
+            <polygon points="486,46 376,102 376,142 464,104 486,90" fill="url(#wr28LvlWingFillR)" stroke="url(#wr28LvlGold)" stroke-width="2" stroke-linejoin="round"/>
+            <polygon points="466,106 376,144 370,174 458,134" fill="url(#wr28LvlWingFillR)" stroke="url(#wr28LvlGold)" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M476 72 Q434 88 388 118" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M458 122 Q422 138 382 158" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="2" stroke-linecap="round"/>
+            <!-- Outer concentric golden filigree orbit rings & bottom inverted V-chevron -->
+            <circle cx="280" cy="126" r="102" stroke="url(#wr28LvlGold)" stroke-opacity="0.45" stroke-width="1.1"/>
+            <circle cx="280" cy="126" r="110" stroke="url(#wr28LvlGold)" stroke-opacity="0.24" stroke-width="0.9" stroke-dasharray="140 24 90 24"/>
+            <path d="M262 232 L280 214 L298 232 M270 232 L280 222 L290 232" stroke="url(#wr28LvlGold)" stroke-width="1.8" stroke-linejoin="round" fill="none"/>
+          </svg>
           <div class="wr27-lvlup-ring-outer">
-            <span class="wr27-lvlup-star" aria-hidden="true">✦</span>
-            <span class="wr27-lvlup-vnotch" aria-hidden="true"></span>
+            <!-- Top golden V-collar clasp & radiant 4-point starburst (IMG_9471.PNG) -->
+            <svg class="wr27-lvlup-vcollar" viewBox="0 0 88 52" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="wr28VCollarG" x1="44" y1="8" x2="44" y2="48" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#fff8dc"/>
+                  <stop offset="50%" stop-color="#e3bc69"/>
+                  <stop offset="100%" stop-color="#9e7229"/>
+                </linearGradient>
+              </defs>
+              <path d="M16 16 L44 45 L72 16 L63 14 L44 34 L25 14 Z" fill="url(#wr28VCollarG)" stroke="#fff7d6" stroke-width="0.9" stroke-linejoin="round"/>
+              <path d="M44 1 L47.4 12.6 L59 16 L47.4 19.4 L44 31 L40.6 19.4 L29 16 L40.6 12.6 Z" fill="#fffef2"/>
+            </svg>
             <div class="wr27-lvlup-energy-core">
+              <svg class="wr27-lvlup-vortex-svg" viewBox="0 0 180 180" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <defs>
+                  <linearGradient id="wr28VortexA" x1="20" y1="20" x2="160" y2="160" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.92"/>
+                    <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.55"/>
+                    <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
+                  </linearGradient>
+                  <linearGradient id="wr28VortexB" x1="160" y1="24" x2="22" y2="156" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.86"/>
+                    <stop offset="55%" stop-color="#0ea5e9" stop-opacity="0.4"/>
+                    <stop offset="100%" stop-color="#0369a1" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+                <path d="M90 12 A78 78 0 0 1 164 114 C150 144 118 164 82 162" stroke="url(#wr28VortexA)" stroke-width="11" stroke-linecap="round"/>
+                <path d="M90 168 A78 78 0 0 1 16 66 C30 36 62 16 98 18" stroke="url(#wr28VortexB)" stroke-width="10" stroke-linecap="round"/>
+                <path d="M146 64 A62 62 0 0 1 64 146" stroke="#bae6fd" stroke-opacity="0.52" stroke-width="4.5" stroke-linecap="round"/>
+                <path d="M34 116 A62 62 0 0 1 116 34" stroke="#38bdf8" stroke-opacity="0.48" stroke-width="4.5" stroke-linecap="round"/>
+              </svg>
               <span class="wr27-lvlup-swirl" aria-hidden="true"></span>
               <span class="wr27-lvlup-label">升级！</span>
               <strong class="wr27-lvlup-num">${newLevel}</strong>
@@ -505,7 +731,8 @@ export class HUDManager {
     audioManager.playSfx('lockin_click');
     this.elCinematicCrest.querySelector('#btn-lvlup-skip')?.addEventListener(
       'click',
-      () => {
+      (e) => {
+        e.stopPropagation();
         audioManager.playSfx('ui_click');
         onSkip();
       },
@@ -528,7 +755,7 @@ export class HUDManager {
         </div>
         <div id="hud-ally-monitors" class="hud-ally-monitors"></div>
         <div class="wr27-shop-quickbuy-row">
-          <button id="btn-shop-toggle" class="shop-trigger-btn hud-interactive" type="button" title="打开出装商店（仅泉水内/阵亡时可购买）">
+          <button id="btn-shop-toggle" class="shop-trigger-btn hud-interactive" type="button" title="打开远程商店（全图随时随地可购买/合成/卖装）">
             <img class="shop-hud-ico" src="./assets/ui/hud/shop_icon.png" alt="" />
             <img class="shop-coin-img" src="./assets/ui/hud/gold.png" alt="G" />
             <span id="shop-gold-tag">500</span>
@@ -784,7 +1011,7 @@ export class HUDManager {
       <!-- 阵亡复活倒计时 + 死亡回放（Death Recap） -->
       <div id="respawn-banner" class="respawn-banner hidden">
         <div class="respawn-card">
-          <span>正在泉水复活（此时可打开商店买装）</span>
+          <span>阵亡观战中（拖动小地图可观战队友，随时可远程购装）</span>
           <strong id="respawn-sec">8s</strong>
         </div>
         <div id="death-recap-panel" class="death-recap-panel hidden"></div>
@@ -961,8 +1188,9 @@ export class HUDManager {
       });
     };
     const openWheelAt = (cx: number, cy: number, initDir: PingKind | null) => {
-      const clampedX = Math.max(96, Math.min(window.innerWidth - 96, cx));
-      const clampedY = Math.max(96, Math.min(window.innerHeight - 96, cy));
+      const stage = viewportStage.getSize();
+      const clampedX = Math.max(96, Math.min(stage.width - 96, cx));
+      const clampedY = Math.max(96, Math.min(stage.height - 96, cy));
       this.elPingWheel.style.left = `${clampedX}px`;
       this.elPingWheel.style.top = `${clampedY}px`;
       this.elPingWheel.classList.remove('hidden');
@@ -982,8 +1210,9 @@ export class HUDManager {
           e.preventDefault();
           e.stopPropagation();
           wheelPointerId = e.pointerId;
-          wheelStartX = e.clientX;
-          wheelStartY = e.clientY;
+          const pt = viewportStage.toStagePoint(e.clientX, e.clientY);
+          wheelStartX = pt.x;
+          wheelStartY = pt.y;
           wheelFallbackKind = btn.dataset.ping as PingKind;
           wheelActive = false;
           wheelSelected = null;
@@ -997,8 +1226,9 @@ export class HUDManager {
       );
       btn.addEventListener('pointermove', (e) => {
         if (wheelPointerId !== e.pointerId) return;
-        const dx = e.clientX - wheelStartX;
-        const dy = e.clientY - wheelStartY;
+        const pt = viewportStage.toStagePoint(e.clientX, e.clientY);
+        const dx = pt.x - wheelStartX;
+        const dy = pt.y - wheelStartY;
         const dist = Math.hypot(dx, dy);
         if (!wheelActive && dist > 18) {
           wheelActive = true;
@@ -1034,6 +1264,17 @@ export class HUDManager {
           this.callbacks.onPing(btn.dataset.ping as PingKind);
         }
       });
+    });
+
+    // D6 Nexus Cinematic post-explosion tap-to-skip (excludes Crest/LevelUp/MatchEnd interactive panels & buttons)
+    this.container.addEventListener('click', (e) => {
+      if (!this.container.classList.contains('cinematic-mode')) return;
+      const target = e.target as HTMLElement | null;
+      if (!target || !target.isConnected) return;
+      if (target.closest('#hud-cinematic-crest, #match-end-overlay, button')) return;
+      if (this.callbacks.onTryTapSkipCinematic?.()) {
+        audioManager.playSfx('ui_click');
+      }
     });
 
     // Show hero passive tooltip on tap
@@ -1375,8 +1616,8 @@ export class HUDManager {
 
     this.elShopDrawer.innerHTML = `
       <div class="shop-drawer-top">
-        <div class="shop-fountain-notice ${snap.canUseShop ? 'ok' : 'locked'}">
-          ${snap.canUseShop ? '泉水商店已开启 · 支持小件抵扣合成与 70% 卖装' : '需回城至己方泉水（或阵亡期间）购买/出售装备'}
+        <div class="shop-fountain-notice ok">
+          远程商店已开启 · 随时随地可购买/合成与 70% 卖装
         </div>
         <button type="button" class="shop-close-btn" id="btn-close-shop">✕</button>
       </div>
@@ -1393,7 +1634,7 @@ export class HUDManager {
         ${itemsSorted
           .map((item) => {
             const plan = resolveItemPurchase(item, snap.ownedItemIds);
-            const canAfford = snap.canUseShop && snap.gold >= plan.effectiveCost && plan.finalSlotCount <= 6;
+            const canAfford = snap.gold >= plan.effectiveCost && plan.finalSlotCount <= 6;
             const isSynth = plan.consumedIndices.length > 0;
             const isRec = recSet.has(item.id);
             return `
@@ -1440,6 +1681,43 @@ export class HUDManager {
     });
   }
 
+  public getQuickBuyDebugState(): {
+    visibleCards: Array<{
+      id: string;
+      name: string;
+      cost: number;
+      stats: string;
+      expanded: boolean;
+      affordable: boolean;
+    }>;
+    shopBtnGlow: boolean;
+  } {
+    const visibleCards: Array<{
+      id: string;
+      name: string;
+      cost: number;
+      stats: string;
+      expanded: boolean;
+      affordable: boolean;
+    }> = [];
+    for (const [id, node] of this.quickBuyPool.entries()) {
+      if (node.btnEl.classList.contains('hidden')) continue;
+      const parsedCost = Number(node.costEl.textContent);
+      visibleCards.push({
+        id,
+        name: node.itemRef.name,
+        cost: Number.isFinite(parsedCost) && parsedCost > 0 ? parsedCost : node.itemRef.cost,
+        stats: node.statsEl.textContent ?? '',
+        expanded: node.btnEl.classList.contains('expanded'),
+        affordable: node.btnEl.classList.contains('affordable'),
+      });
+    }
+    return {
+      visibleCards,
+      shopBtnGlow: this.elShopBtn.classList.contains('can-buy'),
+    };
+  }
+
   public syncHeroIcons(heroId: HeroId): void {
     if (this.boundHeroId === heroId) return;
     this.boundHeroId = heroId;
@@ -1466,7 +1744,7 @@ export class HUDManager {
     cs: -1,
     gold: -1,
     canShop: false,
-    quickBuyKey: '',
+    quickBuyKey: '__init__',
     shopKey: '',
     portraitKey: '',
     allyKey: '',
@@ -1488,6 +1766,7 @@ export class HUDManager {
     windupKey: '',
     recapKey: '',
     respawn: -1,
+    deadSpectate: false,
     minimapTick: 0,
   };
 
@@ -1825,43 +2104,46 @@ export class HUDManager {
       this.elShopGoldTag.textContent = String(snap.gold);
     }
 
-    // 1:1 IMG_9464 / 9465 / 9466 Dual-State Quick-Buy Card:
-    // - Inside Fountain (canUseShop): expanded card with icon + price badge + item name + green stats (+150 生命) + gold glow if affordable
-    // - Outside Fountain (in lane): collapsed 40x40 compact icon preview only (0 viewport clutter!)
-    const displayQuickIds = snap.recommendedItemIds.filter((id) => ITEM_BY_ID.has(id)).slice(0, snap.canUseShop ? 2 : 1);
-    const affordableQuickIds = snap.canUseShop
-      ? displayQuickIds.filter((id) => {
-          const it = ITEM_BY_ID.get(id);
-          if (!it) return false;
-          const plan = resolveItemPurchase(it, snap.ownedItemIds);
-          return snap.gold >= plan.effectiveCost && plan.finalSlotCount <= 6;
-        })
-      : [];
+    // v2.8.0 D2 Remote Global Shop & Auto Quick-Buy HUD (IMG_9464.PNG):
+    // - Anywhere on the map (fountain, lane, jungle, or dead): show up to 2 expanded affordable recommended cards
+    // - Exact 1-gold threshold qbKey (zero /10 bucketing lag: 399G -> 400G pops up on the exact same tick!)
+    // - Auto-hide ALL cards & clear #btn-shop-toggle.can-buy when 0 items are affordable (0 viewport clutter)
+    const affordableQuickEntries = snap.recommendedItemIds
+      .map((id) => {
+        const it = ITEM_BY_ID.get(id);
+        if (!it) return null;
+        const plan = resolveItemPurchase(it, snap.ownedItemIds);
+        if (snap.gold < plan.effectiveCost || plan.finalSlotCount > 6) return null;
+        return { id, item: it, plan };
+      })
+      .filter((entry): entry is { id: string; item: ItemConfig; plan: ReturnType<typeof resolveItemPurchase> } => entry !== null)
+      .slice(0, 2);
 
-    const canBuyGlow = snap.canUseShop && affordableQuickIds.length > 0;
+    const canBuyGlow = affordableQuickEntries.length > 0;
     if (canBuyGlow !== c.canShop) {
       c.canShop = canBuyGlow;
       this.elShopBtn.classList.toggle('can-buy', canBuyGlow);
     }
-    this.elShopBtn.classList.toggle('outside-fountain', !snap.canUseShop);
-    this.elQuickBuyWrap.classList.toggle('in-fountain', snap.canUseShop);
-    this.elQuickBuyWrap.classList.toggle('in-lane', !snap.canUseShop);
+    this.elShopBtn.classList.remove('outside-fountain');
+    this.elQuickBuyWrap.classList.toggle('has-affordable', canBuyGlow);
+    this.elQuickBuyWrap.classList.add('in-fountain');
+    this.elQuickBuyWrap.classList.remove('in-lane');
 
-    const qbKey = `${snap.canUseShop}|${Math.floor(snap.gold / 10)}|${displayQuickIds.join(',')}|${snap.ownedItemIds.join(',')}`;
+    const qbKey = affordableQuickEntries
+      .map((e) => `${e.id}:${e.plan.effectiveCost}:${e.plan.consumedIndices.length}`)
+      .join(',');
     if (qbKey !== c.quickBuyKey) {
       c.quickBuyKey = qbKey;
       const activeQuick = new Set<string>();
-      for (const id of displayQuickIds) {
-        const it = ITEM_BY_ID.get(id);
-        if (!it) continue;
+      for (const { id, item: it, plan } of affordableQuickEntries) {
         activeQuick.add(id);
-        const plan = resolveItemPurchase(it, snap.ownedItemIds);
-        const affordable = snap.canUseShop && snap.gold >= plan.effectiveCost && plan.finalSlotCount <= 6;
         let node = this.quickBuyPool.get(id);
+        let justCreated = false;
         if (!node) {
+          justCreated = true;
           const btnEl = document.createElement('button');
           btnEl.type = 'button';
-          btnEl.className = 'quick-buy-pill wr27-qb-card';
+          btnEl.className = 'quick-buy-pill wr27-qb-card expanded affordable hidden';
           const iconBox = document.createElement('div');
           iconBox.className = 'wr27-qb-ico-box';
           const imgEl = document.createElement('img');
@@ -1882,14 +2164,7 @@ export class HUDManager {
           btnEl.append(iconBox, metaEl);
           const created = { btnEl, imgEl, nameEl, statsEl, costEl, itemRef: it };
           const onQuickTap = () => {
-            if (this.lastSnap?.canUseShop) {
-              this.callbacks.onBuyItem(created.itemRef);
-            } else {
-              this.shopOpen = !this.shopOpen;
-              this.elShopDrawer.classList.toggle('hidden', !this.shopOpen);
-              if (this.shopOpen && this.lastSnap) this.renderShopDrawer(this.lastSnap);
-              audioManager.playSfx('ui_click');
-            }
+            this.callbacks.onBuyItem(created.itemRef);
           };
           btnEl.addEventListener(
             'pointerdown',
@@ -1910,25 +2185,33 @@ export class HUDManager {
           node = created;
           this.quickBuyPool.set(id, node);
         }
+        const wasHidden = justCreated || node.btnEl.classList.contains('hidden');
         node.itemRef = it;
-        node.btnEl.classList.remove('hidden');
-        node.btnEl.classList.toggle('expanded', snap.canUseShop);
-        node.btnEl.classList.toggle('compact', !snap.canUseShop);
-        node.btnEl.classList.toggle('affordable', affordable);
-        node.btnEl.title = snap.canUseShop
-          ? `一键${plan.consumedIndices.length > 0 ? '合成' : '购买'} ${it.name} (${plan.effectiveCost}G)`
-          : `推荐下件出装：${it.name} (${plan.effectiveCost}G) · 回城泉水后可秒买`;
+        node.btnEl.classList.remove('hidden', 'compact');
+        node.btnEl.classList.add('expanded', 'affordable');
+        if (wasHidden) {
+          node.btnEl.classList.remove('wr28-qb-enter');
+          void node.btnEl.offsetWidth;
+          node.btnEl.classList.add('wr28-qb-enter');
+        }
+        node.btnEl.title = `一键远程${plan.consumedIndices.length > 0 ? '合成' : '购买'} ${it.name} (${plan.effectiveCost}G)`;
         const costTxt = `${plan.effectiveCost}`;
         if (node.costEl.textContent !== costTxt) node.costEl.textContent = costTxt;
+        const primaryStat = it.shortStats.split('·')[0]?.trim() || it.shortStats;
+        if (node.statsEl.textContent !== primaryStat) node.statsEl.textContent = primaryStat;
+        if (node.nameEl.textContent !== it.name) node.nameEl.textContent = it.name;
       }
       for (const [id, node] of this.quickBuyPool.entries()) {
-        if (!activeQuick.has(id)) node.btnEl.classList.add('hidden');
+        if (!activeQuick.has(id)) {
+          node.btnEl.classList.add('hidden');
+          node.btnEl.classList.remove('expanded', 'affordable', 'wr28-qb-enter');
+        }
       }
     }
 
-    // Refresh open Shop Drawer whenever gold, fountain state, or owned items change
+    // Refresh open Shop Drawer on exact gold or owned-item change
     if (this.shopOpen) {
-      const sKey = `${snap.canUseShop}|${Math.floor(snap.gold / 25)}|${snap.ownedItemIds.join(',')}|${this.shopCategory}`;
+      const sKey = `${snap.gold}|${snap.ownedItemIds.join(',')}|${this.shopCategory}`;
       if (sKey !== c.shopKey) {
         c.shopKey = sKey;
         this.renderShopDrawer(snap);
@@ -2061,9 +2344,9 @@ export class HUDManager {
             ? `<span class="vital-stat-chip haste" title="技能急速">急${hasteVal}</span>`
             : '';
       this.elVitalStats.innerHTML = `
-        <span class="vital-stat-chip" title="攻击力"><img src="./assets/ui/stats/ad.png" alt="AD" />${snap.ad}</span>
-        <span class="vital-stat-chip" title="法术强度"><img src="./assets/ui/stats/ap.png" alt="AP" />${snap.ap}</span>
-        <span class="vital-stat-chip" title="护甲"><img src="./assets/ui/stats/armor.png" alt="甲" />${snap.armor}</span>
+        <span class="vital-stat-chip" title="攻击力"><img src="./assets/ui/stats/ad.png" alt="AD" />${safeInt(snap.ad)}</span>
+        <span class="vital-stat-chip" title="法术强度"><img src="./assets/ui/stats/ap.png" alt="AP" />${safeInt(snap.ap)}</span>
+        <span class="vital-stat-chip" title="护甲"><img src="./assets/ui/stats/armor.png" alt="甲" />${safeInt(snap.armor)}</span>
         ${extraChip}
       `;
     }
@@ -2236,7 +2519,7 @@ export class HUDManager {
         .map(
           (m) => `
           <div class="hud-chat-bubble ${m.team === snap.localTeam ? 'ally' : 'enemy'}">
-            <b>${m.senderName}:</b> ${m.text}
+            <b>${escapeHtml(String(m.senderName ?? ''))}:</b> ${escapeHtml(String(m.text ?? ''))}
           </div>`,
         )
         .join('');
@@ -2245,13 +2528,17 @@ export class HUDManager {
     // Surrender vote card (only shown to voting team)
     const sv = snap.surrenderVote;
     const showSv = Boolean(sv && sv.active && sv.team === snap.localTeam);
-    const svSig = showSv && sv ? `${sv.yesCount}:${sv.noCount}:${Math.ceil(sv.remainingSec)}:${sv.localVoted}` : '';
+    const svYes = showSv && sv ? Math.max(0, Math.floor(Number(sv.yesCount) || 0)) : 0;
+    const svNo = showSv && sv ? Math.max(0, Math.floor(Number(sv.noCount) || 0)) : 0;
+    const svNeeded = showSv && sv ? Math.max(1, Math.floor(Number(sv.needed) || 1)) : 1;
+    const svRemSec = showSv && sv ? Math.max(0, Math.ceil(Number(sv.remainingSec) || 0)) : 0;
+    const svSig = showSv && sv ? `${svYes}:${svNo}:${svNeeded}:${svRemSec}:${Boolean(sv.localVoted)}` : '';
     if (svSig !== this.lastSurrenderSig) {
       this.lastSurrenderSig = svSig;
       this.elSurrenderCard.classList.toggle('hidden', !showSv);
       if (showSv && sv) {
         this.elSurrenderCard.innerHTML = `
-          <div class="sv-head"><strong>投降投票 (${sv.yesCount}/${sv.needed})</strong><span>${Math.ceil(sv.remainingSec)}s</span></div>
+          <div class="sv-head"><strong>投降投票 (${svYes}/${svNeeded})</strong><span>${svRemSec}s</span></div>
           <div class="sv-actions">
             ${
               sv.localVoted
@@ -2264,8 +2551,15 @@ export class HUDManager {
       }
     }
 
+    // Module 5 (D5) Local Death Grayscale Spectate toggle (keeps HUD/minimap/shop vivid)
+    const isDeadSpectate = snap.respawnRemaining > 0;
+    if (isDeadSpectate !== c.deadSpectate) {
+      c.deadSpectate = isDeadSpectate;
+      document.getElementById('canvas-root')?.classList.toggle('dead-spectate', isDeadSpectate);
+    }
+
     // Respawn countdown + Wild Rift Death Recap Breakdown Panel
-    const dr = snap.respawnRemaining > 0 ? (snap.deathRecap ?? null) : null;
+    const dr = isDeadSpectate ? (snap.deathRecap ?? null) : null;
     const recapKey = dr
       ? `${dr.totalDamage}|${dr.killerName}|${dr.sources.map((x) => `${x.name}:${x.total}`).join(',')}`
       : '';
@@ -2280,40 +2574,50 @@ export class HUDManager {
           const rowsHtml = dr.sources
             .slice(0, 4)
             .map((src) => {
-              const av = src.heroId
-                ? (getHeroAvatarCandidates(getHeroConfig(src.heroId))[0] ?? getHeroConfig(src.heroId).avatarPath)
+              const srcHero = src.heroId ? getHeroConfig(src.heroId) : undefined;
+              const av = srcHero
+                ? (getHeroAvatarCandidates(srcHero)[0] ?? srcHero.avatarPath)
                 : './assets/ui/buffs/baron.png';
+              const srcPhys = safeInt(src.physical);
+              const srcMagic = safeInt(src.magic);
+              const srcTrue = safeInt(src.trueDmg);
+              const srcTotal = safeInt(src.total);
               const parts: string[] = [];
-              if (src.physical > 0) parts.push(`<em class="dr-t-phys">物 ${src.physical}</em>`);
-              if (src.magic > 0) parts.push(`<em class="dr-t-magic">法 ${src.magic}</em>`);
-              if (src.trueDmg > 0) parts.push(`<em class="dr-t-true">真 ${src.trueDmg}</em>`);
+              if (srcPhys > 0) parts.push(`<em class="dr-t-phys">物 ${srcPhys}</em>`);
+              if (srcMagic > 0) parts.push(`<em class="dr-t-magic">法 ${srcMagic}</em>`);
+              if (srcTrue > 0) parts.push(`<em class="dr-t-true">真 ${srcTrue}</em>`);
+              const safeSrcName = escapeHtml(String(src.name ?? ''));
               return `
                 <div class="dr-source-row">
-                  <img class="dr-source-av" src="${av}" alt="${src.name}" />
+                  <img class="dr-source-av" src="${av}" alt="${safeSrcName}" />
                   <div class="dr-source-meta">
                     <div class="dr-source-top">
-                      <b>${src.name}</b>
-                      <span>${src.total}</span>
+                      <b>${safeSrcName}</b>
+                      <span>${srcTotal}</span>
                     </div>
                     <div class="dr-source-chips">${parts.join('')}</div>
                   </div>
                 </div>`;
             })
             .join('');
+          const drTotal = safeInt(dr.totalDamage);
+          const drPhysPct = Math.min(100, safeInt(dr.physicalPct));
+          const drMagicPct = Math.min(100, safeInt(dr.magicPct));
+          const drTruePct = Math.min(100, safeInt(dr.truePct));
           this.elDeathRecap.innerHTML = `
             <div class="dr-head">
               <strong>死亡回放</strong>
-              <span>击杀者：<b>${dr.killerName}</b> · 总承伤 <em>${dr.totalDamage}</em></span>
+              <span>击杀者：<b>${escapeHtml(String(dr.killerName ?? ''))}</b> · 总承伤 <em>${drTotal}</em></span>
             </div>
-            <div class="dr-bar" title="物理 ${dr.physicalPct}% / 魔法 ${dr.magicPct}% / 真实 ${dr.truePct}%">
-              <i class="dr-seg phys" style="width:${dr.physicalPct}%"></i>
-              <i class="dr-seg magic" style="width:${dr.magicPct}%"></i>
-              <i class="dr-seg true" style="width:${dr.truePct}%"></i>
+            <div class="dr-bar" title="物理 ${drPhysPct}% / 魔法 ${drMagicPct}% / 真实 ${drTruePct}%">
+              <i class="dr-seg phys" style="width:${drPhysPct}%"></i>
+              <i class="dr-seg magic" style="width:${drMagicPct}%"></i>
+              <i class="dr-seg true" style="width:${drTruePct}%"></i>
             </div>
             <div class="dr-legend">
-              <span class="dr-t-phys">物理 ${dr.physicalPct}%</span>
-              <span class="dr-t-magic">魔法 ${dr.magicPct}%</span>
-              <span class="dr-t-true">真实 ${dr.truePct}%</span>
+              <span class="dr-t-phys">物理 ${drPhysPct}%</span>
+              <span class="dr-t-magic">魔法 ${drMagicPct}%</span>
+              <span class="dr-t-true">真实 ${drTruePct}%</span>
             </div>
             <div class="dr-sources">${rowsHtml}</div>
           `;
@@ -2330,26 +2634,34 @@ export class HUDManager {
     const blues = snap.scoreboard.filter((e) => e.team === 'blue');
     const reds = snap.scoreboard.filter((e) => e.team === 'red');
     const renderRow = (entry: ScoreboardEntry) => {
-      const cfg = getHeroConfig(entry.heroId);
+      const cfg = getHeroConfig(entry.heroId) ?? HERO_REGISTRY.garen;
       const role = ROLE_META[entry.role];
       const avatarSrc = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
       const botTag = entry.isOfflineBot ? ' · AI托管' : '';
+      const lvl = safeInt(entry.level, 1);
+      const kills = safeInt(entry.kills);
+      const deaths = safeInt(entry.deaths);
+      const assists = safeInt(entry.assists);
+      const cs = safeInt(entry.cs);
+      const gold = safeInt(entry.gold);
       return `
-        <div class="sb-row ${entry.team} ${entry.isPlayer ? 'self' : ''} ${entry.alive ? '' : 'dead'}">
+        <div class="sb-row ${entry.team === 'red' ? 'red' : 'blue'} ${entry.isPlayer ? 'self' : ''} ${entry.alive ? '' : 'dead'}">
           <span class="sb-role" title="${role?.label ?? '中路'}"><img src="${role?.iconPath ?? './assets/ui/lobby/pos_middle.png'}" alt="${role?.short ?? '中'}" /></span>
           <img class="sb-avatar" src="${avatarSrc}" alt="${cfg.name}" />
           <div class="sb-names">
             <b>${cfg.name}${entry.isPlayer ? ' (你)' : ''}</b>
-            <small>Lv.${entry.level} · ${entry.displayName}${botTag}</small>
+            <small>Lv.${lvl} · ${escapeHtml(String(entry.displayName ?? ''))}${botTag}</small>
           </div>
-          <span class="sb-kda" title="击杀/阵亡/助攻">${entry.kills}/${entry.deaths}/${entry.assists}</span>
-          <span class="sb-cs">${entry.cs}兵</span>
-          <span class="sb-gold">${entry.gold}G</span>
+          <span class="sb-kda" title="击杀/阵亡/助攻">${kills}/${deaths}/${assists}</span>
+          <span class="sb-cs">${cs}兵</span>
+          <span class="sb-gold">${gold}G</span>
         </div>`;
     };
 
-    const blueLabel = snap.localTeam === 'blue' ? `蓝方我队 (${snap.blueKills})` : `蓝方敌队 (${snap.blueKills})`;
-    const redLabel = snap.localTeam === 'red' ? `红方我队 (${snap.redKills})` : `红方敌队 (${snap.redKills})`;
+    const safeBlueKills = safeInt(snap.blueKills);
+    const safeRedKills = safeInt(snap.redKills);
+    const blueLabel = snap.localTeam === 'blue' ? `蓝方我队 (${safeBlueKills})` : `蓝方敌队 (${safeBlueKills})`;
+    const redLabel = snap.localTeam === 'red' ? `红方我队 (${safeRedKills})` : `红方敌队 (${safeRedKills})`;
     const renderDragons = (elems: ('infernal' | 'mountain' | 'ocean' | 'ice')[] | undefined, soul: 'infernal' | 'mountain' | 'ocean' | 'ice' | null | undefined) => {
       if (!elems || elems.length === 0) return '<span class="sb-drake-empty">无亚龙</span>';
       const pips = elems
@@ -2387,12 +2699,24 @@ export class HUDManager {
   }
 
   public showAnnouncement(text: string, tone: 'gold' | 'blue' | 'red' = 'gold', iconPath?: string): void {
-    if (iconPath) {
-      this.elAnnouncer.innerHTML = `<img class="hud-announcer-icon" src="${iconPath}" alt="" /><span>${text}</span>`;
+    const safeText = String(text ?? '');
+    const safeTone = tone === 'blue' || tone === 'red' ? tone : 'gold';
+    if (
+      typeof iconPath === 'string' &&
+      /^\.\/assets\/[A-Za-z0-9_./-]+$/.test(iconPath) &&
+      !iconPath.includes('..')
+    ) {
+      const img = document.createElement('img');
+      img.className = 'hud-announcer-icon';
+      img.src = iconPath;
+      img.alt = '';
+      const span = document.createElement('span');
+      span.textContent = safeText;
+      this.elAnnouncer.replaceChildren(img, span);
     } else {
-      this.elAnnouncer.textContent = text;
+      this.elAnnouncer.textContent = safeText;
     }
-    this.elAnnouncer.className = `hud-announcer show ${tone}`;
+    this.elAnnouncer.className = `hud-announcer show ${safeTone}`;
     if (this.announceTimer !== null) window.clearTimeout(this.announceTimer);
     this.announceTimer = window.setTimeout(() => {
       this.elAnnouncer.classList.remove('show');
@@ -2438,6 +2762,7 @@ export class HUDManager {
   }
 
   public showMatchEnd(winner: Team, snap: HudSnapshot, isVerifyPreview = false): void {
+    this.clearDeadSpectate();
     const isWin = winner === snap.localTeam;
     const isFullRift = snap.theme === 'mid';
     const me = snap.scoreboard.find((e) => e.isPlayer);
@@ -2447,7 +2772,7 @@ export class HUDManager {
       !this.pendingProgressionConsumed && this.pendingProgression
         ? this.pendingProgression
         : applyMatchProgression(isWin, snap.playerHeroId, snap.playerKills, snap.playerAssists);
-    this.pendingProgression = prog;
+    this.pendingProgression = null;
     this.pendingProgressionConsumed = true;
 
     if (me && !isVerifyPreview) {
@@ -2459,13 +2784,13 @@ export class HUDManager {
         role: snap.playerRole,
         team: snap.localTeam,
         won: isWin,
-        kills: snap.playerKills,
-        deaths: snap.playerDeaths,
-        assists: snap.playerAssists,
-        cs: snap.cs,
-        gold: snap.gold,
-        damageDealt: me.damageDealt,
-        durationSec: Math.round(snap.elapsedSec),
+        kills: safeInt(snap.playerKills),
+        deaths: safeInt(snap.playerDeaths),
+        assists: safeInt(snap.playerAssists),
+        cs: safeInt(snap.cs),
+        gold: safeInt(snap.gold),
+        damageDealt: safeInt(me.damageDealt),
+        durationSec: safeInt(Math.round(Number(snap.elapsedSec) || 0)),
         mvpBadge: me.mvpBadge,
         isMultiplayer: Boolean(snap.isMultiplayer),
       });
@@ -2483,22 +2808,32 @@ export class HUDManager {
       [...arr].sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
     const blues = sortByRole(snap.scoreboard.filter((e) => e.team === 'blue'));
     const reds = sortByRole(snap.scoreboard.filter((e) => e.team === 'red'));
-    const maxDmg = Math.max(100, ...snap.scoreboard.map((e) => e.damageDealt));
+    const maxDmg = Math.max(100, ...snap.scoreboard.map((e) => safeInt(e.damageDealt)));
     const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/skills/summoner_flash.png';
-    const durM = String(Math.floor(snap.elapsedSec / 60)).padStart(2, '0');
-    const durS = String(Math.floor(snap.elapsedSec % 60)).padStart(2, '0');
+    const safeElapsedSec = safeInt(snap.elapsedSec);
+    const durM = String(Math.floor(safeElapsedSec / 60)).padStart(2, '0');
+    const durS = String(Math.floor(safeElapsedSec % 60)).padStart(2, '0');
+    const safeBlueKills = safeInt(snap.blueKills);
+    const safeRedKills = safeInt(snap.redKills);
     let showLevelToast = prog.leveledUp;
 
     const buildRowHtml = (entry: ScoreboardEntry | undefined, side: 'blue' | 'red') => {
       if (!entry) return `<div class="wr27-eog-row empty ${side}"></div>`;
-      const cfg = getHeroConfig(entry.heroId);
+      const cfg = getHeroConfig(entry.heroId) ?? HERO_REGISTRY.garen;
       const av = getHeroAvatarCandidates(cfg)[0] ?? cfg.avatarPath;
       const secSum = getSummonerIconCandidates(entry.secondarySummoner ?? 'ignite')[0] ?? './assets/ui/skills/summoner_ignite.png';
-      const rating = entry.scoreRating ?? 7.2;
+      const rating = Number.isFinite(Number(entry.scoreRating)) ? Number(entry.scoreRating) : 7.2;
       const grade = rating >= 10.5 ? 'S' : rating >= 8.2 ? 'A' : 'B';
-      const likeCount = this.eogLikes.get(entry.uid) ?? 0;
+      const likeCount = safeInt(this.eogLikes.get(entry.uid) ?? 0);
       const liked = this.eogLikedSet.has(entry.uid);
-      const dmgPct = Math.min(100, Math.round((entry.damageDealt / maxDmg) * 100));
+      const kills = safeInt(entry.kills);
+      const deaths = safeInt(entry.deaths);
+      const assists = safeInt(entry.assists);
+      const gold = safeInt(entry.gold);
+      const damageDealt = safeInt(entry.damageDealt);
+      const damageTaken = safeInt(entry.damageTaken);
+      const turretDamage = safeInt(entry.turretDamage);
+      const dmgPct = Math.min(100, Math.round((damageDealt / maxDmg) * 100));
 
       const itemsHtml = Array.from({ length: 6 }, (_, idx) => {
         const iid = entry.ownedItemIds[idx];
@@ -2508,13 +2843,11 @@ export class HUDManager {
           : `<span class="wr27-eog-item empty"></span>`;
       }).join('');
 
-      const medalHtml = entry.mvpBadge
-        ? `<span class="wr27-eog-medal ${entry.mvpBadge.toLowerCase()}">${entry.mvpBadge}</span>`
-        : '';
+      const medalHtml = entry.mvpBadge ? buildEogMedalHtml(entry.mvpBadge) : '';
 
       const likeHtml =
         side === 'blue' && !entry.isPlayer
-          ? `<button type="button" class="wr27-eog-like-btn ${liked ? 'liked' : ''}" data-eog-like="${entry.uid}" title="给队友点赞">👍${likeCount > 0 ? `<em>${likeCount}</em>` : ''}</button>`
+          ? `<button type="button" class="wr27-eog-like-btn ${liked ? 'liked' : ''}" data-eog-like="${escapeHtml(String(entry.uid ?? ''))}" title="给队友点赞">${SVG_EOG_THUMBS_UP}${likeCount > 0 ? `<em>${likeCount}</em>` : ''}</button>`
           : `<span class="wr27-eog-like-spacer"></span>`;
 
       const detailBlock =
@@ -2525,7 +2858,7 @@ export class HUDManager {
              </div>`
           : `<div class="wr27-eog-stats-bars">
                <div class="wr27-eog-bar-track"><i class="${side}" style="width:${dmgPct}%"></i></div>
-               <small>伤害 ${entry.damageDealt} · 承伤 ${entry.damageTaken} · 推塔 ${entry.turretDamage}</small>
+               <small>伤害 ${damageDealt} · 承伤 ${damageTaken} · 推塔 ${turretDamage}</small>
              </div>`;
 
       return `
@@ -2536,19 +2869,19 @@ export class HUDManager {
             ${entry.mvpBadge ? `<i class="wr27-eog-av-crown"></i>` : ''}
           </div>
           <div class="wr27-eog-name-col">
-            <b class="${entry.isPlayer ? 'self' : side}">${entry.displayName}</b>
+            <b class="${entry.isPlayer ? 'self' : side}">${escapeHtml(String(entry.displayName ?? ''))}</b>
             <div class="wr27-eog-badges">
               <span class="wr27-grade-pip g-${grade.toLowerCase()}">${grade}</span>
-              ${entry.kills >= 5 ? '<span class="wr27-mini-ach" title="输出担当">⚔</span>' : ''}
-              ${entry.assists >= 6 ? '<span class="wr27-mini-ach" title="团战先锋">🛡</span>' : ''}
-              ${entry.turretDamage >= 800 ? '<span class="wr27-mini-ach" title="推塔专家">🏰</span>' : ''}
+              ${kills >= 5 ? `<span class="wr27-mini-ach" title="输出担当">${SVG_EOG_ACH_SWORD}</span>` : ''}
+              ${assists >= 6 ? `<span class="wr27-mini-ach" title="团战先锋">${SVG_EOG_ACH_SHIELD}</span>` : ''}
+              ${turretDamage >= 800 ? `<span class="wr27-mini-ach" title="推塔专家">${SVG_EOG_ACH_TOWER}</span>` : ''}
             </div>
           </div>
           <div class="wr27-eog-combat-col">
             <div class="wr27-eog-kda-top">
               <img class="wr27-eog-sum" src="${secSum}" alt="" />
-              <span class="wr27-eog-kda">${entry.kills} / ${entry.deaths} / ${entry.assists}</span>
-              <span class="wr27-eog-gold ${side}">${entry.gold.toLocaleString()}</span>
+              <span class="wr27-eog-kda">${kills} / ${deaths} / ${assists}</span>
+              <span class="wr27-eog-gold ${side}">${gold.toLocaleString()}</span>
             </div>
             ${detailBlock}
           </div>
@@ -2566,7 +2899,7 @@ export class HUDManager {
           <div class="wr27-eog-pair-row">
             ${buildRowHtml(b, 'blue')}
             <div class="wr27-eog-spine-cell" title="${ROLE_META[role]?.label ?? ''}">
-              <img src="${WR_ROLE_ICON_PATH[role]}" alt="${role}" />
+              ${getWildRiftRoleEmblemSvg(role, 'white')}
             </div>
             ${buildRowHtml(r, 'red')}
           </div>`;
@@ -2574,25 +2907,25 @@ export class HUDManager {
 
       this.elMatchEnd.innerHTML = `
         <div class="wr27-eog3-root ${isWin ? 'victory' : 'defeat'} hud-interactive">
-          <!-- 顶部全屏通栏：模式+时长 | 蓝方总击杀 · 胜利/失败 · 红方总击杀 | 4 功能图标 -->
+          <!-- 顶部全屏通栏：模式+时长 | 蓝方总击杀 · 胜利/失败 · 红方总击杀 | 4 功能单色矢量图标 -->
           <header class="wr27-eog3-topbar">
             <div class="wr27-eog3-mode-meta">
               <strong>${isFullRift ? '玩家 VS 玩家' : '极地大乱斗'}</strong>
               <small>${isFullRift ? '召唤师峡谷' : '嚎哭深渊'} · ${durM}:${durS}</small>
             </div>
             <div class="wr27-eog3-score-center">
-              <span class="wr27-eog3-kills blue">${snap.blueKills}</span>
+              <span class="wr27-eog3-kills blue">${safeBlueKills}</span>
               <div class="wr27-eog3-verdict ${isWin ? 'victory' : 'defeat'}">
                 <i class="wr27-eog3-slash" aria-hidden="true"></i>
                 <h1>${isWin ? '胜 利' : '失 败'}</h1>
               </div>
-              <span class="wr27-eog3-kills red">${snap.redKills}</span>
+              <span class="wr27-eog3-kills red">${safeRedKills}</span>
             </div>
             <div class="wr27-eog3-top-actions">
-              <button id="btn-export-eog-png" type="button" class="wr27-eog3-ico-btn" title="保存高清战绩图 PNG">⬆</button>
-              <button id="btn-eog-report-tip" type="button" class="wr27-eog3-ico-btn" title="对局反馈">⚠</button>
-              <button id="btn-eog-add-all" type="button" class="wr27-eog3-ico-btn" title="添加队友好友">👤+</button>
-              <button id="btn-eog-like-all" type="button" class="wr27-eog3-ico-btn" title="一键全队点赞">👍</button>
+              <button id="btn-export-eog-png" type="button" class="wr27-eog3-ico-btn" title="保存高清战绩图 PNG">${SVG_EOG_EXPORT}</button>
+              <button id="btn-eog-report-tip" type="button" class="wr27-eog3-ico-btn" title="对局反馈">${SVG_EOG_WARN}</button>
+              <button id="btn-eog-add-all" type="button" class="wr27-eog3-ico-btn" title="添加队友好友">${SVG_EOG_ADD_FRIEND}</button>
+              <button id="btn-eog-like-all" type="button" class="wr27-eog3-ico-btn" title="一键全队点赞">${SVG_EOG_THUMBS_UP}</button>
             </div>
           </header>
 
@@ -2600,16 +2933,16 @@ export class HUDManager {
           <div class="wr27-eog3-colheads">
             <div class="wr27-eog3-ch blue">
               <span class="wr27-ch-bar blue"></span>
-              <span>⚔</span><span>☠</span><span>✊</span><span class="gold-ic">🪙</span>
+              <span>${SVG_EOG_COL_KILL}</span><span>${SVG_EOG_COL_DEATH}</span><span>${SVG_EOG_COL_ASSIST}</span><span class="gold-ic">${SVG_EOG_COL_GOLD}</span>
             </div>
             <div class="wr27-eog3-ch-gap"></div>
             <div class="wr27-eog3-ch red">
               <span class="wr27-ch-bar red"></span>
-              <span>⚔</span><span>☠</span><span>✊</span><span class="gold-ic">🪙</span>
+              <span>${SVG_EOG_COL_KILL}</span><span>${SVG_EOG_COL_DEATH}</span><span>${SVG_EOG_COL_ASSIST}</span><span class="gold-ic">${SVG_EOG_COL_GOLD}</span>
             </div>
           </div>
 
-          <!-- 10 人 5V5 双栏对位战绩表 + 中轴 5 分路图标 -->
+          <!-- 10 人 5V5 双栏对位战绩表 + 中轴 5 矢量分路纹章 -->
           <section class="wr27-eog3-table">${rowsHtml}</section>
 
           ${
@@ -2617,8 +2950,8 @@ export class HUDManager {
               ? `<div class="wr27-eog3-lvl-toast" id="wr27-eog3-lvl-toast">
                    <div class="wr27-eog3-toast-ico">${WR_BLUE_MOTE_SVG}</div>
                    <div class="wr27-eog3-toast-txt">
-                     <strong>恭喜升至等级 ${prog.newLevel}！</strong>
-                     <small>获得了新物品蓝色晶石 +${prog.blueMotesGained}！</small>
+                     <strong>恭喜升至等级 ${safeInt(prog.newLevel, 1)}！</strong>
+                     <small>获得了新物品蓝色晶石 +${safeInt(prog.blueMotesGained)}！</small>
                    </div>
                  </div>`
               : ''
@@ -2627,13 +2960,13 @@ export class HUDManager {
           <!-- 底栏：左下 [切换出装/伤害数据] [导出战绩卡] [英雄分数] | 右下 [返回大厅] [再来一场] -->
           <footer class="wr27-eog3-bottombar">
             <div class="wr27-eog3-bot-left">
-              <button id="btn-eog-toggle-view" type="button" class="wr27-eog3-tool-btn ${this.eogViewMode === 'stats' ? 'active' : ''}" title="切换 6 格成装 / 伤害承伤数据视图">📊</button>
-              <button id="btn-eog-save-card" type="button" class="wr27-eog3-tool-btn" title="导出高清 PNG 战绩卡">🎬</button>
+              <button id="btn-eog-toggle-view" type="button" class="wr27-eog3-tool-btn ${this.eogViewMode === 'stats' ? 'active' : ''}" title="切换 6 格成装 / 伤害承伤数据视图">${SVG_EOG_STATS}</button>
+              <button id="btn-eog-save-card" type="button" class="wr27-eog3-tool-btn" title="导出高清 PNG 战绩卡">${SVG_EOG_REPLAY}</button>
               <div class="wr27-eog3-score-pill">
-                <span class="wr27-eog3-sp-ico">🛡</span>
+                <span class="wr27-eog3-sp-ico">${SVG_EOG_SHIELD}</span>
                 <div>
                   <small>英雄分数</small>
-                  <b>${prog.champScoreBefore + prog.champScoreGained} <em>(+${prog.champScoreGained})</em></b>
+                  <b>${safeInt(prog.champScoreBefore) + safeInt(prog.champScoreGained)} <em>(+${safeInt(prog.champScoreGained)})</em></b>
                 </div>
               </div>
             </div>
@@ -2669,6 +3002,16 @@ export class HUDManager {
         }
         audioManager.playSfx('lockin_click');
         renderFullEog();
+      });
+
+      this.elMatchEnd.querySelector('#btn-eog-add-all')?.addEventListener('click', () => {
+        audioManager.playSfx('ui_click');
+        this.showAnnouncement('已向本局队友发送好友申请！', 'blue');
+      });
+
+      this.elMatchEnd.querySelector('#btn-eog-report-tip')?.addEventListener('click', () => {
+        audioManager.playSfx('ui_click');
+        this.showAnnouncement('对局数据已记录，感谢你的反馈！', 'gold');
       });
 
       this.elMatchEnd.querySelector('#btn-eog-toggle-view')?.addEventListener('click', () => {

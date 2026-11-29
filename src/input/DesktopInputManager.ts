@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { SkillSlot } from '../types/hero';
 import type { AttackTargetMode, PingKind, SummonerSlot } from '../types/game';
+import { viewportStage } from '../ui/ViewportStage';
 
 export interface DesktopInputCallbacks {
   onMoveVector: (dx: number, dz: number) => void;
@@ -60,8 +61,10 @@ export class DesktopInputManager {
   }
 
   private updateNdc(e: MouseEvent): void {
-    this.mouseNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
-    this.mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    const pt = viewportStage.toStagePoint(e.clientX, e.clientY);
+    const { width, height } = viewportStage.getSize();
+    this.mouseNdc.x = (pt.x / Math.max(1, width)) * 2 - 1;
+    this.mouseNdc.y = -(pt.y / Math.max(1, height)) * 2 + 1;
     this.hasMousePos = true;
   }
 

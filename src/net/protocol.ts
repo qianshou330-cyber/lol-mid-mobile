@@ -174,12 +174,13 @@ export interface MatchLaunchPayload {
 
 // Client -> Relay wire messages
 export type ClientToServerMsg =
-  | { type: 'create_room'; peerId: string; nickname: string; mode: FriendRoomMode; roomCode?: string }
-  | { type: 'join_room'; roomCode: string; peerId: string; nickname: string }
+  | { type: 'create_room'; peerId: string; nickname: string; mode: FriendRoomMode; roomCode?: string; preferredRole?: RoleSlotId }
+  | { type: 'join_room'; roomCode: string; peerId: string; nickname: string; preferredRole?: RoleSlotId }
   | { type: 'leave_room' }
   | { type: 'set_mode'; mode: FriendRoomMode }
   | { type: 'set_mirror_rule'; allow: boolean }
   | { type: 'switch_seat'; seatIndex: number }
+  | { type: 'set_seat_role'; role: RoleSlotId }
   | { type: 'kick_seat'; seatIndex: number }
   | { type: 'toggle_ready' }
   | { type: 'room_chat'; text: string }

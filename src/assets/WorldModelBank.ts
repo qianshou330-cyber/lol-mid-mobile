@@ -236,8 +236,6 @@ class WorldModelBankImpl {
       loadWorldGlb('./assets/world/tibbers.glb'),
       loadWorldGlb('./assets/world/turret_crystal_blue.glb'),
       loadWorldGlb('./assets/world/turret_crystal_red.glb'),
-      loadWorldGlb('./assets/world/fountain_blue.glb'),
-      loadWorldGlb('./assets/world/fountain_red.glb'),
       loadWorldGlb('./assets/world/nexus_blue.glb'),
       loadWorldGlb('./assets/world/nexus_red.glb'),
       loadWorldGlb('./assets/world/nexus_blue_destroyed.glb'),
@@ -281,8 +279,6 @@ class WorldModelBankImpl {
         loadWorldGlb('./assets/world/sru_wolf.glb'),
         loadWorldGlb('./assets/world/sru_raptor.glb'),
         loadWorldGlb('./assets/world/sru_krug.glb'),
-        loadWorldGlb('./assets/world/shopkeeper_blue.glb'),
-        loadWorldGlb('./assets/world/shopkeeper_red.glb'),
         loadWorldGlb('./assets/world/plant_honeyfruit.glb'),
         loadWorldGlb('./assets/world/plant_blastcone.glb'),
         loadWorldGlb('./assets/world/plant_scryer.glb'),
@@ -455,12 +451,9 @@ class WorldModelBankImpl {
     };
   }
 
-  /** Official Riot Nexus/Fountain Obelisk Tower (sruap_turret_order5 blue/red) */
-  public createFountainObeliskVisual(team: Team): THREE.Group | null {
-    const tpl = glbTemplateCache.get(`./assets/world/fountain_${team}.glb`);
-    if (!tpl) return null;
-    const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
-    return group;
+  /** v2.8.0 D2: Blocking Fountain Obelisks removed for 1:1 Wild Rift Shrine */
+  public createFountainObeliskVisual(_team: Team): THREE.Group | null {
+    return null;
   }
 
   /** Official Howling Abyss Poro 3D easter egg */
@@ -808,13 +801,9 @@ class WorldModelBankImpl {
     return root;
   }
 
-  /** Official Riot 3D Fountain Shopkeeper NPC (shopkeeper_blue.glb / shopkeeper_red.glb) */
-  public createShopkeeperVisual(team: Team): THREE.Group | null {
-    const path = team === 'blue' ? './assets/world/shopkeeper_blue.glb' : './assets/world/shopkeeper_red.glb';
-    const tpl = glbTemplateCache.get(path);
-    if (!tpl) return null;
-    const { group } = instantiateTemplate(tpl, { castShadow: false, receiveShadow: true });
-    return group;
+  /** v2.8.0 D2: Fountain Shopkeeper NPCs removed — zero NPCs inside Fountain */
+  public createShopkeeperVisual(_team: Team): THREE.Group | null {
+    return null;
   }
 
   /** Official Riot 3D River Honeyfruit Plant (plant_honeyfruit.glb) with subtle healing aura ring */

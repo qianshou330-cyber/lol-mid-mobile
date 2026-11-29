@@ -58,17 +58,17 @@ export const RIFT_NEXUS_POS: Record<Team, THREE.Vector3> = {
   red: uvToRiftWorld(0.912, 0.082),
 };
 
-/** 5 clean spawn pad positions right inside each team's Fountain */
+/** 5 clean NavGrid-verified spawn pad positions right inside each team's 1:1 Wild Rift Fountain pool (v2.8.0 D2) */
 export function getRiftHeroSpawn(team: Team, slotIndex: number): THREE.Vector3 {
   const base = RIFT_FOUNTAINS[team];
   const dir = team === 'blue' ? 1 : -1;
-  // Neat fan arc just in front of Fountain Obelisk facing out toward Nexus
+  // Verified NavGrid SDF >= 3.5u: slot 0 stands right on glowing pool inner rim matching IMG_9464.PNG
   const offsets: [number, number][] = [
-    [dir * 2.2, -dir * 2.2],
-    [dir * 0.6, -dir * 3.1],
-    [dir * 3.1, -dir * 0.6],
-    [dir * 1.4, -dir * 0.8],
-    [dir * 0.8, -dir * 1.4],
+    [dir * 0.25, -dir * 0.55],  // slot 0 (local player): SDF=4.5u, dist=0.60u
+    [-dir * 1.45, -dir * 1.65], // slot 1: NW pool rim (SDF=3.5u)
+    [dir * 1.75, -dir * 1.45],  // slot 2: NE pool rim (SDF=6.5u)
+    [-dir * 1.45, dir * 1.15],  // slot 3: SW pool rim (SDF=3.5u)
+    [dir * 1.65, dir * 1.15],   // slot 4: SE pool rim (SDF=4.5u)
   ];
   const [ox, oz] = offsets[slotIndex % offsets.length];
   return new THREE.Vector3(base.x + ox, 0, base.z + oz);

@@ -1,6 +1,7 @@
 import type { SkillSlot } from '../types/hero';
 import type { AttackTargetMode, SummonerSlot } from '../types/game';
 import type { JoystickMode } from '../config/playerProfile';
+import { viewportStage } from '../ui/ViewportStage';
 
 export interface SkillAimState {
   slot: SkillSlot;
@@ -51,6 +52,7 @@ const QUICK_TAP_THRESHOLD_PX = 14;
  * - Dynamic vs Fixed left joystick modes + sensitivity scaling
  * - 180-degree mirrored Red-side input transform (Wild Rift inverted perspective)
  * - Automatic blocking when modal HUD overlays (shop/scoreboard/settings/eog) are open
+ * - 90-degree virtual-landscape stage coordinate mapping via ViewportStage
  */
 export class TouchInputManager {
   private readonly callbacks: TouchInputCallbacks;
@@ -69,9 +71,10 @@ export class TouchInputManager {
   private moveLastEventMs = 0;
   private pointerCancelRecoveredCount = 0;
 
-  /** Physical active touches keyed by Touch.identifier for spurious pointercancel recovery */
+  /** Active touches in stage space keyed by Touch.identifier for spurious pointercancel recovery */
   private activeTouches = new Map<number, { x: number; y: number }>();
   private watchdogTimer: number | null = null;
+  private unsubViewport: (() => void) | null = null;
 
   private aimPointerId: number | null = null;
   private aimSlot: SkillSlot | null = null;
@@ -111,6 +114,7 @@ export class TouchInputManager {
     window.addEventListener('touchcancel', this.onWindowTouchEnd, { passive: true });
 
     window.addEventListener('resize', this.onWindowResize);
+    this.unsubViewport = viewportStage.onChange(() => this.onWindowResize());
     window.addEventListener('blur', this.onWindowBlur);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
@@ -126,7 +130,8 @@ export class TouchInputManager {
     if (hudEl && hudEl.classList.contains('hud-wr-minimal') && !hudEl.classList.contains('hidden')) {
       return true;
     }
-    const isTouchLike = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 960;
+    const { width } = viewportStage.getSize();
+    const isTouchLike = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || width <= 960;
     return isTouchLike && Boolean(hudEl && !hudEl.classList.contains('hidden'));
   }
 
@@ -164,12 +169,33 @@ export class TouchInputManager {
     this.cancelZoneEl = el;
   }
 
-  private getFixedAnchor(): { x: number; y: number } {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+  private resolveHudSafeLeftPx(): number {
     const hudEl = document.getElementById('hud-layer') ?? document.documentElement;
-    const safeLeftStr = getComputedStyle(hudEl).getPropertyValue('--safe-left');
-    const safeLeft = Number.parseFloat(safeLeftStr) || 0;
+    const hudStyle = getComputedStyle(hudEl);
+    const rawHud = hudStyle.getPropertyValue('--hud-safe-left').trim();
+    if (/^\d/.test(rawHud)) {
+      const parsedHud = Number.parseFloat(rawHud);
+      if (Number.isFinite(parsedHud)) return parsedHud;
+    }
+    const topLeft = hudEl.querySelector<HTMLElement>('.hud-topleft-cluster');
+    if (topLeft) {
+      const leftPx = Number.parseFloat(getComputedStyle(topLeft).left);
+      if (Number.isFinite(leftPx) && leftPx > 8) {
+        return Math.max(0, leftPx - 8);
+      }
+    }
+    const rawSafe = hudStyle.getPropertyValue('--safe-left').trim();
+    if (/^\d/.test(rawSafe)) {
+      const parsedSafe = Number.parseFloat(rawSafe);
+      if (Number.isFinite(parsedSafe)) return parsedSafe;
+    }
+    const rootSafe = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-left'));
+    return Number.isFinite(rootSafe) ? rootSafe : 0;
+  }
+
+  private getFixedAnchor(): { x: number; y: number } {
+    const { width: w, height: h } = viewportStage.getSize();
+    const safeLeft = this.resolveHudSafeLeftPx();
     return {
       x: Math.max(76 + safeLeft, Math.min(138 + safeLeft, w * 0.13 + safeLeft)),
       y: Math.max(h * 0.56, h - 86),
@@ -230,8 +256,7 @@ export class TouchInputManager {
   }
 
   private findNearestLeftZoneTouch(refX: number, refY: number): { id: number; x: number; y: number } | null {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { width: w, height: h } = viewportStage.getSize();
     let bestId: number | null = null;
     let bestDist = Infinity;
     let bestPt: { x: number; y: number } | null = null;
@@ -267,7 +292,8 @@ export class TouchInputManager {
   private onWindowTouchStart = (e: TouchEvent): void => {
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
-      this.activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      const pt = viewportStage.toStagePoint(t.clientX, t.clientY);
+      this.activeTouches.set(t.identifier, pt);
     }
     if (this.movePointerId !== null && this.moveTouchId === null) {
       const match = this.findNearestLeftZoneTouch(this.moveOriginX, this.moveOriginY);
@@ -281,10 +307,11 @@ export class TouchInputManager {
   private onWindowTouchMove = (e: TouchEvent): void => {
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
-      this.activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      const pt = viewportStage.toStagePoint(t.clientX, t.clientY);
+      this.activeTouches.set(t.identifier, pt);
       if (this.enabled && this.moveFallbackTouchId === t.identifier) {
         this.moveLastEventMs = performance.now();
-        this.updateMoveFromPoint(t.clientX, t.clientY);
+        this.updateMoveFromPoint(pt.x, pt.y);
       }
     }
   };
@@ -307,8 +334,7 @@ export class TouchInputManager {
       this.refreshIdleGuide();
       return;
     }
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { width: w, height: h } = viewportStage.getSize();
     const pad = 58;
     this.moveOriginX = Math.max(pad, Math.min(w * 0.48, this.moveOriginX));
     this.moveOriginY = Math.max(h * 0.24, Math.min(h - pad, this.moveOriginY));
@@ -358,7 +384,7 @@ export class TouchInputManager {
         this.aimPointerId = e.pointerId;
         this.aimSlot = slot;
         this.aimSummonerSlot = null;
-        const rect = el.getBoundingClientRect();
+        const rect = viewportStage.toStageRect(el.getBoundingClientRect());
         this.aimOriginX = rect.left + rect.width * 0.5;
         this.aimOriginY = rect.top + rect.height * 0.5;
 
@@ -397,7 +423,7 @@ export class TouchInputManager {
         this.aimPointerId = e.pointerId;
         this.aimSlot = null;
         this.aimSummonerSlot = slot;
-        const rect = el.getBoundingClientRect();
+        const rect = viewportStage.toStageRect(el.getBoundingClientRect());
         this.aimOriginX = rect.left + rect.width * 0.5;
         this.aimOriginY = rect.top + rect.height * 0.5;
 
@@ -469,14 +495,14 @@ export class TouchInputManager {
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest(TouchInputManager.EXACT_CONTROL_SELECTOR)) return;
 
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    if (e.clientX < w * 0.52 && e.clientY > h * 0.16) {
+    const { width: w, height: h } = viewportStage.getSize();
+    const pt = viewportStage.toStagePoint(e.clientX, e.clientY);
+    if (pt.x < w * 0.52 && pt.y > h * 0.16) {
       e.preventDefault();
       this.movePointerId = e.pointerId;
       this.moveFallbackTouchId = null;
       this.moveLastEventMs = performance.now();
-      const matchedTouch = this.findNearestLeftZoneTouch(e.clientX, e.clientY);
+      const matchedTouch = this.findNearestLeftZoneTouch(pt.x, pt.y);
       this.moveTouchId = matchedTouch ? matchedTouch.id : null;
       this.moveSawNativeTouch = Boolean(matchedTouch);
 
@@ -495,8 +521,8 @@ export class TouchInputManager {
         this.moveOriginY = anchor.y;
       } else {
         const pad = 58;
-        this.moveOriginX = Math.max(pad, Math.min(w * 0.46, e.clientX));
-        this.moveOriginY = Math.max(h * 0.28, Math.min(h - pad, e.clientY));
+        this.moveOriginX = Math.max(pad, Math.min(w * 0.46, pt.x));
+        this.moveOriginY = Math.max(h * 0.28, Math.min(h - pad, pt.y));
       }
 
       this.joystickLayer.classList.remove('hidden');
@@ -506,7 +532,7 @@ export class TouchInputManager {
       this.joystickKnob.style.transform = 'translate(-50%, -50%)';
       this.startWatchdog();
       if (this.joystickMode === 'fixed') {
-        this.updateMoveFromPoint(e.clientX, e.clientY);
+        this.updateMoveFromPoint(pt.x, pt.y);
       } else {
         this.lastMoveVecX = 0;
         this.lastMoveVecZ = 0;
@@ -515,9 +541,9 @@ export class TouchInputManager {
     }
   };
 
-  private updateMoveFromPoint(clientX: number, clientY: number): void {
-    const dx = clientX - this.moveOriginX;
-    const dy = clientY - this.moveOriginY;
+  private updateMoveFromPoint(stageX: number, stageY: number): void {
+    const dx = stageX - this.moveOriginX;
+    const dy = stageY - this.moveOriginY;
     const dist = Math.hypot(dx, dy);
     const clamped = Math.min(dist, JOYSTICK_MAX_RADIUS);
     const nx = dist > 2 ? dx / dist : 0;
@@ -541,15 +567,17 @@ export class TouchInputManager {
     if (e.pointerId === this.movePointerId) {
       e.preventDefault();
       this.moveLastEventMs = performance.now();
-      this.updateMoveFromPoint(e.clientX, e.clientY);
+      const pt = viewportStage.toStagePoint(e.clientX, e.clientY);
+      this.updateMoveFromPoint(pt.x, pt.y);
     }
 
     if (e.pointerId === this.aimPointerId && (this.aimSlot || this.aimSummonerSlot)) {
       e.preventDefault();
-      const dx = e.clientX - this.aimOriginX;
-      const dy = e.clientY - this.aimOriginY;
+      const pt = viewportStage.toStagePoint(e.clientX, e.clientY);
+      const dx = pt.x - this.aimOriginX;
+      const dy = pt.y - this.aimOriginY;
       const dist = Math.hypot(dx, dy);
-      const isCancelling = this.isPointInsideCancelZone(e.clientX, e.clientY);
+      const isCancelling = this.isPointInsideCancelZone(pt.x, pt.y);
       const isQuickTap = dist < QUICK_TAP_THRESHOLD_PX;
       const rawDirX = dist > 1 ? dx / dist : 0;
       const rawDirZ = dist > 1 ? dy / dist : 0;
@@ -675,15 +703,16 @@ export class TouchInputManager {
     // 3. Release skill or summoner aiming pointer
     if (e.pointerId === this.aimPointerId && this.aimSlot) {
       const slot = this.aimSlot;
+      const pt = viewportStage.toStagePoint(e.clientX, e.clientY);
       const aim = this.currentAim ?? {
         slot,
         dirX: 0,
         dirZ: 0,
         distanceRatio: 0.65,
         isQuickTap: true,
-        isCancelling: this.isPointInsideCancelZone(e.clientX, e.clientY),
+        isCancelling: this.isPointInsideCancelZone(pt.x, pt.y),
       };
-      aim.isCancelling = aim.isCancelling || this.isPointInsideCancelZone(e.clientX, e.clientY);
+      aim.isCancelling = aim.isCancelling || this.isPointInsideCancelZone(pt.x, pt.y);
 
       this.aimPointerId = null;
       this.aimSlot = null;
@@ -692,15 +721,16 @@ export class TouchInputManager {
       this.callbacks.onSkillRelease(slot, aim);
     } else if (e.pointerId === this.aimPointerId && this.aimSummonerSlot) {
       const slot = this.aimSummonerSlot;
+      const pt = viewportStage.toStagePoint(e.clientX, e.clientY);
       const aim = this.currentSummonerAim ?? {
         slot,
         dirX: 0,
         dirZ: 0,
         distanceRatio: 0.85,
         isQuickTap: true,
-        isCancelling: this.isPointInsideCancelZone(e.clientX, e.clientY),
+        isCancelling: this.isPointInsideCancelZone(pt.x, pt.y),
       };
-      aim.isCancelling = aim.isCancelling || this.isPointInsideCancelZone(e.clientX, e.clientY);
+      aim.isCancelling = aim.isCancelling || this.isPointInsideCancelZone(pt.x, pt.y);
 
       this.aimPointerId = null;
       this.aimSummonerSlot = null;
@@ -710,15 +740,15 @@ export class TouchInputManager {
     }
   };
 
-  private isPointInsideCancelZone(x: number, y: number): boolean {
+  private isPointInsideCancelZone(stageX: number, stageY: number): boolean {
     if (!this.cancelZoneEl) return false;
-    const rect = this.cancelZoneEl.getBoundingClientRect();
+    const rect = viewportStage.toStageRect(this.cancelZoneEl.getBoundingClientRect());
     const pad = 18; // generous mobile hit padding
     return (
-      x >= rect.left - pad &&
-      x <= rect.right + pad &&
-      y >= rect.top - pad &&
-      y <= rect.bottom + pad
+      stageX >= rect.left - pad &&
+      stageX <= rect.right + pad &&
+      stageY >= rect.top - pad &&
+      stageY <= rect.bottom + pad
     );
   }
 
@@ -780,6 +810,8 @@ export class TouchInputManager {
 
   public dispose(): void {
     this.resetAll();
+    this.unsubViewport?.();
+    this.unsubViewport = null;
     window.removeEventListener('pointerdown', this.onWindowPointerDown);
     window.removeEventListener('pointermove', this.onWindowPointerMove);
     window.removeEventListener('pointerup', this.onWindowPointerUp);

@@ -6,8 +6,8 @@
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#091428",
-  "theme_color": "#091428",
+  "background_color": "#070e1a",
+  "theme_color": "#070e1a",
   "icons": [
     {
       "src": "./assets/ui/lobby/map_sr.png",

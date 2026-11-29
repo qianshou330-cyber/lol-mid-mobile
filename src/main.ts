@@ -1,23 +1,32 @@
 import './styles/main.css';
-import { getHeroSplashCandidates, getSummonerIconCandidates, loadLocalAssetManifest } from './assets/AssetManager';
+import { getHeroSplashCandidates, getSummonerIconCandidates } from './assets/AssetManager';
 import { audioManager } from './assets/AudioManager';
-import { dataDragonService } from './assets/DataDragonService';
+import { BootPreloader } from './assets/BootPreloader';
 import { KEYSTONE_BY_ID, getRecommendedKeystone } from './config/keystones';
 import { loadPlayerProfile, updatePlayerSettings, type PlayerSettings } from './config/playerProfile';
 import { ROLE_META } from './config/riftMap';
 import { resolveOwnedSkinId } from './config/skinEconomy';
 import { RenderEngine } from './engine/RenderEngine';
 import { GameWorld } from './gameplay/GameWorld';
-import { getHeroConfig } from './heroes/heroRegistry';
+import { HERO_REGISTRY, getHeroConfig } from './heroes/heroRegistry';
 import { DesktopInputManager } from './input/DesktopInputManager';
 import { TouchInputManager } from './input/TouchInputManager';
 import { roomClient } from './net/RoomClient';
 import { HeroSelectUI, type HeroSelectStartPayload } from './ui/HeroSelectUI';
 import { HUDManager } from './ui/HUDManager';
-import { OrientationGuard } from './ui/OrientationGuard';
 import { OverheadBarsOverlay } from './ui/OverheadBarsOverlay';
+import { viewportStage } from './ui/ViewportStage';
 import { buildVsLoadingRouteMapHtml } from './ui/WildRiftClientModals';
 import type { QualityLevel } from './types/game';
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function initOfficialUiSpriteVars(): void {
   const root = document.documentElement.style;
@@ -65,6 +74,7 @@ function detectDefaultQuality(): QualityLevel {
 }
 
 async function bootstrap(): Promise<void> {
+  viewportStage.init();
   initOfficialUiSpriteVars();
   registerAssetServiceWorker();
 
@@ -72,9 +82,21 @@ async function bootstrap(): Promise<void> {
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // Load local asset manifest & latest Riot Data Dragon patch version
-  await loadLocalAssetManifest();
-  void dataDragonService.ensureVersion();
+  // Run 4-stage boot preloader; mount client lobby early once manifest is ready so zero pop-in occurs
+  const bootPreloader = new BootPreloader();
+  let resolveManifestReady!: () => void;
+  const manifestReadyPromise = new Promise<void>((resolve) => {
+    resolveManifestReady = resolve;
+  });
+  const bootPromise = bootPreloader
+    .run({
+      onManifestReady: () => resolveManifestReady(),
+    })
+    .catch(() => {
+      resolveManifestReady();
+    });
+  await manifestReadyPromise;
+  void bootPromise;
 
   const canvasRoot = document.getElementById('canvas-root')!;
   const overheadLayer = document.getElementById('overhead-layer')!;
@@ -101,7 +123,6 @@ async function bootstrap(): Promise<void> {
   const initialQuality = profile.settings.preferredQuality ?? detectDefaultQuality();
   const renderEngine = new RenderEngine(canvasRoot, initialQuality);
   const overheadOverlay = new OverheadBarsOverlay(overheadLayer);
-  new OrientationGuard();
 
   let lastStartPayload: HeroSelectStartPayload | null = null;
   let inActiveMatch = false;
@@ -158,12 +179,14 @@ async function bootstrap(): Promise<void> {
     },
     onMatchEnd: (winner, snap) => {
       inActiveMatch = false;
+      canvasRoot.classList.remove('dead-spectate');
       touchInput.setEnabled(false);
       desktopInput.setEnabled(false);
       hudManager.showMatchEnd(winner, snap);
     },
     onNexusCinematicStart: () => {
       inActiveMatch = false;
+      canvasRoot.classList.remove('dead-spectate');
       touchInput.setEnabled(false);
       desktopInput.setEnabled(false);
       hudManager.enterNexusCinematicMode();
@@ -180,11 +203,74 @@ async function bootstrap(): Promise<void> {
 
   if (new URLSearchParams(window.location.search).get('verify') === '1') {
     (window as unknown as Record<string, unknown>).__RIFT_VERIFY__ = {
+      getBootState: () => bootPreloader.getState(),
+      previewBootSplash: (pct: number | null = 55) => bootPreloader.previewAt(pct),
+      getViewportStageState: () => viewportStage.getDiagnostics(),
       destroyInhibitor: (team: 'blue' | 'red' = 'red') => world.verifyDestroyInhibitorAndFocus(team),
       explodeNexus: (winner: 'blue' | 'red' = 'blue') => world.verifyTriggerNexusExplosion(winner),
       skipCinematic: () => world.skipCinematicToDashboard(),
-      setupSkillDemo: (opts?: { heroId?: import('./types/hero').HeroId; injureAllies?: boolean; enemyDist?: number }) =>
-        world.verifySetupSkillDemo(opts),
+      // Module 7 — Official 4.5s Nexus Explosion Cinematic & PostFX
+      seekNexusCinematic: (targetSec: number) => world.seekNexusCinematic(targetSec),
+      getNexusCinematicState: () => world.getNexusCinematicState(),
+      canTapSkipNexusCinematic: () => world.canTapSkipNexusCinematic(),
+      tryTapSkipNexusCinematic: () => world.tryTapSkipNexusCinematic(),
+      notifyCrestUserInteracted: () => world.notifyCrestUserInteracted(),
+      // Module 5 — 35-Hero Death Anims, .lanim Audit, Garen Q / 3-Tier A-Key, Windup Scheduler & 12 Skill Upgrades
+      killHero: (which: 'player' | 'enemy' = 'enemy', respawnSec?: number) => world.verifyKillHero(which, respawnSec),
+      getDeathVisualState: (which: 'player' | 'enemy' = 'enemy') => world.verifyGetDeathVisualState(which),
+      auditAll35LanimMappings: () => world.verifyAuditAll35LanimMappings(),
+      setupGarenPriorityTest: (opts?: Parameters<GameWorld['verifySetupGarenPriorityTest']>[0]) => {
+        bootPreloader.dismissImmediately();
+        return world.verifySetupGarenPriorityTest(opts);
+      },
+      pressAutoAttack: (mode?: import('./types/game').AttackTargetMode) => world.verifyPressAutoAttack(mode),
+      setPlayerMove: (dx: number, dz: number) => world.verifySetPlayerMove(dx, dz),
+      setTargetPriority: (mode: import('./config/playerProfile').TargetPriorityMode) => world.verifySetTargetPriority(mode),
+      lockTarget: (uid: string | null) => world.verifyLockTarget(uid),
+      getLastAutoAttackTarget: () => world.verifyGetLastAutoAttackTarget(),
+      getPendingCastState: () => world.verifyGetPendingCastState(),
+      applyStatusToHero: (
+        which: 'player' | 'enemy',
+        type: import('./types/combat').StatusEffect['type'],
+        duration?: number,
+        value?: number,
+      ) => world.verifyApplyStatusToHero(which, type, duration, value),
+      placeEnemyAllyBlocker: (dist: number) => world.verifyPlaceEnemyAllyBlocker(dist),
+      getActiveTetherCount: () => world.verifyGetActiveTetherCount(),
+      getUnitArmorDebug: (which: 'player' | 'enemy') => world.verifyGetUnitArmorDebug(which),
+      castSkillWithAim: (slot: import('./types/hero').SkillSlot, tx: number, tz: number, isQuickTap?: boolean) =>
+        world.verifyCastSkillWithAim(slot, tx, tz, isQuickTap),
+      // Module 8 — 1:1 Zero-NPC Fountain, Remote Global Shop, Auto Quick-Buy & AI Parity
+      getFountainAudit: () => world.getFountainAudit(),
+      setPlayerPos: (x: number, z: number) => world.verifySetPlayerPos(x, z),
+      setPlayerGold: (gold: number) => world.verifySetPlayerGold(gold),
+      getQuickBuyState: () => {
+        const hero = world.playerHero;
+        const qb = hudManager.getQuickBuyDebugState();
+        const overheadFountainCartActive =
+          overheadOverlay.isFountainCartActive() || Boolean(document.querySelector('.oh-level-badge.fountain-cart'));
+        const overheadRemoteCartActive =
+          overheadOverlay.isRemoteCartActive() || Boolean(document.querySelector('.oh-remote-cart-badge:not(.hidden)'));
+        return {
+          gold: hero ? Math.floor(hero.gold) : 0,
+          ownedItemIds: hero ? [...hero.ownedItemIds] : [],
+          ad: hero ? Math.round(hero.getAttackDamage()) : 0,
+          maxHp: hero ? Math.round(hero.maxHp) : 0,
+          isInFountain: world.isPlayerInFountain(),
+          canUseShop: world.canPlayerUseShop(),
+          hasAffordableQuickBuy: world.hasAffordableQuickBuy(),
+          visibleCards: qb.visibleCards,
+          shopBtnGlow: qb.shopBtnGlow,
+          overheadCartActive: overheadFountainCartActive || overheadRemoteCartActive,
+          overheadFountainCartActive,
+          overheadRemoteCartActive,
+        };
+      },
+      getAiItemsSnapshot: () => world.getAiItemsSnapshot(),
+      setupSkillDemo: (opts?: { heroId?: import('./types/hero').HeroId; injureAllies?: boolean; enemyDist?: number }) => {
+        bootPreloader.dismissImmediately();
+        return world.verifySetupSkillDemo(opts);
+      },
       castSkill: (slot: import('./types/hero').SkillSlot, targetKind?: 'enemy' | 'ally' | 'self') =>
         world.verifyCastSkill(slot, targetKind),
       stepSim: (sec = 0.45, dt = 0.03) => {
@@ -197,6 +283,7 @@ async function bootstrap(): Promise<void> {
             world.vfx.getPopups(),
             world.playerHero.getAttackDamage(),
             world.isPlayerInFountain(),
+            world.hasAffordableQuickBuy(),
           );
         }
       },
@@ -325,7 +412,7 @@ async function bootstrap(): Promise<void> {
     '装备和增幅效果提供的伤害增幅与减免同样会影响真实伤害。',
     '巴龙路英雄前期较不易被干扰，通常前往大龙坑附近的巴龙路发育。',
     '插眼点亮河道草丛与龙坑视野，能第一时间掌控元素亚龙与峡谷先锋。',
-    '回城泉水后点击左上角展开的推荐装备卡，单指即可秒买核心成装！',
+    '金币达标时左上角会自动弹出推荐装备卡，全图随时随地单指秒买！',
   ];
   let loadingRouteMapOpen = false;
   let loadingCardsFlipped = false;
@@ -344,7 +431,7 @@ async function bootstrap(): Promise<void> {
     loadingRouteMapHost.innerHTML = buildVsLoadingRouteMapHtml({
       playerRole: localSlot?.role ?? lastLoadingPayload.playerRole,
       playerHeroId: localSlot?.heroId ?? lastLoadingPayload.playerHeroId,
-      team: localSlot?.team ?? 'blue',
+      team: localSlot?.team === 'red' ? 'red' : 'blue',
     });
     loadingRouteMapHost.classList.remove('hidden');
     btnLoadingRouteMap?.classList.add('active');
@@ -399,20 +486,25 @@ async function bootstrap(): Promise<void> {
     const localUid = payload.localPlayerUid ?? payload.roster.find((r) => r.isHuman)?.uid;
     const flashIcon = getSummonerIconCandidates('flash')[0] ?? './assets/ui/skills/summoner_flash.png';
     const buildCard = (slot: HeroSelectStartPayload['roster'][number], slotIdx: number, teamOffset: number) => {
-      const cfg = getHeroConfig(slot.heroId);
+      const cfg = getHeroConfig(slot.heroId) ?? HERO_REGISTRY.garen;
       const skin = cfg.skins?.find((s) => s.id === slot.skinId);
       const hasAltSkin = Boolean(skin && skin.id !== 'classic');
       const splash =
         (hasAltSkin && skin?.cardPath) || getHeroSplashCandidates(cfg)[0] || cfg.avatarPath;
       const isMe = slot.uid === localUid;
-      const ks = KEYSTONE_BY_ID[slot.keystoneId ?? getRecommendedKeystone(slot.heroId)];
+      const ks =
+        (typeof slot.keystoneId === 'string' && Object.prototype.hasOwnProperty.call(KEYSTONE_BY_ID, slot.keystoneId)
+          ? KEYSTONE_BY_ID[slot.keystoneId]
+          : null) ??
+        KEYSTONE_BY_ID[getRecommendedKeystone(cfg.id)] ??
+        KEYSTONE_BY_ID.conqueror;
       const secIcon = getSummonerIconCandidates(slot.secondarySummoner ?? 'ignite')[0] ?? './assets/ui/skills/summoner_ignite.png';
       const iconNum = (teamOffset + slotIdx) % 10;
       const profileIcon = `./assets/ui/profile/icon_0${iconNum}.webp`;
       const heroTitle = hasAltSkin && skin ? `${skin.name} ${cfg.name}` : `${cfg.title} ${cfg.name}`;
       const roleLabel = ROLE_META[slot.role]?.label ?? '中路';
       return `
-        <div class="wr-vs-card wr27-vs-card ${slot.team} ${isMe ? 'human' : ''} ${hasAltSkin ? 'has-skin' : ''}">
+        <div class="wr-vs-card wr27-vs-card ${slot.team === 'red' ? 'red' : 'blue'} ${isMe ? 'human' : ''} ${hasAltSkin ? 'has-skin' : ''}">
           ${isMe ? '<div class="wr27-vs-local-crown" aria-hidden="true"><span>✦</span></div>' : ''}
           <img class="wr-vs-card-splash" src="${splash}" alt="${cfg.name}" />
           <div class="wr-vs-card-scrim"></div>
@@ -424,7 +516,7 @@ async function bootstrap(): Promise<void> {
           </div>
           <div class="wr-vs-card-info">
             <strong class="wr-vs-hero-title">${heroTitle}</strong>
-            <small class="wr-vs-player-name ${isMe ? 'gold' : ''}">${slot.displayName}</small>
+            <small class="wr-vs-player-name ${isMe ? 'gold' : ''}">${escapeHtml(String(slot.displayName ?? ''))}</small>
             <div class="wr-vs-card-bottom-row">
               <div class="wr-vs-bottom-spells">
                 <img class="wr-vs-sum-icon" src="${secIcon}" alt="召唤师技能" />
@@ -468,6 +560,7 @@ async function bootstrap(): Promise<void> {
     const v = (window as unknown as Record<string, Record<string, unknown>>).__RIFT_VERIFY__;
     if (v) {
       v.previewLoading = (pct = 61, customPayload?: HeroSelectStartPayload) => {
+        bootPreloader.dismissImmediately();
         if (customPayload) {
           renderVsLoadingCards(customPayload);
         } else if (lastStartPayload) {
@@ -512,13 +605,17 @@ async function bootstrap(): Promise<void> {
         loadingOverlay.classList.add('hidden');
       };
       v.jumpClientScreen = (screenId: string, role?: import('./types/game').RoleSlotId) => {
+        bootPreloader.dismissImmediately();
+        canvasRoot.classList.remove('dead-spectate');
         loadingOverlay.classList.add('hidden');
         hudManager.hide();
         return heroSelect.verifyJumpToScreen(screenId, role);
       };
       v.getClientVerifyState = () => heroSelect.getVerifyState();
-      v.previewEogStage = (stage: 'crest' | 'levelup' | 'scoreboard', winner: 'blue' | 'red' = 'blue') =>
-        hudManager.verifyPreviewEogStage(stage, winner);
+      v.previewEogStage = (stage: 'crest' | 'levelup' | 'scoreboard', winner: 'blue' | 'red' = 'blue') => {
+        bootPreloader.dismissImmediately();
+        return hudManager.verifyPreviewEogStage(stage, winner);
+      };
       v.getLobbyVideoState = () => heroSelect.getLobbyVideoState();
       v.setLobbyBgTheme = (id: import('./config/playerProfile').LobbyBgThemeId) => heroSelect.setLobbyBgTheme(id);
       v.openLobbyDrawer = (d: 'cdk' | 'store' | 'champions' | 'none') => heroSelect.openDrawer(d);
@@ -526,6 +623,7 @@ async function bootstrap(): Promise<void> {
         verifyLoopPaused = Boolean(paused);
       };
       v.renderFrame = () => {
+        viewportStage.sync();
         renderEngine.render();
         if (world.playerHero) {
           overheadOverlay.update(
@@ -534,6 +632,7 @@ async function bootstrap(): Promise<void> {
             world.vfx.getPopups(),
             world.playerHero.getAttackDamage(),
             world.isPlayerInFountain(),
+            world.hasAffordableQuickBuy(),
           );
         }
       };
@@ -541,6 +640,8 @@ async function bootstrap(): Promise<void> {
   }
 
   const startMatchFlow = async (payload: HeroSelectStartPayload) => {
+    bootPreloader.dismissImmediately();
+    canvasRoot.classList.remove('dead-spectate');
     const prof = loadPlayerProfile();
     const localUid = payload.localPlayerUid ?? payload.roster.find((r) => r.isHuman)?.uid;
     const safePlayerSkin = resolveOwnedSkinId(payload.playerHeroId, payload.playerSkinId, prof);
@@ -637,8 +738,11 @@ async function bootstrap(): Promise<void> {
     onSettingsChange: (next) => applyAllSettings(next),
     onMinimapPeek: (x, z) => world.setMinimapPeek(x, z),
     onMinimapPeekEnd: () => world.clearMinimapPeek(),
+    onCrestUserInteract: () => world.notifyCrestUserInteracted(),
+    onTryTapSkipCinematic: () => world.tryTapSkipNexusCinematic(),
     onReturnSelect: () => {
       inActiveMatch = false;
+      canvasRoot.classList.remove('dead-spectate');
       touchInput.setEnabled(false);
       desktopInput.setEnabled(false);
       world.cleanupMatch();
@@ -651,6 +755,7 @@ async function bootstrap(): Promise<void> {
       heroSelect.show(false);
     },
     onPlayAgain: () => {
+      canvasRoot.classList.remove('dead-spectate');
       if (lastStartPayload?.netRole && lastStartPayload.netRole !== 'offline' && roomClient.isConnectedInRoom()) {
         // Keep ALL friends together in the exact same room for the next match!
         inActiveMatch = false;
@@ -689,6 +794,7 @@ async function bootstrap(): Promise<void> {
           world.vfx.getPopups(),
           world.playerHero.getAttackDamage(),
           world.isPlayerInFountain(),
+          world.hasAffordableQuickBuy(),
         );
       }
     }

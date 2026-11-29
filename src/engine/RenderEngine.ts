@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { QUALITY_PRESETS } from '../config/constants';
 import type { MapTheme, QualityLevel } from '../types/game';
+import { viewportStage } from '../ui/ViewportStage';
+import {
+  NexusPostFXPass,
+  type NexusPostFXDiagnostics,
+  type NexusPostFXParams,
+} from './NexusPostFXPass';
 
 export class RenderEngine {
   public readonly container: HTMLElement;
@@ -14,6 +20,8 @@ export class RenderEngine {
   private cameraTarget = new THREE.Vector3(0, 0.9, 0);
   private readonly cameraOffset = new THREE.Vector3(0, 16.4, 14.0);
   private resizeObserver: ResizeObserver;
+  private unsubViewport: (() => void) | null = null;
+  private readonly nexusPostFX: NexusPostFXPass;
 
   // Auto-60fps Frame-Time Governor v2 + Smart Shadow Cadence
   private dynamicDprScale = 1.0;
@@ -33,9 +41,12 @@ export class RenderEngine {
     this.scene.background = new THREE.Color(0x16292d);
     this.scene.fog = new THREE.FogExp2(0x16292d, 0.0062);
 
-    const w = Math.max(container.clientWidth || window.innerWidth, 1);
-    const h = Math.max(container.clientHeight || window.innerHeight, 1);
-    this.camera = new THREE.PerspectiveCamera(42, w / h, 0.8, 160);
+    const stage = viewportStage.getSize();
+    const w = Math.max(stage.width > 0 ? stage.width : container.clientWidth || window.innerWidth, 1);
+    const h = Math.max(stage.height > 0 ? stage.height : container.clientHeight || window.innerHeight, 1);
+    this.baseFov = w / h < 1.3 ? 48 : 41;
+    this.lastAppliedFov = this.baseFov;
+    this.camera = new THREE.PerspectiveCamera(this.baseFov, w / h, 0.8, 160);
     this.camera.position.copy(this.cameraTarget).add(this.cameraOffset);
     this.camera.lookAt(this.cameraTarget);
 
@@ -56,6 +67,9 @@ export class RenderEngine {
 
     container.innerHTML = '';
     container.appendChild(this.renderer.domElement);
+
+    // On-demand WebGL post-processing pass (0 overhead during normal 5v5 gameplay)
+    this.nexusPostFX = new NexusPostFXPass(initialQuality);
 
     // Wild Rift warm-sunlight + cool sky-shadow daylight rig for crisp readability on phone screens
     this.hemiLight = new THREE.HemisphereLight(0xd0edff, 0x5d8242, 1.66);
@@ -85,6 +99,7 @@ export class RenderEngine {
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
+    this.unsubViewport = viewportStage.onChange(() => this.handleResize());
     window.addEventListener('resize', this.handleResize, { passive: true });
     window.addEventListener('orientationchange', this.onOrientationChange, { passive: true });
     window.visualViewport?.addEventListener('resize', this.handleResize, { passive: true });
@@ -150,6 +165,7 @@ export class RenderEngine {
       }
     }
     this.renderer.shadowMap.needsUpdate = true;
+    this.nexusPostFX.setQualityTier(level);
     this.handleResize();
   }
 
@@ -233,9 +249,30 @@ export class RenderEngine {
   private cinematicTarget: { x: number; y: number; z: number } | null = null;
   private cinematicZoom = 1.0;
   private currentZoom = 1.0;
+  private baseFov = 41;
+  private lastAppliedFov = 41;
+  private cinematicFovOffset = 0;
+  private cinematicOrbitYaw = 0;
+  private currentOrbitYaw = 0;
   private shakeIntensity = 0;
   private shakeTimer = 0;
   private shakeDuration = 0.001;
+
+  public getNexusPostFX(): NexusPostFXPass {
+    return this.nexusPostFX;
+  }
+
+  public setNexusPostFXParams(params: NexusPostFXParams | null): void {
+    this.nexusPostFX.setParams(params);
+  }
+
+  public disposeNexusPostFX(): void {
+    this.nexusPostFX.deactivateAndDispose();
+  }
+
+  public getNexusPostFXDiagnostics(): NexusPostFXDiagnostics {
+    return this.nexusPostFX.getDiagnostics();
+  }
 
   public setMirroredView(mirrored: boolean): void {
     this.mirroredView = mirrored;
@@ -259,12 +296,37 @@ export class RenderEngine {
     this.cinematicZoom = zoomFactor;
   }
 
+  public setCinematicCameraState(zoom: number, fovOffsetDeg: number, orbitYawRad: number): void {
+    this.cinematicZoom = zoom;
+    this.cinematicFovOffset = fovOffsetDeg;
+    this.cinematicOrbitYaw = orbitYawRad;
+    this.applyCameraFov();
+  }
+
+  public getCameraFov(): number {
+    return this.camera.fov;
+  }
+
+  private applyCameraFov(): void {
+    const nextFov = Math.max(30, Math.min(62, this.baseFov + this.cinematicFovOffset));
+    if (Math.abs(nextFov - this.lastAppliedFov) > 0.01) {
+      this.lastAppliedFov = nextFov;
+      this.camera.fov = nextFov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   public clearCinematicFocus(): void {
     this.cinematicTarget = null;
     this.cinematicZoom = 1.0;
     this.currentZoom = 1.0;
+    this.cinematicFovOffset = 0;
+    this.cinematicOrbitYaw = 0;
+    this.currentOrbitYaw = 0;
     this.shakeTimer = 0;
     this.shakeIntensity = 0;
+    this.applyCameraFov();
+    this.nexusPostFX.deactivateAndDispose();
   }
 
   public triggerCameraShake(intensity: number, durationSec: number): void {
@@ -282,18 +344,24 @@ export class RenderEngine {
     const desiredY = this.cinematicTarget ? this.cinematicTarget.y : 0.8;
     const desiredZ = this.cinematicTarget ? this.cinematicTarget.z : this.peekTarget ? this.peekTarget.z : pos.z;
     const targetZoom = this.cinematicTarget ? this.cinematicZoom : 1.0;
+    const targetOrbit = this.cinematicTarget ? this.cinematicOrbitYaw : 0;
 
     if (instant) {
       this.cameraTarget.set(desiredX, desiredY, desiredZ);
       this.currentZoom = targetZoom;
+      this.currentOrbitYaw = targetOrbit;
     } else {
       const rate = this.cinematicTarget ? 7.2 : this.peekTarget ? 14.0 : 8.5;
       const alpha = 1 - Math.exp(-rate * dt);
       this.cameraTarget.x += (desiredX - this.cameraTarget.x) * alpha;
       this.cameraTarget.y += (desiredY - this.cameraTarget.y) * alpha;
       this.cameraTarget.z += (desiredZ - this.cameraTarget.z) * alpha;
-      this.currentZoom += (targetZoom - this.currentZoom) * (1 - Math.exp(-4.5 * dt));
+      const zoomAlpha = 1 - Math.exp(-5.4 * dt);
+      this.currentZoom += (targetZoom - this.currentZoom) * zoomAlpha;
+      this.currentOrbitYaw += (targetOrbit - this.currentOrbitYaw) * zoomAlpha;
     }
+
+    this.applyCameraFov();
 
     let shakeX = 0;
     let shakeY = 0;
@@ -307,11 +375,21 @@ export class RenderEngine {
       shakeZ = (Math.random() - 0.5) * 2 * amp;
     }
 
-    const offsetZ = (this.mirroredView ? -this.cameraOffset.z : this.cameraOffset.z) * this.currentZoom;
+    const baseOffX = this.cameraOffset.x * this.currentZoom;
+    const baseOffZ = (this.mirroredView ? -this.cameraOffset.z : this.cameraOffset.z) * this.currentZoom;
+    let rotOffX = baseOffX;
+    let rotOffZ = baseOffZ;
+    if (Math.abs(this.currentOrbitYaw) > 0.0001) {
+      const cosY = Math.cos(this.currentOrbitYaw);
+      const sinY = Math.sin(this.currentOrbitYaw);
+      rotOffX = baseOffX * cosY + baseOffZ * sinY;
+      rotOffZ = -baseOffX * sinY + baseOffZ * cosY;
+    }
+
     this.camera.position.set(
-      this.cameraTarget.x + this.cameraOffset.x * this.currentZoom + shakeX,
+      this.cameraTarget.x + rotOffX + shakeX,
       this.cameraOffset.y * this.currentZoom + shakeY,
-      this.cameraTarget.z + offsetZ + shakeZ,
+      this.cameraTarget.z + rotOffZ + shakeZ,
     );
     this.camera.lookAt(this.cameraTarget.x + shakeX * 0.35, this.cameraTarget.y, this.cameraTarget.z + shakeZ * 0.35);
 
@@ -334,7 +412,11 @@ export class RenderEngine {
         this.renderer.shadowMap.needsUpdate = true;
       }
     }
-    this.renderer.render(this.scene, this.camera);
+    if (this.nexusPostFX.isActive()) {
+      this.nexusPostFX.render(this.renderer, this.scene, this.camera);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   private orientTimers: number[] = [];
@@ -348,23 +430,29 @@ export class RenderEngine {
   };
 
   public handleResize = (): void => {
+    const stage = viewportStage.getSize();
     const cw = this.container.clientWidth;
     const ch = this.container.clientHeight;
-    const w = Math.max(cw > 0 ? cw : window.innerWidth, 1);
-    const h = Math.max(ch > 0 ? ch : window.innerHeight, 1);
+    const w = Math.max(stage.width > 0 ? stage.width : cw > 0 ? cw : window.innerWidth, 1);
+    const h = Math.max(stage.height > 0 ? stage.height : ch > 0 ? ch : window.innerHeight, 1);
+    this.baseFov = w / h < 1.3 ? 48 : 41;
     this.camera.aspect = w / h;
-    this.camera.fov = w / h < 1.3 ? 48 : 41;
+    this.camera.fov = Math.max(30, Math.min(62, this.baseFov + this.cinematicFovOffset));
+    this.lastAppliedFov = this.camera.fov;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   };
 
   public dispose(): void {
     this.resizeObserver.disconnect();
+    this.unsubViewport?.();
+    this.unsubViewport = null;
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('orientationchange', this.onOrientationChange);
     window.visualViewport?.removeEventListener('resize', this.handleResize);
     for (const t of this.orientTimers) window.clearTimeout(t);
     this.orientTimers = [];
+    this.nexusPostFX.dispose();
     this.renderer.dispose();
   }
 }

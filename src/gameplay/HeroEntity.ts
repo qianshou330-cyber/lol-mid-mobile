@@ -35,10 +35,11 @@ export interface RecastWindow {
   targetId?: string;
 }
 
-interface DashState {
+export interface DashState {
   target: THREE.Vector3;
   speed: number;
   onArrive?: () => void;
+  onStep?: (pos: THREE.Vector3) => boolean;
 }
 
 interface KnockbackState {
@@ -161,9 +162,16 @@ export class HeroEntity implements CombatUnit {
   public castWindupLabel = '';
   public castWindupTimer = 0;
   public castWindupTotal = 0;
+  public castLockTimer = 0;
+  public backswingTimer = 0;
 
   public alive = true;
   public respawnTimer = 0;
+  public deathAnimElapsed = 0;
+  public deathClipDuration = 1.8;
+  public deathHoldDuration = 1.0;
+  public deathFadeDuration = 0.65;
+  public deathVisibleToViewer = true;
 
   // Authentic Wild Rift progression: Q/W/E/R start Rank 0 with 1 point at Lv.1; R unlocks at Lv.5
   public skillRanks: Record<SkillSlot, number> = { Q: 0, W: 0, E: 0, R: 0 };
@@ -393,7 +401,7 @@ export class HeroEntity implements CombatUnit {
     this.detachModel();
     this.model = loaded;
     this.root.add(loaded.root);
-    this.animator = new AnimationController(loaded, this.config.animationMap);
+    this.animator = new AnimationController(loaded, this.config.animationMap, this.config.id);
     this.heroMats = [];
     this.stealthMaterials = [];
     this.lastVisualOpacity = 1.0;
@@ -738,7 +746,7 @@ export class HeroEntity implements CombatUnit {
   public getEffectiveAttackRange(): number {
     let r = this.config.stats.attackRange;
     if (this.rivenRTimer > 0) r += 0.65;
-    if (this.garenQBuffTimer > 0) r += 0.45;
+    if (this.garenQBuffTimer > 0) r += 1.75;
     if (this.getBuff('jinx_rocket') > 0) r += 2.1;
     if (this.getBuff('akali_passive') > 0) r += 1.2;
     if (this.getBuff('cait_headshot') > 0) r += 1.6;
@@ -986,10 +994,23 @@ export class HeroEntity implements CombatUnit {
     return dr;
   }
 
-  public startDash(dest: THREE.Vector3, speed: number, onArrive?: () => void): void {
+  public isDashing(): boolean {
+    return this.dashState !== null;
+  }
+
+  public isCastLocked(): boolean {
+    return this.castLockTimer > 1e-4;
+  }
+
+  public startDash(
+    dest: THREE.Vector3,
+    speed: number,
+    onArrive?: () => void,
+    onStep?: (pos: THREE.Vector3) => boolean,
+  ): void {
     this.cancelRecall();
     this.pullState = null;
-    this.dashState = { target: dest.clone(), speed, onArrive };
+    this.dashState = { target: dest.clone(), speed, onArrive, onStep };
     const dx = dest.x - this.position.x;
     const dz = dest.z - this.position.z;
     if (Math.hypot(dx, dz) > 0.05) {
@@ -1058,7 +1079,7 @@ export class HeroEntity implements CombatUnit {
     this.recallElapsed = 0;
   }
 
-  public triggerDeath(respawnSec = 8.0): void {
+  public triggerDeath(respawnSec = 8.0, wasVisible = true): void {
     this.alive = false;
     this.hp = 0;
     this.deaths += 1;
@@ -1078,8 +1099,97 @@ export class HeroEntity implements CombatUnit {
     this.baronBuffTimer = 0;
     this.redBurnTimer = 0;
     this.brushRevealTimer = 0;
+    this.castWindupTimer = 0;
+    this.castWindupLabel = '';
+    this.castLockTimer = 0;
+    this.backswingTimer = 0;
+    this.startDeathVisualOnly(wasVisible);
+  }
+
+  /** Starts pure visual death collapse + hold + sink/fade (used both by triggerDeath and Guest multiplayer snapshots) */
+  public startDeathVisualOnly(wasVisible: boolean): void {
+    this.deathVisibleToViewer = wasVisible;
+    this.deathAnimElapsed = 0;
+    this.airborneHeight = 0;
+    this.shieldBubble.visible = false;
+    this.statusAuraRing.visible = false;
+    this.recallRingMesh.visible = false;
+    if (this.dariusQWindupMesh) this.dariusQWindupMesh.visible = false;
+    this.root.position.set(this.position.x, 0, this.position.z);
+    this.applyVisualOpacity(1.0);
+    const rawDur = this.animator?.getClipDuration('death') || 1.8;
+    const playSpeed = rawDur > 3.6 ? Math.min(2.2, rawDur / 3.0) : 1.0;
+    this.deathClipDuration = Math.max(0.6, rawDur / playSpeed);
     this.animator?.setSpinning(false);
-    this.animator?.setDead(true);
+    this.animator?.setLoopClipOverride('run', null);
+    this.animator?.setLoopClipOverride('idle', null);
+    this.animator?.setDead(true, playSpeed);
+  }
+
+  /** Resets visual corpse state cleanly on respawn (used by respawnAtFountain and Guest multiplayer snapshots) */
+  public resetDeathVisualOnly(): void {
+    this.deathAnimElapsed = 0;
+    this.deathVisibleToViewer = true;
+    this.airborneHeight = 0;
+    this.castLockTimer = 0;
+    this.backswingTimer = 0;
+    this.root.position.set(this.position.x, 0, this.position.z);
+    this.root.visible = !this.fogHidden;
+    this.applyVisualOpacity(1.0);
+    this.animator?.setSpinning(false);
+    this.animator?.setLoopClipOverride('run', null);
+    this.animator?.setLoopClipOverride('idle', null);
+    this.animator?.setDead(false);
+  }
+
+  public tickDeathVisual(dt: number): void {
+    this.deathAnimElapsed += dt;
+    const holdEnd = this.deathClipDuration + this.deathHoldDuration;
+    if (this.deathAnimElapsed <= holdEnd) {
+      this.applyVisualOpacity(1.0);
+      return;
+    }
+    const fadeT = Math.min(1, (this.deathAnimElapsed - holdEnd) / Math.max(0.05, this.deathFadeDuration));
+    const alpha = Math.max(0, 1 - fadeT * fadeT);
+    this.applyVisualOpacity(alpha);
+  }
+
+  public isShowingDeathCorpse(): boolean {
+    return (
+      !this.alive &&
+      this.deathAnimElapsed < this.deathClipDuration + this.deathHoldDuration + this.deathFadeDuration
+    );
+  }
+
+  public getDeathSinkY(): number {
+    const holdEnd = this.deathClipDuration + this.deathHoldDuration;
+    if (this.deathAnimElapsed <= holdEnd) return 0;
+    const fadeT = Math.min(1, (this.deathAnimElapsed - holdEnd) / Math.max(0.05, this.deathFadeDuration));
+    return -0.78 * fadeT * fadeT;
+  }
+
+  public applyVisualOpacity(alpha: number): void {
+    if (!this.model) return;
+    const clamped = Math.max(0, Math.min(1, alpha));
+    if (Math.abs(clamped - this.lastVisualOpacity) < 0.004) return;
+    this.lastVisualOpacity = clamped;
+    const mats = this.stealthMaterials;
+    for (let i = 0; i < mats.length; i++) {
+      const m = mats[i];
+      if (clamped < 0.995) {
+        if (!m.transparent) {
+          m.transparent = true;
+          m.needsUpdate = true;
+        }
+        m.opacity = clamped;
+      } else {
+        m.opacity = 1;
+        if (m.transparent) {
+          m.transparent = false;
+          m.needsUpdate = true;
+        }
+      }
+    }
   }
 
   public respawnAtFountain(fountainOverride?: THREE.Vector3): void {
@@ -1096,7 +1206,7 @@ export class HeroEntity implements CombatUnit {
     this.igniteTimer = 0;
     this.igniteTickAcc = 0;
     this.recomputeStats(true);
-    this.animator?.setDead(false);
+    this.resetDeathVisualOnly();
   }
 
   public canCastSkill(slot: SkillSlot, ctx: CombatContext): boolean {
@@ -1198,9 +1308,6 @@ export class HeroEntity implements CombatUnit {
   }
 
   public update(dt: number, ctx: CombatContext): void {
-    const nearCam = !this.fogHidden && (this.isHuman || ctx.isNearCamera(this.position, 30));
-    this.root.visible = nearCam;
-
     // Summoner Spell cooldowns, Warding Totem recharge & multi-kill window always tick even during respawn
     if (this.summonerCooldowns.D > 0) this.summonerCooldowns.D = Math.max(0, this.summonerCooldowns.D - dt);
     if (this.summonerCooldowns.F > 0) this.summonerCooldowns.F = Math.max(0, this.summonerCooldowns.F - dt);
@@ -1248,8 +1355,19 @@ export class HeroEntity implements CombatUnit {
       this.inBrush = false;
       this.inBrushIndex = -1;
       this.brushConcealedFromEnemy = false;
+      this.shieldBubble.visible = false;
+      this.statusAuraRing.visible = false;
+      this.recallRingMesh.visible = false;
+      if (this.dariusQWindupMesh) this.dariusQWindupMesh.visible = false;
+      this.tickDeathVisual(dt);
+      const showCorpse =
+        this.isShowingDeathCorpse() &&
+        !this.fogHidden &&
+        (this.isHuman || ctx.isNearCamera(this.position, 30));
+      this.root.visible = showCorpse;
+      this.root.position.set(this.position.x, this.getDeathSinkY(), this.position.z);
+      if (showCorpse) this.animator?.update(dt);
       this.respawnTimer -= dt;
-      if (nearCam) this.animator?.update(dt);
       if (this.respawnTimer <= 0) {
         this.respawnAtFountain(this.spawnPoint);
         if (ctx.isNearCamera(this.position)) {
@@ -1258,6 +1376,9 @@ export class HeroEntity implements CombatUnit {
       }
       return;
     }
+
+    const nearCam = !this.fogHidden && (this.isHuman || ctx.isNearCamera(this.position, 30));
+    this.root.visible = nearCam;
 
     if (this.homeguardTimer > 0) this.homeguardTimer = Math.max(0, this.homeguardTimer - dt);
     if (this.redBuffTimer > 0) this.redBuffTimer = Math.max(0, this.redBuffTimer - dt);
@@ -1269,6 +1390,9 @@ export class HeroEntity implements CombatUnit {
       this.castWindupTimer = Math.max(0, this.castWindupTimer - dt);
       if (this.castWindupTimer <= 0) this.castWindupLabel = '';
     }
+    const wasCastLocked = this.isCastLocked();
+    if (this.castLockTimer > 0) this.castLockTimer = Math.max(0, this.castLockTimer - dt);
+    if (this.backswingTimer > 0) this.backswingTimer = Math.max(0, this.backswingTimer - dt);
     if (this.stasisTimer > 0) {
       this.stasisTimer = Math.max(0, this.stasisTimer - dt);
       if (this.stasisTimer <= 0) {
@@ -1456,7 +1580,7 @@ export class HeroEntity implements CombatUnit {
       this.heal((32 + this.level * 6 + this.getAbilityPower() * 0.25) * dt);
     }
 
-    // Garen E spin damage ticks with official Riot e_spin vortex!
+    // Garen E spin damage ticks with official Riot e_spin vortex & 4-spin 25% Armor Shred!
     if (this.garenESpinTimer > 0) {
       this.garenESpinTimer -= dt;
       this.garenESpinTick -= dt;
@@ -1470,6 +1594,21 @@ export class HeroEntity implements CombatUnit {
         for (const enemy of ctx.getEnemyUnits(this.team)) {
           if (enemy.alive && !isStructureKind(enemy.kind) && enemy.position.distanceTo(this.position) <= 4.2) {
             ctx.dealDamage(this, enemy, spinDmg, 'physical', { skillTag: 'garen_e' });
+            const prevHits =
+              enemy.marks.garen_e_hits?.sourceId === this.uid
+                ? (enemy.marks.garen_e_hits.data?.stacks ?? 0)
+                : 0;
+            const nextHits = prevHits + 1;
+            enemy.marks.garen_e_hits = { remaining: 3.5, sourceId: this.uid, data: { stacks: nextHits } };
+            if (nextHits === 4 || (nextHits > 4 && !enemy.marks.garen_e_shred)) {
+              enemy.marks.garen_e_shred = { remaining: 6.0, sourceId: this.uid, data: { ratio: 0.25 } };
+              if (nearCam) {
+                ctx.vfx.spawnPopup(enemy.position, '破甲 -25%!', 'status');
+                ctx.vfx.spawnRing(enemy.position, 0.35, 2.2, 0xfbbf24, 0.35, './assets/vfx/garen/e_spin.webp');
+              }
+            } else if (nextHits > 4 && enemy.marks.garen_e_shred) {
+              enemy.marks.garen_e_shred.remaining = 6.0;
+            }
           }
         }
       }
@@ -1493,6 +1632,58 @@ export class HeroEntity implements CombatUnit {
         }
         this.executeDariusQSwing(ctx);
       }
+    }
+
+    // Dynamically bind authentic Riot multi-state run/idle loop overrides per champion!
+    if (this.animator) {
+      let runOverride: string | null = null;
+      let idleOverride: string | null = null;
+      const cid = this.config.id;
+      if (cid === 'garen') {
+        if (this.garenESpinTimer > 0) {
+          runOverride = 'spell3_0';
+          idleOverride = 'spell3_0';
+        } else if (this.garenQBuffTimer > 0) {
+          runOverride = 'run_spell1';
+        }
+      } else if (cid === 'darius') {
+        if (this.dariusQWindupTimer > 0) {
+          runOverride = 'spell1windup';
+          idleOverride = 'spell1windup';
+        } else if (this.dariusWBuffTimer > 0) {
+          runOverride = 'spell2_run';
+        }
+      } else if (cid === 'riven' && this.rivenRTimer > 0) {
+        runOverride = 'run_ult';
+        idleOverride = 'idle1_ult';
+      } else if (cid === 'master_yi' && this.getBuff('yi_r') > 0) {
+        runOverride = 'run_haste';
+      } else if (cid === 'jinx' && this.getBuff('jinx_rocket') > 0) {
+        runOverride = 'r_run';
+        idleOverride = 'r_idle1';
+      } else if (cid === 'leona' && this.getBuff('leona_w_active') > 0) {
+        runOverride = 'spell2_run';
+        idleOverride = 'spell2_idle';
+      } else if (cid === 'vi' && this.getBuff('vi_r_dash') > 0) {
+        runOverride = 'spell4_run';
+        idleOverride = 'spell4_run';
+      } else if (cid === 'katarina' && this.getBuff('kata_r_spin') > 0) {
+        runOverride = 'spell4';
+        idleOverride = 'spell4';
+      } else if (cid === 'lucian' && this.getBuff('lucian_r_cull') > 0) {
+        runOverride = 'spell4_0';
+        idleOverride = 'spell4_idle_0';
+      } else if (cid === 'nasus' && this.getBuff('nasus_r') > 0) {
+        runOverride = 'run_ult';
+      } else if (cid === 'vayne' && this.vayneRTimer > 0) {
+        runOverride = 'run_ult';
+        idleOverride = 'idle_ult';
+      } else if (cid === 'jax' && this.getBuff('jax_e_active') > 0) {
+        runOverride = 'spell3';
+        idleOverride = 'spell3';
+      }
+      this.animator.setLoopClipOverride('run', runOverride);
+      this.animator.setLoopClipOverride('idle', idleOverride);
     }
 
     // Movement / Pull / Dash / Knockback / Charm / Recall
@@ -1605,13 +1796,21 @@ export class HeroEntity implements CombatUnit {
       if (dist <= step + 0.05) {
         const landed = ctx.resolveBlinkDestination(this.position, ds.target, this.radius, this.team);
         this.position.copy(landed);
+        const stoppedByStep = ds.onStep ? ds.onStep(this.position) : false;
         const cb = ds.onArrive;
         this.dashState = null;
-        cb?.();
+        if (!stoppedByStep) {
+          cb?.();
+        }
       } else {
         // Glide cleanly across thin pit/jungle walls mid-dash; landing position resolves cleanly on arrival!
         this.position.x += (dx / dist) * step;
         this.position.z += (dz / dist) * step;
+        if (ds.onStep && ds.onStep(this.position)) {
+          const landed = ctx.resolveBlinkDestination(this.position, this.position, this.radius, this.team);
+          this.position.copy(landed);
+          this.dashState = null;
+        }
       }
     } else if (charmStatus && !this.isStunned() && !this.isRooted()) {
       // Ahri E Charm: victim walks helplessly toward the charmer!
@@ -1631,7 +1830,11 @@ export class HeroEntity implements CombatUnit {
           if (nearCam) this.animator?.playLoop('run');
         }
       }
-    } else if (moving && !this.isStunned() && !this.isRooted()) {
+    } else if (moving && !this.isStunned() && !this.isRooted() && !wasCastLocked && !this.isCastLocked()) {
+      if (this.backswingTimer > 0) {
+        this.backswingTimer = 0;
+        this.animator?.cancelOneShotToLoop('run');
+      }
       let speed = this.getMoveSpeed();
       if (this.config.id === 'vayne') {
         const enemyHero = ctx.getEnemyHero(this.team, this.position);
@@ -1666,7 +1869,7 @@ export class HeroEntity implements CombatUnit {
       const targetYaw = Math.atan2(this.moveInputX, this.moveInputZ);
       this.facingYaw = lerpAngle(this.facingYaw, targetYaw, Math.min(1, dt * 14));
       if (nearCam) this.animator?.playLoop('run');
-    } else if (!this.recalling && nearCam) {
+    } else if (!this.recalling && !wasCastLocked && !this.isCastLocked() && nearCam) {
       this.animator?.playLoop('idle');
     }
 
@@ -1714,11 +1917,13 @@ export class HeroEntity implements CombatUnit {
     } else if (key === 'jax_e_active') {
       this.removeStatusesByType('dodge');
       delete this.recasts.E;
+      this.animator?.playClipOnce('spell3b', 0.45, 1.2);
       const dmg = 65 + this.getAttackDamage() * 0.75 + (this.skillRanks.E - 1) * 32;
       if (near) {
         ctx.playSfx('skill_impact');
         ctx.vfx.spawnRing(this.position, 0.4, 4.6, 0x818cf8, 0.38, './assets/vfx/common/shockwave.webp');
         ctx.vfx.spawnBurst(this.position, 0xc084fc, 14, 6);
+        ctx.triggerCameraShake?.(0.16, 0.12);
       }
       for (const e of ctx.getEnemyUnits(this.team)) {
         if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(this.position) <= 4.6 + e.radius) {
@@ -1743,6 +1948,7 @@ export class HeroEntity implements CombatUnit {
     } else if (key === 'fiora_w_active') {
       const parried = this.getBuff('fiora_parried') > 0;
       this.setBuff('fiora_parried', 0);
+      this.animator?.playClipOnce('spell2', 0.42, 1.2);
       const savedDx = this.getCounter('fiora_w_dx');
       const savedDz = this.getCounter('fiora_w_dz');
       const savedLen = Math.hypot(savedDx, savedDz);
@@ -1785,11 +1991,13 @@ export class HeroEntity implements CombatUnit {
       }
     } else if (key === 'fizz_e_air') {
       this.removeStatusesByType('untargetable');
+      this.animator?.playClipOnce('spell3c', 0.42, 1.2);
       const dmg = 90 + this.getAbilityPower() * 0.85 + (this.skillRanks.E - 1) * 42;
       if (near) {
         ctx.playSfx('skill_impact');
         ctx.vfx.spawnRing(this.position, 0.5, 4.2, 0x0ea5e9, 0.42, './assets/vfx/common/shockwave.webp');
         ctx.vfx.spawnBurst(this.position, 0x38bdf8, 16, 6.5);
+        ctx.triggerCameraShake?.(0.16, 0.12);
       }
       for (const e of ctx.getEnemyUnits(this.team)) {
         if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(this.position) <= 4.1 + e.radius) {
@@ -1803,6 +2011,7 @@ export class HeroEntity implements CombatUnit {
   }
 
   private executeDariusQSwing(ctx: CombatContext): void {
+    this.animator?.playClipOnce('spell1', 0.45, 1.25);
     const outerR = 5.2;
     const innerR = 2.5;
     const ad = this.getAttackDamage();
@@ -1908,20 +2117,8 @@ export class HeroEntity implements CombatUnit {
     const untarget = this.isUntargetable() && !this.isInStasis();
     const desiredOpacity = untarget ? 0.15 : stealthed ? 0.35 : this.brushConcealedFromEnemy ? 0.46 : this.inBrush ? 0.72 : 1.0;
     if (Math.abs(desiredOpacity - this.lastVisualOpacity) < 0.005) return;
-    this.lastVisualOpacity = desiredOpacity;
     HeroEntity.stealthTraverseCount++;
-
-    const mats = this.stealthMaterials;
-    for (let i = 0; i < mats.length; i++) {
-      const m = mats[i];
-      if (desiredOpacity < 1) {
-        m.transparent = true;
-        m.opacity = desiredOpacity;
-      } else if (m.opacity !== 1) {
-        m.opacity = 1;
-        m.transparent = false;
-      }
-    }
+    this.applyVisualOpacity(desiredOpacity);
   }
 
   public dispose(): void {

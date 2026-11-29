@@ -110,21 +110,58 @@ export function execVi(
     case 'Q': {
       hero.cooldowns.Q = hero.getSkillCooldown('Q');
       ctx.playSfx('skill_dash');
+      hero.animator?.playClipOnce('spell1', 0.48, 1.2);
       const start = hero.position.clone();
       const dest = clampCastPoint(hero.position, hero.position.x + dir.x * 8.4, hero.position.z + dir.z * 8.4, 8.6, ctx, hero.radius);
       const dmg = 105 + ad * 1.15 + (hero.skillRanks.Q - 1) * 42;
       ctx.vfx.spawnBeam(start, dir.x, dir.z, 8.2, 1.5, 0xec4899, 0.34, './assets/vfx/vi/q_shockwave.webp');
-      hero.startDash(dest, 30, () => {
-        for (const e of ctx.getEnemyUnits(hero.team)) {
-          if (!e.alive || isStructureKind(e.kind)) continue;
-          if (pointToSegmentDist(e.position.x, e.position.z, start.x, start.z, dest.x, dest.z) <= 1.65 + e.radius) {
-            ctx.dealDamage(hero, e, dmg, 'physical', { skillTag: 'vi_q' });
-            e.addStatus({ id: 'vi_q_ku', type: 'knockup', duration: 0.75, value: 1, sourceId: hero.uid });
-            grantPassiveShield();
-            ctx.vfx.spawnBurst(e.position, 0xec4899, 12, 6, './assets/vfx/vi/q_shockwave.webp');
+      const hitNonHeroIds = new Set<string>();
+      let stoppedOnChamp = false;
+
+      hero.startDash(
+        dest,
+        30,
+        () => {
+          if (stoppedOnChamp) return;
+          for (const e of ctx.getEnemyUnits(hero.team)) {
+            if (!e.alive || isStructureKind(e.kind) || e.isUntargetable() || hitNonHeroIds.has(e.uid)) continue;
+            if (e.position.distanceTo(hero.position) <= 1.65 + e.radius) {
+              ctx.dealDamage(hero, e, dmg, 'physical', { skillTag: 'vi_q' });
+              e.addStatus({ id: 'vi_q_ku', type: 'knockup', duration: 0.75, value: 1, sourceId: hero.uid });
+              grantPassiveShield();
+              ctx.vfx.spawnBurst(e.position, 0xec4899, 12, 6, './assets/vfx/vi/q_shockwave.webp');
+              ctx.vfx.spawnDirectionalHitSparks(e.position, dir.x, dir.z, 0xec4899, e.kind === 'hero');
+            }
           }
-        }
-      });
+        },
+        (pos) => {
+          // Punch through minions/monsters and stop immediately on first enemy champion!
+          for (const e of ctx.getEnemyUnits(hero.team)) {
+            if (!e.alive || isStructureKind(e.kind) || e.isUntargetable()) continue;
+            const d = e.position.distanceTo(pos);
+            if (e.kind === 'hero') {
+              if (d <= 1.45 + e.radius) {
+                stoppedOnChamp = true;
+                ctx.playSfx('skill_impact');
+                ctx.dealDamage(hero, e, dmg, 'physical', { skillTag: 'vi_q' });
+                e.addStatus({ id: 'vi_q_ku', type: 'knockup', duration: 0.85, value: 1, sourceId: hero.uid });
+                grantPassiveShield();
+                ctx.vfx.spawnBurst(e.position, 0xec4899, 16, 7.2, './assets/vfx/vi/q_shockwave.webp');
+                ctx.vfx.spawnDirectionalHitSparks(e.position, dir.x, dir.z, 0xec4899, true);
+                ctx.vfx.spawnPopup(e.position, '强能冲拳!', 'status');
+                ctx.triggerCameraShake?.(0.24, 0.16);
+                return true;
+              }
+            } else if (!hitNonHeroIds.has(e.uid) && d <= 1.55 + e.radius) {
+              hitNonHeroIds.add(e.uid);
+              ctx.dealDamage(hero, e, dmg * 0.75, 'physical', { skillTag: 'vi_q' });
+              e.addStatus({ id: 'vi_q_ku', type: 'knockup', duration: 0.55, value: 1, sourceId: hero.uid });
+              ctx.vfx.spawnBurst(e.position, 0xec4899, 8, 5, './assets/vfx/vi/q_shockwave.webp');
+            }
+          }
+          return false;
+        },
+      );
       return true;
     }
 
@@ -160,10 +197,13 @@ export function execVi(
       hero.cooldowns.R = hero.getSkillCooldown('R');
       ctx.playSfx('skill_ult');
       hero.addStatus({ id: 'vi_r_dr', type: 'damageReduction', duration: 1.0, value: 0.45 });
+      hero.setBuff('vi_r_dash', 1.2);
       const dmg = 185 + ad * 1.15 + (hero.skillRanks.R - 1) * 95;
       ctx.vfx.spawnPopup(target.position, '天霸锁头!', 'status');
       hero.startDash(target.position.clone(), 30, () => {
+        hero.setBuff('vi_r_dash', 0);
         if (!target.alive) return;
+        hero.animator?.playClipOnce('spell4_hit', 0.75, 1.15);
         ctx.playSfx('skill_impact');
         ctx.dealDamage(hero, target, dmg, 'physical', { skillTag: 'R' });
         target.addStatus({ id: 'vi_r_ku', type: 'knockup', duration: 1.35, value: 1, sourceId: hero.uid });
@@ -171,6 +211,8 @@ export function execVi(
         ctx.vfx.spawnGroundDecal(target.position, 4.2, 0xf43f5e, 1.15, './assets/vfx/vi/r_crack.webp');
         ctx.vfx.spawnRing(target.position, 0.5, 4.0, 0xf43f5e, 0.48, './assets/vfx/vi/w_shred.webp');
         ctx.vfx.spawnBurst(target.position, 0xec4899, 22, 8, './assets/vfx/vi/q_shockwave.webp');
+        ctx.vfx.spawnDirectionalHitSparks(target.position, dir.x, dir.z, 0xf43f5e, true);
+        ctx.triggerCameraShake?.(0.28, 0.22);
       });
       return true;
     }
@@ -204,12 +246,22 @@ export function execAmumu(
         shape: 'bolt',
         scale: 1.4,
         vfxTex: './assets/vfx/amumu/q_bandage.webp',
+        tether: {
+          color: 0x4ade80,
+          width: 0.36,
+          texPath: './assets/vfx/amumu/q_bandage.webp',
+          holdOnHitSec: 0.45,
+        },
         onHit: (v) => {
+          ctx.playSfx('skill_impact');
           ctx.dealDamage(hero, v, dmg, 'magic', { skillTag: 'amumu_q' });
           v.addStatus({ id: 'amumu_q_stun', type: 'stun', duration: 1.1, value: 1, sourceId: hero.uid });
           v.marks.amumu_curse = { remaining: 3.5, sourceId: hero.uid };
           const pullTo = v.position.clone().add(new THREE.Vector3(-dir.x * 1.1, 0, -dir.z * 1.1));
           ctx.clampToArena(pullTo, hero.radius);
+          ctx.vfx.spawnDynamicTether(hero, v, 0x4ade80, 0.4, 0.48, './assets/vfx/amumu/q_bandage.webp');
+          ctx.vfx.spawnDirectionalHitSparks(v.position, dir.x, dir.z, 0x4ade80, true);
+          ctx.triggerCameraShake?.(0.16, 0.12);
           hero.startDash(pullTo, 34);
           ctx.vfx.spawnBurst(v.position, 0x4ade80, 14, 6, './assets/vfx/amumu/q_bandage.webp');
         },
@@ -263,6 +315,7 @@ export function execAmumu(
       ctx.vfx.spawnGroundDecal(hero.position, 6.6, 0xfacc15, 1.4, './assets/vfx/amumu/r_ringfire.webp', { spinSpeed: 1.4 });
       ctx.vfx.spawnRing(hero.position, 0.8, 6.8, 0x4ade80, 0.62, './assets/vfx/amumu/r_twirl.webp');
       ctx.vfx.spawnBurst(hero.position, 0x4ade80, 26, 9, './assets/vfx/amumu/r_ringfire.webp');
+      ctx.triggerCameraShake?.(0.24, 0.18);
       let hit = 0;
       for (const e of ctx.getEnemyUnits(hero.team)) {
         if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(hero.position) <= 6.6 + e.radius) {
@@ -587,6 +640,7 @@ export function execJarvanIV(
         ctx.vfx.spawnRing(arenaCenter, 0.6, 5.2, 0xd97706, 0.55, './assets/vfx/jarvan_iv/r_cracks.webp');
         ctx.vfx.spawnBurst(arenaCenter, 0xf59e0b, 26, 9, './assets/vfx/jarvan_iv/r_cracks.webp');
         ctx.vfx.spawnPopup(arenaCenter, '天崩地裂!', 'status');
+        ctx.triggerCameraShake?.(0.26, 0.2);
         for (const e of ctx.getEnemyUnits(hero.team)) {
           if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(arenaCenter) <= 4.4 + e.radius) {
             ctx.dealDamage(hero, e, dmg, 'physical', { skillTag: 'R' });

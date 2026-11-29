@@ -1,8 +1,33 @@
 import * as THREE from 'three';
 import type { VFXManager } from '../engine/VFXManager';
-import type { CombatUnit, DamageType, Team, WindWallSegment } from '../types/combat';
+import type { CastPayload, CombatUnit, DamageType, Team, WindWallSegment } from '../types/combat';
 import type { MapTheme, PingKind } from '../types/game';
 import type { SfxName } from '../assets/AudioManager';
+
+declare module '../types/combat' {
+  interface CastPayload {
+    /** When true, windup was already scheduled & completed by GameWorld; execute skill body immediately */
+    skipWindup?: boolean;
+  }
+}
+
+export interface SkillWindupProfile {
+  windupSec: number;
+  backswingSec?: number;
+  allowMove?: boolean;
+  uninterruptible?: boolean;
+  label?: string;
+  clipName?: string;
+  telegraphKind?: 'caitlyn_r' | 'jinx_w' | 'line' | 'ring' | 'none';
+  telegraphColor?: number;
+  telegraphRange?: number;
+  requiresTarget?: {
+    range: number;
+    heroOnly?: boolean;
+    preferHero?: boolean;
+    airborneOnly?: boolean;
+  };
+}
 
 export interface ActivePingOrder {
   kind: PingKind;
@@ -32,8 +57,18 @@ export interface ProjectileSpec {
   shape?: 'orb' | 'bolt' | 'tornado' | 'shuriken' | 'crescent' | 'wand';
   /** Official Riot VFX texture path (e.g. ./assets/vfx/annie/q_flames.webp) */
   vfxTex?: string;
+  /** Optional live 3D tether ribbon drawn from owner to projectile during flight */
+  tether?: {
+    color: number;
+    width: number;
+    texPath?: string;
+    holdOnHitSec?: number;
+  };
+  /** When true on a homing projectile, an enemy ally champion stepping in path body-blocks the shot (Caitlyn R) */
+  interceptableByEnemyHeroes?: boolean;
   onHit: (target: CombatUnit, hitIndex: number) => void;
   onReturn?: () => void;
+  onExpire?: () => void;
 }
 
 export interface ActiveProjectileInfo {
@@ -211,4 +246,8 @@ export interface CombatContext {
   playHeroCombatVo(heroId: string, kind: import('../assets/AudioManager').HeroCombatVoKind): void;
   playAnnouncer(key: import('../assets/AudioManager').AnnouncerKey): void;
   announce(text: string, tone?: 'gold' | 'blue' | 'red', iconPath?: string): void;
+  /** Optional subtle camera micro-shake for heavy skill & ult impacts (wired in Wave 2 GameWorld) */
+  triggerCameraShake?(intensity: number, durationSec: number): void;
+  /** Optional deterministic PendingSkillCast windup hook (wired in Wave 2 GameWorld) */
+  scheduleSkillWindup?(hero: CombatUnit, payload: CastPayload, profile: SkillWindupProfile): boolean;
 }

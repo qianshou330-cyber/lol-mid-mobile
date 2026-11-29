@@ -37,7 +37,7 @@ import {
   worldToLane,
   xpForNextLevel,
 } from '../config/constants';
-import { getRecommendedNextItems, ITEM_BY_ID } from '../config/items';
+import { getRecommendedNextItems, ITEM_BY_ID, resolveItemPurchase } from '../config/items';
 import { KEYSTONE_BY_ID } from '../config/keystones';
 import { getPassiveIconCandidates } from '../assets/AssetManager';
 import {
@@ -72,9 +72,15 @@ import type {
   WorldStatePacket,
 } from '../net/protocol';
 import { getHeroConfig, HERO_LIST } from '../heroes/heroRegistry';
-import { executeAutoAttack, executeHeroSkill } from '../heroes/skillExecutors';
+import {
+  executeAutoAttack,
+  executeHeroSkill,
+  getSkillWindupProfile,
+  prevalidateSkillTarget,
+} from '../heroes/skillExecutors';
 import { audioManager, type AnnouncerKey, type HeroCombatVoKind, type SfxName } from '../assets/AudioManager';
 import type { BuiltBattlefieldMap } from '../assets/BattlefieldMapBuilder';
+import { loadLolModelFromSources } from '../assets/LolModelLoader';
 import {
   disposeObject3D,
   loadBattlefieldMap,
@@ -82,11 +88,14 @@ import {
 } from '../assets/ModelLoader';
 import { vfxTextureBank } from '../assets/VfxTextureBank';
 import { worldModelBank } from '../assets/WorldModelBank';
+import { AnimationController, MIN_CLIP_MOTION } from '../engine/AnimationController';
+import type { NexusPostFXDiagnostics } from '../engine/NexusPostFXPass';
 import type { RenderEngine } from '../engine/RenderEngine';
 import { VFXManager } from '../engine/VFXManager';
 import { CastIndicator3D } from '../input/CastIndicator3D';
 import type { SkillAimState, SummonerAimState } from '../input/TouchInputManager';
-import type { CombatUnit, DamageType, Team, WindWallSegment } from '../types/combat';
+import { viewportStage } from '../ui/ViewportStage';
+import type { CastPayload, CombatUnit, DamageType, StatusEffect, Team, WindWallSegment } from '../types/combat';
 import type { HeroId, SkillConfig, SkillSlot } from '../types/hero';
 import type {
   AttackTargetMode,
@@ -108,7 +117,7 @@ import type {
   SurrenderVoteState,
   TeamRosterSlot,
 } from '../types/game';
-import { NexusExplosionCinematic } from '../engine/NexusExplosionCinematic';
+import { NexusExplosionCinematic, type NexusCinematicPhase } from '../engine/NexusExplosionCinematic';
 import { BattlefieldManager, CoreStructureEntity, MinionEntity, TurretEntity } from './BattlefieldManager';
 import {
   isStructureKind,
@@ -119,6 +128,7 @@ import {
   type PersistentZoneInstance,
   type PersistentZoneSpec,
   type ProjectileSpec,
+  type SkillWindupProfile,
   type ZedShadowInstance,
 } from './CombatContext';
 import { HeroEntity, SUMMONER_META } from './HeroEntity';
@@ -134,6 +144,28 @@ export interface WorldCallbacks {
   onNexusCinematicStart?: (winner: Team, loserTeam: Team) => void;
   onNexusScreenFlash?: (color: string) => void;
   onNexusRevealCrest?: (winner: Team, theme: MapTheme, localTeam: Team) => void;
+  onNexusTapSkipReady?: () => void;
+}
+
+export interface LastAutoAttackTargetInfo {
+  uid: string;
+  kind: CombatUnit['kind'];
+  name: string;
+  dist: number;
+  timestamp: number;
+}
+
+interface PendingSkillCast {
+  id: number;
+  hero: HeroEntity;
+  payload: CastPayload;
+  profile: SkillWindupProfile;
+  remaining: number;
+  total: number;
+  reservedCost: number;
+  dirX: number;
+  dirZ: number;
+  telegraphObj: THREE.Object3D | null;
 }
 
 const FLASH_INDICATOR_CFG: SkillConfig = {
@@ -266,7 +298,8 @@ export class GameWorld implements CombatContext {
   public netRole: 'offline' | 'host' | 'guest' = 'offline';
   public localTeam: Team = 'blue';
   private localPlayerUid = 'hero_blue_0';
-  private targetPriority: TargetPriorityMode = 'low_hp';
+  private targetPriority: TargetPriorityMode = 'nearest';
+  private lastAutoAttackTarget: LastAutoAttackTargetInfo | null = null;
   private netPingMs: number | null = null;
   private quickChats: QuickChatMessage[] = [];
   private quickChatSeq = 1;
@@ -296,13 +329,15 @@ export class GameWorld implements CombatContext {
   private hudSyncTimer = 0;
   private switchingHero = false;
 
-  // Expanded 25-champion combat primitives: persistent zones, multi-wave channels & vision reveals
+  // Expanded 25-champion combat primitives: persistent zones, multi-wave channels, vision reveals & windup queue
   private persistentZones: PersistentZoneInstance[] = [];
   private activeChannels: Array<{
     spec: ActiveChannelSpec;
     elapsed: number;
     tickAcc: number;
   }> = [];
+  private pendingSkillCasts: PendingSkillCast[] = [];
+  private pendingCastSeq = 1;
   private tempVisionReveals: Array<{ team: Team; x: number; z: number; radius: number; remaining: number }> = [];
   private zoneSeq = 1;
 
@@ -316,6 +351,7 @@ export class GameWorld implements CombatContext {
     this.castIndicator = new CastIndicator3D(this.scene);
     this.jungle = new JungleManager(this.scene);
     this.nexusCinematic = new NexusExplosionCinematic(this.scene);
+    this.nexusCinematic.attachRenderEngine(this.renderEngine);
   }
 
   public setTargetPriority(mode: TargetPriorityMode): void {
@@ -797,17 +833,141 @@ export class GameWorld implements CombatContext {
 
   private executeHeroAutoAttack(hero: HeroEntity, mode: AttackTargetMode): void {
     if (!hero.alive || hero.isStunned() || hero.isAirborne() || hero.isInStasis()) return;
-    const target = this.findSmartTarget(hero, hero.getEffectiveAttackRange() + 3.4, mode);
-    if (!target) return;
+    const effectiveRange = hero.getEffectiveAttackRange();
+    const inRangeMax = effectiveRange + 0.25;
+    const enemies = this.getEnemyUnits(hero.team);
 
-    const dist = target.position.distanceTo(hero.position) - target.radius;
-    if (dist <= hero.getEffectiveAttackRange() + 0.3) {
+    const tryAttack = (target: CombatUnit, edgeDist: number): void => {
       if (hero.attackCooldown <= 0) {
         executeAutoAttack(hero, target, this);
+        if (hero === this.playerHero) {
+          this.lastAutoAttackTarget = {
+            uid: target.uid,
+            kind: target.kind,
+            name: target.name,
+            dist: Number(Math.max(0, edgeDist).toFixed(3)),
+            timestamp: Number(this.elapsedSec.toFixed(3)),
+          };
+        }
       }
-    } else if (Math.hypot(hero.moveInputX, hero.moveInputZ) < 0.08) {
-      const dx = target.position.x - hero.position.x;
-      const dz = target.position.z - hero.position.z;
+    };
+
+    const lockUid = hero === this.playerHero ? this.lockedTargetUid : this.remoteLockTargets.get(hero.uid) ?? null;
+    const preferLowHp = hero === this.playerHero && this.targetPriority === 'low_hp';
+
+    let lockedInRange: CombatUnit | null = null;
+    let lockedEdgeDist = Infinity;
+
+    let bestHero: CombatUnit | null = null;
+    let bestHeroEdgeDist = Infinity;
+    let bestHeroHp = Infinity;
+
+    let bestNonHero: CombatUnit | null = null;
+    let bestNonHeroEdgeDist = Infinity;
+    let bestNonHeroHp = Infinity;
+
+    let bestMinionOrMonster: CombatUnit | null = null;
+    let bestMinionScore = Infinity;
+    let bestMinionEdgeDist = Infinity;
+
+    let bestStructure: CombatUnit | null = null;
+    let bestStructureEdgeDist = Infinity;
+
+    for (let i = 0; i < enemies.length; i++) {
+      const u = enemies[i];
+      if (!u.alive || u.isStealthed() || u.isUntargetable()) continue;
+      if (!this.isUnitVisibleToTeam(u, hero.team)) continue;
+      if (isStructureKind(u.kind) && this.isStructureInvulnerable(u)) continue;
+
+      const edgeDist = u.position.distanceTo(hero.position) - u.radius;
+      if (edgeDist > inRangeMax) continue;
+
+      if (u.kind === 'hero') {
+        if (lockUid && u.uid === lockUid) {
+          lockedInRange = u;
+          lockedEdgeDist = edgeDist;
+        }
+        const betterHero = preferLowHp
+          ? u.hp < bestHeroHp - 0.5 || (Math.abs(u.hp - bestHeroHp) <= 0.5 && edgeDist < bestHeroEdgeDist)
+          : edgeDist < bestHeroEdgeDist - 0.05 || (Math.abs(edgeDist - bestHeroEdgeDist) <= 0.05 && u.hp < bestHeroHp);
+        if (betterHero) {
+          bestHero = u;
+          bestHeroEdgeDist = edgeDist;
+          bestHeroHp = u.hp;
+        }
+      } else {
+        if (
+          edgeDist < bestNonHeroEdgeDist - 0.05 ||
+          (Math.abs(edgeDist - bestNonHeroEdgeDist) <= 0.05 && u.hp < bestNonHeroHp)
+        ) {
+          bestNonHero = u;
+          bestNonHeroEdgeDist = edgeDist;
+          bestNonHeroHp = u.hp;
+        }
+        if (u.kind === 'minion' || u.kind === 'monster' || u.kind === 'summon') {
+          const lastHitBonus = u.kind === 'minion' && u.hp <= hero.getAttackDamage() * 1.15 ? -2.0 : 0;
+          const sc = edgeDist + (u.hp / Math.max(1, u.maxHp)) * 0.6 + lastHitBonus;
+          if (sc < bestMinionScore) {
+            bestMinionScore = sc;
+            bestMinionOrMonster = u;
+            bestMinionEdgeDist = edgeDist;
+          }
+        } else if (isStructureKind(u.kind) && edgeDist < bestStructureEdgeDist) {
+          bestStructure = u;
+          bestStructureEdgeDist = edgeDist;
+        }
+      }
+    }
+
+    if (mode === 'hero') {
+      // Tier 1: Portrait-locked enemy hero in TRUE effective attack/Q-lunge range -> else nearest (or low_hp) in-range enemy hero
+      if (lockedInRange) {
+        tryAttack(lockedInRange, lockedEdgeDist);
+        return;
+      }
+      if (bestHero) {
+        tryAttack(bestHero, bestHeroEdgeDist);
+        return;
+      }
+      // Tier 2: NO enemy hero in TRUE effective range -> IMMEDIATELY attack nearest in-range minion/monster/summon/structure REGARDLESS of joystick!
+      if (bestNonHero) {
+        tryAttack(bestNonHero, bestNonHeroEdgeDist);
+        return;
+      }
+    } else if (mode === 'minion') {
+      if (bestMinionOrMonster) {
+        tryAttack(bestMinionOrMonster, bestMinionEdgeDist);
+        return;
+      }
+      if (bestNonHero) {
+        tryAttack(bestNonHero, bestNonHeroEdgeDist);
+        return;
+      }
+      if (bestHero) {
+        tryAttack(bestHero, bestHeroEdgeDist);
+        return;
+      }
+    } else if (mode === 'turret') {
+      if (bestStructure) {
+        tryAttack(bestStructure, bestStructureEdgeDist);
+        return;
+      }
+      if (bestNonHero) {
+        tryAttack(bestNonHero, bestNonHeroEdgeDist);
+        return;
+      }
+      if (bestHero) {
+        tryAttack(bestHero, bestHeroEdgeDist);
+        return;
+      }
+    }
+
+    // Tier 3: ONLY when Tier 1 & Tier 2 are completely empty AND joystick is idle (< 0.08) -> step-chase smart target within range + 3.6
+    if (Math.hypot(hero.moveInputX, hero.moveInputZ) < 0.08 && !hero.isCastLocked() && !hero.isRooted()) {
+      const chaseTarget = this.findSmartTarget(hero, effectiveRange + 3.6, mode);
+      if (!chaseTarget) return;
+      const dx = chaseTarget.position.x - hero.position.x;
+      const dz = chaseTarget.position.z - hero.position.z;
       const len = Math.max(0.01, Math.hypot(dx, dz));
       hero.facingYaw = Math.atan2(dx, dz);
       hero.position.x += (dx / len) * 0.35;
@@ -841,28 +1001,41 @@ export class GameWorld implements CombatContext {
     }
   }
 
-  /** Authentic Wild Rift rule: shop purchase/sale ONLY allowed inside own Fountain or while respawning! */
-  public canHeroUseShop(hero: HeroEntity): boolean {
-    if (!hero.alive) return true;
-    const ownFountain = this.getFountainPosition(hero.team);
-    return hero.position.distanceTo(ownFountain) <= FOUNTAIN_HEAL_RADIUS + 2.8;
+  /** v2.8.0 D2: Remote global shop enabled anywhere on the map (alive or dead, Host & P2P Guest)! */
+  public canHeroUseShop(_hero: HeroEntity): boolean {
+    return true;
   }
 
   public canPlayerUseShop(): boolean {
-    return this.playerHero ? this.canHeroUseShop(this.playerHero) : false;
+    return Boolean(this.playerHero);
   }
 
+  /** Physical Fountain occupancy ONLY (fountain heal/homeguard/cart badge — strictly decoupled from remote shop!) */
   public isPlayerInFountain(): boolean {
-    return Boolean(this.playerHero && this.playerHero.alive && this.canHeroUseShop(this.playerHero));
+    if (!this.playerHero || !this.playerHero.alive) return false;
+    const ownFountain = this.getFountainPosition(this.playerHero.team);
+    return this.playerHero.position.distanceTo(ownFountain) <= FOUNTAIN_HEAL_RADIUS + 2.8;
+  }
+
+  /** Returns true when the local player can immediately afford at least 1 recommended quick-buy item within 6 slots */
+  public hasAffordableQuickBuy(): boolean {
+    const p = this.playerHero;
+    if (!p) return false;
+    const gold = Math.floor(p.gold);
+    const recIds = getRecommendedNextItems(p.config.id, p.ownedItemIds, gold);
+    for (let i = 0; i < recIds.length; i++) {
+      const item = ITEM_BY_ID.get(recIds[i]);
+      if (!item) continue;
+      const plan = resolveItemPurchase(item, p.ownedItemIds);
+      if (gold >= plan.effectiveCost && plan.finalSlotCount <= 6) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public buyPlayerItem(item: ItemConfig): boolean {
     if (!this.playerHero) return false;
-    if (!this.canPlayerUseShop()) {
-      this.playSfx('ui_cancel');
-      this.callbacks.onAnnounce('请回城至泉水（或阵亡复活期间）再购买装备！', 'gold');
-      return false;
-    }
     if (this.forwardGuestCmd({ kind: 'buy', itemId: item.id })) {
       this.playSfx('shop_buy');
       return true;
@@ -885,11 +1058,6 @@ export class GameWorld implements CombatContext {
 
   public sellPlayerItem(slotIndex: number): boolean {
     if (!this.playerHero) return false;
-    if (!this.canPlayerUseShop()) {
-      this.playSfx('ui_cancel');
-      this.callbacks.onAnnounce('仅在泉水内或复活期间可出售装备！', 'gold');
-      return false;
-    }
     if (this.forwardGuestCmd({ kind: 'sell', slotIndex })) {
       this.playSfx('shop_sell');
       return true;
@@ -1314,14 +1482,36 @@ export class GameWorld implements CombatContext {
       }
 
       if (smartTarget) {
-        const dx = smartTarget.position.x - hero.position.x;
-        const dz = smartTarget.position.z - hero.position.z;
+        let aimX = smartTarget.position.x;
+        let aimZ = smartTarget.position.z;
+        if (skill.indicatorType === 'line' && smartTarget instanceof HeroEntity) {
+          const mvLen = Math.hypot(smartTarget.moveInputX, smartTarget.moveInputZ);
+          if (mvLen > 0.12 && !smartTarget.isStunned() && !smartTarget.isRooted() && !smartTarget.isCastLocked()) {
+            const rawDist = smartTarget.position.distanceTo(hero.position);
+            const estSpeed = Math.max(16, Math.min(34, skill.range * 2.1));
+            const windup =
+              getSkillWindupProfile(hero, {
+                slot,
+                dirX: 0,
+                dirZ: 0,
+                targetX: aimX,
+                targetZ: aimZ,
+                isSmartCast: true,
+              })?.windupSec ?? 0;
+            const tLead = Math.min(0.42, rawDist / estSpeed + windup * 0.5) * 0.62;
+            const tgtSpeed = smartTarget.getMoveSpeed();
+            aimX += (smartTarget.moveInputX / mvLen) * tgtSpeed * tLead;
+            aimZ += (smartTarget.moveInputZ / mvLen) * tgtSpeed * tLead;
+          }
+        }
+        const dx = aimX - hero.position.x;
+        const dz = aimZ - hero.position.z;
         const dist = Math.max(0.01, Math.hypot(dx, dz));
         return {
           dirX: dx / dist,
           dirZ: dz / dist,
-          targetX: smartTarget.position.x,
-          targetZ: smartTarget.position.z,
+          targetX: aimX,
+          targetZ: aimZ,
           targetUnit: smartTarget,
         };
       }
@@ -1512,21 +1702,36 @@ export class GameWorld implements CombatContext {
         return;
       }
       const fromPos = hero.position.clone();
-      const blinkDist = FLASH_INDICATOR_CFG.range * Math.max(0.35, Math.min(1, distRatio));
+      const safeDistRatio = typeof distRatio === 'number' && Number.isFinite(distRatio) ? distRatio : 1;
+      const blinkDist = FLASH_INDICATOR_CFG.range * Math.max(0.35, Math.min(1, safeDistRatio));
+      const rawDx = typeof dirX === 'number' && Number.isFinite(dirX) ? dirX : 0;
+      const rawDz = typeof dirZ === 'number' && Number.isFinite(dirZ) ? dirZ : 0;
+      const maxAbs = Math.max(Math.abs(rawDx), Math.abs(rawDz));
+      let ndx = Math.sin(hero.facingYaw);
+      let ndz = Math.cos(hero.facingYaw);
+      if (maxAbs > 1e-6) {
+        const sx = rawDx / maxAbs;
+        const sz = rawDz / maxAbs;
+        const sLen = Math.hypot(sx, sz);
+        if (sLen > 1e-6 && Number.isFinite(sLen)) {
+          ndx = sx / sLen;
+          ndz = sz / sLen;
+        }
+      }
       if (hero === this.playerHero) {
         this.playerMoveTarget = null;
       }
       hero.cancelRecall();
       hero.cancelDash();
-      hero.facingYaw = Math.atan2(dirX, dirZ);
+      hero.facingYaw = Math.atan2(ndx, ndz);
 
       this.vfx.spawnRing(fromPos, 0.35, 2.6, 0xfde047, 0.34, './assets/vfx/common/ring.webp');
       this.vfx.spawnBurst(fromPos, 0xfacc15, 14, 5.4, './assets/vfx/common/spark.webp');
 
       const desiredEnd = new THREE.Vector3(
-        hero.position.x + dirX * blinkDist,
+        hero.position.x + ndx * blinkDist,
         0,
-        hero.position.z + dirZ * blinkDist,
+        hero.position.z + ndz * blinkDist,
       );
       const landed = this.resolveBlinkDestination(fromPos, desiredEnd, hero.radius, hero.team);
       hero.position.copy(landed);
@@ -1539,8 +1744,8 @@ export class GameWorld implements CombatContext {
           const d = Math.hypot(dx, dz);
           const minDist = s.radius + hero.radius + 0.35;
           if (d < minDist) {
-            const nx = d > 0.01 ? dx / d : dirX;
-            const nz = d > 0.01 ? dz / d : dirZ;
+            const nx = d > 0.01 ? dx / d : ndx;
+            const nz = d > 0.01 ? dz / d : ndz;
             hero.position.x = s.position.x + nx * minDist;
             hero.position.z = s.position.z + nz * minDist;
             this.clampToArena(hero.position, hero.radius, hero.team);
@@ -1841,6 +2046,8 @@ export class GameWorld implements CombatContext {
   }
 
   public clearMinimapPeek(): void {
+    // v2.8.0 D5: While dead, releasing finger from minimap keeps camera spectating that lane/ally until respawn!
+    if (this.playerHero && !this.playerHero.alive) return;
     this.renderEngine.clearCameraPeek();
   }
 
@@ -1868,7 +2075,7 @@ export class GameWorld implements CombatContext {
 
     let best: CombatUnit | null = null;
     let bestScore = Infinity;
-    const hpWeight = hero === this.playerHero && this.targetPriority === 'nearest' ? 0.5 : 3.5;
+    const hpWeight = hero === this.playerHero && this.targetPriority === 'nearest' ? 0 : 3.5;
 
     for (let i = 0; i < enemies.length; i++) {
       const u = enemies[i];
@@ -2064,7 +2271,7 @@ export class GameWorld implements CombatContext {
       if (h.team === viewerTeam) {
         h.fogHidden = false;
       } else if (!h.alive) {
-        h.fogHidden = true;
+        h.fogHidden = !(h.isShowingDeathCorpse() && h.deathVisibleToViewer);
       } else {
         h.fogHidden = !this.isUnitVisibleToTeam(h, viewerTeam);
       }
@@ -2151,19 +2358,21 @@ export class GameWorld implements CombatContext {
       for (let i = 0; i < this.heroes.length; i++) {
         const h = this.heroes[i];
         const tgt = this.guestHeroTargets.get(h.uid);
-        if (tgt) {
+        if (tgt && h.alive) {
           h.position.x += (tgt.x - h.position.x) * alpha;
           h.position.z += (tgt.z - h.position.z) * alpha;
           const dyaw = Math.atan2(Math.sin(tgt.yaw - h.facingYaw), Math.cos(tgt.yaw - h.facingYaw));
           h.facingYaw += dyaw * alpha;
-          h.root.position.set(h.position.x, 0, h.position.z);
           h.root.rotation.y = h.facingYaw;
-          if (h.alive) {
-            h.animator?.playLoop(tgt.moving ? 'run' : 'idle');
-          }
+          h.animator?.playLoop(tgt.moving ? 'run' : 'idle');
         }
-        h.root.visible = h.alive && !h.fogHidden;
-        if (this.isNearCamera(h.position, 32)) h.animator?.update(dt);
+        if (!h.alive) {
+          h.tickDeathVisual(dt);
+        }
+        const sinkY = h.alive ? 0 : h.getDeathSinkY();
+        h.root.position.set(h.position.x, sinkY, h.position.z);
+        h.root.visible = (h.alive || h.isShowingDeathCorpse()) && !h.fogHidden;
+        if (h.root.visible && this.isNearCamera(h.position, 32)) h.animator?.update(dt);
         if (h.alive) heroPosList.push(h.position);
       }
       for (const mp of this.guestMinionPool.values()) {
@@ -2324,9 +2533,15 @@ export class GameWorld implements CombatContext {
       const heroPosList: THREE.Vector3[] = [];
       for (let i = 0; i < this.heroes.length; i++) {
         const h = this.heroes[i];
+        const wasAlive = h.alive;
         const ai = this.aiControllers.get(h.uid);
         if (ai) ai.update(dt, h, this);
         h.update(dt, this);
+        if (h === this.playerHero && !wasAlive && h.alive) {
+          this.renderEngine.clearCameraPeek();
+          this.visionDirty = true;
+          this.pushHudSnapshot();
+        }
         // Mountain Dragon Soul: out-of-combat regenerating stone shield (180 + 12% maxHp)
         const teamSoul = h.team === 'blue' ? this.blueSoul : this.redSoul;
         if (h.alive && teamSoul === 'mountain' && h.timeSinceHeroDamage >= 4.0 && h.getBuff('mountain_soul_cd') <= 0) {
@@ -2533,6 +2748,8 @@ export class GameWorld implements CombatContext {
         this.callbacks.onNexusRevealCrest?.(winner, this.currentTheme, this.localTeam);
       },
       onShowDashboard: () => {
+        this.nexusCinematic.dispose();
+        this.renderEngine.disposeNexusPostFX();
         if (this.pendingWinnerSnap) {
           const { winner: w, snap } = this.pendingWinnerSnap;
           this.pendingWinnerSnap = null;
@@ -2548,15 +2765,83 @@ export class GameWorld implements CombatContext {
       onPlaySfx: (sfx) => {
         this.playSfx(sfx);
       },
+      onTapSkipReady: () => {
+        this.callbacks.onNexusTapSkipReady?.();
+      },
     });
   }
 
+  /** Prevents the 4.50s cinematic auto-advance from clobbering LevelUp celebration after user taps Crest */
+  public notifyCrestUserInteracted(): void {
+    this.nexusCinematic.cancelAutoDashboard();
+    this.renderEngine.disposeNexusPostFX();
+  }
+
+  public canTapSkipNexusCinematic(): boolean {
+    return this.nexusCinematic.canTapSkip();
+  }
+
+  public tryTapSkipNexusCinematic(): boolean {
+    if (!this.nexusCinematic.canTapSkip()) return false;
+    this.skipCinematicToDashboard();
+    return true;
+  }
+
   public skipCinematicToDashboard(): void {
+    this.nexusCinematic.dispose();
+    this.renderEngine.disposeNexusPostFX();
     if (this.pendingWinnerSnap) {
       const { winner, snap } = this.pendingWinnerSnap;
       this.pendingWinnerSnap = null;
       this.callbacks.onMatchEnd(winner, snap);
     }
+  }
+
+  public seekNexusCinematic(targetSec: number): {
+    active: boolean;
+    elapsed: number;
+    phase: NexusCinematicPhase;
+    detonated: boolean;
+    crestShown: boolean;
+    dashboardShown: boolean;
+    canTapSkip: boolean;
+    airflowRibbonCount: number;
+    vortexDustCount: number;
+    shardCount: number;
+    cameraFov: number;
+    postFx: NexusPostFXDiagnostics;
+  } {
+    const focusPos = this.playerHero?.position ?? new THREE.Vector3();
+    this.nexusCinematic.seekTo(targetSec, this.renderEngine.camera, (dt) => {
+      if (this.battlefield) {
+        for (const c of this.battlefield.coreStructures) c.update(dt, this);
+      }
+      this.renderEngine.followTarget(focusPos, dt);
+    });
+    this.renderEngine.followTarget(focusPos, 0.016, false);
+    this.renderEngine.render();
+    return this.getNexusCinematicState();
+  }
+
+  public getNexusCinematicState(): {
+    active: boolean;
+    elapsed: number;
+    phase: NexusCinematicPhase;
+    detonated: boolean;
+    crestShown: boolean;
+    dashboardShown: boolean;
+    canTapSkip: boolean;
+    airflowRibbonCount: number;
+    vortexDustCount: number;
+    shardCount: number;
+    cameraFov: number;
+    postFx: NexusPostFXDiagnostics;
+  } {
+    return {
+      ...this.nexusCinematic.getDiagnostics(),
+      cameraFov: Number(this.renderEngine.getCameraFov().toFixed(2)),
+      postFx: this.renderEngine.getNexusPostFXDiagnostics(),
+    };
   }
 
   /** Used strictly by automated visual verification (?verify=1) to inspect official destroyed Inhibitor & Nexus explosion */
@@ -2570,6 +2855,17 @@ export class GameWorld implements CombatContext {
   }
 
   public verifyTriggerNexusExplosion(winner: Team = 'blue'): void {
+    this.winner = null;
+    this.nexusCinematic.dispose();
+    this.renderEngine.disposeNexusPostFX();
+    const loserTeam: Team = winner === 'blue' ? 'red' : 'blue';
+    const loserNexus =
+      this.battlefield?.coreStructures.find((c) => c.team === loserTeam && c.kind === 'nexus') ?? null;
+    if (loserNexus) {
+      loserNexus.alive = true;
+      loserNexus.hp = loserNexus.maxHp;
+      loserNexus.syncVisualStateFromAlive();
+    }
     this.renderEngine.clearCameraPeek();
     this.finishMatch(winner);
   }
@@ -3050,9 +3346,13 @@ export class GameWorld implements CombatContext {
     const armorPen = attacker instanceof HeroEntity ? attacker.getArmorPen() : 0;
     const magicPen = attacker instanceof HeroEntity ? attacker.getMagicPen() : 0;
     if (type === 'physical') {
+      const shredRatio = target.marks.garen_e_shred
+        ? Math.min(0.6, Math.max(0, target.marks.garen_e_shred.data?.ratio ?? 0.25))
+        : 0;
+      const shreddedArmor = target.armor * (1 - shredRatio);
       const effArmor = isTurretDmg
-        ? Math.max(0, target.armor * (1 - TURRET_STATS.armorPenRatio))
-        : Math.max(0, target.armor - armorPen);
+        ? Math.max(0, shreddedArmor * (1 - TURRET_STATS.armorPenRatio))
+        : Math.max(0, shreddedArmor - armorPen);
       mult = 100 / (100 + effArmor);
     } else if (type === 'magic') {
       mult = 100 / (100 + Math.max(0, target.magicResist - magicPen));
@@ -3392,6 +3692,12 @@ export class GameWorld implements CombatContext {
         if (isAutoCrit) {
           this.lastImpactVfxAt.set(target.uid, nowMs);
           this.vfx.spawnCombatImpact(target.position, 'crit', { targetRadius: target.radius });
+          const sDx = target.position.x - attacker.position.x;
+          const sDz = target.position.z - attacker.position.z;
+          this.vfx.spawnDirectionalHitSparks(target.position, sDx, sDz, 0xfacc15, finalDmg >= 180);
+          if ((attacker === this.playerHero || target === this.playerHero) && finalDmg >= 160) {
+            this.triggerCameraShake(0.11, 0.09);
+          }
         } else if (attacker instanceof HeroEntity && nowMs - lastMs >= 75) {
           this.lastImpactVfxAt.set(target.uid, nowMs);
           this.vfx.spawnCombatImpact(
@@ -3407,6 +3713,15 @@ export class GameWorld implements CombatContext {
         this.lastImpactVfxAt.set(target.uid, nowMs);
         const impactKind = type === 'true' ? 'skill_true' : type === 'magic' ? 'skill_magic' : 'skill_phys';
         this.vfx.spawnCombatImpact(target.position, impactKind, { targetRadius: target.radius });
+        const sDx = target.position.x - attacker.position.x;
+        const sDz = target.position.z - attacker.position.z;
+        const isUltHit = opts?.skillTag === 'R' || Boolean(opts?.skillTag?.endsWith('_r'));
+        const isHeavyHit = isUltHit || finalDmg >= 180 || type === 'true';
+        const sparkCol = type === 'true' ? 0xfef08a : type === 'magic' ? 0x38bdf8 : 0xfb923c;
+        this.vfx.spawnDirectionalHitSparks(target.position, sDx, sDz, sparkCol, isHeavyHit);
+        if ((attacker === this.playerHero || target === this.playerHero) && (isUltHit || finalDmg >= 220)) {
+          this.triggerCameraShake(isUltHit ? 0.2 : 0.12, isUltHit ? 0.15 : 0.1);
+        }
         if (!opts?.suppressPopup) {
           this.playSfx('skill_impact', undefined, target.position);
         }
@@ -3487,6 +3802,9 @@ export class GameWorld implements CombatContext {
     const killerHero = killer instanceof HeroEntity && killer !== victim ? killer : null;
 
     if (victim instanceof HeroEntity) {
+      // Cancel any pending windup cast owned by the dying champion before resetting state
+      this.clearPendingSkillCasts(victim.uid);
+
       // Snapshot assist contributors & shutdown streak BEFORE triggerDeath clears them
       const prevStreak = victim.killStreak;
       const assistHeroes: HeroEntity[] = [];
@@ -3504,8 +3822,11 @@ export class GameWorld implements CombatContext {
       }
 
       victim.lastKillerName = creditedKiller?.displayName ?? (killer !== victim ? killer.name : '泉水激光');
+      const viewerTeam = this.localTeam;
+      const wasVisible = victim.team === viewerTeam || this.isUnitVisibleToTeam(victim, viewerTeam);
       const respawnSec = getRespawnDuration(victim.level, this.elapsedSec);
-      victim.triggerDeath(respawnSec);
+      victim.triggerDeath(respawnSec, wasVisible);
+      this.visionDirty = true;
       this.vfx.spawnBurst(victim.position, 0xef4444, 22, 8);
       this.playSfx('kill', undefined, victim.position);
       if (
@@ -4059,7 +4380,371 @@ export class GameWorld implements CombatContext {
     this.tempVisionReveals.push({ team, x: pos.x, z: pos.z, radius, remaining: duration });
   }
 
+  public triggerCameraShake(intensity: number, durationSec: number): void {
+    if (this.nexusCinematic.isActive()) return;
+    this.renderEngine.triggerCameraShake(intensity, durationSec);
+  }
+
+  /**
+   * Deterministic zero-setTimeout PendingSkillCast windup scheduler (v2.8.0 D4):
+   * - Prevalidates target & checks mana/CD; reserves mana and starts CD once (executeHeroSkillBody skips re-deduction on skipWindup=true)
+   * - Locks movement via hero.castLockTimer unless profile.allowMove === true (preserves held joystick input!)
+   * - Plays authentic windup clip & spawns windup telegraphs (Caitlyn R red laser + reticle, Jinx W cyan laser, AoE/line telegraphs)
+   * - Refunds mana & resets cooldown if interrupted by hard CC while !profile.uninterruptible
+   */
+  public scheduleSkillWindup(heroUnit: CombatUnit, payload: CastPayload, profile: SkillWindupProfile): boolean {
+    if (!(heroUnit instanceof HeroEntity) || !heroUnit.alive) return false;
+    const hero = heroUnit;
+    if (this.pendingSkillCasts.some((pc) => pc.hero.uid === hero.uid)) return false;
+
+    const check = prevalidateSkillTarget(hero, payload, profile, this);
+    if (!check.valid) return false;
+    if (!hero.canCastSkill(payload.slot, this)) return false;
+
+    const slot = payload.slot;
+    const cfg = hero.config.skills[slot];
+    const isRecast = Boolean(hero.recasts[slot]);
+    const targetUnit = check.targetUnit ?? payload.targetUnit ?? null;
+
+    let dirX = payload.dirX;
+    let dirZ = payload.dirZ;
+    if (targetUnit && targetUnit.alive) {
+      const tdx = targetUnit.position.x - hero.position.x;
+      const tdz = targetUnit.position.z - hero.position.z;
+      const tLen = Math.hypot(tdx, tdz);
+      if (tLen > 0.05) {
+        dirX = tdx / tLen;
+        dirZ = tdz / tLen;
+      }
+    }
+    const dLen = Math.hypot(dirX, dirZ);
+    if (dLen > 0.001) {
+      dirX /= dLen;
+      dirZ /= dLen;
+    } else {
+      dirX = Math.sin(hero.facingYaw);
+      dirZ = Math.cos(hero.facingYaw);
+    }
+    if (cfg.indicatorType !== 'self') {
+      hero.facingYaw = Math.atan2(dirX, dirZ);
+    }
+
+    const reservedCost = !isRecast && cfg.cost > 0 ? cfg.cost : 0;
+    if (reservedCost > 0) {
+      hero.resource = Math.max(0, hero.resource - reservedCost);
+    }
+    if (!isRecast) {
+      hero.cooldowns[slot] = hero.getSkillCooldown(slot);
+    }
+    hero.cancelRecall();
+
+    hero.castLockTimer = profile.allowMove ? 0 : profile.windupSec;
+    hero.castWindupTotal = profile.windupSec;
+    hero.castWindupTimer = profile.windupSec;
+    hero.castWindupLabel = profile.label ?? cfg.name;
+
+    const animDur = Math.max(profile.windupSec + (profile.backswingSec ?? 0.14), 0.28);
+    const playedSpecific = profile.clipName ? hero.animator?.playClipOnce(profile.clipName, animDur, 1.0) : false;
+    if (!playedSpecific) {
+      const animKey = slot === 'Q' ? 'spellQ' : slot === 'W' ? 'spellW' : slot === 'E' ? 'spellE' : 'spellR';
+      hero.animator?.playOnce(animKey, animDur, 1.05);
+    }
+
+    const enrichedPayload: CastPayload = {
+      ...payload,
+      dirX,
+      dirZ,
+      targetUnit,
+    };
+
+    const telegraphObj = this.createWindupTelegraph(hero, enrichedPayload, profile, dirX, dirZ);
+    this.pendingSkillCasts.push({
+      id: this.pendingCastSeq++,
+      hero,
+      payload: enrichedPayload,
+      profile,
+      remaining: profile.windupSec,
+      total: profile.windupSec,
+      reservedCost,
+      dirX,
+      dirZ,
+      telegraphObj,
+    });
+
+    if (hero === this.playerHero) {
+      this.pushHudSnapshot();
+    }
+    return true;
+  }
+
+  private createWindupTelegraph(
+    hero: HeroEntity,
+    payload: CastPayload,
+    profile: SkillWindupProfile,
+    dirX: number,
+    dirZ: number,
+  ): THREE.Object3D | null {
+    const kind = profile.telegraphKind;
+    if (!kind || kind === 'none') return null;
+    if (!this.isNearCamera(hero.position, 42) && (!payload.targetUnit || !this.isNearCamera(payload.targetUnit.position, 42))) {
+      // For Caitlyn R we still spawn the dynamic tether even if camera is focused near target
+      if (kind !== 'caitlyn_r') return null;
+    }
+
+    const cfg = hero.config.skills[payload.slot];
+    const color = profile.telegraphColor ?? cfg.vfxColor;
+    const range = profile.telegraphRange ?? cfg.range;
+
+    if (kind === 'caitlyn_r' && payload.targetUnit && payload.targetUnit.alive) {
+      this.vfx.spawnDynamicTether(
+        hero,
+        payload.targetUnit,
+        0xef4444,
+        0.24,
+        profile.windupSec + 0.08,
+        './assets/vfx/caitlyn/q_shot.webp',
+      );
+      const lockTex = vfxTextureBank.get('./assets/vfx/caitlyn/r_lock.webp') ?? vfxTextureBank.get('./assets/vfx/common/ring.webp');
+      const reticle = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.9, 2.9),
+        new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          map: lockTex ?? undefined,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      reticle.rotation.x = -Math.PI / 2;
+      reticle.position.set(payload.targetUnit.position.x, 0.14, payload.targetUnit.position.z);
+      reticle.userData.telegraphKind = 'caitlyn_r';
+      this.scene.add(reticle);
+      return reticle;
+    }
+
+    if (kind === 'jinx_w' || kind === 'line') {
+      const group = new THREE.Group();
+      const width = kind === 'jinx_w' ? 0.42 : Math.max(0.58, cfg.indicatorWidth ?? 0.9);
+      const beamTex =
+        kind === 'jinx_w'
+          ? vfxTextureBank.get('./assets/vfx/jinx/w_zap.webp')
+          : vfxTextureBank.get('./assets/vfx/common/glow.webp');
+      const edgeAlpha = vfxTextureBank.getEdgeFeatherAlphaMap() ?? undefined;
+
+      const outerMat = new THREE.MeshBasicMaterial({
+        color,
+        map: beamTex ?? undefined,
+        alphaMap: edgeAlpha,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: kind === 'jinx_w' ? 0.72 : 0.44,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const outer = new THREE.Mesh(new THREE.PlaneGeometry(width, range), outerMat);
+      outer.rotation.x = -Math.PI / 2;
+      outer.position.set(0, kind === 'jinx_w' ? 0.88 : 0.11, range * 0.5);
+      group.add(outer);
+
+      if (kind === 'jinx_w') {
+        const core = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.14, range),
+          new THREE.MeshBasicMaterial({
+            color: 0xe0f2fe,
+            alphaMap: edgeAlpha,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.9,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          }),
+        );
+        core.rotation.x = -Math.PI / 2;
+        core.position.set(0, 0.9, range * 0.5);
+        group.add(core);
+      }
+
+      group.position.set(hero.position.x, 0, hero.position.z);
+      group.rotation.y = Math.atan2(dirX, dirZ);
+      group.userData.telegraphKind = kind;
+      this.scene.add(group);
+      return group;
+    }
+
+    if (kind === 'ring') {
+      const rad = cfg.indicatorRadius ?? 2.6;
+      const ringTex = vfxTextureBank.get('./assets/vfx/common/ring.webp');
+      const ring = new THREE.Mesh(
+        new THREE.PlaneGeometry(rad * 2.1, rad * 2.1),
+        new THREE.MeshBasicMaterial({
+          color,
+          map: ringTex ?? undefined,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.68,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(payload.targetX, 0.12, payload.targetZ);
+      ring.userData.telegraphKind = 'ring';
+      this.scene.add(ring);
+      return ring;
+    }
+
+    return null;
+  }
+
+  private disposePendingCastVisual(pc: PendingSkillCast): void {
+    if (pc.telegraphObj) {
+      this.scene.remove(pc.telegraphObj);
+      disposeObject3D(pc.telegraphObj);
+      pc.telegraphObj = null;
+    }
+  }
+
+  private clearPendingSkillCasts(heroUid?: string): void {
+    for (let i = this.pendingSkillCasts.length - 1; i >= 0; i--) {
+      const pc = this.pendingSkillCasts[i];
+      if (heroUid && pc.hero.uid !== heroUid) continue;
+      this.disposePendingCastVisual(pc);
+      pc.hero.castLockTimer = 0;
+      pc.hero.castWindupTimer = 0;
+      pc.hero.castWindupLabel = '';
+      this.pendingSkillCasts.splice(i, 1);
+    }
+  }
+
+  private updatePendingSkillCasts(dt: number): void {
+    for (let i = this.pendingSkillCasts.length - 1; i >= 0; i--) {
+      const pc = this.pendingSkillCasts[i];
+      const hero = pc.hero;
+
+      // 1. Caster died mid-windup -> cancel cleanly
+      if (!hero.alive) {
+        this.disposePendingCastVisual(pc);
+        hero.castLockTimer = 0;
+        hero.castWindupTimer = 0;
+        hero.castWindupLabel = '';
+        this.pendingSkillCasts.splice(i, 1);
+        continue;
+      }
+
+      // 2. Hard CC interruption check (stun/knockup/silence/polymorph/charm/stasis)
+      const hasHardCc =
+        hero.isStunned() ||
+        hero.isAirborne() ||
+        hero.isSilenced() ||
+        hero.isPolymorphed() ||
+        hero.isCharmed() ||
+        hero.isInStasis();
+      if (hasHardCc && !pc.profile.uninterruptible) {
+        this.disposePendingCastVisual(pc);
+        hero.castLockTimer = 0;
+        hero.castWindupTimer = 0;
+        hero.castWindupLabel = '';
+        hero.animator?.cancelOneShotToLoop('idle');
+        if (pc.reservedCost > 0) {
+          hero.resource = Math.min(hero.maxResource, hero.resource + pc.reservedCost);
+        }
+        hero.cooldowns[pc.payload.slot] = 0;
+        if (this.isNearCamera(hero.position, 36)) {
+          this.vfx.spawnPopup(hero.position, '施法被打断!', 'status');
+        }
+        this.pendingSkillCasts.splice(i, 1);
+        if (hero === this.playerHero) this.pushHudSnapshot();
+        continue;
+      }
+
+      // 3. Advance deterministic windup timer & animate telegraph visual
+      pc.remaining -= dt;
+      const progress = Math.max(0, Math.min(1, 1 - pc.remaining / Math.max(0.01, pc.total)));
+      if (pc.telegraphObj) {
+        const tKind = pc.telegraphObj.userData?.telegraphKind;
+        if (tKind === 'caitlyn_r' && pc.payload.targetUnit && pc.payload.targetUnit.alive) {
+          pc.telegraphObj.position.set(pc.payload.targetUnit.position.x, 0.14, pc.payload.targetUnit.position.z);
+          pc.telegraphObj.rotation.z += dt * 3.2;
+          const sc = 1.12 - progress * 0.22;
+          pc.telegraphObj.scale.setScalar(sc);
+        } else if (tKind === 'jinx_w' || tKind === 'line') {
+          pc.telegraphObj.position.set(hero.position.x, 0, hero.position.z);
+          pc.telegraphObj.rotation.y = Math.atan2(pc.dirX, pc.dirZ);
+          pc.telegraphObj.scale.set(0.85 + progress * 0.3, 1, 1);
+        } else if (tKind === 'ring') {
+          pc.telegraphObj.rotation.z += dt * 2.2;
+          pc.telegraphObj.scale.setScalar(0.88 + progress * 0.16);
+        }
+      }
+
+      if (pc.remaining > 1e-4) {
+        hero.castWindupTimer = pc.remaining;
+        hero.castWindupTotal = pc.total;
+        if (!pc.profile.allowMove) {
+          hero.castLockTimer = Math.max(hero.castLockTimer, pc.remaining);
+        }
+        continue;
+      }
+
+      // 4. Windup complete -> remove from queue, release lock, execute skill body (skipWindup: true)
+      this.pendingSkillCasts.splice(i, 1);
+      this.disposePendingCastVisual(pc);
+      hero.castLockTimer = 0;
+      hero.castWindupTimer = 0;
+      hero.castWindupLabel = '';
+
+      let fireDirX = pc.dirX;
+      let fireDirZ = pc.dirZ;
+      let fireTargetX = pc.payload.targetX;
+      let fireTargetZ = pc.payload.targetZ;
+      if (pc.payload.targetUnit && pc.payload.targetUnit.alive && pc.profile.requiresTarget) {
+        const tdx = pc.payload.targetUnit.position.x - hero.position.x;
+        const tdz = pc.payload.targetUnit.position.z - hero.position.z;
+        const tLen = Math.hypot(tdx, tdz);
+        if (tLen > 0.05) {
+          fireDirX = tdx / tLen;
+          fireDirZ = tdz / tLen;
+        }
+        fireTargetX = pc.payload.targetUnit.position.x;
+        fireTargetZ = pc.payload.targetUnit.position.z;
+      }
+
+      const ok = executeHeroSkill(
+        hero,
+        {
+          ...pc.payload,
+          dirX: fireDirX,
+          dirZ: fireDirZ,
+          targetX: fireTargetX,
+          targetZ: fireTargetZ,
+          skipWindup: true,
+        },
+        this,
+      );
+
+      if (ok) {
+        if (pc.profile.backswingSec && !hero.isDashing()) {
+          hero.backswingTimer = Math.max(hero.backswingTimer, pc.profile.backswingSec);
+        }
+      } else {
+        if (pc.reservedCost > 0) {
+          hero.resource = Math.min(hero.maxResource, hero.resource + pc.reservedCost);
+        }
+        hero.cooldowns[pc.payload.slot] = 0;
+      }
+
+      if (hero === this.playerHero) {
+        this.pushHudSnapshot();
+      }
+    }
+  }
+
   private updatePersistentZonesAndChannels(dt: number): void {
+    // 0. Advance deterministic PendingSkillCast windups (runs identically in live update() & verifyV261FullAudit!)
+    this.updatePendingSkillCasts(dt);
+
     // 1. Update temporary vision reveals (Ashe E Hawkshot)
     for (let i = this.tempVisionReveals.length - 1; i >= 0; i--) {
       this.tempVisionReveals[i].remaining -= dt;
@@ -4127,13 +4812,16 @@ export class GameWorld implements CombatContext {
       const interrupted =
         !owner.alive || (!ch.spec.uninterruptible && (owner.isStunned() || owner.isSilenced()));
       if (interrupted) {
+        if (!ch.spec.allowMove && owner instanceof HeroEntity) {
+          owner.castLockTimer = 0;
+        }
         ch.spec.onEnd?.(false, this);
         this.activeChannels.splice(i, 1);
         continue;
       }
       if (!ch.spec.allowMove && owner instanceof HeroEntity) {
-        owner.moveInputX = 0;
-        owner.moveInputZ = 0;
+        // Gate movement via castLockTimer instead of zeroing moveInputX/Z so held joystick cancels backswing on release!
+        owner.castLockTimer = Math.max(owner.castLockTimer, Math.max(dt * 1.5, 0.06));
       }
       ch.elapsed += dt;
       ch.tickAcc += dt;
@@ -4142,6 +4830,9 @@ export class GameWorld implements CombatContext {
         ch.spec.onTick(ch.elapsed, Math.min(1, ch.elapsed / Math.max(0.01, ch.spec.duration)), this);
       }
       if (ch.elapsed >= ch.spec.duration) {
+        if (!ch.spec.allowMove && owner instanceof HeroEntity) {
+          owner.castLockTimer = 0;
+        }
         ch.spec.onEnd?.(true, this);
         this.activeChannels.splice(i, 1);
       }
@@ -4349,38 +5040,75 @@ export class GameWorld implements CombatContext {
   /** Host executes an authoritative remote player command from a connected friend */
   public applyRemotePlayerCommand(uid: string, cmd: RemotePlayerCmd): void {
     if (this.netRole !== 'host' || this.winner) return;
+    if (!cmd || typeof cmd !== 'object') return;
     const hero = this.heroes.find((h) => h.uid === uid);
     if (!hero) return;
 
+    const safeNum = (v: unknown, fb = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
+    const normalizeWireDir = (rx: unknown, rz: unknown, fallbackYaw: number): { x: number; z: number } => {
+      const x = safeNum(rx, 0);
+      const z = safeNum(rz, 0);
+      const maxAbs = Math.max(Math.abs(x), Math.abs(z));
+      if (maxAbs > 1e-6) {
+        const sx = x / maxAbs;
+        const sz = z / maxAbs;
+        const len = Math.hypot(sx, sz);
+        if (len > 1e-6 && Number.isFinite(len)) {
+          return { x: sx / len, z: sz / len };
+        }
+      }
+      return { x: Math.sin(fallbackYaw), z: Math.cos(fallbackYaw) };
+    };
+
     switch (cmd.kind) {
-      case 'move':
-        if (Math.hypot(cmd.dx, cmd.dz) > 0.05) this.remoteMoveTargets.delete(uid);
-        hero.moveInputX = Math.max(-1, Math.min(1, cmd.dx));
-        hero.moveInputZ = Math.max(-1, Math.min(1, cmd.dz));
+      case 'move': {
+        let dx = Math.max(-1, Math.min(1, safeNum(cmd.dx, 0)));
+        let dz = Math.max(-1, Math.min(1, safeNum(cmd.dz, 0)));
+        const mLen = Math.hypot(dx, dz);
+        if (mLen > 1) {
+          dx /= mLen;
+          dz /= mLen;
+        }
+        if (mLen > 0.05) this.remoteMoveTargets.delete(uid);
+        hero.moveInputX = dx;
+        hero.moveInputZ = dz;
         break;
+      }
       case 'move_target': {
-        const pt = new THREE.Vector3(cmd.x, 0, cmd.z);
+        if (typeof cmd.x !== 'number' || !Number.isFinite(cmd.x) || typeof cmd.z !== 'number' || !Number.isFinite(cmd.z)) {
+          return;
+        }
+        const cx = Math.max(-120, Math.min(120, cmd.x));
+        const cz = Math.max(-120, Math.min(120, cmd.z));
+        const pt = new THREE.Vector3(cx, 0, cz);
         this.clampToArena(pt, hero.radius, hero.team);
         this.remoteMoveTargets.set(uid, pt);
         hero.cancelRecall();
         break;
       }
-      case 'attack':
-        if (cmd.holding) {
-          this.remoteHoldAttack.set(uid, cmd.mode);
-          this.executeHeroAutoAttack(hero, cmd.mode);
+      case 'attack': {
+        const mode: 'hero' | 'minion' | 'turret' =
+          cmd.mode === 'hero' || cmd.mode === 'minion' || cmd.mode === 'turret' ? cmd.mode : 'hero';
+        if (Boolean(cmd.holding)) {
+          this.remoteHoldAttack.set(uid, mode);
+          this.executeHeroAutoAttack(hero, mode);
         } else {
           this.remoteHoldAttack.delete(uid);
         }
         break;
+      }
       case 'skill': {
         if (!hero.alive) return;
+        if (cmd.slot !== 'Q' && cmd.slot !== 'W' && cmd.slot !== 'E' && cmd.slot !== 'R') return;
+        const dir = normalizeWireDir(cmd.dirX, cmd.dirZ, hero.facingYaw);
+        const distanceRatio = Math.max(0, Math.min(1, safeNum(cmd.distanceRatio, 1)));
+        const isQuickTap = Boolean(cmd.isQuickTap);
         const aim: SkillAimState = {
           slot: cmd.slot,
-          dirX: cmd.dirX,
-          dirZ: cmd.dirZ,
-          distanceRatio: cmd.distanceRatio,
-          isQuickTap: cmd.isQuickTap,
+          dirX: dir.x,
+          dirZ: dir.z,
+          distanceRatio,
+          isQuickTap,
           isCancelling: false,
         };
         const resolved = this.resolveAimTarget(hero, cmd.slot, aim);
@@ -4393,7 +5121,7 @@ export class GameWorld implements CombatContext {
             targetX: resolved.targetX,
             targetZ: resolved.targetZ,
             targetUnit: resolved.targetUnit,
-            isSmartCast: cmd.isQuickTap,
+            isSmartCast: isQuickTap,
           },
           this,
         );
@@ -4410,16 +5138,21 @@ export class GameWorld implements CombatContext {
         }
         break;
       }
-      case 'summoner':
-        if (hero.alive) {
-          this.executeSummonerSpell(hero, cmd.slot, cmd.dirX, cmd.dirZ, cmd.distanceRatio);
-        }
+      case 'summoner': {
+        if (!hero.alive) return;
+        if (cmd.slot !== 'D' && cmd.slot !== 'F') return;
+        const dir = normalizeWireDir(cmd.dirX, cmd.dirZ, hero.facingYaw);
+        const distanceRatio = Math.max(0, Math.min(1, safeNum(cmd.distanceRatio, 1)));
+        this.executeSummonerSpell(hero, cmd.slot, dir.x, dir.z, distanceRatio);
         break;
+      }
       case 'upgrade':
+        if (cmd.slot !== 'Q' && cmd.slot !== 'W' && cmd.slot !== 'E' && cmd.slot !== 'R') return;
         hero.upgradeSkill(cmd.slot);
         break;
       case 'buy': {
         if (!this.canHeroUseShop(hero)) return;
+        if (typeof cmd.itemId !== 'string') return;
         const item = ITEM_BY_ID.get(cmd.itemId);
         if (item) {
           const res = hero.buyItem(item);
@@ -4436,6 +5169,7 @@ export class GameWorld implements CombatContext {
         break;
       }
       case 'sell':
+        if (!Number.isInteger(cmd.slotIndex) || cmd.slotIndex < 0 || cmd.slotIndex >= 6) return;
         if (this.canHeroUseShop(hero)) hero.sellItem(cmd.slotIndex);
         break;
       case 'recall':
@@ -4450,20 +5184,31 @@ export class GameWorld implements CombatContext {
         this.placeHeroWard(hero);
         break;
       case 'lock_target':
+        if (cmd.uid !== null && typeof cmd.uid !== 'string') return;
         this.remoteLockTargets.set(uid, cmd.uid);
         break;
-      case 'ping':
-        this.triggerHeroPing(hero, cmd.pingKind, cmd.x, cmd.z);
+      case 'ping': {
+        if (cmd.pingKind !== 'attack' && cmd.pingKind !== 'retreat' && cmd.pingKind !== 'omw' && cmd.pingKind !== 'assist') {
+          return;
+        }
+        const px = typeof cmd.x === 'number' && Number.isFinite(cmd.x) ? Math.max(-120, Math.min(120, cmd.x)) : undefined;
+        const pz = typeof cmd.z === 'number' && Number.isFinite(cmd.z) ? Math.max(-120, Math.min(120, cmd.z)) : undefined;
+        this.triggerHeroPing(hero, cmd.pingKind, px, pz);
         break;
-      case 'quick_chat':
-        this.pushQuickChatMessage(hero.displayName, hero.team, cmd.text);
+      }
+      case 'quick_chat': {
+        const clean = String(cmd.text ?? '').trim().slice(0, 36);
+        if (clean) this.pushQuickChatMessage(hero.displayName, hero.team, clean);
         break;
+      }
       case 'surrender_vote':
-        this.processSurrenderVote(hero, cmd.accept);
+        this.processSurrenderVote(hero, Boolean(cmd.accept));
         break;
-      case 'enchant':
-        this.executeHeroBootEnchant(hero, cmd.dirX ?? Math.sin(hero.facingYaw), cmd.dirZ ?? Math.cos(hero.facingYaw));
+      case 'enchant': {
+        const dir = normalizeWireDir(cmd.dirX, cmd.dirZ, hero.facingYaw);
+        this.executeHeroBootEnchant(hero, dir.x, dir.z);
         break;
+      }
       case 'summon_herald':
         this.executeHeroSummonHerald(hero);
         break;
@@ -4633,127 +5378,195 @@ export class GameWorld implements CombatContext {
   /** Guest applies incoming authoritative Host snapshot and replays VFX/SFX/Chat events */
   public applyRemoteWorldSnapshot(packet: WorldStatePacket): void {
     if (this.netRole !== 'guest' || !this.running) return;
-    this.elapsedSec = packet.elapsedSec;
-    this.blueDragons = packet.blueDragons;
-    this.redDragons = packet.redDragons;
-    this.surrenderVote = packet.surrenderVote;
+    if (!packet || typeof packet !== 'object') return;
+    const safeNum = (v: unknown, fb = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
+    const safeInt = (v: unknown, fb = 0, min = 0): number => Math.max(min, Math.trunc(safeNum(v, fb)));
+    const safeTeam = (v: unknown): Team => (v === 'red' ? 'red' : 'blue');
+
+    this.elapsedSec = Math.max(0, safeNum(packet.elapsedSec, this.elapsedSec));
+    this.blueDragons = safeInt(packet.blueDragons, 0, 0);
+    this.redDragons = safeInt(packet.redDragons, 0, 0);
+    const rawSv = packet.surrenderVote;
+    this.surrenderVote =
+      rawSv && typeof rawSv === 'object' && Boolean(rawSv.active)
+        ? {
+            active: true,
+            team: safeTeam(rawSv.team),
+            yesCount: safeInt(rawSv.yesCount, 0, 0),
+            noCount: safeInt(rawSv.noCount, 0, 0),
+            needed: safeInt(rawSv.needed, 1, 1),
+            remainingSec: Math.max(0, safeNum(rawSv.remainingSec, 0)),
+            localVoted: Boolean(rawSv.localVoted),
+          }
+        : null;
 
     // 1. Sync all heroes
-    for (const nh of packet.heroes) {
-      const h = this.heroes.find((x) => x.uid === nh.uid);
-      if (!h) continue;
-      const wasAlive = h.alive;
-      h.alive = nh.alive;
-      h.hp = nh.hp;
-      h.maxHp = nh.maxHp;
-      h.shield = nh.shield;
-      h.resource = nh.res;
-      h.maxResource = nh.maxRes;
-      h.level = nh.lvl;
-      h.xp = nh.xpRatio * xpForNextLevel(nh.lvl);
-      h.skillPoints = nh.sp;
-      h.gold = nh.gold;
-      h.cs = nh.cs;
-      h.kills = nh.k;
-      h.deaths = nh.d;
-      h.assists = nh.a;
-      h.damageDealtToHeroes = nh.dmg;
-      h.damageTaken = nh.taken;
-      h.turretDamage = nh.turretDmg;
-      h.respawnTimer = nh.respawn;
-      h.recalling = nh.recalling;
-      h.recallElapsed = nh.recallProg * h.getRecallDuration();
-      h.isOfflineBot = nh.offlineBot;
-      const itemsChanged = h.ownedItemIds.length !== nh.items.length || nh.items.some((id, idx) => h.ownedItemIds[idx] !== id);
-      if (itemsChanged) {
-        h.ownedItemIds = [...nh.items];
-        h.recomputeStats(false);
+    if (Array.isArray(packet.heroes)) {
+      for (const nh of packet.heroes) {
+        if (!nh || typeof nh !== 'object') continue;
+        const h = this.heroes.find((x) => x.uid === nh.uid);
+        if (!h) continue;
+        const wasAlive = h.alive;
+        h.alive = Boolean(nh.alive);
+        const nhMaxHp = Math.max(1, safeNum(nh.maxHp, h.maxHp));
+        h.hp = Math.max(0, Math.min(nhMaxHp, safeNum(nh.hp, h.hp)));
+        h.maxHp = nhMaxHp;
+        h.shield = Math.max(0, safeNum(nh.shield, 0));
+        const nhMaxRes = Math.max(0, safeNum(nh.maxRes, h.maxResource));
+        h.resource = Math.max(0, safeNum(nh.res, h.resource));
+        h.maxResource = nhMaxRes;
+        const nhLvl = Math.min(18, safeInt(nh.lvl, h.level, 1));
+        h.level = nhLvl;
+        const xpRatio = Math.max(0, Math.min(1, safeNum(nh.xpRatio, 0)));
+        h.xp = xpRatio * xpForNextLevel(nhLvl);
+        h.skillPoints = safeInt(nh.sp, 0, 0);
+        h.gold = safeInt(nh.gold, 0, 0);
+        h.cs = safeInt(nh.cs, 0, 0);
+        h.kills = safeInt(nh.k, 0, 0);
+        h.deaths = safeInt(nh.d, 0, 0);
+        h.assists = safeInt(nh.a, 0, 0);
+        h.damageDealtToHeroes = safeInt(nh.dmg, 0, 0);
+        h.damageTaken = safeInt(nh.taken, 0, 0);
+        h.turretDamage = safeInt(nh.turretDmg, 0, 0);
+        h.respawnTimer = Math.max(0, safeNum(nh.respawn, 0));
+        h.recalling = Boolean(nh.recalling);
+        const recallProg = Math.max(0, Math.min(1, safeNum(nh.recallProg, 0)));
+        h.recallElapsed = recallProg * h.getRecallDuration();
+        h.isOfflineBot = Boolean(nh.offlineBot);
+        const safeItems = Array.isArray(nh.items)
+          ? nh.items.filter((id): id is string => typeof id === 'string' && ITEM_BY_ID.has(id)).slice(0, 6)
+          : h.ownedItemIds;
+        const itemsChanged =
+          h.ownedItemIds.length !== safeItems.length || safeItems.some((id, idx) => h.ownedItemIds[idx] !== id);
+        if (itemsChanged) {
+          h.ownedItemIds = [...safeItems];
+          h.recomputeStats(false);
+        }
+        const ranks = Array.isArray(nh.ranks) ? nh.ranks : [];
+        h.skillRanks = {
+          Q: safeInt(ranks[0], h.skillRanks.Q, 0),
+          W: safeInt(ranks[1], h.skillRanks.W, 0),
+          E: safeInt(ranks[2], h.skillRanks.E, 0),
+          R: safeInt(ranks[3], h.skillRanks.R, 0),
+        };
+        const cds = Array.isArray(nh.cds) ? nh.cds : [];
+        h.cooldowns = {
+          Q: Math.max(0, safeNum(cds[0], 0)),
+          W: Math.max(0, safeNum(cds[1], 0)),
+          E: Math.max(0, safeNum(cds[2], 0)),
+          R: Math.max(0, safeNum(cds[3], 0)),
+        };
+        const sumCds = Array.isArray(nh.sumCds) ? nh.sumCds : [];
+        h.summonerCooldowns = {
+          D: Math.max(0, safeNum(sumCds[0], 0)),
+          F: Math.max(0, safeNum(sumCds[1], 0)),
+        };
+        h.wardCharges = safeInt(nh.wardCharges, 0, 0);
+        h.wardCooldown = Math.max(0, safeNum(nh.wardCd, 0));
+        h.enchantCooldown = Math.max(0, safeNum(nh.enchantCd, 0));
+        const buffs = safeInt(nh.buffs, 0, 0);
+        h.redBuffTimer = buffs & 1 ? 10 : 0;
+        h.blueBuffTimer = buffs & 2 ? 10 : 0;
+        h.baronBuffTimer = buffs & 4 ? 10 : 0;
+        h.inBrush = Boolean(buffs & 8);
+        h.heraldEyeTimer = buffs & 64 ? Math.max(10, h.heraldEyeTimer) : 0;
+        h.elderBuffTimer = buffs & 128 ? Math.max(10, h.elderBuffTimer) : 0;
+        if (buffs & 32) {
+          h.stasisTimer = Math.max(h.stasisTimer, 0.45);
+        } else if (h.stasisTimer > 0) {
+          h.stasisTimer = 0;
+          h.clearStasisVisual();
+        }
+        if (this.currentTheme === 'mid') {
+          h.inBrushIndex = getRiftBrushIndex(h.position);
+        }
+        const nhX = safeNum(nh.x, h.position.x);
+        const nhZ = safeNum(nh.z, h.position.z);
+        const nhYaw = safeNum(nh.yaw, h.root.rotation.y);
+        if (wasAlive && !h.alive) {
+          const wasVisible = h.team === this.localTeam || !h.fogHidden;
+          h.startDeathVisualOnly(wasVisible);
+          this.visionDirty = true;
+        } else if (!wasAlive && h.alive) {
+          h.resetDeathVisualOnly();
+          h.position.set(nhX, 0, nhZ);
+          h.root.position.set(nhX, 0, nhZ);
+          if (h === this.playerHero) {
+            this.renderEngine.clearCameraPeek();
+          }
+        }
+        this.guestHeroTargets.set(h.uid, { x: nhX, z: nhZ, yaw: nhYaw, moving: Boolean(nh.moving) });
       }
-      h.skillRanks = { Q: nh.ranks[0], W: nh.ranks[1], E: nh.ranks[2], R: nh.ranks[3] };
-      h.cooldowns = { Q: nh.cds[0], W: nh.cds[1], E: nh.cds[2], R: nh.cds[3] };
-      h.summonerCooldowns = { D: nh.sumCds[0], F: nh.sumCds[1] };
-      h.wardCharges = nh.wardCharges;
-      h.wardCooldown = nh.wardCd;
-      h.enchantCooldown = nh.enchantCd ?? 0;
-      h.redBuffTimer = (nh.buffs & 1) ? 10 : 0;
-      h.blueBuffTimer = (nh.buffs & 2) ? 10 : 0;
-      h.baronBuffTimer = (nh.buffs & 4) ? 10 : 0;
-      h.inBrush = Boolean(nh.buffs & 8);
-      h.heraldEyeTimer = (nh.buffs & 64) ? Math.max(10, h.heraldEyeTimer) : 0;
-      h.elderBuffTimer = (nh.buffs & 128) ? Math.max(10, h.elderBuffTimer) : 0;
-      if (nh.buffs & 32) {
-        h.stasisTimer = Math.max(h.stasisTimer, 0.45);
-      } else if (h.stasisTimer > 0) {
-        h.stasisTimer = 0;
-        h.clearStasisVisual();
-      }
-      if (this.currentTheme === 'mid') {
-        h.inBrushIndex = getRiftBrushIndex(h.position);
-      }
-      if (wasAlive && !h.alive) {
-        h.animator?.setDead(true);
-      } else if (!wasAlive && h.alive) {
-        h.animator?.setDead(false);
-        h.position.set(nh.x, 0, nh.z);
-        h.root.position.set(nh.x, 0, nh.z);
-      }
-      this.guestHeroTargets.set(h.uid, { x: nh.x, z: nh.z, yaw: nh.yaw, moving: nh.moving });
     }
 
     // 2. Sync structures (turrets/inhibitors/nexuses) including official destroyed crater ruins
-    if (this.battlefield) {
+    if (this.battlefield && Array.isArray(packet.structures)) {
       const structs = this.battlefield.getAllStructures();
       for (const ns of packet.structures) {
+        if (!ns || typeof ns !== 'object') continue;
         const s = structs.find((x) => x.uid === ns.uid);
         if (!s) continue;
-        s.hp = ns.hp;
-        s.maxHp = ns.maxHp;
-        if (s.alive !== ns.alive) {
-          s.alive = ns.alive;
+        s.maxHp = Math.max(1, safeNum(ns.maxHp, s.maxHp));
+        s.hp = Math.max(0, Math.min(s.maxHp, safeNum(ns.hp, s.hp)));
+        const nsAlive = Boolean(ns.alive);
+        if (s.alive !== nsAlive) {
+          s.alive = nsAlive;
           if (s instanceof CoreStructureEntity) {
             s.syncVisualStateFromAlive();
           } else {
-            s.root.visible = ns.alive;
+            s.root.visible = nsAlive;
           }
         }
       }
     }
 
     // 3. Sync Jungle Monsters (including live respawn countdowns for Guest minimap timers!)
-    for (const nm of packet.monsters) {
-      const m = this.jungle.monsters.find((x) => x.uid === nm.uid);
-      if (!m) continue;
-      m.position.set(nm.x, 0, nm.z);
-      const mRoot = m.getRootObject();
-      mRoot.position.set(nm.x, 0, nm.z);
-      m.hp = nm.hp;
-      m.maxHp = nm.maxHp;
-      m.alive = nm.alive;
-      if (typeof nm.respawn === 'number') {
-        m.respawnTimer = nm.alive ? 0 : nm.respawn;
+    if (Array.isArray(packet.monsters)) {
+      for (const nm of packet.monsters) {
+        if (!nm || typeof nm !== 'object') continue;
+        const m = this.jungle.monsters.find((x) => x.uid === nm.uid);
+        if (!m) continue;
+        const nmX = safeNum(nm.x, m.position.x);
+        const nmZ = safeNum(nm.z, m.position.z);
+        m.position.set(nmX, 0, nmZ);
+        const mRoot = m.getRootObject();
+        mRoot.position.set(nmX, 0, nmZ);
+        m.maxHp = Math.max(1, safeNum(nm.maxHp, m.maxHp));
+        m.hp = Math.max(0, Math.min(m.maxHp, safeNum(nm.hp, m.hp)));
+        const nmAlive = Boolean(nm.alive);
+        m.alive = nmAlive;
+        if (typeof nm.respawn === 'number' && Number.isFinite(nm.respawn)) {
+          m.respawnTimer = nmAlive ? 0 : Math.max(0, nm.respawn);
+        }
+        mRoot.visible = nmAlive;
       }
-      mRoot.visible = nm.alive;
     }
 
     // 4. Sync official Riot 3D GLB Guest minions + minimap cache
-    if (this.guestMinionGroup) {
+    if (this.guestMinionGroup && Array.isArray(packet.minions)) {
       const seenMinions = new Set<string>();
       for (const nm of packet.minions) {
+        if (!nm || typeof nm !== 'object' || typeof nm.uid !== 'string' || !nm.uid) continue;
+        const nmTeam = safeTeam(nm.team);
+        const nmX = safeNum(nm.x, 0);
+        const nmZ = safeNum(nm.z, 0);
+        const nmMaxHp = Math.max(1, safeNum(nm.maxHp, 400));
+        const nmHp = Math.max(0, Math.min(nmMaxHp, safeNum(nm.hp, nmMaxHp)));
         seenMinions.add(nm.uid);
         let entry = this.guestMinionPool.get(nm.uid);
         if (!entry) {
-          const mKind = nm.maxHp >= 650 ? 'siege' : nm.maxHp < 380 ? 'caster' : 'melee';
-          const vis = worldModelBank.createMinionVisual(nm.team, mKind);
+          const mKind = nmMaxHp >= 650 ? 'siege' : nmMaxHp < 380 ? 'caster' : 'melee';
+          const vis = worldModelBank.createMinionVisual(nmTeam, mKind);
           const g = vis.root;
-          g.position.set(nm.x, 0, nm.z);
+          g.position.set(nmX, 0, nmZ);
           this.guestMinionGroup.add(g);
-          entry = { group: g, tx: nm.x, tz: nm.z, team: nm.team, hp: nm.hp, maxHp: nm.maxHp };
+          entry = { group: g, tx: nmX, tz: nmZ, team: nmTeam, hp: nmHp, maxHp: nmMaxHp };
           this.guestMinionPool.set(nm.uid, entry);
         } else {
-          entry.tx = nm.x;
-          entry.tz = nm.z;
-          entry.hp = nm.hp;
-          entry.maxHp = nm.maxHp;
+          entry.tx = nmX;
+          entry.tz = nmZ;
+          entry.hp = nmHp;
+          entry.maxHp = nmMaxHp;
         }
         entry.group.visible = true;
       }
@@ -4767,46 +5580,106 @@ export class GameWorld implements CombatContext {
     }
 
     // 5. Replay reliable gameplay events (rings, popups, announcements, SFX, ban VO, pings, quick chats)
-    for (const ev of packet.events) {
-      if (ev.kind === 'announce') {
-        this.callbacks.onAnnounce(ev.text, ev.tone, ev.iconPath);
-      } else if (ev.kind === 'sfx') {
-        const pos = typeof ev.x === 'number' && typeof ev.z === 'number' ? new THREE.Vector3(ev.x, 0, ev.z) : undefined;
-        this.playSfx(ev.sfx as SfxName, undefined, pos);
-      } else if (ev.kind === 'monster_sfx') {
-        const pos = typeof ev.x === 'number' && typeof ev.z === 'number' ? new THREE.Vector3(ev.x, 0, ev.z) : undefined;
-        this.playMonsterSfx(
-          ev.campKind as import('../types/game').JungleCampKind,
-          ev.event as import('../assets/AudioManager').MonsterSfxEvent,
-          pos,
-        );
-      } else if (ev.kind === 'vo_ban') {
-        audioManager.playHeroCombatVo(ev.heroId, 'death');
-      } else if (ev.kind === 'ring') {
-        this.vfx.spawnRing(new THREE.Vector3(ev.x, 0, ev.z), ev.r0, ev.r1, ev.color, ev.dur);
-      } else if (ev.kind === 'popup') {
-        this.vfx.spawnPopup(new THREE.Vector3(ev.x, 0, ev.z), ev.text, ev.style);
-      } else if (ev.kind === 'ping' && ev.team === this.localTeam) {
-        const colorByKind: Record<PingKind, number> = { attack: 0xef4444, retreat: 0xfacc15, omw: 0x38bdf8, assist: 0x22c55e };
-        this.vfx.spawnRing(new THREE.Vector3(ev.x, 0, ev.z), 0.5, 4.8, colorByKind[ev.pingKind], 0.85, './assets/vfx/common/ring.webp');
-        this.pingRipples.push({ id: this.pingSeq++, kind: ev.pingKind, x: ev.x, z: ev.z, age: 0, duration: 3.2 });
-        this.playSfx(this.pingKindToSfx(ev.pingKind), undefined, new THREE.Vector3(ev.x, 0, ev.z));
-      } else if (ev.kind === 'chat') {
-        if (!this.quickChats.some((c) => c.id === ev.msg.id)) {
-          this.quickChats.push(ev.msg);
-          if (this.quickChats.length > 5) this.quickChats.shift();
-          this.playSfx('ping_alert');
+    if (Array.isArray(packet.events)) {
+      for (const ev of packet.events) {
+        if (!ev || typeof ev !== 'object') continue;
+        if (ev.kind === 'announce') {
+          const safeTone: 'gold' | 'blue' | 'red' = ev.tone === 'blue' || ev.tone === 'red' ? ev.tone : 'gold';
+          this.callbacks.onAnnounce(
+            String(ev.text ?? ''),
+            safeTone,
+            typeof ev.iconPath === 'string' ? ev.iconPath : undefined,
+          );
+        } else if (ev.kind === 'sfx') {
+          const pos =
+            typeof ev.x === 'number' && Number.isFinite(ev.x) && typeof ev.z === 'number' && Number.isFinite(ev.z)
+              ? new THREE.Vector3(ev.x, 0, ev.z)
+              : undefined;
+          if (typeof ev.sfx === 'string') {
+            this.playSfx(ev.sfx as SfxName, undefined, pos);
+          }
+        } else if (ev.kind === 'monster_sfx') {
+          const pos =
+            typeof ev.x === 'number' && Number.isFinite(ev.x) && typeof ev.z === 'number' && Number.isFinite(ev.z)
+              ? new THREE.Vector3(ev.x, 0, ev.z)
+              : undefined;
+          if (typeof ev.campKind === 'string' && typeof ev.event === 'string') {
+            this.playMonsterSfx(
+              ev.campKind as import('../types/game').JungleCampKind,
+              ev.event as import('../assets/AudioManager').MonsterSfxEvent,
+              pos,
+            );
+          }
+        } else if (ev.kind === 'vo_ban') {
+          if (getHeroConfig(ev.heroId)) {
+            audioManager.playHeroCombatVo(ev.heroId, 'death');
+          }
+        } else if (ev.kind === 'ring') {
+          this.vfx.spawnRing(
+            new THREE.Vector3(safeNum(ev.x, 0), 0, safeNum(ev.z, 0)),
+            Math.max(0.05, safeNum(ev.r0, 0.5)),
+            Math.max(0.1, safeNum(ev.r1, 2)),
+            safeInt(ev.color, 0xffffff, 0),
+            Math.max(0.05, Math.min(10, safeNum(ev.dur, 0.5))),
+          );
+        } else if (ev.kind === 'popup') {
+          const isCritStyle = (ev.style as string) === 'crit';
+          const safeStyle: 'physical' | 'magic' | 'true' | 'heal' | 'gold' | 'status' =
+            ev.style === 'physical' ||
+            ev.style === 'magic' ||
+            ev.style === 'true' ||
+            ev.style === 'heal' ||
+            ev.style === 'gold' ||
+            ev.style === 'status'
+              ? ev.style
+              : isCritStyle
+                ? 'physical'
+                : 'status';
+          this.vfx.spawnPopup(
+            new THREE.Vector3(safeNum(ev.x, 0), 0, safeNum(ev.z, 0)),
+            String(ev.text ?? ''),
+            safeStyle,
+            isCritStyle,
+          );
+        } else if (ev.kind === 'ping' && ev.team === this.localTeam) {
+          const safePingKind: PingKind =
+            ev.pingKind === 'attack' || ev.pingKind === 'retreat' || ev.pingKind === 'omw' || ev.pingKind === 'assist'
+              ? ev.pingKind
+              : 'attack';
+          const px = safeNum(ev.x, 0);
+          const pz = safeNum(ev.z, 0);
+          const colorByKind: Record<PingKind, number> = { attack: 0xef4444, retreat: 0xfacc15, omw: 0x38bdf8, assist: 0x22c55e };
+          this.vfx.spawnRing(new THREE.Vector3(px, 0, pz), 0.5, 4.8, colorByKind[safePingKind], 0.85, './assets/vfx/common/ring.webp');
+          this.pingRipples.push({ id: this.pingSeq++, kind: safePingKind, x: px, z: pz, age: 0, duration: 3.2 });
+          this.playSfx(this.pingKindToSfx(safePingKind), undefined, new THREE.Vector3(px, 0, pz));
+        } else if (ev.kind === 'chat' && ev.msg && typeof ev.msg === 'object') {
+          const chatId = safeInt(ev.msg.id, 0, 0);
+          if (!this.quickChats.some((c) => c.id === chatId)) {
+            this.quickChats.push({
+              id: chatId,
+              senderName: String(ev.msg.senderName ?? ''),
+              team: safeTeam(ev.msg.team),
+              text: String(ev.msg.text ?? ''),
+              timestamp: safeNum(ev.msg.timestamp, Date.now()),
+            });
+            if (this.quickChats.length > 5) this.quickChats.shift();
+            this.playSfx('ping_alert');
+          }
+        } else if (ev.kind === 'nexus_explode' && !this.winner) {
+          const safeWin: Team | null = ev.winner === 'blue' || ev.winner === 'red' ? ev.winner : null;
+          if (safeWin) {
+            this.winner = safeWin;
+            this.startNexusExplosionSequence(safeWin, new THREE.Vector3(safeNum(ev.x, 0), 0, safeNum(ev.z, 0)));
+          }
         }
-      } else if (ev.kind === 'nexus_explode' && !this.winner) {
-        this.winner = ev.winner;
-        this.startNexusExplosionSequence(ev.winner, new THREE.Vector3(ev.x, 0, ev.z));
       }
     }
 
     // 6. Trigger 4.2s Nexus Explosion Cinematic if Host announced winner without prior event
-    if (packet.winner && !this.winner) {
-      this.winner = packet.winner;
-      this.startNexusExplosionSequence(packet.winner);
+    const safePacketWinner: Team | null = packet.winner === 'blue' || packet.winner === 'red' ? packet.winner : null;
+    if (safePacketWinner && !this.winner) {
+      this.winner = safePacketWinner;
+      this.startNexusExplosionSequence(safePacketWinner);
     }
   }
 
@@ -6047,9 +6920,10 @@ export class GameWorld implements CombatContext {
         if (key.includes('lol_gpu_skinning')) hasSkinCompile = true;
       }
     });
+    const stage = viewportStage.getSize();
     const ndc = p.position.clone().add(new THREE.Vector3(0, 1.1, 0)).project(this.renderEngine.camera);
-    const screenX = Math.round(((ndc.x + 1) * 0.5) * window.innerWidth);
-    const screenY = Math.round(((1 - ndc.y) * 0.5) * window.innerHeight);
+    const screenX = Math.round(((ndc.x + 1) * 0.5) * stage.width);
+    const screenY = Math.round(((1 - ndc.y) * 0.5) * stage.height);
     return {
       ok: true,
       heroId: p.config.id,
@@ -7227,6 +8101,7 @@ export class GameWorld implements CombatContext {
         const dirZ = -Math.SQRT1_2;
 
         const resetArena = (enemyDist: number) => {
+          this.clearPendingSkillCasts();
           this.projectiles.clearAll();
           for (const z of this.persistentZones) {
             this.scene.remove(z.mesh);
@@ -7249,6 +8124,10 @@ export class GameWorld implements CombatContext {
           p.cooldowns = { Q: 0, W: 0, E: 0, R: 0 };
           p.recasts = {};
           p.attackCooldown = 0;
+          p.castLockTimer = 0;
+          p.castWindupTimer = 0;
+          p.castWindupLabel = '';
+          p.backswingTimer = 0;
           p.rivenRTimer = 0;
           p.vayneQBuffTimer = 0;
           p.vayneRTimer = 0;
@@ -7420,6 +8299,7 @@ export class GameWorld implements CombatContext {
       p.skillRanks = prevSkillRanks;
       p.maxHp = prevConfig.stats.maxHp;
       p.hp = p.maxHp;
+      this.clearPendingSkillCasts();
       this.projectiles.clearAll();
       for (const s of savedPos) {
         s.h.alive = true;
@@ -7563,6 +8443,707 @@ export class GameWorld implements CombatContext {
     };
   }
 
+  // ===== v2.8.0 Wave 3 Verification Public Methods (Modules 5 & 8) =====
+
+  private resolveVerifyHero(which: 'player' | 'enemy'): HeroEntity | null {
+    if (which === 'player') return this.playerHero;
+    return (
+      this.enemyHero ??
+      this.heroes.find((h) => h.team !== this.localTeam && h.alive) ??
+      this.heroes.find((h) => h.team !== this.localTeam) ??
+      null
+    );
+  }
+
+  public verifyKillHero(which: 'player' | 'enemy', respawnSec?: number): Record<string, unknown> {
+    const victim = this.resolveVerifyHero(which);
+    if (!victim) return { ok: false, reason: 'hero_not_found' };
+    if (!victim.alive) {
+      victim.alive = true;
+      victim.hp = victim.maxHp;
+      victim.resetDeathVisualOnly();
+    }
+    this.visionDirty = true;
+    this.updateFogAndVision();
+    const killer =
+      which === 'player'
+        ? (this.enemyHero ?? this.heroes.find((h) => h.team !== victim.team) ?? victim)
+        : (this.playerHero ?? victim);
+    if (which === 'player' && victim.recentDamageLog.length === 0 && killer !== victim) {
+      victim.recordIncomingDamage(killer.uid, killer.displayName, killer.config.id, 'physical', Math.round(victim.maxHp), this.elapsedSec);
+    }
+    this.handleUnitDeath(killer, victim);
+    if (typeof respawnSec === 'number' && Number.isFinite(respawnSec)) {
+      victim.respawnTimer = Math.max(0.5, respawnSec);
+    }
+    if (victim === this.playerHero) {
+      this.playerMoveTarget = null;
+      this.holdingAutoAttack = false;
+    }
+    this.updateFogAndVision();
+    this.pushHudSnapshot();
+    return {
+      ok: true,
+      which,
+      uid: victim.uid,
+      heroId: victim.config.id,
+      alive: victim.alive,
+      fogHidden: victim.fogHidden,
+      rootVisible: victim.root.visible,
+      deathVisibleToViewer: victim.deathVisibleToViewer,
+      isShowingDeathCorpse: victim.isShowingDeathCorpse(),
+      respawnTimer: Number(victim.respawnTimer.toFixed(2)),
+      currentClip: victim.animator?.getCurrentClipName() ?? null,
+    };
+  }
+
+  public verifyGetDeathVisualState(which: 'player' | 'enemy'): Record<string, unknown> {
+    const h = this.resolveVerifyHero(which);
+    if (!h) return { ok: false, reason: 'hero_not_found' };
+
+    let opacity = 1.0;
+    let foundSkinnedMat = false;
+    h.root.traverse((obj) => {
+      if (foundSkinnedMat) return;
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh || !m.material) return;
+      const isSkinned = Boolean(m.customDepthMaterial);
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mat of mats) {
+        if (!mat || typeof mat.opacity !== 'number') continue;
+        if (isSkinned) {
+          opacity = mat.opacity;
+          foundSkinnedMat = true;
+          return;
+        }
+      }
+    });
+
+    const driver = (
+      h.animator as unknown as {
+        lolDriver?: { getBoneMatrixChecksum?: () => number; getAnimTime?: () => number };
+      } | null
+    )?.lolDriver;
+
+    return {
+      ok: true,
+      which,
+      uid: h.uid,
+      heroId: h.config.id,
+      alive: h.alive,
+      rootVisible: h.root.visible,
+      fogHidden: h.fogHidden,
+      deathVisibleToViewer: h.deathVisibleToViewer,
+      isShowingDeathCorpse: h.isShowingDeathCorpse(),
+      deathAnimElapsed: Number(h.deathAnimElapsed.toFixed(3)),
+      deathClipDuration: Number(h.deathClipDuration.toFixed(3)),
+      deathHoldDuration: Number(h.deathHoldDuration.toFixed(3)),
+      deathFadeDuration: Number(h.deathFadeDuration.toFixed(3)),
+      sinkY: Number(h.getDeathSinkY().toFixed(4)),
+      rootY: Number(h.root.position.y.toFixed(4)),
+      opacity: Number(opacity.toFixed(3)),
+      currentClip: h.animator?.getCurrentClipName() ?? null,
+      isClipFinished: h.animator?.isClipFinished() ?? false,
+      animTime: Number((driver?.getAnimTime?.() ?? 0).toFixed(4)),
+      boneChecksum: Number((driver?.getBoneMatrixChecksum?.() ?? 0).toFixed(4)),
+      respawnTimer: Number(h.respawnTimer.toFixed(2)),
+    };
+  }
+
+  public async verifyAuditAll35LanimMappings(): Promise<Record<string, unknown>> {
+    const keys: Array<import('../types/hero').AnimationKey> = [
+      'idle',
+      'run',
+      'attack',
+      'spellQ',
+      'spellW',
+      'spellE',
+      'spellR',
+      'recall',
+      'death',
+    ];
+    const staticFailures: Array<{ heroId: HeroId; key: string; clip: string; motion: number }> = [];
+    const missingDeathHeroes: HeroId[] = [];
+    const loadFailures: HeroId[] = [];
+    const deathClampChecks: Array<{
+      heroId: HeroId;
+      clip: string;
+      dur: number;
+      startChecksum: number;
+      endChecksum: number;
+      holdChecksum: number;
+      finished: boolean;
+      passed: boolean;
+    }> = [];
+    const clampSampleSet = new Set<HeroId>(['garen', 'darius', 'khazix', 'thresh']);
+    const heroes: Record<string, Record<string, { clip: string; motion: number; dur: number }>> = {};
+    let totalKeysChecked = 0;
+    let nonStaticKeysCount = 0;
+
+    const batchSize = 6;
+    for (let start = 0; start < HERO_LIST.length; start += batchSize) {
+      const batch = HERO_LIST.slice(start, start + batchSize);
+      const results = await Promise.all(
+        batch.map(async (cfg) => {
+          const loaded = await loadLolModelFromSources(cfg.championKey, 0, cfg.targetHeight, cfg.modelYawOffset);
+          return { cfg, loaded };
+        }),
+      );
+
+      for (const { cfg, loaded } of results) {
+        if (!loaded) {
+          loadFailures.push(cfg.id);
+          continue;
+        }
+        const ctrl = new AnimationController(
+          {
+            kind: 'lmesh',
+            root: loaded.root,
+            lolDriver: loaded.driver,
+            sourcePath: `./assets/lol_models/models/${cfg.championKey}_0.lmesh`,
+          },
+          cfg.animationMap,
+          cfg.id,
+        );
+        const summary = ctrl.getResolvedSummary();
+        heroes[cfg.id] = summary;
+
+        for (const k of keys) {
+          totalKeysChecked++;
+          const entry = summary[k];
+          if (entry && entry.clip && entry.motion >= MIN_CLIP_MOTION) {
+            nonStaticKeysCount++;
+          } else {
+            staticFailures.push({
+              heroId: cfg.id,
+              key: k,
+              clip: entry?.clip ?? '',
+              motion: entry?.motion ?? 0,
+            });
+          }
+        }
+        if (!summary.death?.clip || !summary.death.clip.toLowerCase().includes('death')) {
+          missingDeathHeroes.push(cfg.id);
+        }
+
+        if (clampSampleSet.has(cfg.id) && summary.death?.clip) {
+          const drv = loaded.driver;
+          drv.playClip(summary.death.clip, false, 1.0);
+          const startChecksum = drv.getBoneMatrixChecksum();
+          const dur = drv.getClipDuration(summary.death.clip);
+          const steps = Math.ceil((dur + 0.1) / 0.05);
+          for (let s = 0; s < steps; s++) drv.update(0.05);
+          const endChecksum = drv.getBoneMatrixChecksum();
+          const finished = drv.isFinished();
+          for (let s = 0; s < 30; s++) drv.update(0.05);
+          const holdChecksum = drv.getBoneMatrixChecksum();
+          deathClampChecks.push({
+            heroId: cfg.id,
+            clip: summary.death.clip,
+            dur: Number(dur.toFixed(3)),
+            startChecksum,
+            endChecksum,
+            holdChecksum,
+            finished,
+            passed: finished && endChecksum === holdChecksum && endChecksum !== startChecksum,
+          });
+        }
+
+        ctrl.dispose();
+        disposeObject3D(loaded.root);
+      }
+    }
+
+    const activeHeroes = this.heroes.map((h) => ({
+      uid: h.uid,
+      heroId: h.config.id,
+      currentClip: h.animator?.getCurrentClipName() ?? null,
+      resolved: h.animator?.getResolvedSummary() ?? null,
+    }));
+
+    return {
+      ok:
+        loadFailures.length === 0 &&
+        staticFailures.length === 0 &&
+        missingDeathHeroes.length === 0 &&
+        deathClampChecks.every((c) => c.passed),
+      totalHeroes: HERO_LIST.length,
+      totalKeysChecked,
+      nonStaticKeysCount,
+      loadFailures,
+      staticFailures,
+      missingDeathHeroes,
+      deathClampChecks,
+      heroes,
+      activeHeroes,
+    };
+  }
+
+  public async verifySetupGarenPriorityTest(opts?: {
+    heroId?: HeroId;
+    enemyDist?: number;
+    enemy2Dist?: number;
+    enemy2HpRatio?: number;
+    minionDist?: number;
+    enemyHpRatio?: number;
+  }): Promise<Record<string, unknown>> {
+    if (!this.playerHero || !this.battlefield) return { ok: false, reason: 'no_world' };
+    const wantHero = opts?.heroId ?? 'garen';
+    if (this.playerHero.config.id !== wantHero) {
+      await this.debugSwitchPlayerHero(wantHero);
+    }
+    const p = this.playerHero;
+    if (!p) return { ok: false, reason: 'no_player' };
+
+    this.clearPendingSkillCasts();
+    this.projectiles.clearAll();
+    this.disposeLaneGuidanceVisual();
+    this.renderEngine.clearCameraPeek();
+    this.lockedTargetUid = null;
+    this.lastAutoAttackTarget = null;
+    this.holdingAutoAttack = false;
+    this.playerMoveTarget = null;
+
+    while (p.level < 6) p.gainXp(600);
+    p.alive = true;
+    p.resetDeathVisualOnly();
+    p.skillRanks = { Q: 2, W: 1, E: 1, R: 1 };
+    p.cooldowns = { Q: 0, W: 0, E: 0, R: 0 };
+    p.recasts = {};
+    p.statuses = [];
+    p.heroBuffs = {};
+    p.garenQBuffTimer = 0;
+    p.garenESpinTimer = 0;
+    p.attackCooldown = 0;
+    p.castLockTimer = 0;
+    p.castWindupTimer = 0;
+    p.backswingTimer = 0;
+    p.hp = p.maxHp;
+    p.resource = p.maxResource;
+    p.moveInputX = 0;
+    p.moveInputZ = 0;
+    p.position.set(0, 0, 0);
+    p.root.position.set(0, 0, 0);
+    p.facingYaw = Math.PI * 0.5;
+
+    // Move all other heroes safely back to their fountains so only explicit test targets are nearby
+    for (const h of this.heroes) {
+      if (h === p) continue;
+      const f = this.getFountainPosition(h.team);
+      h.position.copy(f);
+      h.root.position.copy(f);
+      h.moveInputX = 0;
+      h.moveInputZ = 0;
+    }
+
+    // Clear nearby lane minions around mid center so only explicitly spawned minion is in range
+    for (const m of this.battlefield.minions) {
+      if (m.alive && m.position.distanceTo(p.position) <= 16) {
+        m.alive = false;
+        m.hp = 0;
+        m.root.visible = false;
+      }
+    }
+
+    const enemies = this.heroes.filter((h) => h.team !== p.team);
+    const enemy1 = enemies[0] ?? null;
+    const enemy2 = enemies[1] ?? null;
+
+    if (enemy1) {
+      enemy1.alive = true;
+      enemy1.resetDeathVisualOnly();
+      enemy1.statuses = [];
+      enemy1.marks = {};
+      enemy1.hp = Math.max(50, Math.round(enemy1.maxHp * (opts?.enemyHpRatio ?? 1.0)));
+      enemy1.position.set(opts?.enemyDist ?? 3.6, 0, 0);
+      enemy1.root.position.copy(enemy1.position);
+      enemy1.facingYaw = -Math.PI * 0.5;
+      this.enemyHero = enemy1;
+    }
+
+    if (enemy2 && typeof opts?.enemy2Dist === 'number') {
+      enemy2.alive = true;
+      enemy2.resetDeathVisualOnly();
+      enemy2.statuses = [];
+      enemy2.marks = {};
+      enemy2.hp = Math.max(50, Math.round(enemy2.maxHp * (opts?.enemy2HpRatio ?? 0.25)));
+      enemy2.position.set(opts.enemy2Dist, 0, 0.35);
+      enemy2.root.position.copy(enemy2.position);
+      enemy2.facingYaw = -Math.PI * 0.5;
+    }
+
+    let spawnedMinion: MinionEntity | null = null;
+    if (typeof opts?.minionDist === 'number') {
+      const enemyTeam: Team = p.team === 'blue' ? 'red' : 'blue';
+      spawnedMinion = this.battlefield.spawnTestMinion(
+        enemyTeam,
+        'mid',
+        new THREE.Vector3(opts.minionDist, 0, -0.35),
+        'melee',
+      );
+    }
+
+    this.rebuildUnitCache();
+    this.visionDirty = true;
+    this.updateFogAndVision();
+    this.renderEngine.followTarget(p.position, 0.016, true);
+    this.pushHudSnapshot();
+    this.renderEngine.render();
+
+    return {
+      ok: true,
+      playerUid: p.uid,
+      heroId: p.config.id,
+      effectiveRange: Number(p.getEffectiveAttackRange().toFixed(2)),
+      targetPriority: this.targetPriority,
+      enemy1: enemy1
+        ? { uid: enemy1.uid, heroId: enemy1.config.id, hp: Math.round(enemy1.hp), dist: Number(enemy1.position.distanceTo(p.position).toFixed(2)) }
+        : null,
+      enemy2:
+        enemy2 && typeof opts?.enemy2Dist === 'number'
+          ? { uid: enemy2.uid, heroId: enemy2.config.id, hp: Math.round(enemy2.hp), dist: Number(enemy2.position.distanceTo(p.position).toFixed(2)) }
+          : null,
+      minion: spawnedMinion
+        ? { uid: spawnedMinion.uid, hp: Math.round(spawnedMinion.hp), dist: Number(spawnedMinion.position.distanceTo(p.position).toFixed(2)) }
+        : null,
+    };
+  }
+
+  public verifyPressAutoAttack(mode: AttackTargetMode = 'hero'): Record<string, unknown> {
+    const p = this.playerHero;
+    if (!p) return { ok: false, reason: 'no_player' };
+    this.rebuildUnitCache();
+    this.visionDirty = true;
+    this.updateFogAndVision();
+    this.lastAutoAttackTarget = null;
+    this.executeHeroAutoAttack(p, mode);
+    this.pushHudSnapshot();
+    const hit = this.verifyGetLastAutoAttackTarget();
+    return {
+      ok: Boolean(hit),
+      target: hit,
+      playerPos: { x: Number(p.position.x.toFixed(2)), z: Number(p.position.z.toFixed(2)) },
+      garenQBuffTimer: Number(p.garenQBuffTimer.toFixed(3)),
+      attackCooldown: Number(p.attackCooldown.toFixed(3)),
+      isDashing: p.isDashing(),
+      currentClip: p.animator?.getCurrentClipName() ?? null,
+    };
+  }
+
+  public verifySetPlayerMove(dx: number, dz: number): { ok: boolean; dx: number; dz: number } {
+    this.setPlayerMove(dx, dz);
+    return { ok: Boolean(this.playerHero), dx, dz };
+  }
+
+  public verifySetTargetPriority(mode: TargetPriorityMode): { ok: boolean; targetPriority: TargetPriorityMode } {
+    this.setTargetPriority(mode);
+    return { ok: true, targetPriority: this.targetPriority };
+  }
+
+  public verifyLockTarget(uid: string | null): { ok: boolean; lockedTargetUid: string | null } {
+    if (!uid) {
+      this.lockedTargetUid = null;
+    } else {
+      const unit = this.heroes.find((h) => h.uid === uid && h.alive && h.team !== this.localTeam && !h.isStealthed());
+      this.lockedTargetUid = unit ? unit.uid : null;
+    }
+    this.pushHudSnapshot();
+    return { ok: true, lockedTargetUid: this.lockedTargetUid };
+  }
+
+  public verifyGetLastAutoAttackTarget(): LastAutoAttackTargetInfo | null {
+    return this.lastAutoAttackTarget ? { ...this.lastAutoAttackTarget } : null;
+  }
+
+  public verifyGetPendingCastState(): Record<string, unknown> {
+    const casts = this.pendingSkillCasts.map((pc) => ({
+      id: pc.id,
+      heroUid: pc.hero.uid,
+      heroId: pc.hero.config.id,
+      slot: pc.payload.slot,
+      remaining: Number(pc.remaining.toFixed(4)),
+      total: Number(pc.total.toFixed(4)),
+      uninterruptible: Boolean(pc.profile.uninterruptible),
+      allowMove: Boolean(pc.profile.allowMove),
+      reservedCost: pc.reservedCost,
+      hasTelegraph: Boolean(pc.telegraphObj),
+    }));
+    const player = this.playerHero ? casts.find((c) => c.heroUid === this.playerHero!.uid) ?? null : null;
+    return {
+      count: casts.length,
+      active: Boolean(player),
+      player,
+      casts,
+      playerResource: this.playerHero ? Math.round(this.playerHero.resource) : 0,
+      playerCooldowns: this.playerHero ? { ...this.playerHero.cooldowns } : null,
+      playerCastLockTimer: this.playerHero ? Number(this.playerHero.castLockTimer.toFixed(4)) : 0,
+      playerBackswingTimer: this.playerHero ? Number(this.playerHero.backswingTimer.toFixed(4)) : 0,
+    };
+  }
+
+  public verifyApplyStatusToHero(
+    which: 'player' | 'enemy',
+    type: StatusEffect['type'],
+    duration = 1.0,
+    value = 1,
+  ): Record<string, unknown> {
+    const h = this.resolveVerifyHero(which);
+    if (!h) return { ok: false, reason: 'hero_not_found' };
+    h.addStatus({
+      id: `verify_${type}_${Math.round(this.elapsedSec * 1000)}`,
+      type,
+      duration,
+      value,
+    });
+    return {
+      ok: true,
+      which,
+      uid: h.uid,
+      statuses: h.statuses.map((s) => s.type),
+    };
+  }
+
+  public verifyPlaceEnemyAllyBlocker(dist: number): Record<string, unknown> {
+    const p = this.playerHero;
+    const primary = this.resolveVerifyHero('enemy');
+    if (!p || !primary) return { ok: false, reason: 'missing_heroes' };
+    const blocker = this.heroes.find((h) => h.team !== p.team && h.uid !== primary.uid) ?? null;
+    if (!blocker) return { ok: false, reason: 'no_blocker_hero' };
+
+    const dx = primary.position.x - p.position.x;
+    const dz = primary.position.z - p.position.z;
+    const len = Math.max(0.01, Math.hypot(dx, dz));
+    const nx = dx / len;
+    const nz = dz / len;
+
+    blocker.alive = true;
+    blocker.resetDeathVisualOnly();
+    blocker.statuses = [];
+    blocker.hp = blocker.maxHp;
+    blocker.moveInputX = 0;
+    blocker.moveInputZ = 0;
+    blocker.position.set(p.position.x + nx * dist, 0, p.position.z + nz * dist);
+    this.clampToArena(blocker.position, blocker.radius, blocker.team);
+    blocker.root.position.copy(blocker.position);
+    blocker.facingYaw = Math.atan2(-nx, -nz);
+
+    this.rebuildUnitCache();
+    this.visionDirty = true;
+    this.updateFogAndVision();
+    return {
+      ok: true,
+      blockerUid: blocker.uid,
+      blockerHeroId: blocker.config.id,
+      blockerPos: { x: Number(blocker.position.x.toFixed(2)), z: Number(blocker.position.z.toFixed(2)) },
+      blockerHp: Math.round(blocker.hp),
+      blockerMaxHp: Math.round(blocker.maxHp),
+      targetUid: primary.uid,
+      targetHp: Math.round(primary.hp),
+    };
+  }
+
+  public verifyGetActiveTetherCount(): number {
+    return this.projectiles.getActiveTetherCount() + this.vfx.getActiveTetherCount();
+  }
+
+  public verifyGetUnitArmorDebug(which: 'player' | 'enemy'): Record<string, unknown> {
+    const h = this.resolveVerifyHero(which);
+    if (!h) return { ok: false, reason: 'hero_not_found' };
+    const shredMark = h.marks.garen_e_shred;
+    const shredRatio = shredMark ? Math.min(0.6, Math.max(0, shredMark.data?.ratio ?? 0.25)) : 0;
+    const baseArmor = h.armor;
+    const effectiveArmor = Number((baseArmor * (1 - shredRatio)).toFixed(2));
+    return {
+      ok: true,
+      which,
+      uid: h.uid,
+      heroId: h.config.id,
+      baseArmor,
+      effectiveArmor,
+      hasGarenEShred: Boolean(shredMark),
+      shredRatio,
+      shredRemaining: shredMark ? Number(shredMark.remaining.toFixed(2)) : 0,
+      garenEHits: h.marks.garen_e_hits?.data?.stacks ?? h.marks.garen_e_hits?.data?.hits ?? 0,
+    };
+  }
+
+  public verifyCastSkillWithAim(
+    slot: SkillSlot,
+    tx: number,
+    tz: number,
+    isQuickTap = false,
+  ): Record<string, unknown> {
+    const p = this.playerHero;
+    if (!p || !p.alive) return { ok: false, reason: 'no_player' };
+    this.rebuildUnitCache();
+    this.visionDirty = true;
+    this.updateFogAndVision();
+
+    const skill = p.config.skills[slot];
+    const dx = tx - p.position.x;
+    const dz = tz - p.position.z;
+    const dist = Math.hypot(dx, dz);
+    const dirX = dist > 0.01 ? dx / dist : Math.sin(p.facingYaw);
+    const dirZ = dist > 0.01 ? dz / dist : Math.cos(p.facingYaw);
+    const distanceRatio = Math.max(0.1, Math.min(1, dist / Math.max(1, skill.range)));
+    const aim: SkillAimState = {
+      slot,
+      dirX,
+      dirZ,
+      distanceRatio,
+      isQuickTap,
+      isCancelling: false,
+    };
+    const resolved = this.resolveAimTarget(p, slot, aim);
+    const ok = executeHeroSkill(
+      p,
+      {
+        slot,
+        dirX: resolved.dirX,
+        dirZ: resolved.dirZ,
+        targetX: resolved.targetX,
+        targetZ: resolved.targetZ,
+        targetUnit: resolved.targetUnit,
+        isSmartCast: isQuickTap,
+      },
+      this,
+    );
+    this.pushHudSnapshot();
+    return {
+      ok,
+      slot,
+      isQuickTap,
+      resolved: {
+        dirX: Number(resolved.dirX.toFixed(4)),
+        dirZ: Number(resolved.dirZ.toFixed(4)),
+        targetX: Number(resolved.targetX.toFixed(2)),
+        targetZ: Number(resolved.targetZ.toFixed(2)),
+        targetUid: resolved.targetUnit?.uid ?? null,
+      },
+      pending: (this.verifyGetPendingCastState() as { player?: unknown }).player ?? null,
+    };
+  }
+
+  public getFountainAudit(): Record<string, unknown> {
+    let shopkeeperCount = 0;
+    let obeliskCount = 0;
+    let hasWaterCausticShader = false;
+
+    this.scene.traverse((obj) => {
+      const low = (obj.name || '').toLowerCase();
+      if (low.includes('shopkeeper')) shopkeeperCount++;
+      if (low.includes('fountain_obelisk') || /^fountain_(blue|red)(\.glb)?$/.test(low)) obeliskCount++;
+      if (obj.userData?.hasWaterCausticShader === true || low === 'fountain_water_pool_mesh') {
+        hasWaterCausticShader = true;
+      }
+    });
+
+    const collectShrineParts = (root: THREE.Object3D | null): string[] => {
+      if (!root) return [];
+      const set = new Set<string>();
+      root.traverse((child) => {
+        if (child !== root && child.name && child.name.startsWith('fountain_')) {
+          set.add(child.name);
+        }
+      });
+      return Array.from(set);
+    };
+
+    const blueShrine =
+      this.mapRoot?.getObjectByName('fountain_shrine_blue') ??
+      this.scene.getObjectByName('fountain_shrine_blue') ??
+      null;
+    const redShrine =
+      this.mapRoot?.getObjectByName('fountain_shrine_red') ??
+      this.scene.getObjectByName('fountain_shrine_red') ??
+      null;
+
+    const blueFountainPos = this.getFountainPosition('blue');
+    const redFountainPos = this.getFountainPosition('red');
+    const p = this.playerHero;
+    const distToBlueFountain = p ? Number(p.position.distanceTo(blueFountainPos).toFixed(3)) : -1;
+
+    return {
+      shopkeeperCount,
+      obeliskCount,
+      hasBlueShrine: Boolean(blueShrine),
+      hasRedShrine: Boolean(redShrine),
+      blueShrineParts: collectShrineParts(blueShrine),
+      redShrineParts: collectShrineParts(redShrine),
+      hasWaterCausticShader,
+      playerPos: p ? { x: Number(p.position.x.toFixed(2)), z: Number(p.position.z.toFixed(2)) } : null,
+      blueFountainPos: { x: Number(blueFountainPos.x.toFixed(2)), z: Number(blueFountainPos.z.toFixed(2)) },
+      redFountainPos: { x: Number(redFountainPos.x.toFixed(2)), z: Number(redFountainPos.z.toFixed(2)) },
+      distToBlueFountain,
+      isPlayerInFountain: this.isPlayerInFountain(),
+      canPlayerUseShop: this.canPlayerUseShop(),
+      hasAffordableQuickBuy: this.hasAffordableQuickBuy(),
+    };
+  }
+
+  public verifySetPlayerPos(x: number, z: number): Record<string, unknown> {
+    const p = this.playerHero;
+    if (!p) return { ok: false, reason: 'no_player' };
+    this.playerMoveTarget = null;
+    p.moveInputX = 0;
+    p.moveInputZ = 0;
+    p.position.set(x, 0, z);
+    this.clampToArena(p.position, p.radius, p.team);
+    p.root.position.set(p.position.x, 0, p.position.z);
+    this.renderEngine.clearCameraPeek();
+    this.visionDirty = true;
+    this.updateFogAndVision();
+    this.renderEngine.followTarget(p.position, 0.016, true);
+    this.pushHudSnapshot();
+    this.renderEngine.render();
+    const blueFountain = this.getFountainPosition('blue');
+    return {
+      ok: true,
+      pos: { x: Number(p.position.x.toFixed(2)), z: Number(p.position.z.toFixed(2)) },
+      distToBlueFountain: Number(p.position.distanceTo(blueFountain).toFixed(2)),
+      isPlayerInFountain: this.isPlayerInFountain(),
+      canPlayerUseShop: this.canPlayerUseShop(),
+    };
+  }
+
+  public verifySetPlayerGold(gold: number): Record<string, unknown> {
+    const p = this.playerHero;
+    if (!p) return { ok: false, reason: 'no_player' };
+    p.gold = Math.max(0, Math.floor(gold));
+    this.pushHudSnapshot();
+    const g = Math.floor(p.gold);
+    return {
+      ok: true,
+      gold: g,
+      hasAffordableQuickBuy: this.hasAffordableQuickBuy(),
+      recommendedItemIds: getRecommendedNextItems(p.config.id, p.ownedItemIds, g),
+    };
+  }
+
+  public getAiItemsSnapshot(): Array<{
+    uid: string;
+    heroId: HeroId;
+    team: Team;
+    alive: boolean;
+    gold: number;
+    distToFountain: number;
+    ownedItemIds: string[];
+    itemCount: number;
+  }> {
+    return this.heroes
+      .filter((h) => h !== this.playerHero)
+      .map((h) => ({
+        uid: h.uid,
+        heroId: h.config.id,
+        team: h.team,
+        alive: h.alive,
+        gold: Math.floor(h.gold),
+        distToFountain: Number(h.position.distanceTo(this.getFountainPosition(h.team)).toFixed(2)),
+        ownedItemIds: [...h.ownedItemIds],
+        itemCount: h.ownedItemIds.length,
+      }));
+  }
+
   public pushHudSnapshot(): void {
     if (!this.playerHero) return;
     this.callbacks.onHudUpdate(this.buildHudSnapshot());
@@ -7583,6 +9164,8 @@ export class GameWorld implements CombatContext {
     this.activeSummonerAim = null;
     this.holdingAutoAttack = false;
     this.lockedTargetUid = null;
+    this.lastAutoAttackTarget = null;
+    this.clearPendingSkillCasts();
     this.pingRipples.length = 0;
     this.activeTeamPing = { blue: null, red: null };
     this.cachedVisionCircles.length = 0;
@@ -7601,6 +9184,7 @@ export class GameWorld implements CombatContext {
     this.surrenderVoters.clear();
     this.pendingWinnerSnap = null;
     this.nexusCinematic.dispose();
+    this.renderEngine.disposeNexusPostFX();
     this.renderEngine.clearCameraPeek();
     this.renderEngine.clearCinematicFocus();
     this.castIndicator.hide();

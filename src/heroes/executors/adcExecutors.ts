@@ -33,6 +33,8 @@ export function execJinx(
     case 'W': {
       hero.cooldowns.W = hero.getSkillCooldown('W');
       ctx.playSfx('skill_laser');
+      hero.animator?.playClipOnce(hero.getBuff('jinx_rocket') > 0 ? 'r_spell2' : 'spell2', 0.42, 1.2);
+      ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, 13.8, 0.34, 0x38bdf8, 0.24, './assets/vfx/jinx/w_zap.webp');
       const dmg = 65 + ad * 1.45 + (hero.skillRanks.W - 1) * 38;
       ctx.spawnProjectile({
         team: hero.team,
@@ -53,6 +55,7 @@ export function execJinx(
           ctx.dealDamage(hero, v, dmg, 'physical', { skillTag: 'jinx_w' });
           v.addStatus({ id: 'jinx_w_slow', type: 'slow', duration: 2.0, value: 0.45, sourceId: hero.uid });
           ctx.vfx.spawnBurst(v.position, 0x38bdf8, 12, 5.5, './assets/vfx/jinx/w_zap.webp');
+          ctx.vfx.spawnDirectionalHitSparks(v.position, dir.x, dir.z, 0x38bdf8, true);
         },
       });
       return true;
@@ -93,6 +96,7 @@ export function execJinx(
 
     case 'R': {
       hero.cooldowns.R = hero.getSkillCooldown('R');
+      hero.animator?.playClipOnce(hero.getBuff('jinx_rocket') > 0 ? 'r_spell4' : 'spell4', 0.5, 1.15);
       ctx.playSfx('skill_ult');
       ctx.vfx.spawnPopup(hero.position, '超究极死神飞弹!', 'status');
       ctx.spawnProjectile({
@@ -115,6 +119,8 @@ export function execJinx(
           ctx.playSfx('skill_impact');
           ctx.vfx.spawnRing(v.position, 0.7, 5.4, 0xec4899, 0.55, './assets/vfx/jinx/r_rocket.webp');
           ctx.vfx.spawnBurst(v.position, 0xf472b6, 28, 9.5, './assets/vfx/jinx/q_ring.webp');
+          ctx.vfx.spawnDirectionalHitSparks(v.position, dir.x, dir.z, 0xec4899, true);
+          ctx.triggerCameraShake?.(0.26, 0.18);
           for (const e of ctx.getEnemyUnits(hero.team)) {
             if (!e.alive || isStructureKind(e.kind)) continue;
             if (e.position.distanceTo(v.position) <= 5.0 + e.radius) {
@@ -223,6 +229,8 @@ export function execAshe(
           v.addStatus({ id: 'ashe_r_stun', type: 'stun', duration: stunDur, value: 1, sourceId: hero.uid });
           ctx.vfx.spawnRing(v.position, 0.6, 4.4, 0x38bdf8, 0.52, './assets/vfx/ashe/r_ice.webp');
           ctx.vfx.spawnBurst(v.position, 0x7dd3fc, 22, 8, './assets/vfx/ashe/q_star.webp');
+          ctx.vfx.spawnDirectionalHitSparks(v.position, dir.x, dir.z, 0x38bdf8, true);
+          ctx.triggerCameraShake?.(0.24, 0.18);
           ctx.vfx.spawnPopup(v.position, `水晶箭晕眩 ${stunDur.toFixed(1)}s!`, 'status');
         },
       });
@@ -330,14 +338,22 @@ export function execCaitlyn(
     }
 
     case 'R': {
-      const target = findBestEnemyInDirection(hero, ctx, dir.x, dir.z, 20.0, true, false);
+      const preferredTarget =
+        payload.targetUnit &&
+        payload.targetUnit.alive &&
+        payload.targetUnit.kind === 'hero' &&
+        payload.targetUnit.team !== hero.team &&
+        payload.targetUnit.position.distanceTo(hero.position) <= 20.5 + payload.targetUnit.radius
+          ? payload.targetUnit
+          : findBestEnemyInDirection(hero, ctx, dir.x, dir.z, 20.0, true, false);
+      const target = preferredTarget;
       if (!target || target.kind !== 'hero') return false;
       hero.cooldowns.R = hero.getSkillCooldown('R');
       ctx.playSfx('skill_ult');
       const d = normalizeDir(target.position.x - hero.position.x, target.position.z - hero.position.z, hero.facingYaw);
-      const dist = target.position.distanceTo(hero.position);
+      hero.facingYaw = Math.atan2(d.x, d.z);
       ctx.vfx.spawnGroundDecal(target.position, 2.8, 0xef4444, 0.85, './assets/vfx/caitlyn/r_lock.webp', { spinSpeed: 2.2 });
-      ctx.vfx.spawnBeam(hero.position, d.x, d.z, dist, 0.35, 0xef4444, 0.65, './assets/vfx/yasuo/wind_swirl.webp');
+      ctx.vfx.spawnDynamicTether(hero, target, 0xef4444, 0.22, 0.65, './assets/vfx/caitlyn/q_shot.webp');
       ctx.vfx.spawnPopup(target.position, '红线狙击锁定!', 'status');
       const dmg = 265 + ad * 1.85 + (hero.skillRanks.R - 1) * 140;
       ctx.spawnProjectile({
@@ -352,6 +368,7 @@ export function execCaitlyn(
         color: 0xef4444,
         kind: 'homing',
         target,
+        interceptableByEnemyHeroes: true,
         shape: 'bolt',
         scale: 1.9,
         vfxTex: './assets/vfx/caitlyn/q_shot.webp',
@@ -359,6 +376,8 @@ export function execCaitlyn(
           ctx.playSfx('skill_impact');
           ctx.dealDamage(hero, v, dmg, 'physical', { skillTag: 'R' });
           ctx.vfx.spawnBurst(v.position, 0xef4444, 20, 8, './assets/vfx/caitlyn/r_lock.webp');
+          ctx.vfx.spawnDirectionalHitSparks(v.position, d.x, d.z, 0xef4444, true);
+          ctx.triggerCameraShake?.(0.24, 0.18);
         },
       });
       return true;
@@ -567,6 +586,7 @@ export function execLucian(
     case 'R': {
       hero.cooldowns.R = hero.getSkillCooldown('R');
       primeLightslinger();
+      hero.setBuff('lucian_r_cull', 2.5);
       ctx.playSfx('skill_ult');
       ctx.vfx.spawnPopup(hero.position, '圣枪洗礼!', 'status');
       const shotDmg = 40 + ad * 0.38 + (hero.skillRanks.R - 1) * 18;
@@ -598,6 +618,9 @@ export function execLucian(
               });
             },
           });
+        },
+        onEnd: () => {
+          hero.setBuff('lucian_r_cull', 0);
         },
       });
       return true;

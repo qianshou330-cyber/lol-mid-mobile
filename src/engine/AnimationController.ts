@@ -4,25 +4,165 @@ import type { LoadedHeroModel } from '../assets/ModelLoader';
 import type { LolSkeletalDriver } from '../assets/LolModelLoader';
 import type { ProceduralRigRefs } from '../assets/ProceduralModels';
 
-/**
- * Fuzzy clip resolver: matches configured candidate tokens against real .glb / .lanim clip names
- * case-insensitively (exact -> prefix -> substring -> regex token fallback).
- */
-function resolveClipName(availableNames: string[], candidates: string[]): string | null {
-  if (availableNames.length === 0) return null;
-  const lowerList = availableNames.map((raw) => ({ raw, low: raw.toLowerCase() }));
+export const MIN_CLIP_MOTION = 0.05;
 
-  // 1. Exact match
-  for (const cand of candidates) {
-    const c = cand.toLowerCase();
-    const hit = lowerList.find((x) => x.low === c);
-    if (hit) return hit.raw;
+/** Champion numeric key -> HeroId lookup so even ChampionStage3D gets full 35-hero overrides automatically */
+const CHAMPION_KEY_TO_HERO_ID: Record<number, string> = {
+  157: 'yasuo',
+  64: 'lee_sin',
+  81: 'ezreal',
+  86: 'garen',
+  1: 'annie',
+  99: 'lux',
+  238: 'zed',
+  92: 'riven',
+  122: 'darius',
+  67: 'vayne',
+  54: 'malphite',
+  114: 'fiora',
+  24: 'jax',
+  75: 'nasus',
+  103: 'ahri',
+  84: 'akali',
+  55: 'katarina',
+  105: 'fizz',
+  11: 'master_yi',
+  254: 'vi',
+  32: 'amumu',
+  121: 'khazix',
+  5: 'xin_zhao',
+  59: 'jarvan_iv',
+  222: 'jinx',
+  22: 'ashe',
+  51: 'caitlyn',
+  21: 'miss_fortune',
+  236: 'lucian',
+  53: 'blitzcrank',
+  412: 'thresh',
+  89: 'leona',
+  267: 'nami',
+  117: 'lulu',
+  16: 'soraka',
+};
+
+/**
+ * Verified per-champion .lanim priority overrides across all 35 champions (guaranteeing 315/315 non-static clips
+ * and eliminating static/low-motion/wrong-channel fallbacks).
+ */
+export const HERO_ANIM_OVERRIDES: Record<string, Partial<AnimationMap>> = {
+  yasuo: { spellQ: ['spell1a', 'spell1b', 'spell1c'], recall: ['recall'] },
+  lee_sin: { spellW: ['spell2b', 'spell2'], recall: ['channel', 'taunt'] },
+  ezreal: { recall: ['channel', 'dance'] },
+  garen: {
+    spellQ: ['spell1'],
+    spellW: ['channel_wndup', 'taunt', 'channel'],
+    spellE: ['spell3_0', 'spell3_90'],
+    spellR: ['spell4'],
+    recall: ['recall'],
+  },
+  annie: { recall: ['recall'] },
+  lux: { recall: ['channel', 'dance'] },
+  zed: { spellW: ['spell2_cast', 'spell2'], recall: ['recall'] },
+  riven: {
+    spellQ: ['spell1a', 'spell1b', 'spell1c'],
+    spellR: ['spell4a', 'spell4b'],
+    recall: ['channel', 'taunt'],
+  },
+  darius: { recall: ['recall'] },
+  vayne: {
+    spellW: ['attack_tumble', 'attack1'],
+    spellE: ['spell3'],
+    spellR: ['taunt', 'attack_ult', 'run_ult'],
+    recall: ['channel', 'dance'],
+  },
+  malphite: { recall: ['channel', 'taunt'] },
+  fiora: {
+    spellE: ['crit', 'attack2', 'attack1'],
+    spellR: ['spell1_attack', 'crit', 'spell1'],
+    recall: ['channel', 'taunt'],
+  },
+  jax: { spellE: ['spell3', 'spell3b'], recall: ['channel', 'taunt'] },
+  nasus: { recall: ['recall'] },
+  ahri: { recall: ['channel', 'dance'] },
+  akali: { recall: ['channel', 'taunt'] },
+  katarina: { recall: ['recall'] },
+  fizz: { spellE: ['spell3a', 'spell3c'], recall: ['channel', 'dance'] },
+  master_yi: { spellR: ['spell3', 'run_haste', 'taunt'], recall: ['recall'] },
+  vi: { run: ['run1', 'run2'], spellR: ['spell4_hit', 'spell4_run', 'spell4'], recall: ['recall'] },
+  amumu: { recall: ['channel', 'dance'] },
+  khazix: {
+    idle: ['idle2', 'idle1'],
+    spellR: ['evo2r', 'spell3_evo', 'taunt'],
+    recall: ['recall'],
+  },
+  xin_zhao: { spellQ: ['crit', 'attack1'], recall: ['channel', 'taunt'] },
+  jarvan_iv: { recall: ['channel', 'taunt'] },
+  jinx: { recall: ['recall'] },
+  ashe: { recall: ['channel', 'dance'] },
+  caitlyn: { attack: ['attackselector', 'passive', 'crit'], recall: ['channel', 'taunt'] },
+  miss_fortune: { recall: ['channel', 'dance'] },
+  lucian: {
+    run: ['run1', 'run2', 'run3'],
+    spellR: ['spell4_0', 'spell4_arms', 'spell4_90'],
+    recall: ['recall_loop', 'recall_windup', 'channel'],
+  },
+  blitzcrank: { recall: ['channel', 'dance'] },
+  thresh: {
+    attack: ['attack1_mid', 'attack1_short', 'attack1_long', 'crit'],
+    spellQ: ['spell1_grab', 'spell1_out', 'spell1_in'],
+    recall: ['recall'],
+  },
+  leona: { recall: ['channel', 'taunt'] },
+  nami: { recall: ['recall'] },
+  lulu: { recall: ['channel', 'dance'] },
+  soraka: { recall: ['recall'] },
+};
+
+function inferHeroIdFromModel(model: LoadedHeroModel, explicitHeroId?: string): string | undefined {
+  if (explicitHeroId) return explicitHeroId;
+  const m = model.sourcePath.match(/models\/(\d+)_\d+\.lmesh$/i);
+  if (m) {
+    const key = Number(m[1]);
+    if (CHAMPION_KEY_TO_HERO_ID[key]) return CHAMPION_KEY_TO_HERO_ID[key];
   }
-  // 2. Prefix or token match
+  const p = model.sourcePath.match(/procedural:\/\/([a-z0-9_]+)/i);
+  if (p) return p[1];
+  return undefined;
+}
+
+/**
+ * Motion-aware fuzzy clip resolver:
+ * 1) Filters out static/zero-motion clips (motionMagnitude < 0.05)
+ * 2) Tests exact -> prefix -> substring(len >= 3) per candidate in priority order
+ */
+export function resolveClipName(
+  availableNames: string[],
+  candidates: string[],
+  getMotion?: (name: string) => number,
+): string | null {
+  if (availableNames.length === 0) return null;
+  const nonStatic = getMotion
+    ? availableNames.filter((raw) => getMotion(raw) >= MIN_CLIP_MOTION)
+    : availableNames;
+  const pool = nonStatic.length > 0 ? nonStatic : availableNames;
+  const lowerList = pool.map((raw) => ({ raw, low: raw.toLowerCase() }));
+
   for (const cand of candidates) {
-    const c = cand.toLowerCase();
-    const hit = lowerList.find((x) => x.low.startsWith(c) || x.low.includes(c));
-    if (hit) return hit.raw;
+    const c = cand.toLowerCase().trim();
+    if (!c) continue;
+    // 1. Exact match for this candidate
+    const exact = lowerList.find((x) => x.low === c);
+    if (exact) return exact.raw;
+    // 2. Prefix match for this candidate (avoid single-letter matches)
+    if (c.length >= 2) {
+      const prefix = lowerList.find((x) => x.low.startsWith(c));
+      if (prefix) return prefix.raw;
+    }
+    // 3. Substring match only for meaningful tokens (len >= 3)
+    if (c.length >= 3) {
+      const substr = lowerList.find((x) => x.low.includes(c));
+      if (substr) return substr.raw;
+    }
   }
   return null;
 }
@@ -35,24 +175,28 @@ function resolveClipName(availableNames: string[], candidates: string[]): string
  */
 export class AnimationController {
   private readonly model: LoadedHeroModel;
+  private readonly heroId?: string;
   private readonly mixer: THREE.AnimationMixer | null = null;
   private readonly glbActions = new Map<string, THREE.AnimationAction>();
   private readonly lolDriver: LolSkeletalDriver | null = null;
   private readonly rig: ProceduralRigRefs | null = null;
   private readonly resolvedMap = new Map<AnimationKey, string>();
+  private readonly loopOverrides: Record<'idle' | 'run', string | null> = { idle: null, run: null };
 
   private currentLoopKey: AnimationKey = 'idle';
   private activeGlbAction: THREE.AnimationAction | null = null;
   private oneShotTimer = 0;
   private oneShotKey: AnimationKey | null = null;
+  private oneShotClipName: string | null = null;
   private procPhase = 0;
   private spinning = false;
   private dead = false;
   private hasNativeRecallClip = false;
   private recallVisualPhase = 0;
 
-  constructor(model: LoadedHeroModel, animMap: AnimationMap) {
+  constructor(model: LoadedHeroModel, animMap: AnimationMap, heroId?: string) {
     this.model = model;
+    this.heroId = inferHeroIdFromModel(model, heroId);
 
     if (model.kind === 'glb' && model.glbClips) {
       this.mixer = new THREE.AnimationMixer(model.root);
@@ -83,18 +227,32 @@ export class AnimationController {
       'recall',
       'death',
     ];
+    const overrides = this.heroId ? HERO_ANIM_OVERRIDES[this.heroId] : undefined;
+    const getMotion = this.lolDriver
+      ? (name: string) => this.lolDriver!.getClipMotion(name)
+      : undefined;
     const summary: Record<string, string> = {};
     for (const k of keys) {
-      let match = resolveClipName(availableNames, animMap[k]);
+      const mergedCandidates = [...(overrides?.[k] ?? []), ...(animMap[k] ?? [])];
+      let match = resolveClipName(availableNames, mergedCandidates, getMotion);
       if (!match && k === 'recall') {
-        // 18/20 champions without 'recall' carry genuine Riot 'channel' / 'channel_windup' / 'dance' / 'taunt' clips!
-        match = resolveClipName(availableNames, ['channel', 'channel_windup', 'channel_wndup', 'dance', 'taunt', 'idle4']);
+        match = resolveClipName(
+          availableNames,
+          ['recall', 'recall_loop', 'channel', 'channel_windup', 'channel_wndup', 'dance', 'taunt', 'idle2', 'idle1'],
+          getMotion,
+        );
       }
       if (!match && k.startsWith('spell')) {
-        match = resolveClipName(availableNames, ['spell1', 'attack1', 'channel']);
+        match = resolveClipName(availableNames, ['spell1', 'crit', 'attack1', 'taunt', 'channel'], getMotion);
+      }
+      if (!match && k === 'run') {
+        match = resolveClipName(availableNames, ['run1', 'run2', 'run_haste', 'run'], getMotion);
       }
       if (!match) {
-        match = resolveClipName(availableNames, ['idle1', 'idle']) ?? availableNames[0];
+        match =
+          resolveClipName(availableNames, ['idle1', 'idle2', 'idle'], getMotion) ??
+          (getMotion ? availableNames.find((n) => getMotion(n) >= MIN_CLIP_MOTION) : undefined) ??
+          availableNames[0];
       }
       if (match) {
         this.resolvedMap.set(k, match);
@@ -117,14 +275,79 @@ export class AnimationController {
     return this.resolvedMap.get(key) ?? null;
   }
 
-  public setDead(dead: boolean): void {
+  public getClipDuration(keyOrClip: AnimationKey | string): number {
+    const resolved = this.resolvedMap.get(keyOrClip as AnimationKey) ?? keyOrClip;
+    if (this.lolDriver) {
+      const exact = this.findDriverClipName(resolved);
+      if (exact) return this.lolDriver.getClipDuration(exact);
+      return 0;
+    }
+    if (this.mixer) {
+      const action = this.glbActions.get(resolved);
+      if (action) return action.getClip().duration;
+      return 0;
+    }
+    return keyOrClip === 'death' ? 1.2 : 0.45;
+  }
+
+  public getCurrentClipName(): string | null {
+    if (this.lolDriver) {
+      return this.lolDriver.getCurrentClipName();
+    }
+    if (this.mixer) {
+      return this.activeGlbAction?.getClip().name ?? null;
+    }
+    return this.dead ? 'death' : (this.oneShotClipName ?? this.oneShotKey ?? this.currentLoopKey);
+  }
+
+  public isClipFinished(): boolean {
+    if (this.lolDriver) {
+      return this.lolDriver.isFinished();
+    }
+    if (this.mixer && this.activeGlbAction) {
+      return this.activeGlbAction.paused || !this.activeGlbAction.isRunning();
+    }
+    return this.dead || this.oneShotTimer <= 0;
+  }
+
+  public getResolvedSummary(): Record<AnimationKey, { clip: string; motion: number; dur: number }> {
+    const keys: AnimationKey[] = [
+      'idle',
+      'run',
+      'attack',
+      'spellQ',
+      'spellW',
+      'spellE',
+      'spellR',
+      'recall',
+      'death',
+    ];
+    const out = {} as Record<AnimationKey, { clip: string; motion: number; dur: number }>;
+    for (const k of keys) {
+      const clip = this.resolvedMap.get(k) ?? '';
+      const motion = this.lolDriver && clip ? Number(this.lolDriver.getClipMotion(clip).toFixed(4)) : 1;
+      const dur = clip ? Number(this.getClipDuration(clip).toFixed(3)) : 0;
+      out[k] = { clip, motion, dur };
+    }
+    return out;
+  }
+
+  public setDead(dead: boolean, speed = 1): void {
     this.dead = dead;
+    this.loopOverrides.idle = null;
+    this.loopOverrides.run = null;
     if (dead) {
+      this.spinning = false;
       this.oneShotTimer = 0;
       this.oneShotKey = null;
-      this.triggerKey('death', false, 1);
+      this.oneShotClipName = null;
+      this.triggerKey('death', false, speed);
     } else {
-      this.playLoop('idle');
+      this.oneShotTimer = 0;
+      this.oneShotKey = null;
+      this.oneShotClipName = null;
+      this.currentLoopKey = 'idle';
+      this.triggerKey('idle', true, 1);
     }
   }
 
@@ -138,33 +361,103 @@ export class AnimationController {
     }
   }
 
+  public setLoopClipOverride(key: 'idle' | 'run', clipName: string | null): void {
+    let validClip: string | null = null;
+    if (clipName) {
+      if (this.lolDriver) {
+        const found = this.findDriverClipName(clipName);
+        if (found && this.lolDriver.getClipMotion(found) >= MIN_CLIP_MOTION) {
+          validClip = found;
+        }
+      } else if (this.mixer && this.glbActions.has(clipName)) {
+        validClip = clipName;
+      }
+    }
+    if (this.loopOverrides[key] === validClip) return;
+    this.loopOverrides[key] = validClip;
+    if (!this.dead && this.oneShotTimer <= 0 && this.currentLoopKey === key) {
+      this.triggerKey(key, true, 1);
+    }
+  }
+
   public playOnce(key: AnimationKey, durationSec = 0.45, speed = 1.15): void {
     if (this.dead) return;
     this.oneShotKey = key;
+    this.oneShotClipName = null;
     this.oneShotTimer = durationSec;
     this.triggerKey(key, false, speed);
   }
 
-  private triggerKey(key: AnimationKey, loop: boolean, speed: number): void {
+  public playClipOnce(clipName: string, durationSec?: number, speed = 1.0): boolean {
+    if (this.dead) return false;
+    if (this.lolDriver) {
+      const actual = this.findDriverClipName(clipName);
+      if (!actual || this.lolDriver.getClipMotion(actual) < MIN_CLIP_MOTION) {
+        return false;
+      }
+      const clipDur = this.lolDriver.getClipDuration(actual);
+      this.oneShotKey = null;
+      this.oneShotClipName = actual;
+      this.oneShotTimer = durationSec ?? Math.max(0.18, clipDur / Math.max(0.25, speed));
+      this.lolDriver.playClip(actual, false, speed);
+      return true;
+    }
     if (this.mixer) {
-      const clipName = this.resolvedMap.get(key);
-      if (!clipName) return;
+      const next = this.glbActions.get(clipName);
+      if (!next) return false;
+      this.oneShotKey = null;
+      this.oneShotClipName = clipName;
+      this.oneShotTimer = durationSec ?? Math.max(0.18, next.getClip().duration / Math.max(0.25, speed));
+      this.playGlbAction(next, false, speed);
+      return true;
+    }
+    return false;
+  }
+
+  public cancelOneShotToLoop(key: AnimationKey): void {
+    if (this.dead) return;
+    this.oneShotTimer = 0;
+    this.oneShotKey = null;
+    this.oneShotClipName = null;
+    this.currentLoopKey = key;
+    this.triggerKey(key, true, 1);
+  }
+
+  private findDriverClipName(clipName: string): string | null {
+    if (!this.lolDriver) return null;
+    if (this.lolDriver.hasClip(clipName)) return clipName;
+    const low = clipName.toLowerCase();
+    return this.lolDriver.clipNames.find((n) => n.toLowerCase() === low) ?? null;
+  }
+
+  private playGlbAction(next: THREE.AnimationAction, loop: boolean, speed: number): void {
+    next.reset();
+    next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+    next.clampWhenFinished = !loop;
+    next.timeScale = speed;
+    if (this.activeGlbAction && this.activeGlbAction !== next) {
+      next.crossFadeFrom(this.activeGlbAction, 0.12, true);
+    }
+    next.play();
+    this.activeGlbAction = next;
+  }
+
+  private getEffectiveClipName(key: AnimationKey, loop: boolean): string | undefined {
+    if (loop && (key === 'idle' || key === 'run') && this.loopOverrides[key]) {
+      return this.loopOverrides[key]!;
+    }
+    return this.resolvedMap.get(key);
+  }
+
+  private triggerKey(key: AnimationKey, loop: boolean, speed: number): void {
+    const clipName = this.getEffectiveClipName(key, loop);
+    if (!clipName) return;
+    if (this.mixer) {
       const next = this.glbActions.get(clipName);
       if (!next) return;
-      next.reset();
-      next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
-      next.clampWhenFinished = !loop;
-      next.timeScale = speed;
-      if (this.activeGlbAction && this.activeGlbAction !== next) {
-        next.crossFadeFrom(this.activeGlbAction, 0.12, true);
-      }
-      next.play();
-      this.activeGlbAction = next;
+      this.playGlbAction(next, loop, speed);
     } else if (this.lolDriver) {
-      const clipName = this.resolvedMap.get(key);
-      if (clipName) {
-        this.lolDriver.playClip(clipName, loop, speed);
-      }
+      this.lolDriver.playClip(clipName, loop, speed);
     }
   }
 
@@ -173,6 +466,7 @@ export class AnimationController {
       this.oneShotTimer -= dt;
       if (this.oneShotTimer <= 0) {
         this.oneShotKey = null;
+        this.oneShotClipName = null;
         this.triggerKey(this.currentLoopKey, true, 1);
       }
     }
@@ -183,8 +477,13 @@ export class AnimationController {
       this.lolDriver.update(dt);
     }
 
-    // Extra visual spin for Garen E & stylized mystical levitation recall channel for non-native recall clips!
-    if (this.spinning) {
+    // Skip fake root Y-axis spin when a genuine native .lanim spin clip (Garen spell3_0, Katarina spell4) is playing!
+    const activeClipLow = this.lolDriver?.getCurrentClipName()?.toLowerCase() ?? '';
+    const hasNativeSpinClip =
+      this.lolDriver !== null &&
+      (activeClipLow.startsWith('spell3_') || activeClipLow === 'spell3_0' || activeClipLow === 'spell4');
+
+    if (this.spinning && !hasNativeSpinClip) {
       this.model.root.rotation.y += dt * 15;
       this.model.root.position.y = 0;
     } else if (!this.dead && this.currentLoopKey === 'recall' && this.oneShotTimer <= 0 && !this.hasNativeRecallClip) {

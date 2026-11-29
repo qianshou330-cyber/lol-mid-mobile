@@ -764,6 +764,238 @@ export class VFXManager {
     });
   }
 
+  /**
+   * Live 3D glowing tether / chain / bandage / laser connecting unitA <-> unitB every frame.
+   * Used for Blitzcrank Q, Thresh Q1/Q2, Amumu Q, Leona E, and Caitlyn R sniper lock!
+   */
+  public spawnDynamicTether(
+    unitA: { position: THREE.Vector3; alive?: boolean },
+    unitB: { position: THREE.Vector3; alive?: boolean },
+    color: number,
+    width = 0.36,
+    duration = 0.5,
+    texPath = './assets/vfx/common/glow.webp',
+  ): void {
+    if (this.isCulled(unitA.position) && this.isCulled(unitB.position)) return;
+    const tex = vfxTextureBank.get(texPath) ?? vfxTextureBank.get('./assets/vfx/common/glow.webp');
+    const edgeAlpha = vfxTextureBank.getEdgeFeatherAlphaMap() ?? undefined;
+
+    const group = new THREE.Group();
+    group.userData.isDynamicTether = true;
+
+    const outerMat = new THREE.MeshBasicMaterial({
+      color,
+      map: tex ?? undefined,
+      alphaMap: edgeAlpha,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.94,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      alphaMap: edgeAlpha,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const planeGeo = new THREE.PlaneGeometry(width, 1);
+    const hRibbon = new THREE.Mesh(planeGeo, outerMat);
+    hRibbon.rotation.x = -Math.PI / 2;
+
+    const vRibbon = new THREE.Mesh(planeGeo.clone(), outerMat);
+    vRibbon.rotation.x = -Math.PI / 2;
+    vRibbon.rotation.y = Math.PI * 0.42;
+
+    const coreRibbon = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.35, 1), coreMat);
+    coreRibbon.rotation.x = -Math.PI / 2;
+    coreRibbon.position.y = 0.03;
+
+    group.add(hRibbon, vRibbon, coreRibbon);
+
+    const syncEndpoints = (t: number) => {
+      if (unitA.alive === false || unitB.alive === false) {
+        group.visible = false;
+        return;
+      }
+      group.visible = true;
+      const ax = unitA.position.x;
+      const az = unitA.position.z;
+      const bx = unitB.position.x;
+      const bz = unitB.position.z;
+      const dx = bx - ax;
+      const dz = bz - az;
+      const dist = Math.hypot(dx, dz);
+      const ay = Math.max(0.95, unitA.position.y + 0.95);
+      const by = Math.max(0.95, unitB.position.y + 0.95);
+      group.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
+      group.rotation.y = dist > 0.001 ? Math.atan2(dx, dz) : 0;
+      const pulseW = 0.9 + Math.sin(t * Math.PI * 6) * 0.14;
+      group.scale.set(pulseW, 1, Math.max(0.08, dist));
+      const fade = t > 0.78 ? Math.max(0, 1 - (t - 0.78) / 0.22) : 1;
+      outerMat.opacity = 0.94 * fade;
+      coreMat.opacity = 0.85 * fade;
+    };
+
+    syncEndpoints(0);
+    this.scene.add(group);
+    this.timedEffects.push({
+      obj: group,
+      age: 0,
+      duration,
+      disposeOnEnd: true,
+      update: (t) => syncEndpoints(t),
+    });
+  }
+
+  public getActiveTetherCount(): number {
+    let count = 0;
+    for (let i = 0; i < this.timedEffects.length; i++) {
+      if (this.timedEffects[i].obj.userData?.isDynamicTether) count++;
+    }
+    return count;
+  }
+
+  /**
+   * 3D Parabolic lob projectile visual for delayed landing AoE skills (Nami Q Aqua Prison, Soraka Q Starcall).
+   */
+  public spawnParabolicLob(
+    startPos: THREE.Vector3,
+    endPos: THREE.Vector3,
+    arcHeight = 3.6,
+    duration = 0.5,
+    color = 0x38bdf8,
+    texPath = './assets/vfx/common/glow.webp',
+  ): void {
+    if (this.isCulled(startPos) && this.isCulled(endPos)) return;
+    const tex = vfxTextureBank.get(texPath) ?? vfxTextureBank.get('./assets/vfx/common/glow.webp');
+    const glowTex = vfxTextureBank.get('./assets/vfx/common/glow.webp');
+    const radialAlpha = vfxTextureBank.getRadialAlphaMap() ?? undefined;
+
+    const group = new THREE.Group();
+    const outerMat = new THREE.SpriteMaterial({
+      color,
+      map: tex ?? glowTex ?? undefined,
+      alphaMap: radialAlpha,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const outer = new THREE.Sprite(outerMat);
+    outer.scale.setScalar(1.65);
+
+    const coreMat = new THREE.SpriteMaterial({
+      color: 0xffffff,
+      map: glowTex ?? undefined,
+      alphaMap: radialAlpha,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const core = new THREE.Sprite(coreMat);
+    core.scale.setScalar(0.85);
+
+    group.add(outer, core);
+    const sx = startPos.x;
+    const sy = Math.max(1.05, startPos.y);
+    const sz = startPos.z;
+    const ex = endPos.x;
+    const ey = 0.28;
+    const ez = endPos.z;
+    group.position.set(sx, sy, sz);
+    this.scene.add(group);
+
+    this.timedEffects.push({
+      obj: group,
+      age: 0,
+      duration,
+      disposeOnEnd: true,
+      update: (t, dt) => {
+        const x = sx + (ex - sx) * t;
+        const z = sz + (ez - sz) * t;
+        const y = sy + (ey - sy) * t + 4 * arcHeight * t * (1 - t);
+        group.position.set(x, y, z);
+        outerMat.rotation += dt * 7.5;
+        const sc = 0.85 + Math.sin(t * Math.PI) * 0.45;
+        group.scale.setScalar(sc);
+      },
+    });
+  }
+
+  /**
+   * Directional impact spark shower flying along the strike vector (dirX, dirZ) for punchy MOBA hit-feel!
+   */
+  public spawnDirectionalHitSparks(
+    pos: THREE.Vector3,
+    dirX: number,
+    dirZ: number,
+    color: number,
+    heavy = false,
+  ): void {
+    if (this.isCulled(pos)) return;
+    const desired = heavy ? 12 : 7;
+    const allowed = Math.min(desired, Math.max(0, this.maxParticles - this.particles.length));
+    if (allowed <= 0) return;
+
+    const len = Math.hypot(dirX, dirZ);
+    const baseYaw = len > 0.001 ? Math.atan2(dirZ / len, dirX / len) : Math.random() * Math.PI * 2;
+    const sparkTex = vfxTextureBank.get('./assets/vfx/common/spark.webp') ?? vfxTextureBank.get('./assets/vfx/common/glow.webp');
+    const glowTex = vfxTextureBank.get('./assets/vfx/common/glow.webp');
+    const radialAlpha = vfxTextureBank.getRadialAlphaMap() ?? undefined;
+
+    if (glowTex && this.particles.length + 1 < this.maxParticles) {
+      const flash = this.acquireSprite(0xfffbe6, glowTex, radialAlpha);
+      flash.position.set(pos.x, Math.max(0.65, pos.y + 0.85), pos.z);
+      const flashScale = heavy ? 1.55 : 1.05;
+      flash.scale.setScalar(flashScale);
+      this.particles.push({
+        sprite: flash,
+        vel: new THREE.Vector3(0, 0.35, 0),
+        age: 0,
+        maxAge: heavy ? 0.16 : 0.11,
+        gravity: 0,
+        baseScale: flashScale,
+        spin: 0,
+      });
+    }
+
+    const baseSpeed = heavy ? 8.8 : 6.2;
+    for (let i = 0; i < allowed; i++) {
+      const sprite = this.acquireSprite(i % 3 === 0 ? 0xffffff : color, sparkTex, radialAlpha);
+      sprite.position.set(
+        pos.x + (Math.random() - 0.5) * 0.28,
+        Math.max(0.5, pos.y + 0.72 + (Math.random() - 0.5) * 0.3),
+        pos.z + (Math.random() - 0.5) * 0.28,
+      );
+      const baseScale = (heavy ? 0.56 : 0.42) + Math.random() * 0.38;
+      sprite.scale.setScalar(baseScale);
+
+      const spread = (Math.random() - 0.5) * 1.25;
+      const ang = baseYaw + spread;
+      const spd = baseSpeed * (0.55 + Math.random() * 0.75);
+      const vel = new THREE.Vector3(
+        Math.cos(ang) * spd,
+        1.4 + Math.random() * (heavy ? 3.8 : 2.5),
+        Math.sin(ang) * spd,
+      );
+      this.particles.push({
+        sprite,
+        vel,
+        age: 0,
+        maxAge: (heavy ? 0.34 : 0.24) + Math.random() * 0.18,
+        gravity: 11.5,
+        baseScale,
+        spin: (Math.random() - 0.5) * 10,
+      });
+    }
+  }
+
   public addCustomTimedEffect(
     obj: THREE.Object3D,
     duration: number,

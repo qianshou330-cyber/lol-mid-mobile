@@ -9,6 +9,7 @@ import type {
   MinimapVisionCircle,
   PingKind,
 } from '../types/game';
+import { viewportStage } from './ViewportStage';
 
 export interface MinimapCallbacks {
   onPeekWorld?: (worldX: number, worldZ: number) => void;
@@ -229,10 +230,11 @@ export class MinimapOverlay {
 
   private bindPeekDrag(): void {
     const emitFromEvent = (e: PointerEvent) => {
-      const rect = this.canvas.getBoundingClientRect();
+      const rect = viewportStage.toStageRect(this.canvas.getBoundingClientRect());
       if (rect.width <= 0 || rect.height <= 0) return;
-      const rawU = Math.max(0.03, Math.min(0.97, (e.clientX - rect.left) / rect.width));
-      const rawV = Math.max(0.03, Math.min(0.97, (e.clientY - rect.top) / rect.height));
+      const pt = viewportStage.toStagePoint(e.clientX, e.clientY);
+      const rawU = Math.max(0.03, Math.min(0.97, (pt.x - rect.left) / rect.width));
+      const rawV = Math.max(0.03, Math.min(0.97, (pt.y - rect.top) / rect.height));
       const u = this.mirroredView ? 1 - rawU : rawU;
       const v = this.mirroredView ? 1 - rawV : rawV;
       if (this.cachedTheme === 'aram') {
@@ -250,7 +252,11 @@ export class MinimapOverlay {
       e.stopPropagation();
       this.draggingPeek = true;
       this.activePointerId = e.pointerId;
-      this.canvas.setPointerCapture?.(e.pointerId);
+      try {
+        this.canvas.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore NotFoundError on cancelled or synthetic pointer events
+      }
       emitFromEvent(e);
     });
 

@@ -1119,13 +1119,220 @@ function createBaseEnergyGateVisual(
   return g;
 }
 
-/** Creates Blue & Red Fountain Heal Platforms topped with official Riot Fountain Obelisks */
+const shrineProceduralTexCache = new Map<string, THREE.CanvasTexture>();
+
+function getOrCreateShrineTex(
+  key: string,
+  size: number,
+  draw: (ctx: CanvasRenderingContext2D, s: number) => void,
+  repeatX = 1,
+  repeatY = 1,
+): THREE.CanvasTexture | undefined {
+  const cached = shrineProceduralTexCache.get(key);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return undefined;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return undefined;
+  draw(ctx, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 4;
+  tex.userData = { shared: true };
+  tex.needsUpdate = true;
+  shrineProceduralTexCache.set(key, tex);
+  return tex;
+}
+
+function getShrineSandstoneTex(team: 'blue' | 'red'): THREE.CanvasTexture | undefined {
+  const isBlue = team === 'blue';
+  return getOrCreateShrineTex(
+    `shrine_stone_${team}`,
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = isBlue ? '#d8ccb4' : '#5e4c52';
+      ctx.fillRect(0, 0, s, s);
+      // Warm hand-painted weathered sandstone / chaos basalt blocks
+      const rows = 6;
+      const cols = 6;
+      const rh = s / rows;
+      const cw = s / cols;
+      for (let r = 0; r < rows; r++) {
+        const xOff = (r % 2) * (cw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          const shade = ((r * 13 + c * 29) & 15) / 15;
+          if (isBlue) {
+            const v = Math.round(202 + shade * 24);
+            ctx.fillStyle = `rgb(${v}, ${v - 11}, ${v - 28})`;
+          } else {
+            const v = Math.round(78 + shade * 22);
+            ctx.fillStyle = `rgb(${v + 12}, ${v - 4}, ${v + 2})`;
+          }
+          ctx.fillRect(c * cw + xOff + 2, r * rh + 2, cw - 4, rh - 4);
+        }
+      }
+      // Subtle mortar joints + delicate antique gold-moss edge speckles
+      ctx.strokeStyle = isBlue ? 'rgba(118, 104, 80, 0.52)' : 'rgba(30, 18, 22, 0.62)';
+      ctx.lineWidth = 2.5;
+      for (let r = 0; r <= rows; r++) {
+        ctx.beginPath();
+        ctx.moveTo(0, r * rh);
+        ctx.lineTo(s, r * rh);
+        ctx.stroke();
+      }
+      ctx.fillStyle = isBlue ? 'rgba(148, 166, 128, 0.14)' : 'rgba(180, 74, 82, 0.14)';
+      for (let i = 0; i < 42; i++) {
+        const px = ((i * 73) % s);
+        const py = ((i * 41) % s);
+        ctx.fillRect(px, py, 10 + (i % 14), 6 + (i % 9));
+      }
+    },
+    3,
+    3,
+  );
+}
+
+function getShrineRoofTileTex(team: 'blue' | 'red'): THREE.CanvasTexture | undefined {
+  const isBlue = team === 'blue';
+  return getOrCreateShrineTex(
+    `shrine_roof_${team}`,
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = isBlue ? '#1c3766' : '#351520';
+      ctx.fillRect(0, 0, s, s);
+      const rows = 8;
+      const cols = 6;
+      const rh = s / rows;
+      const cw = s / cols;
+      for (let r = 0; r < rows; r++) {
+        const xOff = (r % 2) * (cw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          const x = c * cw + xOff;
+          const y = r * rh;
+          const v = ((r * 7 + c * 19) & 7) / 7;
+          const grad = ctx.createLinearGradient(x, y, x, y + rh);
+          if (isBlue) {
+            grad.addColorStop(0, `rgb(${Math.round(44 + v * 16)}, ${Math.round(84 + v * 22)}, ${Math.round(148 + v * 26)})`);
+            grad.addColorStop(1, `rgb(${Math.round(28 + v * 10)}, ${Math.round(58 + v * 14)}, ${Math.round(108 + v * 18)})`);
+          } else {
+            grad.addColorStop(0, `rgb(${Math.round(92 + v * 20)}, ${Math.round(36 + v * 12)}, ${Math.round(48 + v * 14)})`);
+            grad.addColorStop(1, `rgb(${Math.round(56 + v * 12)}, ${Math.round(22 + v * 8)}, ${Math.round(30 + v * 10)})`);
+          }
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(x + 2, y + 1);
+          ctx.lineTo(x + cw - 2, y + 1);
+          ctx.lineTo(x + cw - 2, y + rh * 0.72);
+          ctx.quadraticCurveTo(x + cw * 0.5, y + rh + 2, x + 2, y + rh * 0.72);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = isBlue ? 'rgba(130, 178, 238, 0.28)' : 'rgba(218, 128, 136, 0.22)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      }
+    },
+    2,
+    2,
+  );
+}
+
+function getShrineCanopyClothTex(team: 'blue' | 'red'): THREE.CanvasTexture | undefined {
+  const isBlue = team === 'blue';
+  return getOrCreateShrineTex(
+    `shrine_canopy_${team}`,
+    256,
+    (ctx, s) => {
+      const grad = ctx.createLinearGradient(0, 0, s, 0);
+      if (isBlue) {
+        grad.addColorStop(0.0, '#183466');
+        grad.addColorStop(0.25, '#2b589c');
+        grad.addColorStop(0.5, '#1d417d');
+        grad.addColorStop(0.75, '#3365b0');
+        grad.addColorStop(1.0, '#162f5c');
+      } else {
+        grad.addColorStop(0.0, '#4f1220');
+        grad.addColorStop(0.25, '#862238');
+        grad.addColorStop(0.5, '#611829');
+        grad.addColorStop(0.75, '#992842');
+        grad.addColorStop(1.0, '#45101c');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, s, s);
+      // Subtle damask weave pleats + ornate antique gold border band
+      ctx.strokeStyle = isBlue ? 'rgba(125, 178, 240, 0.16)' : 'rgba(244, 154, 166, 0.16)';
+      ctx.lineWidth = 2;
+      for (let x = 16; x < s; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, s);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#d4b36a';
+      ctx.fillRect(0, s - 22, s, 7);
+      ctx.fillRect(0, s - 10, s, 4);
+    },
+    1,
+    1,
+  );
+}
+
+/** Creates an extruded low-profile curved stone arc slab (with crisp outer/inner radii and angle span) */
+function createCurvedArcSlabGeo(
+  innerR: number,
+  outerR: number,
+  thetaStart: number,
+  thetaLength: number,
+  height: number,
+  segments = 36,
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  for (let i = 0; i <= segments; i++) {
+    const a = thetaStart + (i / segments) * thetaLength;
+    const x = Math.cos(a) * outerR;
+    const y = Math.sin(a) * outerR;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  for (let i = segments; i >= 0; i--) {
+    const a = thetaStart + (i / segments) * thetaLength;
+    shape.lineTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: false,
+    curveSegments: 1,
+  });
+  // Rotate so shape XY lies flat on XZ with extrusion along +Y!
+  // Note: (x, y, z) -> (x, z, -y), matching RingGeometry.rotateX(-Math.PI/2) angles identically!
+  geo.rotateX(-Math.PI / 2);
+  // Normalize top UVs cleanly into world-unit stone tiling
+  const posAttr = geo.attributes.position as THREE.BufferAttribute;
+  const uvAttr = geo.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < posAttr.count; i++) {
+    uvAttr.setXY(i, posAttr.getX(i) * 0.14 + 0.5, posAttr.getZ(i) * 0.14 + 0.5);
+  }
+  uvAttr.needsUpdate = true;
+  return geo;
+}
+
+/**
+ * Creates a clean zero-NPC ARAM Howling Abyss Fountain Heal Pad (no blocking obelisk).
+ */
 function createFountainPad(pos: THREE.Vector3, team: 'blue' | 'red', isAram: boolean): {
   group: THREE.Group;
   ring: THREE.Mesh;
 } {
   const color = team === 'blue' ? 0x38bdf8 : 0xef4444;
   const pad = new THREE.Group();
+  pad.name = `fountain_shrine_${team}`;
   pad.position.copy(pos);
 
   const fountainTex = vfxTextureBank.get('./assets/vfx/indicators/fountain_rune.webp')
@@ -1148,14 +1355,14 @@ function createFountainPad(pos: THREE.Vector3, team: 'blue' | 'red', isAram: boo
 
   if (isAram) {
     const disc = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.4, 4.9, 0.24, 20),
+      new THREE.CylinderGeometry(4.4, 4.9, 0.24, 24),
       makeMat(0x2a425b, { roughness: 0.62, metalness: 0.36 }),
     );
     disc.position.y = 0.12;
     disc.receiveShadow = true;
 
     const trim = new THREE.Mesh(
-      new THREE.TorusGeometry(4.55, 0.12, 6, 24),
+      new THREE.TorusGeometry(4.55, 0.12, 6, 28),
       makeMat(0xc8aa6e, { roughness: 0.35, metalness: 0.72 }),
     );
     trim.rotation.x = Math.PI / 2;
@@ -1164,31 +1371,710 @@ function createFountainPad(pos: THREE.Vector3, team: 'blue' | 'red', isAram: boo
   }
 
   pad.add(ring);
+  return { group: pad, ring };
+}
 
-  const backDir = team === 'blue' ? -1 : 1;
-  const officialObelisk = worldModelBank.createFountainObeliskVisual(team);
-  if (officialObelisk) {
-    officialObelisk.position.set(backDir * 2.2, isAram ? 0.2 : 0.02, -backDir * 2.2);
-    officialObelisk.rotation.y = team === 'blue' ? Math.PI * 0.75 : -Math.PI * 0.25;
-    pad.add(officialObelisk);
+/**
+ * 1:1 Wild Rift Zero-NPC Fountain Shrine (matching IMG_9464.PNG, symmetrically mirrored for Blue Order & Red Chaos):
+ * - Zero shopkeeper NPCs, zero blocking obelisks!
+ * - Low-profile walkable Y stack (y=0.022..0.095 -> zero hero ankle clipping & zero z-fighting):
+ *   1. `fountain_water_pool`: Sunken sapphire/crimson basin + animated GLSL caustic translucent water pool (r=4.20u)
+ *   2. `fountain_stone_ring`: Submerged carved ivory stone ring (r=1.35..2.15u, 4 notched arcs + gold relief)
+ *   3. `fountain_arc_steps`: 3-tier warm sandstone gold-trimmed arc steps (r=4.20..6.50u, 205° facing Nexus)
+ *   4. `fountain_back_wall`: Curved temple stone wall wrapping rear 155° arc + pilasters & plinth
+ *   5. `fountain_pointed_arch`: Slender curved pointed stone arch (h≈4.6u) cradling bobbing glowing crystal
+ *   6. `fountain_orb_pedestal`: SW rim carved stone basin + animated swirling GLSL cyan/crimson energy orb
+ *   7. `fountain_outer_cliff_decor`: Strictly outside NavGrid (r=5.6..10.5u): scalloped blue-tile roof eaves,
+ *      draped royal-blue embossed canopy cloth, 6 crimson autumn maple clusters & 4 dark evergreen pines!
+ */
+function createWildRiftFountainShrine(
+  pos: THREE.Vector3,
+  team: 'blue' | 'red',
+  animatedShaders: THREE.ShaderMaterial[],
+  poroNodes: { obj: THREE.Object3D; baseY: number; phase: number; spin?: number }[],
+  isInline: boolean,
+): {
+  group: THREE.Group;
+  ring: THREE.Mesh;
+} {
+  const isBlue = team === 'blue';
+  const nexusPos = RIFT_NEXUS_POS[team];
+  const facingYaw = Math.atan2(nexusPos.x - pos.x, nexusPos.z - pos.z);
+
+  const shrine = new THREE.Group();
+  shrine.name = `fountain_shrine_${team}`;
+  shrine.position.copy(pos);
+  // Local +Z faces Nexus (NE for Blue, SW for Red); local -Z faces SW orb pedestal; local +X faces NW arch/roof/maples!
+  shrine.rotation.y = facingYaw;
+
+  const sandstoneTex = getShrineSandstoneTex(team);
+  const roofTileTex = getShrineRoofTileTex(team);
+  const canopyTex = getShrineCanopyClothTex(team);
+  const causticsTex = !isInline ? loadMapTex('./assets/world/map/sr_river_caustics.webp', { repeatX: 1, repeatY: 1 }) : undefined;
+  if (causticsTex) {
+    causticsTex.wrapS = THREE.RepeatWrapping;
+    causticsTex.wrapT = THREE.RepeatWrapping;
   }
 
-  // Official Riot 3D Fountain Shopkeeper NPC standing right beside the Fountain platform!
-  if (!isAram) {
-    const shopkeeper = worldModelBank.createShopkeeperVisual(team);
-    if (shopkeeper) {
-      if (team === 'blue') {
-        shopkeeper.position.set(-2.35, 0.02, -2.95);
-        shopkeeper.rotation.y = Math.PI * 0.35;
-      } else {
-        shopkeeper.position.set(2.35, 0.02, 2.95);
-        shopkeeper.rotation.y = -Math.PI * 0.65;
+  const stoneBaseHex = isBlue ? 0xddd2bc : 0x6a575d;
+  const wallStoneHex = isBlue ? 0xcac5ba : 0x57484e;
+  const trimStoneHex = isBlue ? 0xe6dfd0 : 0x7c686d;
+  const goldHex = isBlue ? 0xd9b86c : 0xc99658;
+  const energyHex = isBlue ? 0x38bdf8 : 0xf43f5e;
+  const brightEnergyHex = isBlue ? 0x8beeff : 0xff9eb0;
+
+  const goldMat = makeMat(goldHex, {
+    roughness: 0.34,
+    metalness: 0.72,
+    emissive: isBlue ? 0x33260f : 0x381512,
+    emissiveIntensity: 0.22,
+  });
+  const wallMat = makeMat(wallStoneHex, {
+    map: sandstoneTex,
+    roughness: 0.82,
+    metalness: 0.08,
+  });
+  const trimStoneMat = makeMat(trimStoneHex, {
+    map: sandstoneTex,
+    roughness: 0.76,
+    metalness: 0.1,
+  });
+
+  // -------------------------------------------------------------------------
+  // 1. `fountain_water_pool`: Sunken dark basin (y=0.022) + glowing GLSL caustic water (y=0.052)
+  // -------------------------------------------------------------------------
+  const waterPoolGroup = new THREE.Group();
+  waterPoolGroup.name = 'fountain_water_pool';
+  shrine.add(waterPoolGroup);
+
+  const basinMat = new THREE.MeshBasicMaterial({
+    color: isBlue ? 0x072652 : 0x360814,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const basinDisc = new THREE.Mesh(new THREE.CircleGeometry(4.28, 48), basinMat);
+  basinDisc.rotation.x = -Math.PI / 2;
+  basinDisc.position.y = 0.022;
+  basinDisc.renderOrder = 1;
+  waterPoolGroup.add(basinDisc);
+
+  const waterShaderMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uCausticsTex: { value: causticsTex ?? null },
+      uHasCaustics: { value: causticsTex ? 1.0 : 0.0 },
+      uEdgeColor: { value: new THREE.Color(isBlue ? 0x0a3d7a : 0x5c0b1e) },
+      uMidColor: { value: new THREE.Color(isBlue ? 0x22b5f0 : 0xe63256) },
+      uCoreColor: { value: new THREE.Color(isBlue ? 0xdefaff : 0xffe4d6) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
-      pad.add(shopkeeper);
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform sampler2D uCausticsTex;
+      uniform float uHasCaustics;
+      uniform vec3 uEdgeColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uCoreColor;
+      varying vec2 vUv;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float procCaustic(vec2 p, float t) {
+        vec2 a = vec2(sin(p.x * 4.5 + t * 0.9), cos(p.y * 4.5 - t * 0.7));
+        vec2 b = vec2(cos((p.x + p.y) * 5.2 - t * 0.8), sin((p.x - p.y) * 5.6 + t * 1.1));
+        float w = abs(sin((p.x + a.y * 0.28) * 6.0 + t * 0.7) * cos((p.y + b.x * 0.28) * 6.0 - t * 0.6));
+        return pow(clamp(1.0 - w, 0.0, 1.0), 2.4);
+      }
+
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+
+        // Swirl & radial outward ripples
+        float ang = atan(p.y, p.x);
+        vec2 uv1 = vUv * 2.15 + vec2(uTime * 0.045, -uTime * 0.032);
+        vec2 uv2 = vec2(vUv.x * 1.75 - uTime * 0.036 + 0.37, vUv.y * 1.85 + uTime * 0.028);
+
+        float caustic = 0.0;
+        if (uHasCaustics > 0.5) {
+          float c1 = texture2D(uCausticsTex, uv1).g;
+          float c2 = texture2D(uCausticsTex, uv2).g;
+          caustic = clamp((c1 + c2) * 0.54 + c1 * c2 * 0.65, 0.0, 1.0);
+        } else {
+          caustic = procCaustic(p * 1.35, uTime) * 0.82;
+        }
+        // Subtle organic web ridges matching IMG_9464 luminous water silk lines
+        float web = procCaustic(p * 2.1, uTime * 0.85);
+        caustic = clamp(caustic * 0.75 + web * 0.45, 0.0, 1.0);
+
+        float ripple = 0.5 + 0.5 * sin(r * 16.0 - uTime * 2.4 + sin(ang * 4.0) * 0.4);
+        float coreGlow = smoothstep(0.76, 0.04, r);
+        float innerHot = smoothstep(0.36, 0.0, r);
+
+        // Sparkling pinpoint highlights over pool interior
+        vec2 cell = floor(vUv * 26.0);
+        float rnd = hash21(cell);
+        float spark = step(0.955, rnd) * (0.5 + 0.5 * sin(uTime * 4.5 + rnd * 40.0)) * smoothstep(0.92, 0.18, r);
+
+        vec3 col = mix(uEdgeColor, uMidColor, clamp(coreGlow * 0.88 + caustic * 0.32, 0.0, 1.0));
+        col = mix(col, uCoreColor, clamp(innerHot * 0.76 + pow(caustic, 1.7) * 0.52 + ripple * 0.08 * coreGlow, 0.0, 1.0));
+        col += uCoreColor * (spark * 0.65 + smoothstep(0.86, 0.99, r) * 0.14);
+
+        // Translucent over the submerged stone ring (r in 0.32..0.52) so the carved ivory ring shines cleanly through!
+        float ringWindow = exp(-pow((r - 0.42) / 0.11, 2.0));
+        float edgeFade = smoothstep(1.0, 0.94, r);
+        float alpha = edgeFade * (0.84 - ringWindow * 0.24 + caustic * 0.10 + innerHot * 0.08);
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+      }
+    `,
+  });
+  animatedShaders.push(waterShaderMat);
+
+  const waterMesh = new THREE.Mesh(new THREE.CircleGeometry(4.22, 48), waterShaderMat);
+  waterMesh.name = 'fountain_water_pool_mesh';
+  waterMesh.userData.hasWaterCausticShader = true;
+  waterMesh.rotation.x = -Math.PI / 2;
+  waterMesh.position.y = 0.052;
+  waterMesh.renderOrder = 2;
+  waterPoolGroup.add(waterMesh);
+
+  // Subtle pulsing aqua/crimson center rune halo returned for animatedRings
+  const fountainTex = vfxTextureBank.get('./assets/vfx/indicators/fountain_rune.webp')
+    ?? vfxTextureBank.get('./assets/vfx/indicators/aoe_ring.webp');
+  const ring = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.2, 5.2),
+    new THREE.MeshBasicMaterial({
+      color: brightEnergyHex,
+      map: fountainTex ?? undefined,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.36,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.056;
+  ring.renderOrder = 3;
+  waterPoolGroup.add(ring);
+
+  // -------------------------------------------------------------------------
+  // 2. `fountain_stone_ring`: Submerged carved ivory stone ring (r=1.35..2.15u, y=0.032)
+  // -------------------------------------------------------------------------
+  const stoneRingGroup = new THREE.Group();
+  stoneRingGroup.name = 'fountain_stone_ring';
+  shrine.add(stoneRingGroup);
+
+  const submergedStoneMat = makeMat(isBlue ? 0xebe6da : 0x998088, {
+    roughness: 0.72,
+    metalness: 0.12,
+    emissive: isBlue ? 0x206896 : 0x5c1828,
+    emissiveIntensity: 0.38,
+  });
+  const notchSpan = (Math.PI * 2) / 4;
+  const arcSpan = notchSpan - 0.22; // 4 crisp ~12.6° radial notches matching IMG_9464.PNG
+  for (let i = 0; i < 4; i++) {
+    const startA = i * notchSpan + 0.11 + Math.PI * 0.25;
+    const segGeo = createCurvedArcSlabGeo(1.35, 2.15, startA, arcSpan, 0.014, 14);
+    const segMesh = new THREE.Mesh(segGeo, submergedStoneMat);
+    segMesh.position.y = 0.026;
+    segMesh.renderOrder = 1;
+    stoneRingGroup.add(segMesh);
+  }
+  // Thin gold relief bezel rings seated right on top of the submerged carved stone ring
+  const goldReliefMat = new THREE.MeshBasicMaterial({
+    color: goldHex,
+    transparent: true,
+    opacity: 0.78,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  for (const rBezel of [1.40, 2.10]) {
+    const bezel = new THREE.Mesh(new THREE.RingGeometry(rBezel - 0.04, rBezel + 0.04, 40), goldReliefMat);
+    bezel.rotation.x = -Math.PI / 2;
+    bezel.position.y = 0.042;
+    bezel.renderOrder = 1;
+    stoneRingGroup.add(bezel);
+  }
+
+  // -------------------------------------------------------------------------
+  // 3. `fountain_arc_steps`: 3-tier warm sandstone gold-trimmed arc steps (r=4.20..6.50u, 205° facing Nexus)
+  //    In local Ring/Arc angle θ (rotateX(-PI/2) => (r cosθ, 0, -r sinθ)):
+  //    θ = -90° points along local +Z (directly toward Nexus);
+  //    θ ∈ [-237°, -32°] sweeps 205° cleanly from S-SE through SE & NE to N-NE!
+  // -------------------------------------------------------------------------
+  const stepsGroup = new THREE.Group();
+  stepsGroup.name = 'fountain_arc_steps';
+  shrine.add(stepsGroup);
+
+  const stepArcStart = (-237 * Math.PI) / 180;
+  const stepArcLen = (205 * Math.PI) / 180;
+  const stepTiers: { rIn: number; rOut: number; topY: number; color: number }[] = [
+    { rIn: 4.18, rOut: 4.96, topY: 0.042, color: stoneBaseHex },
+    { rIn: 4.94, rOut: 5.74, topY: 0.068, color: isBlue ? 0xd5c9b0 : 0x625056 },
+    { rIn: 5.72, rOut: 6.50, topY: 0.095, color: isBlue ? 0xcfc2a8 : 0x59484e },
+  ];
+
+  const stepTrimMat = makeMat(goldHex, {
+    roughness: 0.3,
+    metalness: 0.74,
+    emissive: isBlue ? 0x423012 : 0x451714,
+    emissiveIntensity: 0.26,
+  });
+  const stepGlowMat = new THREE.MeshBasicMaterial({
+    color: energyHex,
+    transparent: true,
+    opacity: 0.45,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  for (let i = 0; i < stepTiers.length; i++) {
+    const tier = stepTiers[i];
+    const slabH = tier.topY - 0.008;
+    const slabMat = makeMat(tier.color, {
+      map: sandstoneTex,
+      roughness: 0.84,
+      metalness: 0.06,
+    });
+    const slabGeo = createCurvedArcSlabGeo(tier.rIn, tier.rOut, stepArcStart, stepArcLen, slabH, 38);
+    const slab = new THREE.Mesh(slabGeo, slabMat);
+    slab.position.y = 0.008;
+    slab.receiveShadow = true;
+    stepsGroup.add(slab);
+
+    // Thin inlaid gold trim along each step riser edge
+    const trimRing = new THREE.Mesh(
+      new THREE.RingGeometry(tier.rIn, tier.rIn + 0.09, 40, 1, stepArcStart, stepArcLen),
+      stepTrimMat,
+    );
+    trimRing.rotation.x = -Math.PI / 2;
+    trimRing.position.y = tier.topY + 0.003;
+    stepsGroup.add(trimRing);
+
+    // Subtle aqua/crimson glowing inlay seam on inner two step edges
+    if (i < 2) {
+      const seam = new THREE.Mesh(
+        new THREE.RingGeometry(tier.rIn + 0.09, tier.rIn + 0.16, 40, 1, stepArcStart, stepArcLen),
+        stepGlowMat,
+      );
+      seam.rotation.x = -Math.PI / 2;
+      seam.position.y = tier.topY + 0.004;
+      stepsGroup.add(seam);
+    }
+  }
+  // Outer gold curb framing Tier 3 cleanly
+  const outerCurb = new THREE.Mesh(
+    new THREE.RingGeometry(6.42, 6.53, 42, 1, stepArcStart, stepArcLen),
+    stepTrimMat,
+  );
+  outerCurb.rotation.x = -Math.PI / 2;
+  outerCurb.position.y = 0.098;
+  stepsGroup.add(outerCurb);
+
+  // -------------------------------------------------------------------------
+  // 4. `fountain_back_wall`: Curved sculpted temple stone wall (155° rear arc r=4.35..4.95u)
+  //    Spans θ ∈ [-32°, +123°] (N-NW -> W -> SW, seamlessly meeting both ends of the arc steps!)
+  // -------------------------------------------------------------------------
+  const backWallGroup = new THREE.Group();
+  backWallGroup.name = 'fountain_back_wall';
+  shrine.add(backWallGroup);
+
+  const wallArcStart = (-32 * Math.PI) / 180;
+  const wallArcLen = (155 * Math.PI) / 180;
+
+  // Lower stone plinth foundation
+  const wallBaseGeo = createCurvedArcSlabGeo(4.24, 5.08, wallArcStart, wallArcLen, 0.42, 28);
+  const wallBase = new THREE.Mesh(wallBaseGeo, trimStoneMat);
+  wallBase.position.y = 0.01;
+  wallBase.receiveShadow = true;
+  backWallGroup.add(wallBase);
+
+  // Main curved temple parapet body
+  const wallBodyGeo = createCurvedArcSlabGeo(4.36, 4.96, wallArcStart + 0.03, wallArcLen - 0.06, 1.65, 28);
+  const wallBody = new THREE.Mesh(wallBodyGeo, wallMat);
+  wallBody.position.y = 0.40;
+  wallBody.receiveShadow = true;
+  backWallGroup.add(wallBody);
+
+  // Sculpted beveled stone top coping ledge + thin antique gold cornice strip
+  const wallCapGeo = createCurvedArcSlabGeo(4.28, 5.06, wallArcStart + 0.02, wallArcLen - 0.04, 0.22, 28);
+  const wallCap = new THREE.Mesh(wallCapGeo, trimStoneMat);
+  wallCap.position.y = 2.02;
+  backWallGroup.add(wallCap);
+
+  const wallGoldTrimGeo = createCurvedArcSlabGeo(4.26, 4.34, wallArcStart + 0.03, wallArcLen - 0.06, 0.08, 26);
+  const wallGoldTrim = new THREE.Mesh(wallGoldTrimGeo, goldMat);
+  wallGoldTrim.position.y = 1.98;
+  backWallGroup.add(wallGoldTrim);
+
+  // Carved stone pilasters + N-NW cap pillar (visible just right of pointed arch in IMG_9464.PNG!)
+  for (const frac of [0.02, 0.34, 0.68, 0.96]) {
+    const a = wallArcStart + frac * wallArcLen;
+    const px = Math.cos(a) * 4.68;
+    const pz = -Math.sin(a) * 4.68;
+    const isNorthPlinth = frac < 0.05;
+    const pilaster = new THREE.Mesh(
+      new THREE.CylinderGeometry(isNorthPlinth ? 0.58 : 0.40, isNorthPlinth ? 0.68 : 0.48, isNorthPlinth ? 2.55 : 2.28, 8),
+      trimStoneMat,
+    );
+    pilaster.position.set(px, isNorthPlinth ? 1.28 : 1.14, pz);
+    pilaster.receiveShadow = true;
+    backWallGroup.add(pilaster);
+    if (isNorthPlinth) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.56, 12, 8), trimStoneMat);
+      cap.scale.set(1, 0.62, 1);
+      cap.position.set(px, 2.62, pz);
+      backWallGroup.add(cap);
     }
   }
 
-  return { group: pad, ring };
+  // Graceful curved dark-wood decorative branches curling slightly over the left parapet edge (as in IMG_9464.PNG)
+  const vineMat = makeMat(0x524034, { roughness: 0.92, metalness: 0.02 });
+  const vineCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(4.95, 2.1, -0.4),
+    new THREE.Vector3(4.35, 1.9, -1.5),
+    new THREE.Vector3(3.95, 1.35, -2.5),
+    new THREE.Vector3(3.45, 0.65, -3.25),
+  ]);
+  const vineMesh = new THREE.Mesh(new THREE.TubeGeometry(vineCurve, 16, 0.075, 5, false), vineMat);
+  backWallGroup.add(vineMesh);
+
+  // -------------------------------------------------------------------------
+  // 5. `fountain_pointed_arch`: Slender curved pointed stone arch (h≈4.6u) cradling floating sapphire/ruby crystal
+  //    Anchored at N-NW rim (local lx=+3.85, lz=+2.45 -> rises directly above/behind Garen's head in IMG_9464.PNG!)
+  // -------------------------------------------------------------------------
+  const archGroup = new THREE.Group();
+  archGroup.name = 'fountain_pointed_arch';
+  archGroup.position.set(3.85, 0, 2.45);
+  // Face the arch opening gracefully toward the pool/camera
+  archGroup.rotation.y = -0.58;
+  shrine.add(archGroup);
+
+  const archBase = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.82, 1.45, 8), trimStoneMat);
+  archBase.position.y = 0.72;
+  archGroup.add(archBase);
+
+  // Twin graceful curved stone ribs meeting at a slender gothic pointed crest (h = 4.65u)
+  const leftRibCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.62, 1.15, 0),
+    new THREE.Vector3(-0.88, 2.45, 0.06),
+    new THREE.Vector3(-0.56, 3.85, 0.04),
+    new THREE.Vector3(0.0, 4.68, 0),
+  ]);
+  const rightRibCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.62, 1.15, 0),
+    new THREE.Vector3(0.88, 2.45, -0.06),
+    new THREE.Vector3(0.56, 3.85, -0.04),
+    new THREE.Vector3(0.0, 4.68, 0),
+  ]);
+  const leftRib = new THREE.Mesh(new THREE.TubeGeometry(leftRibCurve, 22, 0.24, 7, false), trimStoneMat);
+  const rightRib = new THREE.Mesh(new THREE.TubeGeometry(rightRibCurve, 22, 0.24, 7, false), trimStoneMat);
+  const archFinial = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.62, 6), goldMat);
+  archFinial.position.set(0, 4.92, 0);
+  archGroup.add(leftRib, rightRib, archFinial);
+
+  // Suspended glowing faceted Sapphire (Blue) / Ruby (Red) Crystal cradled inside the upper arch opening
+  const archCrystal = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.42, 0),
+    makeMat(brightEnergyHex, {
+      emissive: energyHex,
+      emissiveIntensity: 1.85,
+      roughness: 0.12,
+      metalness: 0.18,
+    }),
+  );
+  archCrystal.scale.set(0.75, 1.42, 0.75);
+  archCrystal.position.set(0, 3.38, 0);
+  archGroup.add(archCrystal);
+  poroNodes.push({ obj: archCrystal, baseY: 3.38, phase: isBlue ? 0.4 : 2.1, spin: 1.25 });
+
+  const crystalHaloTex = vfxTextureBank.get('./assets/vfx/common/glow.webp');
+  const crystalHalo = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.3, 2.3),
+    new THREE.MeshBasicMaterial({
+      color: energyHex,
+      map: crystalHaloTex ?? undefined,
+      transparent: true,
+      opacity: 0.68,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  crystalHalo.position.set(0, 3.38, 0);
+  archGroup.add(crystalHalo);
+
+  // -------------------------------------------------------------------------
+  // 6. `fountain_orb_pedestal`: SW rim carved stone basin + animated swirling GLSL energy orb
+  //    Local (0.12, 0, -4.46) maps to world (-2.95, 0, +3.35) Blue / (+2.95, 0, -3.35) Red!
+  // -------------------------------------------------------------------------
+  const orbPedestalGroup = new THREE.Group();
+  orbPedestalGroup.name = 'fountain_orb_pedestal';
+  orbPedestalGroup.position.set(0.12, 0, -4.46);
+  shrine.add(orbPedestalGroup);
+
+  const pedPlinth = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.44, 0.48, 20), wallMat);
+  pedPlinth.position.y = 0.24;
+  pedPlinth.receiveShadow = true;
+  const pedRim = new THREE.Mesh(new THREE.TorusGeometry(1.24, 0.18, 8, 24), trimStoneMat);
+  pedRim.rotation.x = Math.PI / 2;
+  pedRim.position.y = 0.56;
+  const pedGoldCollar = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.06, 6, 24), goldMat);
+  pedGoldCollar.rotation.x = Math.PI / 2;
+  pedGoldCollar.position.y = 0.66;
+  orbPedestalGroup.add(pedPlinth, pedRim, pedGoldCollar);
+
+  // 3 sculpted curved stone buttress prongs cradling the glowing energy orb
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.45;
+    const prongCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(Math.cos(a) * 1.24, 0.35, Math.sin(a) * 1.24),
+      new THREE.Vector3(Math.cos(a) * 1.32, 0.92, Math.sin(a) * 1.32),
+      new THREE.Vector3(Math.cos(a) * 1.02, 1.38, Math.sin(a) * 1.02),
+    ]);
+    const prong = new THREE.Mesh(new THREE.TubeGeometry(prongCurve, 12, 0.16, 6, false), trimStoneMat);
+    orbPedestalGroup.add(prong);
+  }
+
+  // Animated Swirling Cyan / Crimson Energy Orb (custom GLSL ShaderMaterial driven by animatedShaders!)
+  const orbShaderMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    uniforms: {
+      uTime: { value: 0 },
+      uBaseColor: { value: new THREE.Color(isBlue ? 0x0b75b8 : 0x99122d) },
+      uSwirlColor: { value: new THREE.Color(isBlue ? 0x4df2ff : 0xff5a7a) },
+      uHotColor: { value: new THREE.Color(isBlue ? 0xe0feff : 0xffe4d6) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      varying vec3 vLocalPos;
+      void main() {
+        vLocalPos = position;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormalView = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uBaseColor;
+      uniform vec3 uSwirlColor;
+      uniform vec3 uHotColor;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      varying vec3 vLocalPos;
+
+      void main() {
+        vec3 n = normalize(vLocalPos);
+        float theta = atan(n.z, n.x);
+        float phi = acos(clamp(n.y, -1.0, 1.0));
+        // Twin organic swirling energy ribbons curling smoothly around the orb
+        float swirl1 = sin(theta * 2.0 + phi * 4.2 - uTime * 2.1);
+        float swirl2 = sin(theta * 3.0 - phi * 3.6 + uTime * 1.65);
+        float band1 = smoothstep(0.15, 0.88, swirl1 * 0.5 + 0.5);
+        float band2 = smoothstep(0.25, 0.92, swirl2 * 0.5 + 0.5);
+        float ribbon = clamp(band1 * 0.72 + band2 * 0.48, 0.0, 1.0);
+
+        float ndv = clamp(abs(dot(normalize(vNormalView), normalize(vViewDir))), 0.0, 1.0);
+        float fresnel = pow(1.0 - ndv, 2.0);
+
+        vec3 col = mix(uBaseColor, uSwirlColor, clamp(ribbon * 0.85 + fresnel * 0.45, 0.0, 1.0));
+        col = mix(col, uHotColor, clamp(pow(ribbon, 2.4) * 0.65 + fresnel * 0.55, 0.0, 1.0));
+        gl_FragColor = vec4(col * 1.18, 0.95);
+      }
+    `,
+  });
+  animatedShaders.push(orbShaderMat);
+
+  const orbMesh = new THREE.Mesh(new THREE.SphereGeometry(0.92, 26, 20), orbShaderMat);
+  orbMesh.position.y = 0.98;
+  orbPedestalGroup.add(orbMesh);
+
+  const orbGlowFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 3.4),
+    new THREE.MeshBasicMaterial({
+      color: energyHex,
+      map: crystalHaloTex ?? undefined,
+      transparent: true,
+      opacity: 0.52,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  orbGlowFloor.rotation.x = -Math.PI / 2;
+  orbGlowFloor.position.y = 0.06;
+  orbPedestalGroup.add(orbGlowFloor);
+
+  // -------------------------------------------------------------------------
+  // 7. `fountain_outer_cliff_decor`: Strictly outside walkable NavGrid (r=5.6..10.5u)
+  //    Royal blue-slate scalloped tile roof eaves, draped royal-blue canopy cloth,
+  //    6 lush crimson autumn maple tree clusters + 4 dark evergreen pines!
+  // -------------------------------------------------------------------------
+  const outerDecorGroup = new THREE.Group();
+  outerDecorGroup.name = 'fountain_outer_cliff_decor';
+  shrine.add(outerDecorGroup);
+
+  // 7A. Steep Royal Blue-Slate Scalloped Tile Roof Eaves (far-left edge in IMG_9464.PNG)
+  const roofGroup = new THREE.Group();
+  roofGroup.position.set(5.25, 0.35, -6.35);
+  roofGroup.rotation.y = 0.68;
+  outerDecorGroup.add(roofGroup);
+
+  const roofDeckMat = makeMat(isBlue ? 0x2a4e87 : 0x5c2434, {
+    map: roofTileTex,
+    roughness: 0.72,
+    metalness: 0.14,
+    side: THREE.DoubleSide,
+  });
+  const roofTrimMat = makeMat(isBlue ? 0x9c9485 : 0x594c48, { roughness: 0.82, metalness: 0.12 });
+  const roofSlopeA = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.18, 5.4), roofDeckMat);
+  roofSlopeA.position.set(-1.35, 2.15, 0);
+  roofSlopeA.rotation.z = 0.56;
+  const roofSlopeB = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.18, 5.4), roofDeckMat);
+  roofSlopeB.position.set(1.35, 2.15, 0);
+  roofSlopeB.rotation.z = -0.56;
+  // Carved ridge beam & ornate curved antique-stone gable ribs
+  const ridgeBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 5.75, 8), roofTrimMat);
+  ridgeBeam.rotation.x = Math.PI / 2;
+  ridgeBeam.position.set(0, 3.30, 0);
+  const gableFrontL = new THREE.Mesh(new THREE.BoxGeometry(4.52, 0.22, 0.28), roofTrimMat);
+  gableFrontL.position.set(-1.35, 2.22, 2.65);
+  gableFrontL.rotation.z = 0.56;
+  const gableFrontR = new THREE.Mesh(new THREE.BoxGeometry(4.52, 0.22, 0.28), roofTrimMat);
+  gableFrontR.position.set(1.35, 2.22, 2.65);
+  gableFrontR.rotation.z = -0.56;
+  const roofUnderWall = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.1, 4.8), wallMat);
+  roofUnderWall.position.set(0, 0.95, 0);
+  roofGroup.add(roofUnderWall, roofSlopeA, roofSlopeB, ridgeBeam, gableFrontL, gableFrontR);
+
+  // 7B. Draped Royal-Blue Embossed Canopy Cloth cascading beside the upper-left wall
+  const canopyGeo = new THREE.PlaneGeometry(3.4, 4.1, 14, 10);
+  const cPos = canopyGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < cPos.count; i++) {
+    const x = cPos.getX(i);
+    const y = cPos.getY(i);
+    // Gentle billowing drape + vertical pleated silk folds
+    const normY = (y + 2.05) / 4.1; // 0 bottom -> 1 top
+    const archCurve = Math.sin(normY * Math.PI) * 0.72 + (1 - normY) * 0.45;
+    const pleat = Math.sin(x * 5.2) * 0.14 * (1 - normY * 0.5);
+    cPos.setZ(i, archCurve + pleat);
+  }
+  canopyGeo.computeVertexNormals();
+  const canopyMat = makeMat(isBlue ? 0x264d8c : 0x6b1b2e, {
+    map: canopyTex,
+    roughness: 0.76,
+    metalness: 0.10,
+    side: THREE.DoubleSide,
+  });
+  const canopyMesh = new THREE.Mesh(canopyGeo, canopyMat);
+  canopyMesh.position.set(5.85, 2.40, -1.45);
+  canopyMesh.rotation.set(-0.34, -0.78, 0.18);
+  outerDecorGroup.add(canopyMesh);
+
+  // 7C. 6 Lush Crimson Autumn Maple Tree Clusters (smooth organic leaf canopies tucked outside r=6.3..9.8u)
+  const mapleColors = isBlue
+    ? [0x7c1d33, 0x992842, 0x5d1426]
+    : [0x8c2a1a, 0xa83c20, 0x661a22];
+  const mapleMats = mapleColors.map((hex) =>
+    makeMat(hex, { roughness: 0.92, metalness: 0.01 }),
+  );
+  const trunkMat = makeMat(0x4a3529, { roughness: 0.94, metalness: 0.0 });
+  const mapleSpots: [number, number, number][] = [
+    [6.6, 1.85, 1.05],   // Upper-left behind pointed arch
+    [7.7, -0.95, 1.15],  // Upper-left behind canopy cloth
+    [7.85, -3.25, 1.00], // Far-left framing blue-tile roof cleanly
+    [2.85, -6.65, 0.95], // Mid-left clear of roof, framing lower-left cliff
+    [1.8, -7.45, 1.04],  // Lower-left framing cyan orb pedestal
+    [-1.2, -7.55, 0.94], // Bottom-left below orb pedestal
+  ];
+  const foliageGeo = new THREE.SphereGeometry(1.0, 12, 9);
+  const fPos = foliageGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < fPos.count; i++) {
+    const vx = fPos.getX(i);
+    const vy = fPos.getY(i);
+    const vz = fPos.getZ(i);
+    // Organic multi-frequency autumn leaf tuft contour
+    const ripple =
+      1.0 +
+      0.13 * Math.sin(vx * 4.5 + vy * 3.1) * Math.cos(vz * 4.2) +
+      0.08 * Math.cos(vx * 7.2 - vz * 6.4);
+    fPos.setXYZ(i, vx * ripple, vy * ripple, vz * ripple);
+  }
+  foliageGeo.computeVertexNormals();
+  mapleSpots.forEach(([mx, mz, scale], idx) => {
+    const tree = new THREE.Group();
+    tree.position.set(mx, 0, mz);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.30 * scale, 2.0 * scale, 7), trunkMat);
+    trunk.position.y = 0.95 * scale;
+    tree.add(trunk);
+    // Multi-lobe organic maple crown (5 overlapping layered crimson clusters)
+    const lobeOffsets: [number, number, number, number][] = [
+      [0, 2.15, 0, 1.15],
+      [0.78, 1.82, 0.48, 0.88],
+      [-0.72, 1.88, -0.45, 0.90],
+      [0.22, 2.52, -0.38, 0.78],
+      [-0.35, 1.68, 0.62, 0.74],
+    ];
+    lobeOffsets.forEach(([lx, ly, lz, lr], lIdx) => {
+      const lobe = new THREE.Mesh(foliageGeo, mapleMats[(idx + lIdx) % mapleMats.length]);
+      lobe.position.set(lx * scale, ly * scale, lz * scale);
+      lobe.scale.set(lr * scale, lr * 0.66 * scale, lr * scale);
+      lobe.rotation.set(idx * 0.5, lIdx * 1.15, 0.15);
+      tree.add(lobe);
+    });
+    outerDecorGroup.add(tree);
+  });
+
+  // 7D. 4 Dark Blue-Green Evergreen Pines framing upper-NW cliff backdrop behind crimson maples
+  const pineMatDark = makeMat(isBlue ? 0x193d4b : 0x262936, { roughness: 0.9, metalness: 0.02, flatShading: true });
+  const pineMatMid = makeMat(isBlue ? 0x235261 : 0x353140, { roughness: 0.88, metalness: 0.02, flatShading: true });
+  const pineSpots: [number, number, number][] = [
+    [8.4, 2.1, 1.35],
+    [9.6, 0.4, 1.50],
+    [9.2, -2.5, 1.38],
+    [7.8, 3.6, 1.18],
+  ];
+  pineSpots.forEach(([px, pz, scale], idx) => {
+    const pine = new THREE.Group();
+    pine.position.set(px, 0, pz);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.28 * scale, 1.8 * scale, 6), trunkMat);
+    trunk.position.y = 0.9 * scale;
+    pine.add(trunk);
+    for (let t = 0; t < 3; t++) {
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry((1.35 - t * 0.30) * scale, (1.85 - t * 0.22) * scale, 7),
+        (t + idx) % 2 === 0 ? pineMatDark : pineMatMid,
+      );
+      cone.position.y = (1.8 + t * 1.05) * scale;
+      cone.rotation.y = t * 0.45 + idx * 0.7;
+      pine.add(cone);
+    }
+    outerDecorGroup.add(pine);
+  });
+
+  return { group: shrine, ring };
 }
 
 /**
@@ -1211,7 +2097,7 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
   const animatedShaders: THREE.ShaderMaterial[] = [];
   const animatedRings: THREE.Mesh[] = [];
   const brushClusters: BrushCluster[] = [];
-  const poroNodes: { obj: THREE.Object3D; baseY: number; phase: number }[] = [];
+  const poroNodes: { obj: THREE.Object3D; baseY: number; phase: number; spin?: number }[] = [];
 
   const dummy = new THREE.Object3D();
   const brushTex = !isInline ? loadMapTex('./assets/world/map/sr_brush_tuft.webp') : undefined;
@@ -1600,6 +2486,58 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     abyssMistPlane.rotation.x = -Math.PI / 2;
     abyssMistPlane.position.y = -58;
     group.add(abyssMistPlane);
+
+    // v2.8.0 D2: Carve clean basin in Riot Map11's raised PC fountain dais (SR_Tile_0_3 / SR_Tile_3_0)
+    // so our 1:1 Wild Rift glowing water pool, submerged stone ring, and 3-tier gold steps sit cleanly with zero clipping!
+    const fountainCarveCenters = [RIFT_FOUNTAINS.blue, RIFT_FOUNTAINS.red];
+    officialMapgeo.updateMatrixWorld(true);
+    const vTmp = new THREE.Vector3();
+    officialMapgeo.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.geometry) return;
+      const mName = mesh.name || mesh.parent?.name || '';
+      if (!mName.includes('SR_Tile_0_3') && !mName.includes('SR_Tile_3_0')) return;
+      const srcPos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+      if (!srcPos) return;
+      let needsClone = false;
+      for (let i = 0; i < srcPos.count; i++) {
+        vTmp.fromBufferAttribute(srcPos, i).applyMatrix4(mesh.matrixWorld);
+        for (const fc of fountainCarveCenters) {
+          const d = Math.hypot(vTmp.x - fc.x, vTmp.z - fc.z);
+          if ((d < 8.4 && vTmp.y > -0.04 && vTmp.y < 2.2) || (d < 5.0 && vTmp.y > -0.04 && vTmp.y < 5.5)) {
+            needsClone = true;
+            break;
+          }
+        }
+        if (needsClone) break;
+      }
+      if (!needsClone) return;
+      const geo = mesh.geometry.clone();
+      geo.userData = { ...(geo.userData ?? {}), shared: false };
+      const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
+      const invMat = mesh.matrixWorld.clone().invert();
+      for (let i = 0; i < posAttr.count; i++) {
+        vTmp.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
+        let targetY = vTmp.y;
+        for (const fc of fountainCarveCenters) {
+          const d = Math.hypot(vTmp.x - fc.x, vTmp.z - fc.z);
+          if (d < 8.4 && vTmp.y > -0.04 && (vTmp.y < 2.2 || d < 5.0)) {
+            const blend = smoothstep01(6.8, 8.4, d);
+            const carvedY = -0.14 * (1 - blend) + vTmp.y * blend;
+            if (carvedY < targetY) targetY = carvedY;
+          }
+        }
+        if (targetY !== vTmp.y) {
+          vTmp.y = targetY;
+          vTmp.applyMatrix4(invMat);
+          posAttr.setXYZ(i, vTmp.x, vTmp.y, vTmp.z);
+        }
+      }
+      posAttr.needsUpdate = true;
+      geo.computeVertexNormals();
+      mesh.geometry = geo;
+    });
+
     group.add(officialMapgeo);
   } else {
     const outerTerrainTex = !isInline
@@ -2463,9 +3401,9 @@ export function buildOfficialBattlefieldMap(theme: MapTheme): BuiltBattlefieldMa
     group.add(pedInst, bowlInst, haloInst);
   }
 
-  // 7. Blue & Red Fountains (with Official Riot Fountain Obelisk Models & Shopkeeper NPCs!)
-  const blueFountain = createFountainPad(RIFT_FOUNTAINS.blue, 'blue', false);
-  const redFountain = createFountainPad(RIFT_FOUNTAINS.red, 'red', false);
+  // 7. v2.8.0 D2: Symmetric 1:1 Zero-NPC Wild Rift Blue & Red Fountain Shrines (matching IMG_9464.PNG)
+  const blueFountain = createWildRiftFountainShrine(RIFT_FOUNTAINS.blue, 'blue', animatedShaders, poroNodes, isInline);
+  const redFountain = createWildRiftFountainShrine(RIFT_FOUNTAINS.red, 'red', animatedShaders, poroNodes, isInline);
   group.add(blueFountain.group, redFountain.group);
   animatedRings.push(blueFountain.ring, redFountain.ring);
 
@@ -2487,7 +3425,7 @@ function buildMapHandle(
   root: THREE.Group,
   animatedShaders: THREE.ShaderMaterial[],
   animatedRings: THREE.Mesh[],
-  poroNodes: { obj: THREE.Object3D; baseY: number; phase: number }[],
+  poroNodes: { obj: THREE.Object3D; baseY: number; phase: number; spin?: number }[],
   brushClusters: BrushCluster[],
   brushInst: THREE.InstancedMesh,
   isAram: boolean,
@@ -2520,7 +3458,9 @@ function buildMapHandle(
       }
       for (const p of poroNodes) {
         p.obj.position.y = p.baseY + Math.abs(Math.sin(elapsed * 2.8 + p.phase)) * 0.12;
-        if (aramRelicOrbs.includes(p.obj)) {
+        if (p.spin) {
+          p.obj.rotation.y += dt * p.spin;
+        } else if (aramRelicOrbs.includes(p.obj)) {
           p.obj.rotation.y += dt * 1.4;
         }
       }

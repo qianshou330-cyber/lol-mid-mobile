@@ -88,6 +88,7 @@ export function execMalphite(
         ctx.vfx.spawnGroundDecal(hero.position, 5.0, 0xf97316, 1.35, './assets/vfx/malphite/ground_crack.webp');
         ctx.vfx.spawnRing(hero.position, 0.6, 4.8, 0xf97316, 0.52, './assets/vfx/malphite/w_shockwave.webp');
         ctx.vfx.spawnBurst(hero.position, 0xf59e0b, 26, 9.0, './assets/vfx/malphite/w_shockwave.webp');
+        ctx.triggerCameraShake?.(0.28, 0.22);
         let hitCount = 0;
         for (const e of ctx.getEnemyUnits(hero.team)) {
           if (e.alive && !isStructureKind(e.kind) && e.position.distanceTo(hero.position) <= 4.4 + e.radius) {
@@ -125,11 +126,36 @@ export function execFiora(
       const dmg = 70 + ad * 0.95 + (hero.skillRanks.Q - 1) * 28;
       ctx.vfx.spawnSlashArc(hero.position, dir.x, dir.z, 3.6, 0xf472b6, 0.28, './assets/vfx/fiora/q_slash.webp');
       hero.startDash(dest, 27, () => {
-        const victim = findBestEnemyInDirection(hero, ctx, dir.x, dir.z, 3.8, true, true);
+        // Strict Fiora Q priority: nearest alive enemy champion within 3.9u + radius BEFORE minions/structures!
+        const enemies = ctx.getEnemyUnits(hero.team);
+        let bestHero: (typeof enemies)[number] | null = null;
+        let bestHeroDist = Infinity;
+        let bestOther: (typeof enemies)[number] | null = null;
+        let bestOtherDist = Infinity;
+        for (const u of enemies) {
+          if (!u.alive || u.isUntargetable() || u.isStealthed()) continue;
+          if (isStructureKind(u.kind) && ctx.isStructureInvulnerable(u)) continue;
+          const dist = u.position.distanceTo(hero.position);
+          if (dist > 3.9 + u.radius) continue;
+          if (u.kind === 'hero') {
+            if (dist < bestHeroDist) {
+              bestHeroDist = dist;
+              bestHero = u;
+            }
+          } else if (dist < bestOtherDist) {
+            bestOtherDist = dist;
+            bestOther = u;
+          }
+        }
+        const victim = bestHero ?? bestOther;
         if (victim) {
+          hero.animator?.playClipOnce('spell1_attack', 0.38, 1.3);
+          const strikeDir = normalizeDir(victim.position.x - hero.position.x, victim.position.z - hero.position.z, hero.facingYaw);
+          hero.facingYaw = Math.atan2(strikeDir.x, strikeDir.z);
           ctx.dealDamage(hero, victim, dmg, 'physical', { skillTag: 'fiora_q' });
           hero.cooldowns.Q *= 0.55;
           ctx.vfx.spawnBurst(victim.position, 0xf472b6, 10, 5.5, './assets/vfx/fiora/vital_hit.webp');
+          ctx.vfx.spawnDirectionalHitSparks(victim.position, strikeDir.x, strikeDir.z, 0xf472b6, victim.kind === 'hero');
           if (victim.kind === 'hero') {
             // Vital true damage + heal + speed burst!
             const vitalTrue = Math.round(victim.maxHp * 0.045 + ad * 0.25);
@@ -148,14 +174,14 @@ export function execFiora(
     case 'W': {
       hero.cooldowns.W = hero.getSkillCooldown('W');
       hero.facingYaw = Math.atan2(dir.x, dir.z);
-      hero.moveInputX = 0;
-      hero.moveInputZ = 0;
+      hero.castLockTimer = Math.max(hero.castLockTimer, 0.75);
       // BUG-10 FIX: Persist locked cast aim vector so the 0.75s Riposte thrust always matches the beam telegraph!
       hero.setCounter('fiora_w_dx', dir.x);
       hero.setCounter('fiora_w_dz', dir.z);
       hero.addStatus({ id: 'fiora_w_parry', type: 'parry', duration: 0.75, value: 1 });
       hero.setBuff('fiora_w_active', 0.75);
       hero.setBuff('fiora_parried', 0);
+      hero.animator?.playClipOnce('spell2_in', 0.38, 1.15);
       ctx.playSfx('skill_shield');
       ctx.vfx.spawnBeam(hero.position, dir.x, dir.z, 6.2, 1.35, 0x38bdf8, 0.75, './assets/vfx/fiora/w_riposte.webp');
       ctx.vfx.spawnRing(hero.position, 0.3, 2.4, 0x38bdf8, 0.75, './assets/vfx/fiora/w_riposte.webp');
@@ -262,6 +288,7 @@ export function execJax(
       hero.addStatus({ id: 'jax_e_dodge', type: 'dodge', duration: 2.0, value: 1 });
       hero.addStatus({ id: 'jax_e_dr', type: 'damageReduction', duration: 2.0, value: 0.25 });
       hero.recasts.E = { label: '震晕', remaining: 2.0, tag: 'jax_e_pop' };
+      hero.animator?.playClipOnce('spell3', 0.48, 1.1);
       ctx.playSfx('skill_wind');
       ctx.vfx.spawnGroundDecal(hero.position, 3.6, 0x818cf8, 2.0, './assets/vfx/jax/e_smokering.webp', { spinSpeed: 4.5 });
       ctx.vfx.spawnRing(hero.position, 0.4, 3.6, 0x818cf8, 0.48, './assets/vfx/jax/e_dome.webp');
