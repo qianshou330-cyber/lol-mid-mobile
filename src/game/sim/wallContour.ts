@@ -151,6 +151,83 @@ export class WallContour {
     let k = best; while (Pv[k] >= 0 && Pv[k] !== c0) k = Pv[k]; // 路径上起点格之后的第一格（best 就是起点格时取它自己）
     const lx = k % N, lz = (k - lx) / N; out[0] = h.min[0] + (sx + lx - R + 0.5) * cs; out[1] = h.min[2] + (sz + lz - R + 0.5) * cs; return true;
   }
+  // ---- v8：连续位置出口（gridExit 的补充）----
+  private cvX = new Float64Array(400); private cvZ = new Float64Array(400); private cvD = new Float64Array(400); private cvP = new Int32Array(400); private cvC = new Uint8Array(400); private cvF = new Uint8Array(400);
+  /** contExit 选中的出口点（供 World 记下来，后面几拍直接朝它走） */
+  cxX = 0; cxZ = 0;
+  /** 线段 (ax,az)→(bx,bz) 经过的导航格是否全可走（DDA；正好穿过格角时两个邻格也必须可走 = 保守）。英雄是点碰撞，可走格内任意位置都能站，所以只看经过的格 */
+  segClear(ax: number, az: number, bx: number, bz: number): boolean {
+    const h = this.nav.h, W = h.width, H = h.height, cs = h.cellSize, mx = h.min[0], mz = h.min[2], F = this.nav.flags;
+    const wall = (cx: number, cz: number) => cx < 0 || cz < 0 || cx >= W || cz >= H || (F[cz * W + cx] & NAV_WALL) !== 0;
+    let cx = Math.floor((ax - mx) / cs), cz = Math.floor((az - mz) / cs); const ex = Math.floor((bx - mx) / cs), ez = Math.floor((bz - mz) / cs);
+    if (wall(cx, cz)) return false;
+    const dx = bx - ax, dz = bz - az, sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, tdx = dx !== 0 ? cs / Math.abs(dx) : Infinity, tdz = dz !== 0 ? cs / Math.abs(dz) : Infinity;
+    let tx = dx !== 0 ? (dx > 0 ? (cx + 1) * cs + mx - ax : ax - (cx * cs + mx)) / Math.abs(dx) : Infinity, tz = dz !== 0 ? (dz > 0 ? (cz + 1) * cs + mz - az : az - (cz * cs + mz)) / Math.abs(dz) : Infinity;
+    for (let g = 0; (cx !== ex || cz !== ez) && g < 200; g++) {
+      if (Math.abs(tx - tz) < 1e-12) { if (wall(cx + sx, cz) || wall(cx, cz + sz)) return false; cx += sx; cz += sz; tx += tdx; tz += tdz; }
+      else if (tx < tz) { cx += sx; tx += tdx; } else { cz += sz; tz += tdz; }
+      if (wall(cx, cz)) return false;
+    }
+    return true;
+  }
+  /** 可见图：X/Z[0] = 起点（真实位置），其后 = 窗口（19×19 格）内、离起点 ≤ lim+5 的凹顶点（只含 1 格墙的格角，向自由空间一侧偏 2；离起点 < 1 的跳过——英雄已经站在上面）；
+   *  hasT 时再追加目标点 (tx, tz) 做最后一个节点。Dijkstra 填 D（路程）/ P（上一个节点）。返回节点数 */
+  private cgraph(x: number, z: number, lim: number, hasT: boolean, tx: number, tz: number): number {
+    const nav = this.nav, h = nav.h, W = h.width, H = h.height, cs = h.cellSize, mx = h.min[0], mz = h.min[2], F = nav.flags;
+    const s = nav.cellIdx(x, z); if (s < 0 || (F[s] & NAV_WALL)) return 0;
+    const R = 9, sx = s % W, sz = (s - sx) / W;
+    const wall = (gx: number, gz: number) => gx < 0 || gz < 0 || gx >= W || gz >= H || gx < sx - R || gx > sx + R || gz < sz - R || gz > sz + R || (F[gz * W + gx] & NAV_WALL) !== 0;
+    const X = this.cvX, Z = this.cvZ, D = this.cvD, P = this.cvP, C = this.cvC; let n = 1; X[0] = x; Z[0] = z; D[0] = 0; P[0] = -1; C[0] = 0;
+    const EPS = 2, lim2 = (lim + 5) * (lim + 5);
+    for (let j = sz - R + 1; j <= sz + R && n < 398; j++) for (let i = sx - R + 1; i <= sx + R && n < 398; i++) {
+      const a = wall(i - 1, j - 1), b = wall(i, j - 1), c = wall(i - 1, j), d = wall(i, j); const cnt = (a ? 1 : 0) + (b ? 1 : 0) + (c ? 1 : 0) + (d ? 1 : 0); if (cnt !== 1) continue;
+      const px = mx + i * cs, pz = mz + j * cs; if ((px - x) * (px - x) + (pz - z) * (pz - z) > lim2) continue;
+      const vx = px + (a || c ? EPS : -EPS), vz = pz + (a || b ? EPS : -EPS); if ((vx - x) * (vx - x) + (vz - z) * (vz - z) < 1) continue;
+      X[n] = vx; Z[n] = vz; D[n] = Infinity; P[n] = -1; C[n] = 0; n++; }
+    if (hasT) { X[n] = tx; Z[n] = tz; D[n] = Infinity; P[n] = -1; C[n] = 0; n++; }
+    for (;;) { let k = -1, kd = Infinity; for (let i = 0; i < n; i++) if (!C[i] && D[i] < kd) { kd = D[i]; k = i; } if (k < 0 || kd > lim) break; C[k] = 1;
+      for (let j = 1; j < n; j++) { if (C[j]) continue; const ex = X[j] - X[k], ez = Z[j] - Z[k], nd = kd + Math.sqrt(ex * ex + ez * ez); if (nd >= D[j] || nd > lim) continue; if (this.segClear(X[k], Z[k], X[j], Z[j])) { D[j] = nd; P[j] = k; } } }
+    return n;
+  }
+  /** v8：连续位置版出口判据（验收死角判据的精确版）。英雄是点碰撞、可走格内任何位置都能站，所以不能把起点和出口都取格心（格心法会少算最多半格，v7 的 75 个停点里 57 个有路被误判死角）。
+   *  自由空间 = 可走格的并集；精确测地用可见图（见 cgraph）。路程 ≤ lim 内，起点 / 顶点看得见的点（每个源 2° 一条射线，沿射线每 6 取样）里，
+   *  落在摇杆 (dx, dz) 两侧 60° 扇区内、离 (x, z) > gain 的点是出口；先找最短出口路程 bl，再在路程 ≤ 2·bl + 40 的出口里取沿摇杆最靠前的（走远一点出去；路程上限防止为了靠前绕大圈倒着走）。
+   *  out 写入通往它的路径第一步（第一个顶点，或直接是出口点），出口点记在 cxX / cxZ。没有出口返回 false（死角）。只在 gridExit 判死角后兜底调用，站在死角里不重复算（见 World.joyGrid 的缓存） */
+  private contExitS(x: number, z: number, dx: number, dz: number, lim: number, gain: number, out: number[], fine: boolean): boolean {
+    const nav = this.nav, h = nav.h, W = h.width, H = h.height, cs = h.cellSize, mx = h.min[0], mz = h.min[2], F = nav.flags;
+    const n = this.cgraph(x, z, lim, false, 0, 0); if (!n) return false;
+    const s = nav.cellIdx(x, z), R = 9, sx = s % W, sz = (s - sx) / W;
+    const wall = (gx: number, gz: number) => gx < 0 || gz < 0 || gx >= W || gz >= H || gx < sx - R || gx > sx + R || gz < sz - R || gz > sz + R || (F[gz * W + gx] & NAV_WALL) !== 0;
+    const X = this.cvX, Z = this.cvZ, D = this.cvD, P = this.cvP;
+    const FW = this.cvF; for (let k = 0; k < n; k++) { // 第一步不倒退（和摇杆夹角 ≤ 95°）的源；起点自己的射线本来就在扇区里
+      if (k === 0) { FW[k] = 1; continue; } if (!(D[k] <= lim)) { FW[k] = 0; continue; } let q = k; while (P[q] > 0) q = P[q]; const ex = X[q] - x, ez = Z[q] - z; FW[k] = ex * dx + ez * dz >= -0.1 * Math.sqrt(ex * ex + ez * ez) ? 1 : 0; }
+    let best = -1, bf = -Infinity, bl = Infinity, bpx = 0, bpz = 0; const g2 = gain * gain, STEP = fine ? 2 : 6, DEGD = fine ? 0.5 : 2, DEG = DEGD * Math.PI / 180;
+    for (let fwd = 1; fwd >= 0 && best < 0; fwd--) { bl = Infinity; // 先只用「第一步不倒退」的路；一条都没有才允许先倒退（绕角）
+    // 两遍：第一遍找最短出口路程 bl；第二遍在路程 ≤ 2·bl + 40 的出口里取沿摇杆最靠前的（走远一点出去，不停在刚过门槛的点；路程上限防止为了靠前绕大圈倒着走）
+    for (let pass = 0; pass < 2; pass++) { const cap = pass === 0 ? Infinity : 2 * bl + 40; if (pass === 1) { bf = -Infinity; best = -1; }
+      for (let k = 0; k < n; k++) { if (!(D[k] <= lim) || (fwd && !FW[k])) continue; const rem = lim - D[k], px0 = X[k], pz0 = Z[k];
+        for (let a = 0; a < 360 / DEGD; a++) { const rx = Math.cos(a * DEG), rz = Math.sin(a * DEG);
+          for (let t = STEP; t <= rem + STEP; t += STEP) { const tt = t > rem ? rem : t; const qx = px0 + rx * tt, qz = pz0 + rz * tt; if (wall(Math.floor((qx - mx) / cs), Math.floor((qz - mz) / cs))) break;
+            const vx = qx - x, vz = qz - z, f = vx * dx + vz * dz, v2 = vx * vx + vz * vz; const tl = D[k] + tt;
+            if (tl <= cap && v2 > g2 && f > 0 && f * f >= 0.25 * v2) { if (pass === 0) { if (tl < bl) { bl = tl; best = k; bpx = qx; bpz = qz; } } else if (f > bf) { bf = f; best = k; bpx = qx; bpz = qz; } }
+            if (tt >= rem) break; } } } } }
+    if (best < 0) return false;
+    let k = best; while (P[k] > 0) k = P[k]; // 路径上起点之后的第一个顶点；best 就是起点时直接朝出口点
+    if (best === 0) { out[0] = bpx; out[1] = bpz; } else { out[0] = X[k]; out[1] = Z[k]; }
+    this.cxX = bpx; this.cxZ = bpz; return true;
+  }
+  /** v8.1：先按 v8 的采样（2° / 6）找出口；找不到再用细采样（0.5° / 2）找一次——凹口 (3133,5956) 一带的出口贴着 ±60° 扇区边，粗采样会漏掉。
+   *  v8 能找到的出口结果不变（细采样只在粗采样失败时才跑）。细采样的出口门槛用 50（验收门槛），不用粗采样的 45：门槛 45 会让 #37（A2）和几处死角挪动，结果就变了 */
+  contExit(x: number, z: number, dx: number, dz: number, lim: number, gain: number, out: number[]): boolean {
+    if (this.contExitS(x, z, dx, dz, lim, gain, out, false)) return true;
+    return this.contExitS(x, z, dx, dz, lim, Math.max(gain, 50), out, true);
+  }
+  /** v8：已经选定出口点 (tx, tz) 后，每拍从英雄当前位置重算到它的最短路（可见图），out 写入第一步；够不着（> lim 或被挡）返回 false */
+  pathTo(x: number, z: number, tx: number, tz: number, lim: number, out: number[]): boolean {
+    if (this.segClear(x, z, tx, tz)) { out[0] = tx; out[1] = tz; return true; }
+    const n = this.cgraph(x, z, lim, true, tx, tz); if (!n) return false; const D = this.cvD, P = this.cvP, X = this.cvX, Z = this.cvZ;
+    let k = n - 1; if (!(D[k] <= lim)) return false; while (P[k] > 0) k = P[k]; out[0] = X[k]; out[1] = Z[k]; return true;
+  }
   /** (x, z) 附近 rc 格内、英雄在其可走一侧、距离 ≤ maxD 的原始格边所属简化段（去重，按距离升序）。返回 [段号, 距离] 对，写入 out */
   near(x: number, z: number, maxD: number, out: number[]): number {
     const h = this.nav.h, W = h.width, H = h.height, cs = h.cellSize, mx = h.min[0], mz = h.min[2];

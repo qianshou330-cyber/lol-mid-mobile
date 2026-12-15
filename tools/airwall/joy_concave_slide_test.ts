@@ -136,4 +136,24 @@ function gridDead(nav: any, x: number, z: number, angDeg: number) {
     console.log('死角判据 (1468,13911)/90°: 导航格判定死角=' + dead + '，5 s 路程 ' + r.path.toFixed(1) + '，方向反转 ' + r.rev + ' → ' + (ok ? 'PASS' : 'FAIL'));
   }
 }
+// ⑥ r3_wall_slide2 v8：连续位置出口。v7 的格心判据把 75 个停点里的 57 个有路的点判成死角（英雄是点碰撞，可走格内任意位置都能站，格心法少算最多半格）。
+//  a. 重筛表里 5 个贴门槛的点（#1 #7 #42 #57 #65，格心法 gain 44–49、连续位置 ±60° 内能前进 97–120）：推 10 s 要走开 > 50，方向反转 ≤ 1。
+//  b. 真死角（连续位置前进量 ≤ 45：#18 22.9、#46 42.5、#5 40.7、#60 26.2、#67 40.3）仍然站住：10 s 内离起点 ≤ 50，方向反转 0。
+{
+  const run = (x: number, z: number, ang: number) => { const { w } = makeWorld('map11', 1); const P: any = w.addChampion(champDef('Ahri', false), 100, 0, true); P.x = P.px = x; P.z = P.pz = z; const a = ang * Math.PI / 180;
+    let rev = 0, prev: number[] | null = null, maxD = 0;
+    for (let k = 0; k < 10 * 30; k++) { (w.cmdMove as any)(P, Math.round(P.x + Math.cos(a) * 400), Math.round(P.z + Math.sin(a) * 400), true); const bx = P.x, bz = P.z; w.step(DT); w.events.length = 0;
+      maxD = Math.max(maxD, Math.hypot(P.x - x, P.z - z)); const dx = P.x - bx, dz = P.z - bz, d = Math.hypot(dx, dz); if (d < 0.5) continue; if (prev && (dx * prev[0] + dz * prev[1]) / (d * Math.hypot(prev[0], prev[1])) < -0.5) rev++; prev = [dx, dz]; }
+    return { maxD, rev }; };
+  for (const [id, x, z, ang] of [['#1', 13838.7, 1630, 0], ['#7', 1343.4, 13875.7, 90], ['#42', 1342.2, 13876.2, 90], ['#57', 13848, 1666.8, 0], ['#65', 13847.8, 1666.2, 0]] as [string, number, number, number][]) {
+    const r = run(x, z, ang); const ok = r.maxD > 50 && r.rev <= 1; if (!ok) fail++;
+    console.log('连续位置出口 ' + id + ' (' + x + ',' + z + ')/' + ang + '°: 10 s 内最远离起点 ' + r.maxD.toFixed(1) + '，方向反转 ' + r.rev + ' → ' + (ok ? 'PASS' : 'FAIL')); }
+  for (const [id, x, z, ang] of [['#18', 3135, 5964.4, 55], ['#46', 5113.3, 10959.2, 60], ['#5', 5111.3, 10966.6, 65], ['#60', 3135.3, 5960.2, 55], ['#67', 11977.1, 5848.7, 18]] as [string, number, number, number][]) {
+    const r = run(x, z, ang); const ok = r.maxD <= 50 && r.rev === 0; if (!ok) fail++;
+    console.log('真死角仍站住 ' + id + ' (' + x + ',' + z + ')/' + ang + '°: 10 s 内最远离起点 ' + r.maxD.toFixed(1) + '，方向反转 ' + r.rev + ' → ' + (ok ? 'PASS' : 'FAIL')); }
+  //  c. v8.1：#70（起点有路，v8 第一步被带进 11 单位外的兜里站住）和凹口 (3133,5956) 的 #11 #25 #45（出口贴着 ±60° 扇区边，v8 粗采样漏掉）：推 10 s 要走开 > 50，方向反转 ≤ 1。
+  for (const [id, x, z, ang] of [['#70', 3122.5, 5957.9, 55], ['#11', 3132.6, 5955.7, 55], ['#25', 3133.2, 5955.2, 55], ['#45', 3133.1, 5958.3, 55]] as [string, number, number, number][]) {
+    const r = run(x, z, ang); const ok = r.maxD > 50 && r.rev <= 1; if (!ok) fail++;
+    console.log('v8.1 凹口出口 ' + id + ' (' + x + ',' + z + ')/' + ang + '°: 10 s 内最远离起点 ' + r.maxD.toFixed(1) + '，方向反转 ' + r.rev + ' → ' + (ok ? 'PASS' : 'FAIL')); }
+}
 console.log(fail ? 'FAIL ' + fail : 'ALL PASS'); process.exit(fail ? 1 : 0);

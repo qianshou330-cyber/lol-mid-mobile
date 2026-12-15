@@ -65,7 +65,7 @@ export class Unit {
   /** r3_wall_slide2：最近一次贴墙滑时的摇杆方向与时刻（锁定有效期 0.5 秒、摇杆变向 < 20°）；不进 stateHash */
   joySDX = 0; joySDZ = 0; joyST = -1;
   /** r3_wall_slide2 v7：上次按导航格判成死角时的格下标 / 摇杆方向 / 导航格版本（站在死角里不重算）；-1 = 无。不进 stateHash */
-  joyGI = -1; joyGDX = 0; joyGDZ = 0; joyGR = -1;
+  joyGI = -1; joyGDX = 0; joyGDZ = 0; joyGPX = 0; joyGPZ = 0; joyGR = -1; joyXX = 0; joyXZ = 0; joyXT = -1; joyXDX = 0; joyXDZ = 0;
   /** r3_wall_slide2 v7：上一步贴墙滑是不是在往摇杆反方向退（绕墙角）；不进 stateHash */
   joyBk = false;
   /** audit_3 + 策划 2026-12-13 拍板（测试钩子 H10）：受击 / 碰撞半径（普攻边缘距、技能命中判定用）。英雄 = 原版 overrideGameplayCollisionRadius，缺省按 LoL 标准 r.radius ≥ 55 ? r.radius : 65（非 wad 读数：LoL Wiki Unit radius）；
@@ -1101,14 +1101,24 @@ export class World {
   private wallC: WallContour | null = null; private wallBuf: number[] = []; private wallWalk: number[] = [0, 0, 0, 0]; private wallCand = new Float64Array(48);
   wallContour() { if (!this.wallC || this.wallC.rev !== this.nav.rev) this.wallC = new WallContour(this.nav); return this.wallC; }
   private joyGridOut: number[] = [0, 0];
+  /** r3_wall_slide2 v8：contExit 选定出口点后（3 s 内、摇杆变向 < 20°），每拍从当前位置沿可见图最短路朝出口点走；到了（< 1）、够不着、摇杆变向就取消，回到正常逻辑 */
+  private joyCommit(u: Unit, dx: number, dz: number): [number, number] | null {
+    if (dx * u.joyXDX + dz * u.joyXDZ <= 0.9396926207859084) { u.joyXT = -1; return null; }
+    const tx = u.joyXX, tz = u.joyXZ; if ((u.x - tx) * (u.x - tx) + (u.z - tz) * (u.z - tz) < 1) { u.joyXT = -1; return null; }
+    const o = this.joyGridOut; if (!this.wallContour().pathTo(u.x, u.z, tx, tz, 450, o)) { u.joyXT = -1; return null; }
+    const ex = o[0] - u.x, ez = o[1] - u.z, l = Math.sqrt(ex * ex + ez * ez); if (l < 1e-6) { u.joyXT = -1; return null; }
+    u.joySX = ex / l; u.joySZ = ez / l; u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; return [o[0], o[1]];
+  }
   /** r3_wall_slide2 v7：轮廓找不到出口时按导航格判（同验收死角判据：路程 ≤ 400、±60° 扇区、离开 > 50）。有出口 → 朝路径下一格走；没有 → 死角站住（续上锁定）。
    *  每个单位缓存上次的格与摇杆方向，站在死角里不重复算；缓存不进 stateHash */
   private joyGrid(u: Unit, dx: number, dz: number, lockOk: boolean): [number, number] | null {
     const ci = this.nav.cellIdx(u.x, u.z);
-    if (u.joyGI === ci && u.joyGR === this.nav.rev && dx * u.joyGDX + dz * u.joyGDZ > 0.9997) { if (lockOk) { u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; } return null; } // 同一格、摇杆变化 < 1.4°：上次判过是死角
+    if (u.joyGI === ci && u.joyGR === this.nav.rev && dx * u.joyGDX + dz * u.joyGDZ > 0.9997 && Math.abs(u.x - u.joyGPX) < 0.5 && Math.abs(u.z - u.joyGPZ) < 0.5) { if (lockOk) { u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; } return null; } // 同一格、摇杆变化 < 1.4°：上次判过是死角
     const o = this.joyGridOut;
-    if (this.wallContour().gridExit(u.x, u.z, dx, dz, 400, 50, o)) { u.joyGI = -1; const ex = o[0] - u.x, ez = o[1] - u.z, l = Math.sqrt(ex * ex + ez * ez); if (l > 1e-6) { u.joySX = ex / l; u.joySZ = ez / l; u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; } return [o[0], o[1]]; }
-    u.joyGI = ci; u.joyGDX = dx; u.joyGDZ = dz; u.joyGR = this.nav.rev; if (lockOk) { u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; } return null;
+    const wcn = this.wallContour(), viaGrid = wcn.gridExit(u.x, u.z, dx, dz, 400, 50, o), viaCont = !viaGrid && wcn.contExit(u.x, u.z, dx, dz, 400, 45, o); // 连续出口门槛 45（验收 50）：采样（2° / 6）会漏掉刚过 50 的出口，留 5 的余量，停点的前进量才稳定 ≤ 50
+    if (viaGrid || viaCont) { if (viaCont) { u.joyXX = wcn.cxX; u.joyXZ = wcn.cxZ; u.joyXT = this.time + 3; u.joyXDX = dx; u.joyXDZ = dz; } // v8：连续位置出口选定后记下出口点，后几拍直接朝它走（每拍重新判会在台阶状死角里走到半路又判成死角）
+      u.joyGI = -1; const ex = o[0] - u.x, ez = o[1] - u.z, l = Math.sqrt(ex * ex + ez * ez); if (l > 1e-6) { u.joySX = ex / l; u.joySZ = ez / l; u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; } return [o[0], o[1]]; }
+    u.joyGI = ci; u.joyGDX = dx; u.joyGDZ = dz; u.joyGPX = u.x; u.joyGPZ = u.z; u.joyGR = this.nav.rev; if (lockOk) { u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; } return null;
   }
 
   /** 空气墙修复 #1（只峡谷，摇杆）：朝 (x, z) 方向的直线上能走多远就走多远；前方 < 30 就贴墙滑。
@@ -1123,6 +1133,7 @@ export class World {
    *  参数为设计值（推断：原版手游摇杆贴墙滑动，没有 wad 读数） */
   private joyTarget(u: Unit, x: number, z: number): [number, number] | null {
     let dx = x - u.x, dz = z - u.z; const d = dhypot(dx, dz); if (d < 1) return null; dx /= d; dz /= d; const L = Math.min(d, 400);
+    if (u.joyXT > this.time) { const c = this.joyCommit(u, dx, dz); if (c) return c; }
     const ray = (ux: number, uz: number) => { let s = 0; for (let k = 10; k <= L; k += 10) { if (!this.nav.walkable(u.x + ux * k, u.z + uz * k)) break; s = k; } return s; };
     const COS20 = 0.9396926207859084, SIN20 = 0.3420201433256687;
     const lockOk = (u.joySX !== 0 || u.joySZ !== 0) && this.time - u.joyST <= 0.5 + 1e-6 && dx * u.joySDX + dz * u.joySDZ > COS20;
