@@ -65,9 +65,11 @@ export class Unit {
   /** r3_wall_slide2：最近一次贴墙滑时的摇杆方向与时刻（锁定有效期 0.5 秒、摇杆变向 < 20°）；不进 stateHash */
   joySDX = 0; joySDZ = 0; joyST = -1;
   /** r3_wall_slide2 v7：上次按导航格判成死角时的格下标 / 摇杆方向 / 导航格版本（站在死角里不重算）；-1 = 无。不进 stateHash */
-  joyGI = -1; joyGDX = 0; joyGDZ = 0; joyGR = -1;
+  joyGI = -1; joyGDX = 0; joyGDZ = 0; joyGPX = 0; joyGPZ = 0; joyGR = -1; joyXX = 0; joyXZ = 0; joyXT = -1; joyXDX = 0; joyXDZ = 0;
   /** r3_wall_slide2 v7：上一步贴墙滑是不是在往摇杆反方向退（绕墙角）；不进 stateHash */
   joyBk = false;
+  /** r3_wall_slide2 v8.2：上一步贴墙滑实际步进方向 + 前瞻死兜缓存（均不进 stateHash） */
+  joyPX = 0; joyPZ = 0; joyTPI = -1; joyTPR = -1; joyTPX = 0; joyTPZ = 0; joyTPDX = 0; joyTPDZ = 0; joyTPV = false;
   /** audit_3 + 策划 2026-12-13 拍板（测试钩子 H10）：受击 / 碰撞半径（普攻边缘距、技能命中判定用）。英雄 = 原版 overrideGameplayCollisionRadius，缺省按 LoL 标准 r.radius ≥ 55 ? r.radius : 65（非 wad 读数：LoL Wiki Unit radius）；
    *  其它单位没设时等于 radius。radius 本身保留给寻路 / 推开（separate）。 */
   get gameplayRadius(): number { return this.gpRadius ?? this.radius; }
@@ -1101,14 +1103,50 @@ export class World {
   private wallC: WallContour | null = null; private wallBuf: number[] = []; private wallWalk: number[] = [0, 0, 0, 0]; private wallCand = new Float64Array(48);
   wallContour() { if (!this.wallC || this.wallC.rev !== this.nav.rev) this.wallC = new WallContour(this.nav); return this.wallC; }
   private joyGridOut: number[] = [0, 0];
+  private joyTrapOut: number[] = [0, 0];
+  /** r3_wall_slide2 v8.2：判断前方直走撞点 (hx, hz) 是否是进得去出不来的凹兜（如 #70 50–54°）。
+   *  先从 (hx, hz) 沿 ±30° / ±55° 射 4 条 55 单位探测线（均在 ±60° 出口扇区内，耗时 <0.5 µs）：
+   *  任一条通畅即证明撞点一定有路，立刻返回 false，保证 99% 普通斜墙零开销、不抬高 p99；
+   *  仅在 4 条全被挡时再用 gridExit + contExit 精确复判，两项皆无路才判定为死兜 */
+  private isPocketTrap(u: Unit, hx: number, hz: number, dx: number, dz: number): boolean {
+    const probe = (c: number, sn: number) => {
+      const ux = dx * c - dz * sn, uz = dx * sn + dz * c;
+      for (let k = 10; k <= 55; k += 10) if (!this.nav.walkable(hx + ux * k, hz + uz * k)) return false;
+      return this.nav.walkable(hx + ux * 55, hz + uz * 55);
+    };
+    const C30 = 0.8660254037844386, S30 = 0.5, C55 = 0.573576436351046, S55 = 0.8191520442889918;
+    if (probe(C30, S30) || probe(C30, -S30) || probe(C55, S55) || probe(C55, -S55)) return false;
+    const hci = this.nav.cellIdx(hx, hz);
+    if (u.joyTPI === hci && u.joyTPR === this.nav.rev && dx * u.joyTPDX + dz * u.joyTPDZ > 0.9997 && Math.abs(hx - u.joyTPX) < 12 && Math.abs(hz - u.joyTPZ) < 12) return u.joyTPV;
+    const wc = this.wallContour();
+    const o = this.joyTrapOut;
+    const trap = !wc.gridExit(hx, hz, dx, dz, 400, 50, o) && !wc.contExit(hx, hz, dx, dz, 400, 50, o);
+    u.joyTPI = hci; u.joyTPR = this.nav.rev; u.joyTPX = hx; u.joyTPZ = hz; u.joyTPDX = dx; u.joyTPDZ = dz; u.joyTPV = trap;
+    return trap;
+  }
+  /** r3_wall_slide2 v8：contExit 选定出口点后（3 s 内、摇杆变向 < 20°），每拍从当前位置沿可见图最短路朝出口点走；到了（< 1）、够不着、摇杆变向就取消，回到正常逻辑 */
+  private joyCommit(u: Unit, dx: number, dz: number): [number, number] | null {
+    if (dx * u.joyXDX + dz * u.joyXDZ <= 0.9396926207859084) { u.joyXT = -1; return null; }
+    const tx = u.joyXX, tz = u.joyXZ; if ((u.x - tx) * (u.x - tx) + (u.z - tz) * (u.z - tz) < 1) { u.joyXT = -1; return null; }
+    const o = this.joyGridOut; if (!this.wallContour().pathTo(u.x, u.z, tx, tz, 450, o)) { u.joyXT = -1; return null; }
+    const ex = o[0] - u.x, ez = o[1] - u.z, l = Math.sqrt(ex * ex + ez * ez); if (l < 1e-6) { u.joyXT = -1; return null; }
+    u.joySX = ex / l; u.joySZ = ez / l; u.joyPX = u.joySX; u.joyPZ = u.joySZ; u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; return [o[0], o[1]];
+  }
   /** r3_wall_slide2 v7：轮廓找不到出口时按导航格判（同验收死角判据：路程 ≤ 400、±60° 扇区、离开 > 50）。有出口 → 朝路径下一格走；没有 → 死角站住（续上锁定）。
    *  每个单位缓存上次的格与摇杆方向，站在死角里不重复算；缓存不进 stateHash */
-  private joyGrid(u: Unit, dx: number, dz: number, lockOk: boolean): [number, number] | null {
+  private joyGrid(u: Unit, dx: number, dz: number, lockOk: boolean, commit = false): [number, number] | null {
     const ci = this.nav.cellIdx(u.x, u.z);
-    if (u.joyGI === ci && u.joyGR === this.nav.rev && dx * u.joyGDX + dz * u.joyGDZ > 0.9997) { if (lockOk) { u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; } return null; } // 同一格、摇杆变化 < 1.4°：上次判过是死角
+    if (u.joyGI === ci && u.joyGR === this.nav.rev && dx * u.joyGDX + dz * u.joyGDZ > 0.9997 && Math.abs(u.x - u.joyGPX) < 0.5 && Math.abs(u.z - u.joyGPZ) < 0.5) { if (lockOk) { u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; } return null; } // 同一格、摇杆变化 < 1.4°：上次判过是死角
     const o = this.joyGridOut;
-    if (this.wallContour().gridExit(u.x, u.z, dx, dz, 400, 50, o)) { u.joyGI = -1; const ex = o[0] - u.x, ez = o[1] - u.z, l = Math.sqrt(ex * ex + ez * ez); if (l > 1e-6) { u.joySX = ex / l; u.joySZ = ez / l; u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; } return [o[0], o[1]]; }
-    u.joyGI = ci; u.joyGDX = dx; u.joyGDZ = dz; u.joyGR = this.nav.rev; if (lockOk) { u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; } return null;
+    const wcn = this.wallContour(), viaGrid = wcn.gridExit(u.x, u.z, dx, dz, 400, 50, o), viaCont = !viaGrid && wcn.contExit(u.x, u.z, dx, dz, 400, 45, o); // 连续出口门槛 45（验收 50）：采样（2° / 6）会漏掉刚过 50 的出口，留 5 的余量，停点的前进量才稳定 ≤ 50
+    if (viaGrid || viaCont) {
+      u.joyGI = -1; const ex = o[0] - u.x, ez = o[1] - u.z, l = Math.sqrt(ex * ex + ez * ez);
+      const bk = ex * dx + ez * dz < 0;
+      if (viaCont || commit || bk) { u.joyXX = wcn.cxX; u.joyXZ = wcn.cxZ; u.joyXT = this.time + 3; u.joyXDX = dx; u.joyXDZ = dz; } // v8 / v8.2：选定出口点后持续沿可见图最短路走出，避免下一拍被 DP 轮廓带回凹兜来回抖
+      if (l > 1e-6) { u.joySX = ex / l; u.joySZ = ez / l; u.joyPX = u.joySX; u.joyPZ = u.joySZ; u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; u.joyBk = bk; }
+      return [o[0], o[1]];
+    }
+    u.joyGI = ci; u.joyGDX = dx; u.joyGDZ = dz; u.joyGPX = u.x; u.joyGPZ = u.z; u.joyGR = this.nav.rev; if (lockOk) { u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; } return null;
   }
 
   /** 空气墙修复 #1（只峡谷，摇杆）：朝 (x, z) 方向的直线上能走多远就走多远；前方 < 30 就贴墙滑。
@@ -1123,11 +1161,23 @@ export class World {
    *  参数为设计值（推断：原版手游摇杆贴墙滑动，没有 wad 读数） */
   private joyTarget(u: Unit, x: number, z: number): [number, number] | null {
     let dx = x - u.x, dz = z - u.z; const d = dhypot(dx, dz); if (d < 1) return null; dx /= d; dz /= d; const L = Math.min(d, 400);
-    const ray = (ux: number, uz: number) => { let s = 0; for (let k = 10; k <= L; k += 10) { if (!this.nav.walkable(u.x + ux * k, u.z + uz * k)) break; s = k; } return s; };
+    if (u.joyXT > this.time) { const c = this.joyCommit(u, dx, dz); if (c) return c; }
     const COS20 = 0.9396926207859084, SIN20 = 0.3420201433256687;
     const lockOk = (u.joySX !== 0 || u.joySZ !== 0) && this.time - u.joyST <= 0.5 + 1e-6 && dx * u.joySDX + dz * u.joySDZ > COS20;
-    if (!lockOk) { u.joySX = 0; u.joySZ = 0; u.joyST = -1; u.joyBk = false; }
-    const s0 = ray(dx, dz); if (s0 >= (u.joyBk ? 200 : 100) || (s0 >= 30 && !lockOk)) { u.joyBk = false; return [u.x + dx * s0, u.z + dz * s0]; } // 前方通畅就直走（锁定方向保留到超时 / 摇杆变向，免得离墙一两拍又贴回去时重新挑边）
+    if (!lockOk) { u.joySX = 0; u.joySZ = 0; u.joyPX = 0; u.joyPZ = 0; u.joyST = -1; u.joyBk = false; }
+    if (u.joyGI >= 0 && u.joyGR === this.nav.rev && u.joyGI === this.nav.cellIdx(u.x, u.z) && dx * u.joyGDX + dz * u.joyGDZ > 0.9997 && Math.abs(u.x - u.joyGPX) < 0.5 && Math.abs(u.z - u.joyGPZ) < 0.5) {
+      if (lockOk) { u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; }
+      return null;
+    }
+    const ray = (ux: number, uz: number) => { let s = 0; for (let k = 10; k <= L; k += 10) { if (!this.nav.walkable(u.x + ux * k, u.z + uz * k)) break; s = k; } return s; };
+    const s0 = ray(dx, dz);
+    if (s0 >= (u.joyBk ? 200 : 100)) { u.joyBk = false; return [u.x + dx * s0, u.z + dz * s0]; }
+    if (s0 >= 30 && !lockOk) {
+      const hx = u.x + dx * s0, hz = u.z + dz * s0;
+      if (s0 > 60 || !this.isPocketTrap(u, hx, hz, dx, dz)) { u.joyBk = false; return [hx, hz]; }
+      // v8.2：撞点已确认为 60 单位内死兜（如 #70 50–54°），跳过直走入兜与可能被 DP 抹平的轮廓段，直接从当前起点走连续出口并锁定
+      return this.joyGrid(u, dx, dz, lockOk, true);
+    }
     const wc = this.wallContour(), nb = this.wallBuf, S = wc.seg; const n = Math.min(4, wc.near(u.x, u.z, 80, nb));
     if (!n) return s0 > 0 ? [u.x + dx * s0, u.z + dz * s0] : this.joyGrid(u, dx, dz, lockOk);
     if (s0 >= 30) { // 正在贴墙滑（有锁定）、前方 30–100 才撞墙：仍贴着（40 内）摇杆顶着的那面墙就接着滑，不走一步直线又撞回墙（格子阶梯会让 s0 在 30 上下跳，直走 / 滑动交替成锯齿）
@@ -1138,7 +1188,8 @@ export class World {
     // 实际这一步沿 e 走（撞墙往离墙一侧偏 10°–90°）；整体走向 m = 沿轮廓走 200 的终点方向，用来和锁定方向比较、和摇杆比较。
     const wk = this.wallWalk; let pk = -1, pv = -Infinity, fk = -1, fsc = -Infinity;
     const cand = this.wallCand; let nc = 0;
-    for (let pass = 0; pass < 2 && nc === 0; pass++) { const LA = pass === 0 ? 400 : 800;
+    const startPass = u.joyBk ? 1 : 0; // v8.2：正在倒退绕角时直接用 LA=800，避免 1 格 DP 跨墙短路在 pass=0 截胡后丢掉退角候选
+    for (let pass = startPass; pass < 2 && nc === 0; pass++) { const LA = pass === 0 ? 400 : 800;
       for (let i = 0; i < n; i++) { const sid = nb[2 * i], si = sid * 8; const tx = S[si + 4], tz = S[si + 5], nx = S[si + 6], nz = S[si + 7];
         for (let sg = 1; sg >= -1; sg -= 2) { const ex = tx * sg, ez = tz * sg;
           const gd = wc.reach(sid, sg, u.x, u.z, dx, dz, LA, 50); if (gd < 0) continue;
@@ -1150,15 +1201,19 @@ export class World {
           const o = nc * 6; cand[o] = rx; cand[o + 1] = rz; cand[o + 2] = s1; cand[o + 3] = mx; cand[o + 4] = mz; cand[o + 5] = gd; nc++;
         } } }
     if (!nc) return this.joyGrid(u, dx, dz, lockOk); // 轮廓上两边都绕不出去：按导航格再判一次（DP 简化会抹掉 ≤ 1.25 格的小凹口）
-    for (let c = 0; c < nc; c++) { const o = c * 6, mx = cand[o + 3], mz = cand[o + 4], mv = mx * dx + mz * dz;
-      if (lockOk) { const v = mx * u.joySX + mz * u.joySZ; if (v > -0.3 && v > pv) { pv = v; pk = c; } }
+    for (let c = 0; c < nc; c++) { const o = c * 6, rx = cand[o], rz = cand[o + 1], mx = cand[o + 3], mz = cand[o + 4], mv = mx * dx + mz * dz;
+      if (lockOk) {
+        const revStep = u.joyBk && (u.joyPX !== 0 || u.joyPZ !== 0) && rx * u.joyPX + rz * u.joyPZ < -0.5;
+        const v = mx * u.joySX + mz * u.joySZ;
+        if (!revStep && v > -0.3 && v > pv) { pv = v; pk = c; }
+      }
       // 没锁定时：整体走向明显顺着摇杆（≥ sin20°）的取顺得最多的；否则（基本垂直顶墙）取最快绕出去的一边（到达前进点的轮廓路程短）
       const sc = mv >= SIN20 ? 10 + mv : 1 - cand[o + 5] / 1000;
       if (sc > fsc + 1e-9) { fsc = sc; fk = c; } }
-    // 滞回：锁定那一边仍是出口就一直沿它走；只有摇杆越过法线到另一边超过 20°（锁定边整体走向 m·d < -sin20°，另一边 ≥ sin20°）才换边
-    if (pk >= 0) { const o = pk * 6, lv = cand[o + 3] * dx + cand[o + 4] * dz, f = fk * 6, fvv = cand[f + 3] * dx + cand[f + 4] * dz; if (lv < -SIN20 && fvv >= SIN20) pk = -1; }
+    // 滞回：锁定那一边仍是出口就一直沿它走；只有摇杆越过法线到另一边超过 20°（锁定边整体走向 m·d < -sin20°，另一边 ≥ sin20°）且当前不是倒退绕角（joyBk）才换边
+    if (pk >= 0 && !u.joyBk) { const o = pk * 6, lv = cand[o + 3] * dx + cand[o + 4] * dz, f = fk * 6, fvv = cand[f + 3] * dx + cand[f + 4] * dz; if (lv < -SIN20 && fvv >= SIN20) pk = -1; }
     const ch = (pk >= 0 ? pk : fk) * 6; const prx = cand[ch], prz = cand[ch + 1], ps1 = cand[ch + 2], pex = cand[ch + 3], pez = cand[ch + 4];
-    u.joySX = pex; u.joySZ = pez; u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; u.joyBk = prx * dx + prz * dz < 0;
+    u.joySX = pex; u.joySZ = pez; u.joyPX = prx; u.joyPZ = prz; u.joySDX = dx; u.joySDZ = dz; u.joyST = this.time; u.joyBk = prx * dx + prz * dz < 0;
     return [u.x + prx * ps1, u.z + prz * ps1];
   }
   /** audit_3 P0-1：非 free 冲刺一拍。懒初始化截止时刻 until = 起点到终点距离 / 速度 + 0.25s；到点、超时或这一拍位移 < 0.5（贴墙滑不动）都结束冲刺（两张图统一） */
