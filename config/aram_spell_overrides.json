@@ -1,0 +1,162 @@
+{
+  "_note": "大乱斗技能覆盖，来自本地 16.22 英雄 bin（DataValuesModeOverride.ARAM，以及 {f9c2333e}.ARAM 冷却表；后者正式字段名未破解，按结构当作冷却覆盖）。由 tools/data/extract_rules.py 同步写出，本文件进 git，运行时 applyAramChampDef 会合并到规则拷贝上。峡谷不要合并。提莫 APRatioPerTick / MushroomDuration 已收录但不改 spells.json 里写死的 ap 0.55 和 trap.duration 60。盖伦只有 Tooltip 字段。",
+  "_patch": "16.22",
+  "champions": {
+    "Ashe": {
+      "W": {
+        "cooldown": [
+          18.0,
+          18.0,
+          17.0,
+          16.0,
+          15.0,
+          14.0,
+          14.0
+        ],
+        "path": "Characters/Ashe/Spells/VolleyAbility/Volley"
+      }
+    },
+    "Garen": {
+      "W": {
+        "dataValues": {
+          "ResistGainOnKillTooltip": [
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645
+          ]
+        },
+        "path": "Characters/Garen/Spells/GarenWAbility/GarenW"
+      }
+    },
+    "Yasuo": {
+      "W": {
+        "cooldown": [
+          27.0,
+          27.0,
+          25.0,
+          23.0,
+          21.0,
+          19.0,
+          19.0
+        ],
+        "path": "Characters/Yasuo/Spells/YasuoWAbility/YasuoW"
+      }
+    },
+    "Lux": {
+      "R": {
+        "cooldown": [
+          80.0,
+          80.0,
+          70.0,
+          60.0,
+          60.0,
+          60.0,
+          60.0
+        ],
+        "path": "Characters/Lux/Spells/LuxRAbility/LuxR"
+      }
+    },
+    "Teemo": {
+      "R": {
+        "dataValues": {
+          "SlowAmount": [
+            20.0,
+            20.0,
+            20.0,
+            20.0,
+            20.0,
+            20.0,
+            20.0
+          ],
+          "BaseDamage": [
+            70.0,
+            180.0,
+            290.0,
+            400.0,
+            510.0,
+            620.0,
+            730.0
+          ],
+          "APRatioPerTick": [
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645
+          ],
+          "MushroomDuration": [
+            3.0,
+            3.0,
+            3.0,
+            3.0,
+            3.0,
+            3.0,
+            3.0
+          ]
+        },
+        "path": "Characters/Teemo/Spells/TeemoRAbility/TeemoR"
+      }
+    },
+    "Caitlyn": {
+      "Q": {
+        "dataValues": {
+          "tADRatio": [
+            1.100000023841858,
+            1.25,
+            1.399999976158142,
+            1.5499999523162842,
+            1.7000000476837158,
+            1.850000023841858,
+            2.0
+          ]
+        },
+        "path": "Characters/Caitlyn/Spells/CaitlynQAbility/CaitlynQ"
+      }
+    },
+    "Soraka": {
+      "Q": {
+        "dataValues": {
+          "BaseHoT": [
+            60.0,
+            75.0,
+            90.0,
+            105.0,
+            120.0,
+            135.0,
+            150.0
+          ],
+          "HealAPRatio": [
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645
+          ]
+        },
+        "path": "Characters/Soraka/Spells/SorakaQAbility/SorakaQ"
+      },
+      "W": {
+        "dataValues": {
+          "PercentHealthCost": [
+            0.05000000074505806,
+            0.05000000074505806,
+            0.05000000074505806,
+            0.05000000074505806,
+            0.05000000074505806,
+            0.05000000074505806,
+            0.05000000074505806
+          ]
+        },
+        "path": "Characters/Soraka/Spells/SorakaWAbility/SorakaW"
+      }
+    }
+  }
+}

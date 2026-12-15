@@ -1,0 +1,3389 @@
+{
+  "_note": "数据驱动技能表（简化版 QWER）。字符串数值 = 引用 rules/champions/<id>.json 里该技能的 DataValues（按技能等级取值），数字 = 简化常量。kind: projectile(弹道) / area(范围) / cone(扇形) / dash(位移) / buff(自身增益/护盾) / volley(多发弹道)。on: 命中效果 damage/cc/heal/shield/pull/reveal。vfx.tex = <角色目录>/<particles 文件名>，原版特效贴图（只在本机）。ai: AI 何时放：enemy(敌方英雄在射程内) / combat(附近有敌人时对自己放) / any(敌方任意单位)。 vfx 可选：color(#rrggbb 着色，原版很多粒子贴图是灰度的)、intensity(亮度倍数)、frames([列,行] 序列帧图集，随机取一格)。",
+  "_shared": {
+    "turret": {
+      "projectile": {
+        "tex": "turret/turret_skin0_glow",
+        "size": 150,
+        "trail": "turret/turret_base_trail02",
+        "color": "#8fd8ff",
+        "intensity": 1.6
+      },
+      "projectileChaos": {
+        "tex": "turret/turret_skin0_glow",
+        "size": 150,
+        "trail": "turret/turret_base_trail02",
+        "color": "#ff9a6a",
+        "intensity": 1.6
+      },
+      "hit": {
+        "tex": "turret/turret_skin0_shockwave",
+        "size": 200,
+        "life": 0.3,
+        "color": "#bfe6ff",
+        "intensity": 1.5
+      }
+    },
+    "minionRanged": {
+      "projectile": {
+        "tex": "turret/turret_skin0_glow",
+        "size": 70,
+        "color": "#7fc4ff",
+        "intensity": 1.3
+      },
+      "projectileChaos": {
+        "tex": "turret/turret_skin0_glow",
+        "size": 70,
+        "color": "#ff8a5a",
+        "intensity": 1.3
+      }
+    },
+    "relic": {
+      "tex": "ha_ap_healthrelic/ha_ap_healthrelic_base_halo_1",
+      "glow": "ha_ap_healthrelic/ha_ap_healthrelic_base_light_sparks",
+      "pickup": "ha_ap_healthrelic/ha_ap_healthrelic_base_ha_health_pickup_cylinder",
+      "color": "#7dff9a"
+    },
+    "levelUp": {
+      "tex": "annie/radialring_01",
+      "size": 220,
+      "life": 0.8,
+      "color": "#ffd070",
+      "intensity": 1.5
+    }
+  },
+  "Annie": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "annie/annie_base_fireshapes_00",
+        "size": 70,
+        "trail": "annie/annie_base_q_mis_trail",
+        "frames": [
+          2,
+          2
+        ],
+        "color": "#ffb070"
+      }
+    },
+    "Q": {
+      "kind": "projectile",
+      "target": "unit",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "APRatio"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "annie/annie_base_fireshapes_00",
+          "size": 110,
+          "trail": "annie/annie_base_q_mis_trail",
+          "color": "#ffa050",
+          "intensity": 1.4
+        },
+        "hit": {
+          "tex": "annie/annie_base_q_radgrad",
+          "size": 260,
+          "life": 0.35,
+          "color": "#ff8a3a",
+          "intensity": 1.4
+        }
+      }
+    },
+    "W": {
+      "kind": "cone",
+      "angle": 50,
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "APRatio"
+        }
+      },
+      "vfx": {
+        "cone": {
+          "tex": "annie/annie_base_fireshapes_00",
+          "count": 18,
+          "size": 150,
+          "life": 0.55,
+          "color": "#ffb070",
+          "intensity": 1.3
+        }
+      }
+    },
+    "E": {
+      "kind": "buff",
+      "ai": "combat",
+      "on": {
+        "shield": {
+          "base": "ShieldAmount",
+          "ap": 0.4,
+          "duration": "ShieldDuration"
+        },
+        "moveSpeed": {
+          "pct": "MovementSpeed",
+          "duration": "MovementSpeedDuration"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "annie/annie_base_q_radgrad",
+          "size": 240,
+          "life": 3.0,
+          "color": "#ff7a30",
+          "intensity": 0.8
+        }
+      }
+    },
+    "R": {
+      "kind": "area",
+      "target": "location",
+      "radius": "castRadius",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "InitialDamage",
+          "ap": 0.75
+        }
+      },
+      "vfx": {
+        "area": {
+          "tex": "annie/radialring_01",
+          "size": 560,
+          "life": 0.7,
+          "color": "#ffb060",
+          "intensity": 2.0
+        },
+        "burst": {
+          "tex": "annie/annie_base_shockwave",
+          "size": 600,
+          "life": 0.5,
+          "color": "#ff9040",
+          "intensity": 1.8
+        }
+      }
+    }
+  },
+  "Ashe": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "ashe/ashe_base_ba_glow",
+        "size": 70,
+        "trail": "ashe/ashe_base_ba_mist_trail",
+        "color": "#9fdcff"
+      }
+    },
+    "Q": {
+      "kind": "buff",
+      "ai": "combat",
+      "needStacks": {
+        "count": "MaxStacks",
+        "duration": "BuffDuration"
+      },
+      "on": {
+        "attackSpeed": {
+          "pct": "BonusAS",
+          "scale": 0.01,
+          "duration": "BuffDuration"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "ashe/ashe_base_ba_glow",
+          "size": 170,
+          "life": 6.0,
+          "color": "#7fd0ff",
+          "intensity": 0.8
+        }
+      }
+    },
+    "W": {
+      "kind": "volley",
+      "count": "NumberOfArrowsTooltip",
+      "angle": 30,
+      "angleStep": 5,
+      "range": 1200,
+      "width": 40,
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamage",
+          "ad": "ADRatio"
+        },
+        "cc": {
+          "type": "slow",
+          "amount": 0.25,
+          "duration": 2
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "ashe/ashe_base_q_mis_core",
+          "size": 70,
+          "trail": "ashe/ashe_base_ba_mist_trail"
+        }
+      }
+    },
+    "E": {
+      "kind": "projectile",
+      "target": "location",
+      "range": 2500,
+      "ai": "none",
+      "cooldown": "cooldown",
+      "on": {
+        "reveal": {
+          "radius": "castRadius",
+          "duration": "VisionDuration",
+          "scale": 3
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "ashe/ashe_base_q_mis_core",
+          "size": 160,
+          "color": "#bfe8ff"
+        }
+      }
+    },
+    "R": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 3500,
+      "width": "lineWidth",
+      "stopAt": "champion",
+      "ai": "enemy",
+      "aiRange": 1500,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "RBaseDamage",
+          "ap": "APRatio"
+        },
+        "cc": {
+          "type": "stun",
+          "duration": "MinStunDuration",
+          "maxDuration": "MaxStunDuration",
+          "byDistance": 1500
+        },
+        "splash": {
+          "radius": "SlowRadius",
+          "damagePct": 0.5,
+          "cc": {
+            "type": "slow",
+            "amount": 0.5,
+            "duration": 3
+          }
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "ashe/ashe_r_ice",
+          "size": 260,
+          "trail": "ashe/ashe_base_ba_mist_trail",
+          "color": "#a8e4ff",
+          "intensity": 1.5
+        },
+        "hit": {
+          "tex": "ashe/ashe_base_ground_frozen",
+          "size": 700,
+          "life": 1.0,
+          "color": "#a8e4ff",
+          "intensity": 1.5
+        }
+      }
+    }
+  },
+  "Ezreal": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "ezreal/ezreal_base_z_flare-sun",
+        "size": 90,
+        "trail": "ezreal/ezreal_base_ba_whisps",
+        "color": "#ffe0a0"
+      }
+    },
+    "Q": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": "castRange",
+      "width": "lineWidth",
+      "speed": 2000,
+      "stopAt": "any",
+      "ai": "any",
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamage",
+          "ad": "BaseDamageADRatio",
+          "ap": "BaseDamageAPRatio"
+        },
+        "refundAll": "CDRefund"
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "ezreal/ezreal_base_z_flare-sun",
+          "size": 120,
+          "trail": "ezreal/ezreal_base_q_mis_trail",
+          "color": "#9ff0ff"
+        },
+        "hit": {
+          "tex": "ezreal/ezreal_base_q_hit_spark",
+          "size": 200,
+          "life": 0.3,
+          "color": "#9ff0ff",
+          "intensity": 1.5
+        }
+      }
+    },
+    "W": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": "castRange",
+      "width": "lineWidth",
+      "stopAt": "champion",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "APRatio"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "ezreal/ezreal_base_w_orb",
+          "size": 150
+        },
+        "hit": {
+          "tex": "ezreal/ezreal_base_w_ringglow",
+          "size": 260,
+          "life": 0.4,
+          "color": "#ffd070",
+          "intensity": 1.5
+        }
+      }
+    },
+    "E": {
+      "kind": "dash",
+      "target": "location",
+      "range": 475,
+      "blink": true,
+      "ai": "none",
+      "then": {
+        "kind": "projectile",
+        "target": "nearestEnemy",
+        "range": "MissileRange",
+        "on": {
+          "damage": {
+            "type": "magic",
+            "base": "BaseDamage",
+            "ap": "EAPRatio",
+            "bonusAd": 0.5
+          }
+        },
+        "vfx": {
+          "projectile": {
+            "tex": "ezreal/ezreal_base_z_flare-sun",
+            "size": 110,
+            "trail": "ezreal/ezreal_base_ba_whisps",
+            "color": "#ffe0a0"
+          }
+        }
+      },
+      "vfx": {
+        "start": {
+          "tex": "ezreal/ezreal_base_z_glowflare",
+          "size": 260,
+          "life": 0.4,
+          "color": "#ffd070",
+          "intensity": 1.4
+        },
+        "end": {
+          "tex": "ezreal/ezreal_base_z_ring",
+          "size": 260,
+          "life": 0.4,
+          "color": "#ffd070",
+          "intensity": 1.4
+        }
+      }
+    },
+    "R": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 4000,
+      "width": "lineWidth",
+      "pierce": true,
+      "ai": "enemy",
+      "aiRange": 2000,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "RAPRatio",
+          "bonusAd": 1.0,
+          "minionBase": "BaseDamageMinionMonster",
+          "falloff": "DamageReductionPerHit",
+          "minPct": "MinimumDamagePercent"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "ezreal/ezreal_base_r_mis_glow",
+          "size": 320,
+          "trail": "ezreal/ezreal_base_r_trail",
+          "color": "#ffd27a",
+          "intensity": 1.3
+        }
+      }
+    }
+  },
+  "Darius": {
+    "Q": {
+      "kind": "area",
+      "target": "self",
+      "radius": 425,
+      "innerRadius": 205,
+      "delay": 0.75,
+      "ai": "enemy",
+      "aiRange": 400,
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamage",
+          "ad": "TotalADRatio",
+          "adScale": 0.01,
+          "innerPct": "InnerCircleDamagePercent",
+          "innerScale": 0.01
+        },
+        "healMissingPct": {
+          "pct": "MissingHealthHeal",
+          "scale": 0.01,
+          "perChampion": true,
+          "cap": "MissingHealPercent"
+        }
+      },
+      "vfx": {
+        "area": {
+          "tex": "darius/darius_base_q_outterring_blur",
+          "size": 900,
+          "life": 0.5,
+          "spin": 8,
+          "intensity": 2.5
+        },
+        "burst": {
+          "tex": "darius/darius_base_q_darius_axe_spin_trail",
+          "size": 900,
+          "life": 0.4,
+          "spin": 12,
+          "color": "#ff6050",
+          "intensity": 1.6
+        }
+      }
+    },
+    "W": {
+      "kind": "buff",
+      "ai": "melee",
+      "on": {
+        "nextAttack": {
+          "adMult": "ADRatio",
+          "cc": {
+            "type": "slow",
+            "amount": "SlowPercent",
+            "amountScale": 0.01,
+            "duration": "SlowDuration"
+          }
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "darius/darius_w_buff_weapon_03",
+          "size": 160,
+          "life": 4.0
+        }
+      }
+    },
+    "E": {
+      "kind": "cone",
+      "angle": "castConeAngle",
+      "angleScale": 2,
+      "ai": "enemy",
+      "on": {
+        "pull": {
+          "distance": 0.75
+        },
+        "cc": {
+          "type": "slow",
+          "amount": "SlowPercent",
+          "amountScale": 0.01,
+          "duration": "SlowDuration"
+        }
+      },
+      "vfx": {
+        "cone": {
+          "tex": "darius/darius_base_q_innerring_blur",
+          "count": 10,
+          "size": 160,
+          "life": 0.4,
+          "intensity": 2.5
+        }
+      }
+    },
+    "R": {
+      "kind": "projectile",
+      "target": "unit",
+      "speed": 2200,
+      "unitTypes": "champion",
+      "ai": "execute",
+      "resetOnKill": true,
+      "on": {
+        "damage": {
+          "type": "true",
+          "base": "RBaseDamage",
+          "bonusAd": 0.75,
+          "perBleedStack": "RDamagePercentPerHemoStack"
+        }
+      },
+      "vfx": {
+        "hit": {
+          "tex": "darius/darius_r_ready_glow",
+          "size": 420,
+          "life": 0.6,
+          "color": "#ff4030",
+          "intensity": 1.6
+        },
+        "projectile": {
+          "tex": "darius/darius_q_axe_blur_05",
+          "size": 180,
+          "color": "#ff6050"
+        }
+      }
+    }
+  },
+  "Malphite": {
+    "Q": {
+      "kind": "projectile",
+      "target": "unit",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": 0.6
+        },
+        "cc": {
+          "type": "slow",
+          "amount": "SpeedSteal",
+          "amountScale": 0.01,
+          "duration": "SlowDuration"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "malphite/malphite_base_r_hard_glow",
+          "size": 90,
+          "trail": "malphite/malphite_base_q_mis_trail",
+          "color": "#ffa060"
+        },
+        "hit": {
+          "tex": "malphite/malphite_base_e_impact_flash",
+          "size": 220,
+          "life": 0.3
+        }
+      }
+    },
+    "W": {
+      "kind": "buff",
+      "ai": "melee",
+      "on": {
+        "empowerAttacks": {
+          "base": "ThunderclapBaseDamage",
+          "ap": "ThunderclapBaseDamageAPRatio",
+          "armor": "ThunderclapBaseDamageArmorRatio",
+          "duration": "ThunderclapBuffDuration",
+          "splash": "ThunderClapSplashRange"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "malphite/malphite_base_r_hard_glow",
+          "size": 200,
+          "life": 5.0,
+          "color": "#ffa060",
+          "intensity": 1.2
+        }
+      }
+    },
+    "E": {
+      "kind": "area",
+      "target": "self",
+      "radius": "castRadius",
+      "delay": 0.2,
+      "ai": "enemy",
+      "aiRange": 380,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": 0.6,
+          "armor": 0.4
+        },
+        "cc": {
+          "type": "attackSlow",
+          "amount": "ASReduction",
+          "amountScale": 0.01,
+          "duration": "Duration"
+        }
+      },
+      "vfx": {
+        "area": {
+          "tex": "malphite/malphite_base_e_hit_groundcrack",
+          "size": 620,
+          "life": 0.8,
+          "color": "#c09a70",
+          "intensity": 2.0
+        },
+        "burst": {
+          "tex": "malphite/malphite_base_r_hard_glow",
+          "size": 700,
+          "life": 0.35,
+          "color": "#ffb070"
+        }
+      }
+    },
+    "R": {
+      "kind": "dash",
+      "target": "location",
+      "range": "castRange",
+      "speed": 1800,
+      "ai": "enemyGroup",
+      "then": {
+        "kind": "area",
+        "target": "self",
+        "radius": "castRadius",
+        "on": {
+          "damage": {
+            "type": "magic",
+            "base": "BaseDamage",
+            "ap": 0.9
+          },
+          "cc": {
+            "type": "knockup",
+            "duration": "KnockupDuration"
+          }
+        },
+        "vfx": {
+          "area": {
+            "tex": "malphite/malphite_base_e_hit_groundcrack",
+            "size": 650,
+            "life": 0.7,
+            "frames": null,
+            "color": "#c0aa90",
+            "intensity": 1.6
+          },
+          "burst": {
+            "tex": "malphite/malphite_base_r_hard_glow",
+            "size": 600,
+            "life": 0.4,
+            "color": "#ffb070"
+          }
+        }
+      },
+      "vfx": {
+        "trail": {
+          "tex": "malphite/malphite_base_r_hard_glow",
+          "size": 280,
+          "color": "#ffb070",
+          "intensity": 1.3
+        }
+      }
+    }
+  },
+  "Garen": {
+    "Q": {
+      "kind": "buff",
+      "ai": "combat",
+      "on": {
+        "moveSpeed": {
+          "pct": "MovementSpeedAmount",
+          "duration": "MovementSpeedDuration"
+        },
+        "nextAttack": {
+          "adMult": "tADRatio",
+          "base": "BaseDamage",
+          "cc": {
+            "type": "silence",
+            "duration": "SilenceDuration"
+          }
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "garen/garen_base_q_cas_bubble",
+          "size": 220,
+          "life": 1.6,
+          "intensity": 1.2
+        }
+      }
+    },
+    "W": {
+      "kind": "buff",
+      "ai": "combat",
+      "on": {
+        "shield": {
+          "base": "BaseShield",
+          "duration": "UpfrontDuration"
+        },
+        "damageReduction": {
+          "pct": "DRPercent",
+          "duration": "DRDuration"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "garen/garen_base_w_glow_hoop",
+          "size": 240,
+          "life": 4.0,
+          "color": "#ffd890",
+          "intensity": 1.1
+        }
+      }
+    },
+    "E": {
+      "kind": "area",
+      "target": "self",
+      "radius": 325,
+      "repeat": {
+        "count": "NumTicks",
+        "interval": 0.43
+      },
+      "ai": "enemy",
+      "aiRange": 300,
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamagePerTick",
+          "ad": "ADRatioPerTick"
+        }
+      },
+      "vfx": {
+        "area": {
+          "tex": "garen/garen_base_e_sword_trail",
+          "size": 680,
+          "life": 0.45,
+          "spin": 14,
+          "color": "#ffe6a0",
+          "intensity": 1.5
+        },
+        "burst": {
+          "tex": "garen/garen_base_e_spin_edge",
+          "size": 420,
+          "life": 0.4,
+          "intensity": 1.3
+        }
+      }
+    },
+    "R": {
+      "kind": "projectile",
+      "target": "unit",
+      "unitTypes": "champion",
+      "speed": 6000,
+      "ai": "executeDmg",
+      "on": {
+        "damage": {
+          "type": "true",
+          "base": "BaseDamage",
+          "targetMissingHp": "ExecuteDamage"
+        }
+      },
+      "vfx": {
+        "hit": {
+          "tex": "garen/garen_base_q_land_nova",
+          "size": 560,
+          "life": 0.9,
+          "intensity": 1.5,
+          "color": "#ffe08a"
+        },
+        "projectile": {
+          "tex": "garen/garen_base_r_lightbar",
+          "size": 60,
+          "intensity": 0.2
+        }
+      }
+    }
+  },
+  "Yasuo": {
+    "Q": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": "StabRange",
+      "width": "StabWidth",
+      "speed": 5000,
+      "pierce": true,
+      "ai": "any",
+      "aiRange": 450,
+      "stacked": {
+        "count": 2,
+        "duration": "GatheringStormDuration",
+        "alt": {
+          "kind": "projectile",
+          "target": "direction",
+          "range": "TornadoRange",
+          "width": 180,
+          "speed": 1200,
+          "pierce": true,
+          "on": {
+            "damage": {
+              "type": "physical",
+              "base": "BaseDamage",
+              "ad": "ADRatio"
+            },
+            "cc": {
+              "type": "knockup",
+              "duration": "KnockUpDurationTOOLTIPONLY"
+            }
+          },
+          "vfx": {
+            "projectile": {
+              "tex": "yasuo/yasuo_base_q_tonado_wind_cas",
+              "size": 420,
+              "intensity": 1.6
+            },
+            "hit": {
+              "tex": "yasuo/yasuo_base_q_hit_spark_tar",
+              "size": 240,
+              "life": 0.4,
+              "frames": [
+                2,
+                2
+              ]
+            }
+          }
+        }
+      },
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamage",
+          "ad": "ADRatio"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "yasuo/yasuo_base_q_tonado_wind_cas",
+          "size": 260,
+          "intensity": 1.5
+        },
+        "hit": {
+          "tex": "yasuo/yasuo_base_q_hit_spark_tar",
+          "size": 200,
+          "life": 0.3,
+          "frames": [
+            2,
+            2
+          ]
+        }
+      }
+    },
+    "W": {
+      "kind": "wall",
+      "length": "Width",
+      "duration": "WallLife",
+      "ai": "combat",
+      "vfx": {
+        "wall": {
+          "tex": "yasuo/yasuo_w_windwall_main",
+          "size": 260,
+          "life": 4.0,
+          "intensity": 1.0
+        }
+      }
+    },
+    "E": {
+      "kind": "dash",
+      "target": "unit",
+      "range": "castRange",
+      "speed": 1100,
+      "ai": "enemy",
+      "then": {
+        "kind": "area",
+        "target": "self",
+        "radius": 175,
+        "on": {
+          "damage": {
+            "type": "magic",
+            "base": "BaseDamage",
+            "ap": "APRatio",
+            "bonusAd": "ADRatio"
+          }
+        },
+        "vfx": {
+          "burst": {
+            "tex": "yasuo/yasuo_base_e_dash_ring",
+            "size": 300,
+            "life": 0.35,
+            "frames": [
+              2,
+              2
+            ]
+          }
+        }
+      },
+      "vfx": {
+        "trail": {
+          "tex": "yasuo/yasuo_e_dash_smoke",
+          "size": 220,
+          "frames": [
+            2,
+            2
+          ]
+        }
+      }
+    },
+    "R": {
+      "kind": "dash",
+      "target": "unit",
+      "unitTypes": "champion",
+      "range": "castRange",
+      "blink": true,
+      "needsAirborne": true,
+      "ai": "airborne",
+      "aiRange": 1200,
+      "then": {
+        "kind": "area",
+        "target": "self",
+        "radius": "RRadius",
+        "on": {
+          "damage": {
+            "type": "physical",
+            "base": "RBaseDamage",
+            "bonusAd": 1.5
+          },
+          "cc": {
+            "type": "knockup",
+            "duration": "RKnockupDuration"
+          }
+        },
+        "vfx": {
+          "area": {
+            "tex": "yasuo/yasuo_base_r_land_exp_ring",
+            "size": 800,
+            "life": 0.7,
+            "intensity": 1.3
+          },
+          "burst": {
+            "tex": "yasuo/yasuo_base_r_wind_blast",
+            "size": 650,
+            "life": 0.5
+          }
+        }
+      },
+      "vfx": {
+        "start": {
+          "tex": "yasuo/yasuo_base_r_hit_flash_tar_2",
+          "size": 260,
+          "life": 0.3
+        }
+      }
+    }
+  },
+  "Lux": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "lux/lux_base_e_mote",
+        "size": 80,
+        "color": "#fff0b0",
+        "intensity": 1.4
+      }
+    },
+    "Q": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 1240,
+      "width": "lineWidth",
+      "speed": 1200,
+      "stopAt": "any",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "APRatio"
+        },
+        "cc": {
+          "type": "root",
+          "duration": "RootDuration"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "lux/lux_base_q_gradient_1",
+          "size": 140,
+          "trail": "lux/lux_base_q_trail",
+          "color": "#fff6c0",
+          "intensity": 1.4
+        },
+        "hit": {
+          "tex": "lux/lux_base_e_flash",
+          "size": 260,
+          "life": 0.6,
+          "intensity": 1.3
+        }
+      }
+    },
+    "W": {
+      "kind": "buff",
+      "allies": 800,
+      "ai": "allyFight",
+      "aiRange": 800,
+      "on": {
+        "shield": {
+          "base": "BaseShieldAmount",
+          "ap": "APRatio",
+          "duration": "ShieldDuration"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "lux/lux_base_w_prism",
+          "size": 220,
+          "life": 2.5,
+          "intensity": 1.2
+        }
+      }
+    },
+    "E": {
+      "kind": "area",
+      "target": "location",
+      "range": "castRange",
+      "radius": "castRadius",
+      "delay": 0.6,
+      "persistAfterDeath": true,
+      "recast": { "duration": "SlowZoneDuration" },
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": 0.8
+        },
+        "cc": {
+          "type": "slow",
+          "amount": "SlowPercent",
+          "duration": "SlowLingerDuration"
+        },
+        "reveal": {
+          "radius": "VisionRadius",
+          "duration": 2
+        }
+      },
+      "vfx": {
+        "area": {
+          "tex": "lux/lux_base_e_flame_ring",
+          "size": 620,
+          "life": 1.0,
+          "intensity": 1.3
+        },
+        "burst": {
+          "tex": "lux/lux_base_e_flash",
+          "size": 640,
+          "life": 0.45,
+          "intensity": 1.4
+        }
+      }
+    },
+    "R": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 3400,
+      "width": "lineWidth",
+      "speed": 9000,
+      "pierce": true,
+      "ai": "enemy",
+      "aiRange": 2500,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "Damage",
+          "ap": 1.2
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "lux/lux_base_r_lazurbeamglow",
+          "size": 320,
+          "trail": "lux/lux_base_r_lazurbeam01",
+          "color": "#fff2c0",
+          "intensity": 1.5
+        },
+        "hit": {
+          "tex": "lux/lux_base_r_flash",
+          "size": 260,
+          "life": 0.4
+        }
+      }
+    }
+  },
+  "Jinx": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "jinx/jinx_base_w_mis_bullet_rgb",
+        "size": 70,
+        "color": "#ffb0e0"
+      }
+    },
+    "Q": {
+      "kind": "buff",
+      "ai": "swap",
+      "swap": true,
+      "cooldown": "cooldown",
+      "on": {},
+      "vfx": {
+        "self": {
+          "tex": "jinx/jinx_base_q_glow",
+          "size": 220,
+          "life": 1.2,
+          "color": "#ff80d0",
+          "intensity": 1.3
+        }
+      }
+    },
+    "W": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 1450,
+      "width": "lineWidth",
+      "speed": 3300,
+      "stopAt": "any",
+      "ai": "enemy",
+      "aiRange": 1400,
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "Damage",
+          "ad": "ADRatio"
+        },
+        "cc": {
+          "type": "slow",
+          "amount": "SlowPercent",
+          "duration": "SlowDuration"
+        },
+        "reveal": {
+          "radius": 300,
+          "duration": 2
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "jinx/jinx_base_w_beam_glow_rgb",
+          "size": 160,
+          "trail": "jinx/jinx_base_w_trail02",
+          "color": "#c080ff",
+          "intensity": 1.4
+        },
+        "hit": {
+          "tex": "jinx/jinx_w_hit_rgb",
+          "size": 240,
+          "life": 0.35
+        }
+      }
+    },
+    "E": {
+      "kind": "area",
+      "target": "location",
+      "range": "castRange",
+      "radius": 200,
+      "trap": {
+        "arm": "GrenadeArmTime",
+        "duration": "GrenadeDuration",
+        "trigger": 140
+      },
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "Damage",
+          "ap": 1.0
+        },
+        "cc": {
+          "type": "root",
+          "duration": "RootDuration"
+        }
+      },
+      "vfx": {
+        "trap": {
+          "tex": "jinx/jinx_base_e_mine_debuff_geo_ringfire",
+          "size": 220,
+          "life": 1.1,
+          "intensity": 1.2
+        },
+        "burst": {
+          "tex": "jinx/jinx_base_e_tar_firering",
+          "size": 520,
+          "life": 0.6,
+          "intensity": 1.4
+        }
+      }
+    },
+    "R": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 6000,
+      "width": "lineWidth",
+      "speed": 2200,
+      "stopAt": "champion",
+      "ai": "executeDmg",
+      "aiRange": 3000,
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "MaxDamage",
+          "bonusAd": 1.5,
+          "targetMissingHp": "PercentDamage",
+          "hpScale": 0.01
+        },
+        "splash": {
+          "radius": "AoERadius",
+          "damagePct": 0.8
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "jinx/jinx_r_rocket_flare",
+          "size": 260,
+          "trail": "jinx/jinx_base_r_mis_addsmoke",
+          "intensity": 1.3
+        },
+        "hit": {
+          "tex": "jinx/jinx_base_r_tar_firering",
+          "size": 820,
+          "life": 0.8,
+          "intensity": 1.5
+        }
+      }
+    }
+  },
+  "MasterYi": {
+    "Q": {
+      "kind": "dash",
+      "target": "unit",
+      "range": "castRange",
+      "blink": true,
+      "ai": "any",
+      "then": {
+        "kind": "area",
+        "target": "self",
+        "radius": "castRadius",
+        "on": {
+          "damage": {
+            "type": "physical",
+            "base": "BaseDamage",
+            "ad": "AttackDamageRatio"
+          },
+          "strikes": {
+            "count": "AlphaStrikeBounces",
+            "repeatMul": "SubsequentHitMultiplier"
+          }
+        },
+        "vfx": {
+          "burst": {
+            "tex": "masteryi/masteryi_base_q_slash_scroll_tar",
+            "size": 520,
+            "life": 0.4,
+            "intensity": 1.4
+          }
+        }
+      },
+      "vfx": {
+        "start": {
+          "tex": "masteryi/masteryi_base_q_disappear",
+          "size": 280,
+          "life": 0.4
+        },
+        "end": {
+          "tex": "masteryi/masteryi_base_q_cas_bubble",
+          "size": 300,
+          "life": 0.8,
+          "color": "#c8ff80",
+          "intensity": 1.4
+        }
+      }
+    },
+    "W": {
+      "kind": "buff",
+      "ai": "lowHp",
+      "lock": 2.0,
+      "repeat": {
+        "count": 8,
+        "interval": 0.5
+      },
+      "on": {
+        "heal": {
+          "base": "BaseHeal",
+          "scale": 0.125
+        },
+        "damageReduction": {
+          "pct": "DamageReduction",
+          "duration": 0.6
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "masteryi/masteryi_base_w_heal_sparkles",
+          "size": 220,
+          "life": 0.7,
+          "color": "#a0ffa0"
+        }
+      }
+    },
+    "E": {
+      "kind": "buff",
+      "ai": "melee",
+      "on": {
+        "empowerAttacks": {
+          "base": "BaseDamage",
+          "ad": 0.35,
+          "type": "true",
+          "duration": "Duration"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "masteryi/masteryi_e_wuju_beam",
+          "size": 200,
+          "life": 5.0,
+          "color": "#d0ff80",
+          "intensity": 0.8
+        }
+      }
+    },
+    "R": {
+      "kind": "buff",
+      "ai": "combat",
+      "on": {
+        "attackSpeed": {
+          "pct": "RASBonus",
+          "scale": 0.01,
+          "duration": "RDuration"
+        },
+        "moveSpeed": {
+          "pct": "RMSBonus",
+          "duration": "RDuration"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "masteryi/masteryi_base_r_buff_bubble",
+          "size": 240,
+          "life": 7.0,
+          "color": "#ffe080",
+          "intensity": 0.7
+        }
+      }
+    }
+  },
+  "Teemo": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "teemo/teemo_base_ba_mis_core_add",
+        "size": 70,
+        "color": "#c0ff90"
+      }
+    },
+    "Q": {
+      "kind": "projectile",
+      "target": "unit",
+      "speed": "missileSpeed",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "APRatio"
+        },
+        "cc": {
+          "type": "blind",
+          "duration": "BlindDuration"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "teemo/teemo_base_ba_mis_core_add",
+          "size": 130,
+          "color": "#d0ff90",
+          "intensity": 1.4
+        },
+        "hit": {
+          "tex": "teemo/teemo_base_q_hiteffect",
+          "size": 220,
+          "life": 0.4
+        }
+      }
+    },
+    "W": {
+      "kind": "buff",
+      "ai": "combat",
+      "on": {
+        "moveSpeed": {
+          "pct": "ActiveMoveSpeedBonus",
+          "duration": "ActiveMoveSpeedBuffDuration"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "teemo/teemo_base_w_leaf",
+          "size": 160,
+          "life": 1.5,
+          "frames": [
+            2,
+            2
+          ]
+        }
+      }
+    },
+    "E": {
+      "kind": "buff",
+      "passiveOnly": true,
+      "on": {},
+      "vfx": {
+        "self": {
+          "tex": "teemo/teemo_base_e_global_poison_bubble",
+          "size": 150,
+          "life": 1.0,
+          "color": "#90ff60",
+          "frames": [
+            2,
+            2
+          ]
+        }
+      }
+    },
+    "R": {
+      "kind": "area",
+      "target": "location",
+      "range": "castRange",
+      "radius": "ExplosionRadius",
+      "trap": {
+        "arm": "ArmTime",
+        "duration": "MushroomDuration",
+        "durationScale": 60,
+        "trigger": "TriggerRadius"
+      },
+      "cooldown": "cooldown",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "APRatioPerTick"
+        },
+        "cc": {
+          "type": "slow",
+          "amount": "SlowAmount",
+          "duration": "DebuffDuration"
+        }
+      },
+      "vfx": {
+        "trap": {
+          "tex": "teemo/teemo_r_yordleplant_01",
+          "size": 150,
+          "life": 1.2,
+          "intensity": 1.0,
+          "frames": [
+            4,
+            1
+          ]
+        },
+        "burst": {
+          "tex": "teemo/teemo_base_r_poison_cloud_shapes",
+          "size": 760,
+          "life": 1.2,
+          "color": "#90ff60",
+          "intensity": 1.2,
+          "frames": [
+            4,
+            2
+          ]
+        }
+      }
+    }
+  },
+  "XinZhao": {
+    "Q": {
+      "kind": "buff",
+      "ai": "melee",
+      "on": {
+        "nextAttack": {
+          "adMult": 1,
+          "base": "BaseDamage",
+          "cc": {
+            "type": "knockup",
+            "duration": "KnockUpDuration"
+          }
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "xinzhao/xinzhaorework_q_weaponglow",
+          "size": 200,
+          "life": 3.0,
+          "intensity": 1.2
+        }
+      }
+    },
+    "W": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": "castRange",
+      "width": "lineWidth",
+      "speed": 5000,
+      "pierce": true,
+      "also": {
+        "kind": "cone",
+        "angle": 180,
+        "coneRange": "castRadius",
+        "on": {
+          "damage": {
+            "type": "physical",
+            "base": "SlashBaseDamage",
+            "ad": 0.3
+          }
+        }
+      },
+      "ai": "enemy",
+      "aiRange": 850,
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "ThrustBaseDamage",
+          "ad": 0.8
+        },
+        "cc": {
+          "type": "slow",
+          "amount": 0.5,
+          "duration": "BaseSlowDuration"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "xinzhao/xinzhaorework_base_w_spearsmear",
+          "size": 220,
+          "intensity": 1.3
+        },
+        "hit": {
+          "tex": "xinzhao/xinzhaorework_base_w_marker_cross",
+          "size": 200,
+          "life": 0.4
+        }
+      }
+    },
+    "E": {
+      "kind": "dash",
+      "target": "unit",
+      "range": "castRange",
+      "speed": 2500,
+      "ai": "enemy",
+      "self": {
+        "attackSpeed": {
+          "pct": "ASMod",
+          "duration": "ASDuration"
+        }
+      },
+      "then": {
+        "kind": "area",
+        "target": "self",
+        "radius": "AoERadius",
+        "on": {
+          "damage": {
+            "type": "magic",
+            "base": "BaseDamage",
+            "ap": "APRatio"
+          },
+          "cc": {
+            "type": "slow",
+            "amount": "SlowAmount",
+            "duration": "SlowDuration"
+          }
+        },
+        "vfx": {
+          "burst": {
+            "tex": "xinzhao/xinzhaorework_rework_base_q_yellowrings",
+            "size": 520,
+            "life": 0.45,
+            "intensity": 1.3
+          }
+        }
+      },
+      "vfx": {
+        "trail": {
+          "tex": "xinzhao/xinzhaorework_base_w_mis_brightlead",
+          "size": 200
+        }
+      }
+    },
+    "R": {
+      "kind": "area",
+      "target": "self",
+      "radius": "MissileDefenseRadius",
+      "ai": "enemy",
+      "aiRange": 400,
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamage",
+          "bonusAd": 1.0,
+          "targetCurHp": "PercentCurrentHealthDamage"
+        },
+        "knockback": {
+          "distance": 250
+        }
+      },
+      "vfx": {
+        "burst": {
+          "tex": "xinzhao/xinzhaorework_base_r_blast_ring",
+          "size": 900,
+          "life": 0.6,
+          "intensity": 1.4
+        }
+      }
+    }
+  },
+  "Ahri": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "ahri/ahri_base_ba_orbbackground",
+        "size": 80,
+        "trail": "ahri/ahri_base_ba_trail2",
+        "color": "#ffb0e8"
+      }
+    },
+    "Q": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 880,
+      "width": "lineWidth",
+      "speed": 1550,
+      "pierce": true,
+      "returns": {
+        "type": "true"
+      },
+      "ai": "any",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": 0.45
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "ahri/ahri_base_q_orbbackground",
+          "size": 170,
+          "trail": "ahri/ahri_base_q_trail_01",
+          "color": "#b0c8ff",
+          "intensity": 1.3
+        }
+      }
+    },
+    "W": {
+      "kind": "projectile",
+      "target": "nearestEnemy",
+      "range": "AcquisitionRange",
+      "speed": 1800,
+      "repeat": {
+        "count": 2,
+        "interval": 0.25
+      },
+      "ai": "enemy",
+      "aiRange": 550,
+      "self": {
+        "moveSpeed": {
+          "pct": "MovementSpeed",
+          "duration": "MovementSpeedDuration"
+        }
+      },
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "APRatio"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "ahri/ahri_base_w_fire2x2",
+          "size": 110,
+          "frames": [
+            2,
+            2
+          ],
+          "color": "#a0c0ff",
+          "intensity": 1.3
+        }
+      }
+    },
+    "E": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 1000,
+      "width": "lineWidth",
+      "speed": 1550,
+      "stopAt": "any",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "APRatio"
+        },
+        "cc": {
+          "type": "stun",
+          "duration": "CharmDuration"
+        },
+        "pull": {
+          "distance": 0.15
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "ahri/ahri_e_heart",
+          "size": 130,
+          "color": "#ff90c0",
+          "intensity": 1.3
+        },
+        "hit": {
+          "tex": "ahri/ahri_base_e_heart_01",
+          "size": 240,
+          "life": 1.0
+        }
+      }
+    },
+    "R": {
+      "kind": "dash",
+      "target": "location",
+      "range": "RDashDistance",
+      "speed": "RBaseDashSpeed",
+      "multiCast": {
+        "count": "RMaxCasts",
+        "window": "RRecastWindow",
+        "gap": "RDashCooldown"
+      },
+      "ai": "enemy",
+      "aiRange": 900,
+      "then": {
+        "kind": "projectile",
+        "target": "nearestEnemy",
+        "range": "RAcquisitionRange",
+        "speed": 1800,
+        "on": {
+          "damage": {
+            "type": "magic",
+            "base": "RBaseDamage",
+            "ap": "RAPCoefficient"
+          }
+        },
+        "vfx": {
+          "projectile": {
+            "tex": "ahri/ahri_base_r_aura_glow",
+            "size": 120,
+            "trail": "ahri/ahri_base_r_trail2",
+            "color": "#b0c8ff",
+            "intensity": 1.3
+          }
+        }
+      },
+      "vfx": {
+        "trail": {
+          "tex": "ahri/ahri_base_r_trail2",
+          "size": 200,
+          "color": "#d0b0ff"
+        }
+      }
+    }
+  },
+  "Thresh": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "thresh/thresh_base_ba_glow",
+        "size": 80,
+        "trail": "thresh/thresh_base_ba_mis_smoke_trail",
+        "color": "#80ffc0"
+      }
+    },
+    "Q": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 1100,
+      "width": 70,
+      "speed": 1900,
+      "stopAt": "any",
+      "ai": "enemy",
+      "aiRange": 1050,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "APRatio"
+        },
+        "cc": {
+          "type": "stun",
+          "duration": "TauntLength"
+        },
+        "pull": {
+          "distance": 0.8
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "thresh/thresh_base_q_missilehead",
+          "size": 130,
+          "trail": "thresh/thresh_base_q_trail",
+          "color": "#80ffc0",
+          "intensity": 1.2
+        },
+        "hit": {
+          "tex": "thresh/thresh_lantern_shine_green",
+          "size": 260,
+          "life": 0.5,
+          "intensity": 1.3
+        }
+      }
+    },
+    "W": {
+      "kind": "buff",
+      "allies": 950,
+      "ai": "allyFight",
+      "aiRange": 950,
+      "on": {
+        "shield": {
+          "base": "BaseShieldValue",
+          "duration": "ShieldDuration"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "thresh/thresh_lantern_shine_green",
+          "size": 220,
+          "life": 2.0,
+          "intensity": 1.2
+        }
+      }
+    },
+    "E": {
+      "kind": "cone",
+      "range": 500,
+      "angle": 90,
+      "ai": "enemy",
+      "aiRange": 450,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "ActiveBaseDamage",
+          "ap": "APRatio"
+        },
+        "cc": {
+          "type": "slow",
+          "amount": "ActiveSlowPercentage",
+          "duration": "SlowDuration"
+        },
+        "knockback": {
+          "distance": 150
+        }
+      },
+      "vfx": {
+        "cone": {
+          "tex": "thresh/thresh_base_e_wave_01",
+          "size": 160,
+          "count": 12,
+          "life": 0.45,
+          "color": "#80ffc0",
+          "intensity": 1.4
+        }
+      }
+    },
+    "R": {
+      "kind": "area",
+      "target": "self",
+      "radius": "ThreshRCageRadius",
+      "delay": 0.25,
+      "persistAfterDeath": true,
+      "ai": "enemyGroup",
+      "aiRange": 380,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "Damage",
+          "ap": "APRatio"
+        },
+        "cc": {
+          "type": "slow",
+          "amount": "SlowAmount",
+          "duration": "SlowDuration"
+        }
+      },
+      "vfx": {
+        "area": {
+          "tex": "thresh/thresh_base_lantern_ring_01",
+          "size": 900,
+          "life": 2.0,
+          "color": "#80ffc0",
+          "intensity": 1.8
+        },
+        "burst": {
+          "tex": "thresh/thresh_base_r_scratch",
+          "size": 800,
+          "life": 0.6
+        }
+      }
+    }
+  },
+  "Vayne": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "vayne/vayne_base_ba_glow",
+        "size": 70,
+        "color": "#d0d8ff"
+      }
+    },
+    "Q": {
+      "kind": "dash",
+      "target": "location",
+      "range": 300,
+      "speed": 900,
+      "ai": "enemy",
+      "aiRange": 650,
+      "self": {
+        "nextAttack": {
+          "adMult": 1.85
+        }
+      },
+      "vfx": {
+        "trail": {
+          "tex": "vayne/vayne_base_q_wispysmoke",
+          "size": 200,
+          "frames": [
+            2,
+            2
+          ]
+        }
+      }
+    },
+    "W": {
+      "kind": "buff",
+      "ai": "combat",
+      "cooldown": 10,
+      "on": {
+        "empowerAttacks": {
+          "base": 0,
+          "type": "true",
+          "targetMaxHp": "MaxHealthRatio",
+          "hpScale": 0.34,
+          "duration": 10,
+          "stack": true
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "vayne/vayne_base_w_ring_glow",
+          "size": 160,
+          "life": 1.0
+        }
+      }
+    },
+    "E": {
+      "kind": "projectile",
+      "target": "unit",
+      "speed": 2200,
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "Damage",
+          "bonusAd": 0.5
+        },
+        "knockback": {
+          "distance": "KnockbackDistance",
+          "stunIfWall": "StunDuration"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "vayne/vayne_base_e_glow",
+          "size": 140,
+          "trail": "vayne/vayne_base_e_smoketip",
+          "intensity": 1.3
+        },
+        "hit": {
+          "tex": "vayne/vayne_base_e_lensflare",
+          "size": 220,
+          "life": 0.4
+        }
+      }
+    },
+    "R": {
+      "kind": "buff",
+      "ai": "combat",
+      "on": {
+        "empowerAttacks": {
+          "base": "BonusAttackDamage",
+          "type": "physical",
+          "duration": "BaseDuration",
+          "stack": true
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "vayne/vayne_base_r_glow",
+          "size": 260,
+          "life": 2.5,
+          "intensity": 1.0
+        }
+      }
+    }
+  },
+  "LeeSin": {
+    "Q": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 1100,
+      "width": "lineWidth",
+      "speed": 1800,
+      "stopAt": "any",
+      "ai": "enemy",
+      "aiRange": 1050,
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "Q1BaseDamage",
+          "bonusAd": "Q1ADRatio"
+        },
+        "reveal": {
+          "radius": 300,
+          "duration": 2
+        }
+      },
+      "markRecast": {
+        "window": "ReactivateTime",
+        "dashSpeed": "DashSpeed",
+        "on": {
+          "damage": {
+            "type": "physical",
+            "base": "Q2BaseDamage",
+            "bonusAd": "Q2ADRatio",
+            "missingHpAmp": "Q2MaxMissingHealthMod"
+          }
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "leesin/base_leesin_q_mis_orb_02",
+          "size": 140,
+          "trail": "leesin/base_leesin_q_mis_trail",
+          "intensity": 1.3
+        },
+        "hit": {
+          "tex": "leesin/base_leesin_q_mark_01",
+          "size": 240,
+          "life": 1.0
+        }
+      }
+    },
+    "W": {
+      "kind": "buff",
+      "ai": "combat",
+      "on": {
+        "shield": {
+          "base": "ShieldValue",
+          "duration": "ShieldDuration"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "leesin/leesin_base_w_shield_1",
+          "size": 240,
+          "life": 2.0,
+          "intensity": 1.0
+        }
+      }
+    },
+    "E": {
+      "kind": "area",
+      "target": "self",
+      "radius": 350,
+      "ai": "enemy",
+      "aiRange": 330,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "E1Damage",
+          "ad": 1.0
+        },
+        "reveal": {
+          "radius": 350,
+          "duration": 2
+        }
+      },
+      "hitRecast": {
+        "window": "ReactivateTime",
+        "on": {
+          "cc": {
+            "type": "slow",
+            "amount": "SlowAmount",
+            "duration": "SlowDuration"
+          }
+        }
+      },
+      "vfx": {
+        "burst": {
+          "tex": "leesin/leesin_base_e_shockring",
+          "size": 760,
+          "life": 0.5,
+          "intensity": 1.4
+        }
+      }
+    },
+    "R": {
+      "kind": "projectile",
+      "target": "unit",
+      "unitTypes": "champion",
+      "speed": 3000,
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamage",
+          "bonusAd": 2.0
+        },
+        "knockback": {
+          "distance": "KickDistance"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "leesin/leesin_base_r_glow_01",
+          "size": 80,
+          "intensity": 0.5
+        },
+        "hit": {
+          "tex": "leesin/leesin_base_r_hit_bolts",
+          "size": 360,
+          "life": 0.5,
+          "intensity": 1.4
+        }
+      }
+    }
+  },
+  "Zed": {
+    "Q": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 925,
+      "width": "lineWidth",
+      "speed": 1700,
+      "pierce": true,
+      "ai": "any",
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamage",
+          "bonusAd": "BonusADRatio",
+          "falloff": 0.4,
+          "minPct": 0.6
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "zed/zed_e_hitslash",
+          "size": 150,
+          "spin": 20,
+          "intensity": 1.4
+        }
+      }
+    },
+    "W": {
+      "kind": "dash",
+      "target": "location",
+      "range": 650,
+      "speed": 2600,
+      "ai": "enemy",
+      "aiRange": 900,
+      "vfx": {
+        "start": {
+          "tex": "zed/zed_w_groundshadow",
+          "size": 260,
+          "life": 1.5,
+          "intensity": 0.9
+        },
+        "trail": {
+          "tex": "zed/zed_e_wisps",
+          "size": 160,
+          "color": "#ff6060"
+        }
+      }
+    },
+    "E": {
+      "kind": "area",
+      "target": "self",
+      "radius": "ShadowRadius",
+      "ai": "enemy",
+      "aiRange": 280,
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamage",
+          "bonusAd": "ADRatio"
+        },
+        "cc": {
+          "type": "slow",
+          "amount": "MoveSpeedMod",
+          "duration": "SlowDuration",
+          "amountScale": -1
+        }
+      },
+      "vfx": {
+        "burst": {
+          "tex": "zed/zed_e_slash",
+          "size": 620,
+          "life": 0.4,
+          "intensity": 1.4
+        }
+      }
+    },
+    "R": {
+      "kind": "dash",
+      "target": "unit",
+      "unitTypes": "champion",
+      "range": "castRange",
+      "blink": true,
+      "ai": "enemy",
+      "then": {
+        "kind": "area",
+        "target": "self",
+        "radius": 200,
+        "on": {
+          "damage": {
+            "type": "physical",
+            "ad": 1.0
+          }
+        },
+        "vfx": {
+          "burst": {
+            "tex": "zed/zed_ultswirls",
+            "size": 420,
+            "life": 0.8,
+            "intensity": 1.3
+          }
+        }
+      },
+      "vfx": {
+        "start": {
+          "tex": "zed/zed_w_groundshadow",
+          "size": 260,
+          "life": 1.2
+        },
+        "end": {
+          "tex": "zed/zed_r_marker",
+          "size": 300,
+          "life": 1.5,
+          "intensity": 1.3
+        }
+      }
+    }
+  },
+  "Katarina": {
+    "Q": {
+      "kind": "projectile",
+      "target": "unit",
+      "speed": 1600,
+      "ai": "any",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "QAPRatio"
+        },
+        "splash": {
+          "radius": 400,
+          "damagePct": 1.0
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "katarina/katarina_base_q_blade_glows",
+          "size": 120,
+          "spin": 18,
+          "trail": "katarina/katarina_base_q_blade_trail",
+          "frames": [
+            2,
+            2
+          ]
+        },
+        "hit": {
+          "tex": "katarina/katarina_base_dagger_pickup_slash",
+          "size": 240,
+          "life": 0.35
+        }
+      }
+    },
+    "W": {
+      "kind": "buff",
+      "ai": "combat",
+      "on": {
+        "moveSpeed": {
+          "pct": "MovespeedAmount",
+          "duration": "MovespeedDuration"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "katarina/katarina_base_w_blastshape",
+          "size": 220,
+          "life": 0.8,
+          "intensity": 1.2
+        }
+      }
+    },
+    "E": {
+      "kind": "dash",
+      "target": "unit",
+      "range": 725,
+      "blink": true,
+      "ai": "enemy",
+      "aiRange": 725,
+      "then": {
+        "kind": "area",
+        "target": "self",
+        "radius": 200,
+        "on": {
+          "damage": {
+            "type": "magic",
+            "base": "BaseDamage",
+            "ad": "EADRatio",
+            "ap": "EAPRatio"
+          }
+        },
+        "vfx": {
+          "burst": {
+            "tex": "katarina/katarina_base_e_mis_ring",
+            "size": 360,
+            "life": 0.35
+          }
+        }
+      },
+      "vfx": {
+        "start": {
+          "tex": "katarina/katarina_base_e_leadingedge",
+          "size": 200,
+          "life": 0.3,
+          "frames": [
+            2,
+            2
+          ]
+        }
+      }
+    },
+    "R": {
+      "kind": "area",
+      "target": "self",
+      "radius": "castRadius",
+      "repeat": {
+        "count": 15,
+        "interval": 0.166
+      },
+      "lock": 2.5,
+      "ai": "enemy",
+      "aiRange": 450,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "DamagePerTick",
+          "ap": "RAPRatio"
+        }
+      },
+      "vfx": {
+        "burst": {
+          "tex": "katarina/katarina_base_r_blurryblades_v2",
+          "size": 700,
+          "life": 0.6,
+          "spin": 14,
+          "intensity": 1.8
+        }
+      }
+    }
+  },
+  "Braum": {
+    "Q": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": "MissileRange",
+      "width": "lineWidth",
+      "speed": 1700,
+      "stopAt": "any",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "selfMaxHp": "MaxHPDamageValue"
+        },
+        "cc": {
+          "type": "slow",
+          "amount": "InitialSlow",
+          "duration": "SlowDuration"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "braum/braum_base_q_frost_tail_mis",
+          "size": 170,
+          "intensity": 1.3
+        },
+        "hit": {
+          "tex": "braum/braum_base_q_hit_tar_slow",
+          "size": 260,
+          "life": 0.6
+        }
+      }
+    },
+    "W": {
+      "kind": "dash",
+      "target": "location",
+      "range": "castRange",
+      "speed": 1500,
+      "ai": "allyFight",
+      "aiRange": 650,
+      "then": {
+        "kind": "buff",
+        "target": "self",
+        "allies": 300,
+        "on": {
+          "damageReduction": {
+            "pct": 0.2,
+            "duration": "Duration"
+          }
+        },
+        "vfx": {
+          "self": {
+            "tex": "braum/braum_base_w_ground_shield_decal",
+            "size": 260,
+            "life": 1.0
+          }
+        }
+      },
+      "vfx": {
+        "trail": {
+          "tex": "braum/braum_base_w_ice_shard_trail",
+          "size": 180
+        }
+      }
+    },
+    "E": {
+      "kind": "buff",
+      "ai": "allyFight",
+      "aiRange": 500,
+      "on": {
+        "damageReduction": {
+          "pct": "ShieldFacingDRAmount",
+          "duration": "ShieldHoldDuration"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "braum/braum_base_w_ground_shield_decal",
+          "size": 260,
+          "life": 3.0,
+          "intensity": 1.2
+        }
+      }
+    },
+    "R": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 1250,
+      "width": "lineWidth",
+      "speed": 1400,
+      "pierce": true,
+      "ai": "enemyGroup",
+      "aiRange": 1200,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": 0.6
+        },
+        "cc": {
+          "type": "knockup",
+          "duration": "FirstKnockupDuration"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "braum/braum_base_r_frozen_ground_mis",
+          "size": 260,
+          "intensity": 1.2
+        },
+        "hit": {
+          "tex": "braum/braum_base_r_hit_tar",
+          "size": 300,
+          "life": 0.5
+        }
+      }
+    }
+  },
+  "Morgana": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "morgana/morgana_base_q_mis_core",
+        "size": 70
+      }
+    },
+    "Q": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 1250,
+      "width": "lineWidth",
+      "speed": 1200,
+      "stopAt": "any",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "Damage",
+          "ap": 0.9
+        },
+        "cc": {
+          "type": "root",
+          "duration": "RootDuration"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "morgana/morgana_base_q_mis_core",
+          "size": 150,
+          "trail": "morgana/morgana_base_q_chaintrail",
+          "intensity": 1.3
+        },
+        "hit": {
+          "tex": "morgana/morgana_base_q_tar_impact",
+          "size": 260,
+          "life": 1.0
+        }
+      }
+    },
+    "W": {
+      "kind": "area",
+      "target": "location",
+      "range": "castRange",
+      "radius": "castRadius",
+      "repeat": {
+        "count": 10,
+        "interval": "TickRate"
+      },
+      "persistAfterDeath": true,
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "BaseAPRatio"
+        }
+      },
+      "vfx": {
+        "burst": {
+          "tex": "morgana/morgana_base_w_tar_ground",
+          "size": 580,
+          "life": 0.6,
+          "spin": 0.4,
+          "intensity": 1.2
+        }
+      }
+    },
+    "E": {
+      "kind": "buff",
+      "allies": "castRange",
+      "allyPick": "lowestAny",
+      "ai": "allyFight",
+      "aiRange": 800,
+      "on": {
+        "shield": {
+          "base": "ShieldStrength",
+          "ap": 0.7,
+          "duration": "ShieldDuration"
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "morgana/morgana_base_e_shield_fill",
+          "size": 260,
+          "life": 3.0,
+          "intensity": 0.9
+        }
+      }
+    },
+    "R": {
+      "kind": "area",
+      "target": "self",
+      "radius": "castRadius",
+      "ai": "enemyGroup",
+      "aiRange": 550,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "Damage",
+          "ap": 0.8
+        },
+        "cc": {
+          "type": "slow",
+          "amount": "SlowPercent",
+          "duration": "ChainDuration"
+        }
+      },
+      "also": {
+        "kind": "area",
+        "target": "self",
+        "radius": "castRadius",
+        "delay": 3.0,
+        "tether": {
+          "range": 1050
+        },
+        "on": {
+          "damage": {
+            "type": "magic",
+            "base": "Damage",
+            "ap": 0.8
+          },
+          "cc": {
+            "type": "stun",
+            "duration": "StunDuration"
+          }
+        },
+        "vfx": {
+          "burst": {
+            "tex": "morgana/morgana_base_r_cas_burstring",
+            "size": 1000,
+            "life": 0.6,
+            "intensity": 1.4
+          }
+        }
+      },
+      "vfx": {
+        "area": {
+          "tex": "morgana/morgana_base_r_indicator_waves",
+          "size": 1100,
+          "life": 3.0,
+          "intensity": 1.0
+        },
+        "burst": {
+          "tex": "morgana/morgana_base_r_energyburst",
+          "size": 700,
+          "life": 0.5
+        }
+      }
+    }
+  },
+  "Caitlyn": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "caitlyn/caitlyn_base_q2_bullet_head_glow",
+        "size": 70,
+        "trail": "caitlyn/caitlyn_base_q_mis_trail_2x2"
+      }
+    },
+    "Q": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 1300,
+      "width": 90,
+      "speed": 2200,
+      "pierce": true,
+      "ai": "enemy",
+      "aiRange": 1250,
+      "cooldown": 10,
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamage",
+          "ad": "tADRatio",
+          "adScale": 0.45,
+          "falloff": 0.4,
+          "minPct": 0.6
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "caitlyn/caitlyn_base_q_flamehead",
+          "size": 240,
+          "trail": "caitlyn/caitlyn_base_q_trail",
+          "intensity": 1.5
+        }
+      }
+    },
+    "W": {
+      "kind": "area",
+      "target": "location",
+      "range": "castRange",
+      "radius": 150,
+      "trap": {
+        "arm": 0.5,
+        "duration": "TrapDuration",
+        "trigger": 110,
+        "max": "MaximumTraps"
+      },
+      "cooldown": "cooldown",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamage",
+          "bonusAd": "ADRatio"
+        },
+        "cc": {
+          "type": "root",
+          "duration": "RootDuration"
+        }
+      },
+      "vfx": {
+        "trap": {
+          "tex": "caitlyn/caitlyn_base_w_trap_gadget",
+          "size": 130,
+          "life": 1.1
+        },
+        "burst": {
+          "tex": "caitlyn/caitlyn_base_w_indicator_ring",
+          "size": 360,
+          "life": 0.6
+        }
+      }
+    },
+    "E": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 750,
+      "width": "lineWidth",
+      "speed": 1600,
+      "stopAt": "any",
+      "ai": "enemy",
+      "aiRange": 700,
+      "cooldown": 16,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "Damage",
+          "ap": 0.8
+        },
+        "cc": {
+          "type": "slow",
+          "amount": "SlowAmount",
+          "duration": "SlowDuration"
+        }
+      },
+      "also": {
+        "kind": "dash",
+        "target": "location",
+        "backward": true,
+        "range": 390,
+        "speed": 1200
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "caitlyn/caitlyn_hex_net",
+          "size": 200,
+          "intensity": 1.0
+        },
+        "hit": {
+          "tex": "caitlyn/caitlyn_base_r_hit_flash",
+          "size": 260,
+          "life": 0.4
+        }
+      }
+    },
+    "R": {
+      "kind": "projectile",
+      "target": "unit",
+      "unitTypes": "champion",
+      "speed": 3200,
+      "lock": 1.0,
+      "ai": "executeDmg",
+      "aiRange": 2500,
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "RBaseDamage",
+          "bonusAd": "RADRatio"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "caitlyn/caitlyn_base_ult_mis_mult",
+          "size": 200,
+          "trail": "caitlyn/caitlyn_base_q_trail",
+          "intensity": 1.4
+        },
+        "hit": {
+          "tex": "caitlyn/caitlyn_base_r_hit_flash",
+          "size": 320,
+          "life": 0.5
+        }
+      }
+    }
+  },
+  "Sejuani": {
+    "Q": {
+      "kind": "dash",
+      "target": "location",
+      "range": "MaxTravelDistance",
+      "speed": "DashSpeed",
+      "ai": "enemy",
+      "aiRange": 650,
+      "then": {
+        "kind": "area",
+        "target": "self",
+        "radius": 260,
+        "on": {
+          "damage": {
+            "type": "magic",
+            "base": "BaseDamage",
+            "ap": "APRatio"
+          },
+          "cc": {
+            "type": "knockup",
+            "duration": 0.5
+          }
+        },
+        "vfx": {
+          "burst": {
+            "tex": "sejuani/sejuani_base_temp_e_braum_base_q_ini_ring",
+            "size": 600,
+            "life": 0.5,
+            "intensity": 1.3
+          }
+        }
+      },
+      "vfx": {
+        "trail": {
+          "tex": "sejuani/sejuani_basicattack_trail_01",
+          "size": 220,
+          "color": "#a0d8ff"
+        }
+      }
+    },
+    "W": {
+      "kind": "cone",
+      "range": 600,
+      "angle": 70,
+      "ai": "enemy",
+      "aiRange": 550,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamageOne",
+          "ap": "APRatioOne",
+          "selfMaxHp": "HPRatioOne"
+        }
+      },
+      "also": {
+        "kind": "projectile",
+        "target": "direction",
+        "range": 600,
+        "width": 150,
+        "speed": 20000,
+        "pierce": true,
+        "keepDir": true,
+        "delay": 0.6,
+        "on": {
+          "damage": {
+            "type": "magic",
+            "base": "BaseDamageTwo",
+            "ap": "APRatioTwo",
+            "selfMaxHp": "HPRatioTwo"
+          },
+          "cc": {
+            "type": "slow",
+            "amount": "SlowAmount",
+            "duration": "SlowDuration"
+          }
+        },
+        "vfx": {
+          "cone": {
+            "tex": "sejuani/sejuani_base_w_swipe_01",
+            "size": 180,
+            "count": 6,
+            "life": 0.45,
+            "intensity": 1.3
+          }
+        }
+      },
+      "vfx": {
+        "cone": {
+          "tex": "sejuani/sejuani_base_w_swipe_01",
+          "size": 180,
+          "count": 10,
+          "life": 0.45,
+          "intensity": 1.3
+        }
+      }
+    },
+    "E": {
+      "kind": "projectile",
+      "target": "unit",
+      "speed": 3000,
+      "ai": "enemy",
+      "cooldown": 14,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": "APRatio"
+        },
+        "cc": {
+          "type": "stun",
+          "duration": "CCDuration"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "sejuani/sejuani_base_e_frostcrystal",
+          "size": 120,
+          "intensity": 1.2
+        },
+        "hit": {
+          "tex": "sejuani/sejuani_base_e_icering",
+          "size": 300,
+          "life": 0.6
+        }
+      }
+    },
+    "R": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 1300,
+      "width": "lineWidth",
+      "speed": 1600,
+      "stopAt": "champion",
+      "ai": "enemy",
+      "aiRange": 1200,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": 0.4
+        },
+        "cc": {
+          "type": "stun",
+          "duration": "BaseStunDuration"
+        },
+        "splash": {
+          "radius": 300,
+          "damagePct": 1.0,
+          "cc": {
+            "type": "slow",
+            "amount": "ExplosionSlowAmount",
+            "duration": "ExplosionSlowDuration"
+          }
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "sejuani/sejuani_base_r_mis_bolablur",
+          "size": 200,
+          "intensity": 1.2
+        },
+        "hit": {
+          "tex": "sejuani/sejuani_base_r_groundfreeze",
+          "size": 800,
+          "life": 1.0,
+          "intensity": 1.3
+        }
+      }
+    }
+  },
+  "Amumu": {
+    "Q": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 1100,
+      "width": "lineWidth",
+      "speed": 2000,
+      "stopAt": "any",
+      "ai": "enemy",
+      "aiRange": 1050,
+      "cooldown": "cooldown",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": 0.85
+        },
+        "cc": {
+          "type": "stun",
+          "duration": "StunDuration"
+        },
+        "dashToTarget": {
+          "speed": 1800
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "amumu/amumu_base_q_wisps",
+          "size": 140,
+          "trail": "amumu/amumu_base_q_trail_cas",
+          "intensity": 1.3,
+          "color": "#e0d090"
+        },
+        "hit": {
+          "tex": "amumu/amumu_base_q_sand_smoke",
+          "size": 260,
+          "life": 0.5,
+          "frames": [
+            2,
+            2
+          ]
+        }
+      }
+    },
+    "W": {
+      "kind": "area",
+      "target": "self",
+      "radius": "castRadius",
+      "toggle": {
+        "interval": 1.0,
+        "offRange": 600
+      },
+      "cooldown": "cooldown",
+      "ai": "enemy",
+      "aiRange": 300,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "targetMaxHp": "HealthDamage",
+          "hpScale": 0.01
+        }
+      },
+      "vfx": {
+        "burst": {
+          "tex": "amumu/amumu_base_w_despairpool_tar_ring_blue",
+          "size": 640,
+          "life": 0.9,
+          "spin": 0.5,
+          "intensity": 1.0
+        }
+      }
+    },
+    "E": {
+      "kind": "area",
+      "target": "self",
+      "radius": "castRadius",
+      "ai": "enemy",
+      "aiRange": 330,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": 0.5
+        }
+      },
+      "vfx": {
+        "burst": {
+          "tex": "amumu/amumu_base_e_mummyclaw",
+          "size": 700,
+          "life": 0.4,
+          "intensity": 1.3
+        }
+      }
+    },
+    "R": {
+      "kind": "area",
+      "target": "self",
+      "radius": "castRadius",
+      "ai": "enemyGroup",
+      "aiRange": 500,
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "RDamage",
+          "ap": "RCoefficient"
+        },
+        "cc": {
+          "type": "stun",
+          "duration": "RDuration"
+        }
+      },
+      "vfx": {
+        "area": {
+          "tex": "amumu/amumu_base_r_hieroglyphdisc32",
+          "size": 1150,
+          "life": 1.2,
+          "intensity": 1.2
+        },
+        "burst": {
+          "tex": "amumu/amumu_base_r_flare",
+          "size": 700,
+          "life": 0.6,
+          "intensity": 1.2
+        }
+      }
+    }
+  },
+  "Soraka": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "soraka/soraka_aa_crescent",
+        "size": 80,
+        "color": "#fff0a0"
+      }
+    },
+    "Q": {
+      "kind": "area",
+      "target": "location",
+      "range": "castRange",
+      "radius": "castRadius",
+      "delay": 0.5,
+      "persistAfterDeath": true,
+      "ai": "enemy",
+      "self": {
+        "heal": {
+          "base": "BaseHoT",
+          "ap": "HealAPRatio"
+        },
+        "moveSpeed": {
+          "pct": "MoveSpeedHaste",
+          "duration": "MoveSpeedDuration"
+        }
+      },
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": 0.35
+        },
+        "cc": {
+          "type": "slow",
+          "amount": "MoveSpeedSlow",
+          "duration": "SlowDuration"
+        }
+      },
+      "vfx": {
+        "area": {
+          "tex": "soraka/soraka_base_decal_q",
+          "size": 460,
+          "life": 0.6,
+          "intensity": 1.2
+        },
+        "burst": {
+          "tex": "soraka/soraka_base_q_tar_shockwave",
+          "size": 520,
+          "life": 0.5,
+          "intensity": 1.3
+        }
+      }
+    },
+    "W": {
+      "kind": "buff",
+      "allies": "castRange",
+      "allyPick": "lowest",
+      "ai": "ally",
+      "aiRange": 550,
+      "hpCost": {
+        "pct": "PercentHealthCost",
+        "min": "MinimumPercentHealth"
+      },
+      "on": {
+        "heal": {
+          "base": "BaseHeal",
+          "ap": 0.35
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "soraka/soraka_base_w_buf_sparkle",
+          "size": 220,
+          "life": 1.0,
+          "color": "#a0ffa0"
+        }
+      }
+    },
+    "E": {
+      "kind": "area",
+      "target": "location",
+      "range": "castRange",
+      "radius": "castRadius",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": 0.4
+        },
+        "cc": {
+          "type": "silence",
+          "duration": "RootDelay"
+        }
+      },
+      "also": {
+        "kind": "area",
+        "target": "location",
+        "range": "castRange",
+        "radius": "castRadius",
+        "delay": 1.5,
+        "persistAfterDeath": true,
+        "on": {
+          "cc": {
+            "type": "root",
+            "duration": "RootDuration"
+          }
+        },
+        "vfx": {
+          "burst": {
+            "tex": "soraka/soraka_base_e_ringlight",
+            "size": 540,
+            "life": 0.5,
+            "color": "#fff0a0"
+          }
+        }
+      },
+      "vfx": {
+        "area": {
+          "tex": "soraka/soraka_base_e_decal_star_01",
+          "size": 540,
+          "life": 1.6,
+          "intensity": 1.2
+        }
+      }
+    },
+    "R": {
+      "kind": "buff",
+      "allies": 25000,
+      "ai": "allyGlobal",
+      "on": {
+        "heal": {
+          "base": "BaseHeal",
+          "ap": 0.55
+        }
+      },
+      "vfx": {
+        "self": {
+          "tex": "soraka/soraka_base_r_halo_1",
+          "size": 260,
+          "life": 1.2,
+          "intensity": 1.3
+        }
+      }
+    }
+  },
+  "Lucian": {
+    "basicAttack": {
+      "projectile": {
+        "tex": "lucian/lucian_base_q_mis_beam_bloom",
+        "size": 60,
+        "color": "#fff0c0"
+      }
+    },
+    "Q": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": "Range",
+      "width": "Width",
+      "speed": 8000,
+      "pierce": true,
+      "ai": "enemy",
+      "aiRange": 950,
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamage",
+          "bonusAd": "BonusADRatio"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "lucian/lucian_base_q_laser_revision",
+          "size": 220,
+          "trail": "lucian/lucian_base_q_mis_beam_1",
+          "intensity": 1.3
+        }
+      }
+    },
+    "W": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 900,
+      "width": "lineWidth",
+      "speed": 1600,
+      "stopAt": "any",
+      "ai": "enemy",
+      "on": {
+        "damage": {
+          "type": "magic",
+          "base": "BaseDamage",
+          "ap": 0.9
+        },
+        "splash": {
+          "radius": 200,
+          "damagePct": 1.0
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "lucian/lucian_base_q_buleglow_1",
+          "size": 130,
+          "intensity": 1.3
+        },
+        "hit": {
+          "tex": "lucian/lucian_base_w_star_revision",
+          "size": 360,
+          "life": 0.5,
+          "intensity": 1.3
+        }
+      }
+    },
+    "E": {
+      "kind": "dash",
+      "target": "location",
+      "range": "MaxDistance",
+      "speed": "DashSpeed",
+      "ai": "enemy",
+      "aiRange": 800,
+      "vfx": {
+        "trail": {
+          "tex": "lucian/lucian_base_e_cas_trail_light_mask",
+          "size": 200
+        }
+      }
+    },
+    "R": {
+      "kind": "projectile",
+      "target": "direction",
+      "range": 1200,
+      "width": "lineWidth",
+      "speed": 2800,
+      "stopAt": "any",
+      "repeat": {
+        "count": "NumShots",
+        "interval": 0.136
+      },
+      "ai": "enemy",
+      "aiRange": 1000,
+      "on": {
+        "damage": {
+          "type": "physical",
+          "base": "BaseDamage",
+          "ad": "DamageADRatio",
+          "ap": "DamageAPRatio"
+        }
+      },
+      "vfx": {
+        "projectile": {
+          "tex": "lucian/lucian_base_q_buleglow_1",
+          "size": 80,
+          "intensity": 1.4
+        }
+      }
+    }
+  }
+}

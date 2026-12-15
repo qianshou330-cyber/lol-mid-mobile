@@ -1,0 +1,10 @@
+import { chromium } from 'playwright-core';
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+page.on('console', m => console.log('[console]', m.type(), m.text().slice(0, 400)));
+page.on('pageerror', e => console.log('[pageerror]', e.message));
+await page.goto('http://127.0.0.1:4230/game.html?capture=1&champ=Ezreal');
+await page.waitForFunction(() => (window as any).__game, null, { timeout: 120000 });
+await page.evaluate(() => (window as any).__game.ready);
+console.log(await page.evaluate(() => { const G = (window as any).__game; G.step(0.03); const b = G.bars(); return JSON.stringify(b); }));
+await browser.close();

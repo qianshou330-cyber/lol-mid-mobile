@@ -1,0 +1,35 @@
+{
+  "source": "UI.wad ClientStates/Gameplay/UX/LoL/PlayerFrame/UIBase（SourceResolution 1600×1200），贴图 assets/ux/lol/clarity_hudatlas.tex（1024）",
+  "atlas": { "tex": "assets/ux/lol/clarity_hudatlas.tex", "size": [1024, 1024], "url": "/riot/ux/lol/clarity_hudatlas.png" },
+  "origin": [545, 1054],
+  "centerFrame": { "pos": [415, 1022], "size": [580, 186], "uv": [192, 647, 772, 833] },
+  "portrait": {
+    "icon": { "pos": [335, 1050], "size": [124, 124] },
+    "frameDefault": { "pos": [321, 1033], "size": [163, 167], "uv": [1, 653, 164, 820] },
+    "frame": { "pos": [312, 1032], "size": [174, 180], "uv": [9, 659, 183, 839] },
+    "underlay": { "pos": [326, 1041], "size": [140, 140], "uv": [803, 794, 943, 934] },
+    "level": { "pos": [427, 1164], "size": [11, 9] },
+    "expBackdrop": { "pos": [428, 1044], "size": [48, 120], "uv": [729, 869, 777, 989] },
+    "expFill": { "pos": [428, 1044], "size": [48, 120], "uv": [631, 869, 679, 989] }
+  },
+  "hp": { "pos": [491, 1144], "size": [461, 18] },
+  "par": { "pos": [491, 1166], "size": [461, 18] },
+  "buffs": {
+    "positiveRegion": { "pos": [450, 943], "size": [270, 85] },
+    "negativeRegion": { "pos": [745, 943], "size": [223, 85] },
+    "icon": { "pos": [453, 988], "size": [38, 38] },
+    "borderPositive": { "pos": [451, 986], "size": [42, 42], "uv": [800, 388, 844, 432] },
+    "borderNegative": { "pos": [451, 986], "size": [42, 42], "uv": [847, 388, 891, 432] },
+    "hit": { "pos": [450, 985], "size": [44, 43] },
+    "stacks": { "pos": [471, 1006], "size": [21, 21] },
+    "posMax": 12,
+    "negMax": 10,
+    "posCols": 6,
+    "negCols": 5,
+    "colsNote": "列数非 wad 字段，由 PlayerPositiveBuffRegion 宽 270 / PlayerBuffHitRegion 宽 44、负向 223/44 得出"
+  },
+  "fonts": {
+    "HUD_LevelMedium": { "size": 13, "color": [255, 255, 255], "type": "BeaufortBold" },
+    "HUD_CounterTiny": { "size": 13, "color": [255, 255, 255], "type": "BeaufortBold", "outline": 1 }
+  }
+}

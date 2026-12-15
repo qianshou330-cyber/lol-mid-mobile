@@ -1,0 +1,10 @@
+{
+  "_comment": "M5.2 峡谷分路：每个英雄的常用位置（第一个为主位置）。原版客户端数据里没有这张表（Data Dragon / CDragon 只有 tags），按英雄定位人工整理；电脑补位和选人推荐都用它。",
+  "positions": {
+    "Annie": ["mid", "support"], "Ashe": ["bot", "support"], "Ezreal": ["bot", "mid"], "Darius": ["top"], "Malphite": ["top", "support"],
+    "Garen": ["top"], "Yasuo": ["mid", "top"], "Lux": ["support", "mid"], "Jinx": ["bot"], "MasterYi": ["jungle"],
+    "Teemo": ["top"], "XinZhao": ["jungle", "top"], "Ahri": ["mid"], "Thresh": ["support"], "Vayne": ["bot", "top"],
+    "LeeSin": ["jungle"], "Zed": ["mid"], "Katarina": ["mid"], "Braum": ["support"], "Morgana": ["support", "mid"],
+    "Caitlyn": ["bot"], "Sejuani": ["jungle", "top"], "Amumu": ["jungle", "support"], "Soraka": ["support"], "Lucian": ["bot", "mid"]
+  }
+}

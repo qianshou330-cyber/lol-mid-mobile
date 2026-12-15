@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="robots" content="noindex,nofollow" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <!-- 生产版（部署第 ① 步）：只连本站；troika 的 worker 由 blob 创建 -->
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:" />
+  <link rel="icon" href="data:," />
+  <title>嚎哭深渊 3D</title>
+  <style>
+    html,body{margin:0;height:100%;background:#05080d;overflow:hidden}
+    canvas{display:block;width:100vw;height:100vh}
+  </style>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <script type="module" src="/src/app/gameApp.ts"></script>
+</body>
+</html>

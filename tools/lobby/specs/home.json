@@ -1,0 +1,1037 @@
+{
+ "title": "① 大厅主页（国服 7.2 视频图换算，待真机校准）",
+ "ref": "/workspace/share/aram3d/gaps/lobby/01_home/ref/home_ref_2796x1290.png",
+ "ours": "/workspace/share/aram3d/gaps/lobby/01_home/ours/home.png",
+ "ref_label": "国服 7.2 视频（1836×868 拉伸到 2796×1290）",
+ "ours_label": "gap/lobby",
+ "elements": [
+  {
+   "id": "name",
+   "name": "昵称",
+   "window": [
+    100,
+    14,
+    200,
+    33
+   ],
+   "color": "#fef9ec",
+   "tol": 70,
+   "content": true,
+   "center": false,
+   "note": "昵称不同（游客名）",
+   "min": 2
+  },
+  {
+   "id": "lv",
+   "name": "等级数字",
+   "window": [
+    60,
+    52,
+    79,
+    63
+   ],
+   "color": "#d4d3c8",
+   "tol": 70,
+   "content": true,
+   "center": true,
+   "note": "等级不同",
+   "min": 2
+  },
+  {
+   "id": "mail",
+   "name": "邮件条文字",
+   "window": [
+    476,
+    8,
+    556,
+    22
+   ],
+   "color": "#cececa",
+   "tol": 70,
+   "content": true,
+   "center": false,
+   "note": "未读数不同（0 vs 2）",
+   "min": 2
+  },
+  {
+   "id": "cur1",
+   "name": "货币 1 数字",
+   "window": [
+    597,
+    9,
+    640,
+    26
+   ],
+   "color": "#eae7da",
+   "tol": 70,
+   "content": true,
+   "center": false,
+   "note": "数值不同",
+   "min": 2
+  },
+  {
+   "id": "cur2",
+   "name": "货币 2 数字",
+   "window": [
+    666,
+    9,
+    720,
+    26
+   ],
+   "color": "#eae7da",
+   "tol": 70,
+   "content": true,
+   "center": false,
+   "note": "数值不同",
+   "min": 2
+  },
+  {
+   "id": "act0",
+   "name": "活动文字「回归签到」（字块对齐）",
+   "window": [
+    632.5,
+    74.0,
+    675.0,
+    85.1
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "act0",
+   "name": "活动文字「回归签到」（外框）",
+   "window": [
+    628,
+    74,
+    680,
+    87
+   ],
+   "color": "#ece6ba",
+   "tol": 70,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "act1",
+   "name": "活动文字「风驰觉醒」（字块对齐）",
+   "window": [
+    687.4,
+    73.0,
+    727.8,
+    84.8
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "act1",
+   "name": "活动文字「风驰觉醒」（外框）",
+   "window": [
+    682,
+    74,
+    734,
+    87
+   ],
+   "color": "#ece6ba",
+   "tol": 70,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "act2",
+   "name": "活动文字「金辉凯歌」（字块对齐）",
+   "window": [
+    741.3,
+    73.0,
+    781.4,
+    85.1
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "act2",
+   "name": "活动文字「金辉凯歌」（外框）",
+   "window": [
+    734,
+    74,
+    786,
+    87
+   ],
+   "color": "#ece6ba",
+   "tol": 70,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "act3",
+   "name": "活动文字「首充」（字块对齐）",
+   "window": [
+    800.4,
+    74.0,
+    821.6,
+    85.1
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "act3",
+   "name": "活动文字「首充」（外框）",
+   "window": [
+    794,
+    74,
+    826,
+    87
+   ],
+   "color": "#ece6ba",
+   "tol": 70,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "tip",
+   "name": "提示气泡文字（字块对齐）",
+   "window": [
+    555.1,
+    94.1,
+    666.8,
+    103.7
+   ],
+   "kind": "align",
+   "note": "有意删除（牵手 12-07 决定）：原版有、我们不放",
+   "deleted": true
+  },
+  {
+   "id": "codexT",
+   "name": "「峡谷宝典」（字块对齐）",
+   "window": [
+    52.9,
+    233.9,
+    95.5,
+    245.4
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "codexT",
+   "name": "「峡谷宝典」（外框）",
+   "window": [
+    48,
+    235,
+    101,
+    248
+   ],
+   "color": "#ffffff",
+   "tol": 80,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "vipT",
+   "name": "「大会员」（字块对齐）",
+   "window": [
+    120.9,
+    233.9,
+    152.8,
+    245.4
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "vipT",
+   "name": "「大会员」（外框）",
+   "window": [
+    112,
+    235,
+    163,
+    248
+   ],
+   "color": "#ffffff",
+   "tol": 80,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "eventT",
+   "name": "「活动进行中」（字块对齐）",
+   "window": [
+    79.8,
+    282.4,
+    132.3,
+    293.5
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "eventT",
+   "name": "「活动进行中」（外框）",
+   "window": [
+    70,
+    278,
+    142,
+    293
+   ],
+   "color": "#ffffff",
+   "tol": 60,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "recruitT",
+   "name": "「招募」（字块对齐）",
+   "window": [
+    71.2,
+    342.1,
+    89.1,
+    352.0
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "sys",
+   "name": "「系统」（字块对齐）",
+   "window": [
+    110.2,
+    342.1,
+    130.8,
+    352.0
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "sys",
+   "name": "「系统」（外框）",
+   "window": [
+    109,
+    337,
+    134,
+    351
+   ],
+   "color": "#b58f39",
+   "tol": 55,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "chat",
+   "name": "聊天文字（字块对齐）",
+   "window": [
+    144.7,
+    341.5,
+    222.2,
+    352.0
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "nav0",
+   "name": "导航「商城」（字块对齐）",
+   "window": [
+    83.4,
+    370.8,
+    110.7,
+    384.6
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "nav0",
+   "name": "导航「商城」（外框）",
+   "window": [
+    81,
+    369,
+    113,
+    388
+   ],
+   "color": "#f3edd9",
+   "tol": 60,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "nav1",
+   "name": "导航「藏品」（字块对齐）",
+   "window": [
+    149.5,
+    370.8,
+    176.2,
+    384.3
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "nav1",
+   "name": "导航「藏品」（外框）",
+   "window": [
+    146,
+    369,
+    178,
+    388
+   ],
+   "color": "#f3edd9",
+   "tol": 60,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "nav2",
+   "name": "导航「背包」（字块对齐）",
+   "window": [
+    215.4,
+    371.1,
+    242.0,
+    384.6
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "nav2",
+   "name": "导航「背包」（外框）",
+   "window": [
+    212,
+    369,
+    244,
+    388
+   ],
+   "color": "#f3edd9",
+   "tol": 60,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "nav3",
+   "name": "导航「备战」（字块对齐）",
+   "window": [
+    280.3,
+    370.8,
+    307.2,
+    384.3
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "nav3",
+   "name": "导航「备战」（外框）",
+   "window": [
+    278,
+    369,
+    310,
+    388
+   ],
+   "color": "#f3edd9",
+   "tol": 60,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "nav4",
+   "name": "导航「传奇图集」（字块对齐）",
+   "window": [
+    346.7,
+    370.8,
+    400.5,
+    384.6
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "nav4",
+   "name": "导航「传奇图集」（外框）",
+   "window": [
+    344,
+    369,
+    404,
+    388
+   ],
+   "color": "#f3edd9",
+   "tol": 60,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "nav5",
+   "name": "导航「排行」（字块对齐）",
+   "window": [
+    439.6,
+    370.8,
+    466.6,
+    384.6
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "nav5",
+   "name": "导航「排行」（外框）",
+   "window": [
+    436,
+    369,
+    468,
+    388
+   ],
+   "color": "#f3edd9",
+   "tol": 60,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 2
+  },
+  {
+   "id": "startTip",
+   "name": "「首场对局奖励」（字块对齐）",
+   "window": [
+    739.8,
+    280.6,
+    803.3,
+    291.7
+   ],
+   "kind": "align",
+   "note": "有意删除（牵手 12-07 决定）：原版有、我们不放",
+   "deleted": true
+  },
+  {
+   "id": "startTip",
+   "name": "「首场对局奖励」（外框）",
+   "window": [
+    738,
+    279,
+    808,
+    293
+   ],
+   "color": "#e5d7bb",
+   "tol": 50,
+   "content": false,
+   "center": false,
+   "note": "有意删除（牵手 12-07 决定）：原版有、我们不放",
+   "min": 2,
+   "deleted": true
+  },
+  {
+   "id": "startT",
+   "name": "「开始」（字块对齐）",
+   "window": [
+    749.2,
+    337.2,
+    788.1,
+    353.0
+   ],
+   "kind": "align",
+   "note": "文字：原版字块在我们图上找最佳平移"
+  },
+  {
+   "id": "startT",
+   "name": "「开始」（外框）",
+   "window": [
+    748,
+    326,
+    793,
+    357
+   ],
+   "color": "#f7fffe",
+   "tol": 40,
+   "content": false,
+   "center": false,
+   "note": "",
+   "min": 3
+  },
+  {
+   "id": "modeT",
+   "name": "入口条文字",
+   "window": [
+    592,
+    364,
+    662,
+    381
+   ],
+   "color": "#f8e0d2",
+   "tol": 50,
+   "content": true,
+   "center": true,
+   "note": "「符文大乱斗」→「极地大乱斗」",
+   "min": 2
+  },
+  {
+   "id": "modeTag",
+   "name": "入口条角标",
+   "window": [
+    588,
+    350,
+    632,
+    365
+   ],
+   "color": "#e8a563",
+   "tol": 60,
+   "content": true,
+   "center": false,
+   "note": "「新符文」→「新模式」",
+   "min": 2
+  },
+  {
+   "id": "a_start",
+   "name": "开始键（裁图，含金边）",
+   "window": [
+    722,
+    292,
+    818,
+    388
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_act0",
+   "name": "回归签到图标",
+   "window": [
+    640,
+    47,
+    668,
+    71
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_act2",
+   "name": "金辉凯歌图标",
+   "window": [
+    746,
+    47,
+    774,
+    71
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_act3",
+   "name": "首充图标",
+   "window": [
+    796,
+    47,
+    824,
+    71
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_cur1",
+   "name": "货币 1 图标",
+   "window": [
+    581,
+    10,
+    593,
+    24
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_cur2",
+   "name": "货币 2 图标",
+   "window": [
+    649,
+    10,
+    661,
+    24
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_mail",
+   "name": "邮件图标",
+   "window": [
+    455,
+    9,
+    469,
+    22
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_plus",
+   "name": "「+」",
+   "window": [
+    729,
+    10,
+    741,
+    24
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_gem",
+   "name": "菱形",
+   "window": [
+    760,
+    10,
+    772,
+    24
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_net",
+   "name": "wifi / 电量",
+   "window": [
+    804,
+    2,
+    821,
+    28
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_id",
+   "name": "身份小图标",
+   "window": [
+    108,
+    36,
+    120,
+    48
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_side0",
+   "name": "右缘圆键 1",
+   "window": [
+    796,
+    110,
+    818,
+    132
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_side1",
+   "name": "右缘圆键 2",
+   "window": [
+    796,
+    142,
+    818,
+    164
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_side2",
+   "name": "右缘圆键 3",
+   "window": [
+    796,
+    171,
+    818,
+    193
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_group",
+   "name": "群组键",
+   "window": [
+    795,
+    206,
+    819,
+    230
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_tab",
+   "name": "◀ 页签",
+   "window": [
+    778,
+    145,
+    789,
+    166
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_codex",
+   "name": "峡谷宝典卡",
+   "window": [
+    48,
+    212,
+    100,
+    232
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_vip",
+   "name": "大会员卡",
+   "window": [
+    109,
+    212,
+    165,
+    232
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_event",
+   "name": "活动进行中卡",
+   "window": [
+    48,
+    256,
+    163,
+    276
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_recruit",
+   "name": "招募图标",
+   "window": [
+    51,
+    330,
+    66,
+    349
+   ],
+   "kind": "align",
+   "note": "裁图"
+  },
+  {
+   "id": "a_bar",
+   "name": "入口红条",
+   "window": [
+    655,
+    360,
+    664,
+    386
+   ],
+   "kind": "align",
+   "note": "裁图"
+  }
+ ],
+ "colors": [
+  {
+   "name": "邮件条底",
+   "spot": [
+    548,
+    21,
+    552,
+    23
+   ],
+   "note": ""
+  },
+  {
+   "name": "提示气泡底",
+   "spot": [
+    545,
+    91,
+    550,
+    93
+   ],
+   "note": "有意删除（气泡随提示句一起去掉，牵手 12-07 决定）",
+   "deleted": true
+  },
+  {
+   "name": "聊天条底",
+   "spot": [
+    235,
+    351,
+    250,
+    354
+   ],
+   "note": ""
+  },
+  {
+   "name": "等级牌底",
+   "spot": [
+    61,
+    57,
+    63,
+    60
+   ],
+   "note": ""
+  },
+  {
+   "name": "开始键渐变起点（上）",
+   "spot": [
+    769,
+    309,
+    771,
+    311
+   ],
+   "note": "渐变起止色"
+  },
+  {
+   "name": "开始键渐变终点（下）",
+   "spot": [
+    769,
+    379,
+    771,
+    381
+   ],
+   "note": "渐变起止色"
+  },
+  {
+   "name": "入口条红",
+   "spot": [
+    640,
+    378,
+    650,
+    382
+   ],
+   "note": ""
+  },
+  {
+   "name": "导航栏底（暗带）",
+   "spot": [
+    500,
+    375,
+    560,
+    388
+   ],
+   "note": ""
+  },
+  {
+   "name": "背景左中",
+   "spot": [
+    200,
+    150,
+    230,
+    170
+   ],
+   "note": "背景未做（色场占位）"
+  },
+  {
+   "name": "背景中",
+   "spot": [
+    420,
+    200,
+    450,
+    220
+   ],
+   "note": "3D 英雄展示未做"
+  }
+ ],
+ "text_regions": [
+  [
+   100,
+   14,
+   200,
+   33
+  ],
+  [
+   476,
+   8,
+   556,
+   22
+  ],
+  [
+   597,
+   9,
+   720,
+   26
+  ],
+  [
+   630,
+   74,
+   830,
+   87
+  ],
+  [
+   540,
+   91,
+   672,
+   105
+  ],
+  [
+   48,
+   235,
+   165,
+   248
+  ],
+  [
+   70,
+   278,
+   142,
+   293
+  ],
+  [
+   69,
+   337,
+   240,
+   351
+  ],
+  [
+   80,
+   369,
+   470,
+   388
+  ],
+  [
+   738,
+   279,
+   808,
+   293
+  ],
+  [
+   748,
+   326,
+   793,
+   357
+  ],
+  [
+   588,
+   350,
+   662,
+   381
+  ]
+ ]
+}

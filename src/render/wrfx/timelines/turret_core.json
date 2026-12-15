@@ -1,0 +1,283 @@
+{
+ "effect": "turret",
+ "name": "防御塔水晶发光核心（WR 风格）",
+ "phases": [
+  {
+   "id": "anticipation",
+   "label": "前摇：塔进入画面 / 开局",
+   "ms": 0,
+   "src": "常驻特效，无前摇",
+   "layers": []
+  },
+  {
+   "id": "release",
+   "label": "起势：点亮",
+   "ms": 300,
+   "src": "推断（录屏里塔一直亮着，量不到点亮过程）",
+   "layers": [
+    "core",
+    "halo",
+    "under"
+   ]
+  },
+  {
+   "id": "sustain",
+   "label": "持续：常亮",
+   "ms": "dyn",
+   "defaultMs": 0,
+   "src": "gaps/ref_video_1205/src/ref_video.webm@15.4–15.75s：核心亮度帧间波动 < 5%（镜头在移动、旁边有同色泉水，量不出呼吸周期）→ 不加呼吸",
+   "layers": [
+    "core",
+    "halo",
+    "under"
+   ]
+  },
+  {
+   "id": "impact",
+   "label": "峰值：塔普攻出手时增亮",
+   "ms": 250,
+   "src": "推断（REF-V 里塔攻击帧被特效遮挡，量不到核心增亮；时长取塔普攻出手 0.25s 量级）",
+   "layers": [
+    "core",
+    "halo"
+   ]
+  },
+  {
+   "id": "dissipation",
+   "label": "消散：塔被摧毁时核心噪点溶解",
+   "ms": 600,
+   "src": "推断（无 WR 塔倒塌近景参考）",
+   "layers": [
+    "core",
+    "halo",
+    "under"
+   ]
+  }
+ ],
+ "params": {
+  "core_rgb_ally": {
+   "v": [
+    95,
+    215,
+    245
+   ],
+   "src": "第五轮：核心本体色比官方量值 (115,222,243) 再深一点、更饱和，抵消光晕和雾的冲淡；推断"
+  },
+  "core_rgb_enemy": {
+   "v": [
+    213,
+    86,
+    79
+   ],
+   "src": "gaps/ref_sites/interfaceingame/league-of-legends-wild-rift-turret.png：敌方外塔胸口红宝石（hue>330 或 <10、S>0.45、V>0.55）亮度前 20% 均值"
+  },
+  "under_rgb": {
+   "v": [
+    0,
+    8,
+    14
+   ],
+   "src": "暗色托底（AlphaBlend），推断"
+  },
+  "core_alpha": {
+   "v": 0.9,
+   "src": "第四轮：核心本体改正常混合，0.9 保证颜色接近本体色；推断"
+  },
+  "halo_alpha": {
+   "v": 0.35,
+   "src": "第五轮：第四轮塔核 RGB 137,207,214（官方 115,222,243）仍偏淡，光晕加色 0.55→0.35 减少冲淡；推断"
+  },
+  "under_alpha": {
+   "v": 0.25,
+   "src": "推断"
+  },
+  "core_fresnel_pow": {
+   "v": 1.5,
+   "src": "推断"
+  },
+  "core_fill": {
+   "v": 0.55,
+   "src": "推断"
+  },
+  "core_y_over_h": {
+   "v": 0.8,
+   "src": "本项目塔模型：核心挂在塔顶水晶处（见 README，按模型包围盒高度比例）"
+  },
+  "core_dx": {
+   "v": 0,
+   "src": "-"
+  },
+  "core_dz": {
+   "v": 0,
+   "src": "-"
+  },
+  "core_len_over_h": {
+   "v": 0.26,
+   "src": "第六轮：第五轮核心像素 138（第四轮 403）；尺寸放大 0.16→0.26，颜色不变（推断，待录屏复核）"
+  },
+  "core_w_over_len": {
+   "v": 0.45,
+   "src": "gaps/ref_video_1205/src/ref_video.webm@16.0s 人工读数：核心宽 / 长 ≈ 0.45"
+  },
+  "halo_d_over_h": {
+   "v": 0.62,
+   "src": "第六轮：光晕 0.5→0.62，补回可见面积（推断）"
+  },
+  "fadein_ms": {
+   "v": 300,
+   "src": "见 release 段"
+  },
+  "atk_peak_ms": {
+   "v": 250,
+   "src": "见 impact 段"
+  },
+  "atk_gain": {
+   "v": 0.6,
+   "src": "推断"
+  },
+  "dissolve_ms": {
+   "v": 600,
+   "src": "见 dissipation 段"
+  },
+  "boom_rgb": {
+   "v": [
+    30,
+    90,
+    230
+   ],
+   "src": "推断：第二轮用户指令（gap/vfx_ingame 第二轮：更大更深蓝冲击波）"
+  },
+  "boom_rgb2": {
+   "v": [
+    70,
+    150,
+    255
+   ],
+   "src": "推断"
+  },
+  "boom_dark_rgb": {
+   "v": [
+    0,
+    6,
+    24
+   ],
+   "src": "推断"
+  },
+  "boom_dark_alpha": {
+   "v": 0.5,
+   "src": "推断"
+  },
+  "boom_alpha": {
+   "v": 1.0,
+   "src": "推断"
+  },
+  "boom_r_over_h": {
+   "v": 2.6,
+   "src": "推断：塔高 2.6 倍半径"
+  },
+  "boom_ms": {
+   "v": 650,
+   "src": "推断"
+  },
+  "boom_flash_over_h": {
+   "v": 1.4,
+   "src": "推断"
+  },
+  "debris_n": {
+   "v": 20,
+   "src": "第三轮：16→20，补回数量感；推断"
+  },
+  "debris_speed_over_h": {
+   "v": 2.2,
+   "src": "推断"
+  },
+  "debris_gravity_over_h": {
+   "v": 6,
+   "src": "推断"
+  },
+  "debris_ms": {
+   "v": 1300,
+   "src": "推断"
+  },
+  "debris_size_over_h": {
+   "v": 0.06,
+   "src": "第三轮：0.07→0.06（形状改为细长碎片后视觉面积更小）；推断"
+  },
+  "debris_alpha": {
+   "v": 0.5,
+   "src": "第七轮：白色加色三角层 0.9→0.5，让碎石纹理层成为主体（审片：碎片仍是白/灰色块）；推断"
+  },
+  "debris_fresnel": {
+   "v": 2.4,
+   "src": "第三轮：碎片边缘光指数，内部更透；推断"
+  },
+  "debris_fill": {
+   "v": 0.12,
+   "src": "第七轮：0.28→0.12；推断"
+  },
+  "core_cam_offset": {
+   "v": 70,
+   "src": "第四轮 推断：核心沿视线向镜头前移的世界单位数；塔身网格厚度未知，70 是估计，需 turret 场景录屏确认核心仍可见且被塔前单位遮挡"
+  },
+  "debris_rgb": {
+   "v": [
+    210,
+    195,
+    170
+   ],
+   "src": "第七轮：碎石层颜色乘上贴图 RGB（texCol=1），提亮；原来只用贴图 alpha 所以显不出纹理；推断"
+  },
+  "debris_tex_alpha": {
+   "v": 0.95,
+   "src": "第七轮：0.85→0.95；推断"
+  },
+  "dust_n": {
+   "v": 28,
+   "src": "第七轮：14→28，更密；wad DarkDustring rate 35/s，仍受 draw call 限制；推断"
+  },
+  "dust_rgb": {
+   "v": [
+    190,
+    185,
+    175
+   ],
+   "src": "第七轮：贴图 RGB 现在参与着色（texCol=1），灰褐烟提亮以抵消贴图自身暗部；推断"
+  },
+  "dust_alpha": {
+   "v": 0.95,
+   "src": "第七轮：0.7→0.95。烟贴图自身 alpha 均值只有 0.15（p99 才 0.77），第六轮看起来几乎没有烟；推断"
+  },
+  "dust2_rgb": {
+   "v": [
+    200,
+    215,
+    230
+   ],
+   "src": "第七轮：同上，淡蓝冰尘；推断"
+  },
+  "dust2_alpha": {
+   "v": 0.7,
+   "src": "第七轮：0.45→0.7；推断"
+  },
+  "dust_ms": {
+   "v": 2800,
+   "src": "第七轮：1800→2800，更持久；wad Shatter_03 DarkDustring particleLifetime 2.1s、LightBlueDust 更长（推断取 2.8s）"
+  },
+  "dust_spread_over_h": {
+   "v": 1.1,
+   "src": "推断"
+  },
+  "dust_rise_over_h": {
+   "v": 0.6,
+   "src": "推断"
+  },
+  "dust_size_over_h": {
+   "v": 0.9,
+   "src": "第七轮：0.7→0.9；推断"
+  },
+  "dust_mask": {
+   "v": 0.55,
+   "src": "第七轮新增：烟面片软圆形遮罩内半径（0..1，面片局部坐标），去掉图集格子被裁出的直边；推断"
+  }
+ }
+}

@@ -1,0 +1,906 @@
+{
+"_note": "由 tools/data/vfx_texmeta.py 从原版发射器参数推出（帧图集/混合方式/条带），src/render/vfx.ts 读取；spells.json 里同名字段优先。",
+"tex": {
+"turret/turret_skin0_glow": {},
+"turret/turret_base_trail02": {},
+"turret/turret_skin0_shockwave": {},
+"ha_ap_healthrelic/ha_ap_healthrelic_base_halo_1": {},
+"annie/radialring_01": {
+"blend": "alpha",
+"binColor": "#ffffff",
+"binSize": 280
+},
+"annie/annie_base_fireshapes_00": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": "random",
+"blend": "add",
+"binColor": "#ff6d34",
+"binSize": 600
+},
+"annie/annie_base_q_mis_trail": {
+"blend": "add",
+"ribbon": true,
+"binColor": "#ffa11d",
+"binSize": 90
+},
+"annie/annie_base_q_radgrad": {
+"blend": "add",
+"binColor": "#ff3b00",
+"binSize": 180
+},
+"annie/annie_base_shockwave": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 600
+},
+"ashe/ashe_base_ba_glow": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 960
+},
+"ashe/ashe_base_ba_mist_trail": {
+"blend": "add",
+"ribbon": true,
+"binColor": "#ffffff",
+"binSize": 20,
+"opaque": true
+},
+"ashe/ashe_base_q_mis_core": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 800
+},
+"ashe/ashe_r_ice": {
+"blend": "add",
+"binSize": 300
+},
+"ashe/ashe_base_ground_frozen": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 168
+},
+"ezreal/ezreal_base_z_flare-sun": {
+"blend": "add",
+"binColor": "#fffcba",
+"binSize": 300,
+"opaque": true
+},
+"ezreal/ezreal_base_ba_whisps": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": 2.0,
+"blend": "add",
+"binSize": 100,
+"opaque": true
+},
+"ezreal/ezreal_base_q_mis_trail": {
+"blend": "add",
+"ribbon": true,
+"binColor": "#fefeb4",
+"binSize": 55,
+"opaque": true
+},
+"ezreal/ezreal_base_q_hit_spark": {
+"blend": "add",
+"binSize": 140,
+"opaque": true
+},
+"ezreal/ezreal_base_w_orb": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 60,
+"opaque": true
+},
+"ezreal/ezreal_base_w_ringglow": {
+"blend": "add",
+"binSize": 195,
+"opaque": true
+},
+"ezreal/ezreal_base_z_glowflare": {
+"blend": "add",
+"opaque": true
+},
+"ezreal/ezreal_base_z_ring": {
+"blend": "add",
+"opaque": true
+},
+"ezreal/ezreal_base_r_mis_glow": {
+"blend": "add",
+"binSize": 190,
+"opaque": true
+},
+"ezreal/ezreal_base_r_trail": {
+"blend": "add",
+"ribbon": true,
+"binColor": "#ffffff",
+"binSize": 190,
+"opaque": true
+},
+"darius/darius_base_q_outterring_blur": {
+"blend": "alpha",
+"binColor": "#a5a5a5",
+"binSize": 440
+},
+"darius/darius_base_q_darius_axe_spin_trail": {
+"blend": "alpha",
+"binSize": 422
+},
+"darius/darius_w_buff_weapon_03": {
+"blend": "alpha",
+"binSize": 42
+},
+"darius/darius_base_q_innerring_blur": {
+"blend": "alpha",
+"binColor": "#ffffff",
+"binSize": 450
+},
+"darius/darius_r_ready_glow": {
+"blend": "add",
+"binSize": 40,
+"opaque": true
+},
+"darius/darius_q_axe_blur_05": {},
+"malphite/malphite_base_r_hard_glow": {
+"blend": "add",
+"binSize": 400
+},
+"malphite/malphite_base_q_mis_trail": {
+"ribbon": true
+},
+"malphite/malphite_base_e_impact_flash": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 281,
+"opaque": true
+},
+"malphite/malphite_base_e_hit_groundcrack": {
+"blend": "alpha",
+"binColor": "#ffffff",
+"binSize": 375
+},
+"malphite/malphite_base_r_cloudring": {
+"blend": "alpha",
+"binSize": 24
+},
+"garen/garen_base_q_cas_bubble": {
+"blend": "add",
+"binSize": 160,
+"opaque": true
+},
+"garen/garen_base_w_glow_hoop": {
+"blend": "add",
+"binSize": 95
+},
+"garen/garen_base_e_sword_trail": {
+"blend": "add",
+"binColor": "#ff6a00",
+"binSize": 160
+},
+"garen/garen_base_e_spin_edge": {
+"blend": "add",
+"binSize": 108
+},
+"garen/garen_base_r_sword_plane": {
+"blend": "add",
+"binSize": 5
+},
+"garen/garen_base_r_lightbar": {
+"blend": "add",
+"binSize": 140
+},
+"yasuo/yasuo_base_q_tonado_wind_cas": {
+"blend": "add",
+"binSize": 3,
+"ribbon": true
+},
+"yasuo/yasuo_base_q_hit_spark_tar": {},
+"yasuo/yasuo_w_windwall_main": {
+"blend": "add",
+"binSize": 4
+},
+"yasuo/yasuo_base_e_dash_ring": {
+"blend": "add",
+"opaque": true
+},
+"yasuo/yasuo_e_dash_smoke": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": "random",
+"blend": "alpha",
+"binSize": 60
+},
+"yasuo/yasuo_base_r_land_exp_ring": {},
+"yasuo/yasuo_base_r_wind_blast": {},
+"yasuo/yasuo_base_r_hit_flash_tar_2": {
+"blend": "add",
+"opaque": true
+},
+"lux/lux_base_e_mote": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 20,
+"opaque": true
+},
+"lux/lux_base_q_gradient_1": {
+"ribbon": true
+},
+"lux/lux_base_q_trail": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 154
+},
+"lux/lux_base_e_flash": {
+"blend": "add",
+"binColor": "#ff6185",
+"binSize": 585
+},
+"lux/lux_base_w_prism": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 100
+},
+"lux/lux_base_e_flame_ring": {},
+"lux/lux_base_r_lazurbeamglow": {
+"blend": "add",
+"ribbon": true,
+"binSize": 375
+},
+"lux/lux_base_r_lazurbeam01": {
+"blend": "alpha",
+"ribbon": true,
+"binColor": "#140019",
+"binSize": 600
+},
+"lux/lux_base_r_flash": {
+"blend": "add",
+"binSize": 125
+},
+"jinx/jinx_base_w_mis_bullet_rgb": {
+"blend": "add",
+"opaque": true,
+"ribbon": true
+},
+"jinx/jinx_base_q_glow": {
+"blend": "add",
+"binColor": "#ff5500",
+"binSize": 90,
+"opaque": true
+},
+"jinx/jinx_base_w_beam_glow_rgb": {
+"blend": "add",
+"opaque": true,
+"ribbon": true
+},
+"jinx/jinx_base_w_trail02": {
+"ribbon": true
+},
+"jinx/jinx_w_hit_rgb": {
+"ribbon": true
+},
+"jinx/jinx_base_e_mine_debuff_geo_ringfire": {
+"blend": "add",
+"binSize": 3,
+"ribbon": true
+},
+"jinx/jinx_base_e_tar_firering": {
+"blend": "add",
+"binSize": 200
+},
+"jinx/jinx_r_rocket_flare": {
+"blend": "add",
+"binSize": 250
+},
+"jinx/jinx_base_r_mis_addsmoke": {
+"ribbon": true
+},
+"jinx/jinx_base_r_tar_firering": {
+"blend": "add",
+"binSize": 450
+},
+"masteryi/masteryi_base_q_slash_scroll_tar": {
+"blend": "add",
+"binSize": 1,
+"opaque": true,
+"ribbon": true
+},
+"masteryi/masteryi_base_q_disappear": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": 10.0,
+"blend": "add",
+"binSize": 250,
+"opaque": true
+},
+"masteryi/masteryi_base_q_cas_bubble": {
+"blend": "add",
+"binSize": 220,
+"opaque": true
+},
+"masteryi/masteryi_base_w_heal_sparkles": {
+"blend": "add",
+"binSize": 12,
+"opaque": true
+},
+"masteryi/masteryi_e_wuju_beam": {
+"blend": "add",
+"binSize": 85
+},
+"masteryi/masteryi_base_r_buff_bubble": {
+"blend": "add",
+"binSize": 135
+},
+"teemo/teemo_base_ba_mis_core_add": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 75
+},
+"teemo/teemo_base_q_hiteffect": {
+"blend": "add",
+"binSize": 70,
+"opaque": true
+},
+"teemo/teemo_base_w_leaf": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": "random",
+"blend": "alpha",
+"binColor": "#8cbc59",
+"binSize": 40
+},
+"teemo/teemo_base_e_global_poison_bubble": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": "random",
+"blend": "alpha",
+"binColor": "#ffffff",
+"binSize": 14
+},
+"teemo/teemo_r_yordleplant_01": {
+"frames": [
+4,
+1
+],
+"nf": 4,
+"anim": "random",
+"blend": "alpha",
+"binColor": "#ffffff",
+"binSize": 230
+},
+"teemo/teemo_base_r_poison_cloud_shapes": {
+"frames": [
+4,
+2
+],
+"nf": 8,
+"anim": "random",
+"blend": "alpha",
+"binColor": "#f8ffff",
+"binSize": 200
+},
+"xinzhao/xinzhaorework_q_weaponglow": {
+"blend": "add",
+"binColor": "#4982ff",
+"binSize": 28,
+"opaque": true
+},
+"xinzhao/xinzhaorework_base_w_spearsmear": {
+"blend": "alpha",
+"binColor": "#ffffff",
+"binSize": 1
+},
+"xinzhao/xinzhaorework_base_w_marker_cross": {
+"blend": "add",
+"binColor": "#2e59fd",
+"binSize": 236
+},
+"xinzhao/xinzhaorework_rework_base_q_yellowrings": {
+"blend": "add"
+},
+"xinzhao/xinzhaorework_base_w_mis_brightlead": {
+"blend": "add",
+"binSize": 1
+},
+"xinzhao/xinzhaorework_base_r_blast_ring": {},
+"ahri/ahri_base_ba_orbbackground": {},
+"ahri/ahri_base_ba_trail2": {
+"ribbon": true
+},
+"ahri/ahri_base_q_orbbackground": {
+"blend": "add",
+"binColor": "#609ef4",
+"binSize": 200
+},
+"ahri/ahri_base_q_trail_01": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": "random",
+"blend": "alpha",
+"ribbon": true,
+"binColor": "#ffffff",
+"binSize": 160
+},
+"ahri/ahri_base_w_fire2x2": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": "random",
+"blend": "add",
+"binColor": "#2a86ff",
+"binSize": 96,
+"opaque": true
+},
+"ahri/ahri_e_heart": {
+"blend": "add",
+"binColor": "#cc33ff",
+"binSize": 3
+},
+"ahri/ahri_base_e_heart_01": {
+"blend": "add",
+"binColor": "#ff6aed",
+"binSize": 198
+},
+"ahri/ahri_base_r_aura_glow": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 220
+},
+"ahri/ahri_base_r_trail2": {
+"blend": "add",
+"ribbon": true,
+"binColor": "#9befff",
+"binSize": 20
+},
+"thresh/thresh_base_ba_glow": {
+"blend": "alpha",
+"binSize": 250
+},
+"thresh/thresh_base_ba_mis_smoke_trail": {
+"ribbon": true
+},
+"thresh/thresh_base_q_missilehead": {},
+"thresh/thresh_base_q_trail": {},
+"thresh/thresh_lantern_shine_green": {
+"blend": "add",
+"opaque": true
+},
+"thresh/thresh_base_e_wave_01": {},
+"thresh/thresh_base_lantern_ring_01": {
+"blend": "alpha",
+"binColor": "#ffffff",
+"binSize": 125
+},
+"thresh/thresh_base_r_scratch": {},
+"vayne/vayne_base_ba_glow": {
+"blend": "add",
+"binColor": "#fff3ff",
+"binSize": 600
+},
+"vayne/vayne_base_q_wispysmoke": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": "random",
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 130
+},
+"vayne/vayne_base_w_ring_glow": {
+"blend": "add",
+"binColor": "#aa99ff",
+"binSize": 120
+},
+"vayne/vayne_base_e_glow": {
+"blend": "add",
+"binColor": "#e5edff",
+"binSize": 2400
+},
+"vayne/vayne_base_e_smoketip": {
+"frames": [
+2,
+1
+],
+"nf": 2,
+"anim": "random",
+"blend": "alpha",
+"binColor": "#9b9ea4",
+"binSize": 1800
+},
+"vayne/vayne_base_e_lensflare": {
+"blend": "add",
+"binColor": "#edb0c3",
+"binSize": 300,
+"opaque": true
+},
+"vayne/vayne_base_r_glow": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 1500
+},
+"leesin/base_leesin_q_mis_orb_02": {
+"blend": "alpha",
+"binSize": 65
+},
+"leesin/base_leesin_q_mis_trail": {
+"blend": "add",
+"ribbon": true,
+"binColor": "#a7fff9",
+"binSize": 50
+},
+"leesin/base_leesin_q_mark_01": {
+"blend": "alpha",
+"binColor": "#0087b3",
+"binSize": 52
+},
+"leesin/leesin_base_w_shield_1": {
+"blend": "add",
+"binColor": "#00ffff",
+"binSize": 240,
+"opaque": true
+},
+"leesin/leesin_base_e_shockring": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 490,
+"opaque": true
+},
+"leesin/leesin_base_r_glow_01": {
+"blend": "add",
+"binColor": "#ea933d",
+"binSize": 280
+},
+"leesin/leesin_base_r_hit_bolts": {
+"frames": [
+4,
+1
+],
+"nf": 4,
+"anim": "random",
+"blend": "add",
+"binSize": 250
+},
+"zed/zed_e_hitslash": {
+"blend": "alpha",
+"binSize": 400
+},
+"zed/zed_w_groundshadow": {
+"frames": [
+1,
+2
+],
+"nf": 2,
+"anim": "life",
+"blend": "alpha",
+"binSize": 450
+},
+"zed/zed_e_wisps": {
+"blend": "alpha",
+"binSize": 340
+},
+"zed/zed_e_slash": {
+"blend": "alpha",
+"binSize": 340
+},
+"zed/zed_ultswirls": {
+"blend": "alpha",
+"binSize": 25
+},
+"zed/zed_r_marker": {
+"blend": "alpha",
+"binColor": "#220000",
+"binSize": 60
+},
+"katarina/katarina_base_q_blade_glows": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": "random",
+"blend": "alpha",
+"binSize": 10
+},
+"katarina/katarina_base_q_blade_trail": {
+"blend": "alpha",
+"ribbon": true,
+"binColor": "#ffffff",
+"binSize": 40
+},
+"katarina/katarina_base_dagger_pickup_slash": {
+"blend": "add",
+"binSize": 126
+},
+"katarina/katarina_base_w_blastshape": {
+"blend": "alpha",
+"binSize": 400
+},
+"katarina/katarina_base_e_mis_ring": {
+"blend": "alpha",
+"binSize": 1
+},
+"katarina/katarina_base_e_leadingedge": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": "random",
+"blend": "add",
+"binColor": "#aa0000",
+"binSize": 400
+},
+"katarina/katarina_base_r_blurryblades_v2": {
+"blend": "add",
+"binSize": 195
+},
+"braum/braum_base_q_frost_tail_mis": {
+"blend": "add",
+"binSize": 350
+},
+"braum/braum_base_q_hit_tar_slow": {
+"blend": "add",
+"binSize": 200
+},
+"braum/braum_base_w_ground_shield_decal": {
+"blend": "add",
+"binSize": 188,
+"opaque": true
+},
+"braum/braum_base_w_ice_shard_trail": {
+"blend": "add",
+"ribbon": true,
+"binSize": 25
+},
+"braum/braum_base_r_frozen_ground_mis": {
+"blend": "alpha",
+"binSize": 115
+},
+"braum/braum_base_r_hit_tar": {
+"blend": "add",
+"binSize": 3
+},
+"morgana/morgana_base_q_mis_core": {},
+"morgana/morgana_base_q_chaintrail": {
+"blend": "add",
+"ribbon": true,
+"binColor": "#eaeaea",
+"binSize": 65
+},
+"morgana/morgana_base_q_tar_impact": {
+"blend": "add",
+"binColor": "#f1cfff",
+"binSize": 450
+},
+"morgana/morgana_base_w_tar_ground": {
+"blend": "alpha",
+"binColor": "#ffffff",
+"binSize": 790
+},
+"morgana/morgana_base_e_shield_fill": {},
+"morgana/morgana_base_r_cas_burstring": {
+"blend": "alpha",
+"binColor": "#7721a2",
+"binSize": 320
+},
+"morgana/morgana_base_r_indicator_waves": {},
+"morgana/morgana_base_r_energyburst": {
+"blend": "add",
+"ribbon": true,
+"binColor": "#7fdfdb",
+"binSize": 130
+},
+"caitlyn/caitlyn_base_q2_bullet_head_glow": {
+"blend": "alpha",
+"binSize": 100
+},
+"caitlyn/caitlyn_base_q_mis_trail_2x2": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": "random",
+"blend": "add",
+"binColor": "#337aff",
+"binSize": 100
+},
+"caitlyn/caitlyn_base_q_flamehead": {
+"blend": "add",
+"binSize": 280
+},
+"caitlyn/caitlyn_base_q_trail": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 55,
+"ribbon": true
+},
+"caitlyn/caitlyn_base_w_trap_gadget": {
+"blend": "alpha",
+"binColor": "#ffffff",
+"binSize": 619
+},
+"caitlyn/caitlyn_base_w_indicator_ring": {
+"blend": "premul",
+"binColor": "#8f5e94",
+"binSize": 42,
+"ribbon": true
+},
+"caitlyn/caitlyn_hex_net": {},
+"caitlyn/caitlyn_base_r_hit_flash": {
+"blend": "add",
+"binColor": "#905a8b",
+"binSize": 250,
+"opaque": true
+},
+"caitlyn/caitlyn_base_ult_mis_mult": {
+"blend": "alpha",
+"ribbon": true,
+"binColor": "#9b6b44",
+"binSize": 120
+},
+"sejuani/sejuani_base_temp_e_braum_base_q_ini_ring": {
+"blend": "add",
+"binColor": "#5da3ff",
+"binSize": 180,
+"opaque": true
+},
+"sejuani/sejuani_basicattack_trail_01": {
+"blend": "add",
+"binSize": 1,
+"opaque": true
+},
+"sejuani/sejuani_base_w_swipe_01": {
+"blend": "add",
+"ribbon": true
+},
+"sejuani/sejuani_base_e_frostcrystal": {
+"blend": "add",
+"binSize": 119
+},
+"sejuani/sejuani_base_e_icering": {
+"blend": "add",
+"binColor": "#90aaff",
+"binSize": 1000
+},
+"sejuani/sejuani_base_r_mis_bolablur": {
+"blend": "alpha",
+"binSize": 250
+},
+"sejuani/sejuani_base_r_groundfreeze": {
+"blend": "alpha",
+"binSize": 770
+},
+"amumu/amumu_base_q_wisps": {
+"frames": [
+2,
+1
+],
+"nf": 2,
+"anim": "life",
+"blend": "add",
+"binSize": 170
+},
+"amumu/amumu_base_q_trail_cas": {
+"blend": "alpha",
+"binColor": "#c4b2a3",
+"binSize": 100
+},
+"amumu/amumu_base_q_sand_smoke": {
+"frames": [
+2,
+2
+],
+"nf": 4,
+"anim": "random",
+"blend": "alpha",
+"binColor": "#5e5e5e",
+"binSize": 150
+},
+"amumu/amumu_base_w_despairpool_tar_ring_blue": {
+"blend": "alpha",
+"binColor": "#23334f",
+"binSize": 37
+},
+"amumu/amumu_base_e_mummyclaw": {
+"blend": "add",
+"binSize": 1,
+"opaque": true
+},
+"amumu/amumu_base_r_hieroglyphdisc32": {},
+"amumu/amumu_base_r_flare": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 450,
+"opaque": true
+},
+"soraka/soraka_aa_crescent": {
+"blend": "add",
+"opaque": true
+},
+"soraka/soraka_base_decal_q": {
+"blend": "add",
+"binColor": "#ffffff",
+"binSize": 314
+},
+"soraka/soraka_base_q_tar_shockwave": {
+"blend": "alpha",
+"binSize": 120
+},
+"soraka/soraka_base_w_buf_sparkle": {
+"blend": "add",
+"binColor": "#fcfffc",
+"binSize": 100
+},
+"soraka/soraka_base_e_ringlight": {
+"blend": "alpha",
+"binColor": "#ffffff",
+"binSize": 350
+},
+"soraka/soraka_base_e_decal_star_01": {
+"blend": "add",
+"binColor": "#a97e99",
+"binSize": 320
+},
+"soraka/soraka_base_r_halo_1": {
+"blend": "add",
+"binSize": 1980
+},
+"lucian/lucian_base_q_mis_beam_bloom": {
+"blend": "add",
+"binColor": "#97deff",
+"binSize": 90,
+"ribbon": true
+},
+"lucian/lucian_base_q_laser_revision": {
+"blend": "add",
+"ribbon": true,
+"binSize": 120
+},
+"lucian/lucian_base_q_mis_beam_1": {
+"blend": "alpha",
+"ribbon": true,
+"binColor": "#ffffff",
+"binSize": 360
+},
+"lucian/lucian_base_q_buleglow_1": {
+"blend": "add",
+"binSize": 100,
+"opaque": true
+},
+"lucian/lucian_base_w_star_revision": {
+"blend": "add",
+"binSize": 2,
+"ribbon": true
+},
+"lucian/lucian_base_e_cas_trail_light_mask": {
+"blend": "add",
+"binColor": "#85d1ff",
+"binSize": 80
+}
+}
+}

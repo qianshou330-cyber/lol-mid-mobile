@@ -1,0 +1,5 @@
+{
+  "_说明": "gameplay1 B3 连杀 / 终结赏金。数值是 wad 读数（map11.bin {4fd6b68d}/{7b88e873}、map12.bin {67d58a41}/{c8382f0c}，类型 {9f30b8a6} 击杀赏金配置，和 BaseGold / FirstBloodBonus 同一块）；但这几个字段名是哈希，CDragon hashes.binfields.txt 也解不出 → 字段含义是「推测，未核实」：{907442e7}=每多一杀加的赏金，{fd43d59f}=加成上限，{54ccd262}=从连杀第几次开始加。规则形态（被杀者身上的连杀加成在被击杀时一次性给击杀者 = 终结赏金；死亡清零）按公开资料（League Wiki「Champion bounty」，非 wad 读数），未核实。助攻仍按原来的 基础 + 一血 的 50% 平分，不分终结加成（推测，未核实）。负赏金（NegativeBountyConfig，连死降赏金）本项不做。",
+  "map11": { "perKill": 100, "cap": 700, "start": 3, "_src": "map11.bin {907442e7}=100 {fd43d59f}=700 {54ccd262}=3" },
+  "map12": { "perKill": 100, "cap": 600, "start": 2, "_src": "map12.bin {907442e7}=100 {fd43d59f}=600 {54ccd262}=2" }
+}

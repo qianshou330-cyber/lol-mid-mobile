@@ -1,0 +1,2 @@
+import { makeWorld } from './world_kit'; import { buildProbes, catCounts } from './probes';
+for (const map of ['map11', 'map12'] as const) { const { w, nav, m } = makeWorld(map); const camps = w.units.filter(u => u.kind === 'monster').length; console.log(map, 'monsters at t0', camps, 'jungle keys', Object.keys((w as any).jungle ?? {}).slice(0, 20)); console.log(catCounts(buildProbes(w, nav, map, 1e9, 7, m.placements))); }

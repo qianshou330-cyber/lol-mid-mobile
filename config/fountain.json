@@ -1,0 +1,26 @@
+{
+  "_note": "M5.5 第 1 批：商店半径 / 泉水回复 / 泉水激光。可改配置。wad 读数在 map11.bin Modes/CLASSIC（rules/map11.json constants），这里只放 wad 没有的值，逐项标「非 wad 读数」并写来源。大乱斗（Map12）不启用泉水回复，商店半径保持 1400（用户定，不改）。",
+  "shop": {
+    "radius": {
+      "map12": 1400,
+      "map11": 1020
+    },
+    "_src": {
+      "map12": "代码里原有的硬编码 1400（非 wad 读数，来源不明，未核实）。用户定：不改大乱斗。社区资料里 ARAM 是 1250（以商店老板为圆心）+100 服务端宽限，外加离出生点 1600 后商店永久关闭到复活为止；与 1400 不同，仅在 README 报告，不改。",
+      "map11": "非 wad 读数（仅峡谷 Map11）：1020，来源社区帖 Reddit u/Caenen_（转引 u/FrankTheBoxMonster 的实测）「召唤师峡谷商店半径 1020，以泉水中心为圆心，服务端另有约 +100 宽限」；League Wiki 无具体数值。这里只取 1020，不加宽限（宽限是否计入未核实）；泉水中心是否等于泉水塔位置未核实（代码用单位到泉水塔的距离）。原值 1400（原硬编码）。用户已裁定：只改 Map11、单独 commit；未批准前此 commit 不并入。"
+    },
+    "deadCanShop": true,
+    "_deadCanShop": "阵亡时可以购买（原有行为保留；Wiki Shop 页：死亡时也可买）。"
+  },
+  "regen": {
+    "energy": {
+      "flat": 50,
+      "maxPct": 0.03,
+      "_src": "非 wad 读数：League Wiki「Spawn」页，Summoner's Rift 出生点：每 0.25 秒恢复 2.5% 最大法力，以及 50（+3% 最大能量）点能量（能量英雄用这条，不再吃 sp_ManaRegenPercent）。语义（50 是否每 0.25 秒一次）按 Wiki 字面解读，未核实游戏内实际数值。"
+    },
+    "hpMaxPenalty": {
+      "value": null,
+      "_src": "wad map11.bin Modes/CLASSIC 有常量 sp_HPMaxPenaltyRegenPercent = 0.08，但本包没有任何引用它的脚本或说明，用途未核实，本批不使用（用户定：跳过并标「未核实」）。线索：Wiki Homeguard 页写「在泉水里 Homeguard 生效时，每 0.5 秒额外恢复 8% 已损失生命 / 法力」，数字相同，但并未证明就是这个常量，不据此实现。"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "_note": "M5.5 第 2 批：峡谷玩家回城（Items/2001 + Items/Spells/Recall）。可改配置。wad 里的回城法术（Items/Spells/Recall）没有引导时长，下面的数值大多来自 League Wiki 的 Recall 页（https://wiki.leagueoflegends.com/en-us/Recall，2026-11-24 打开），逐项标「非 wad 读数」。Wiki 没写的标「未核实」。大乱斗不启用（Items/2007 ARAMRecall 在 wad 里是禁用回城）。",
+  "enabled": { "map11": true, "map12": false, "_src": "wad：Items/2007（ARAMRecall）是禁用回城（TeleportHomeDisabled）；峡谷 Items/2001 + Items/Spells/Recall。" },
+  "cast": {
+    "castTime": 0.5,
+    "channelTime": 8,
+    "_src": "非 wad 读数：League Wiki「Recall」页「Your champion starts to channel for 8 seconds after a 0.5-second cast time. If the channel is not interrupted, the champion will blink to their team's fountain.」wad 里 Items/Spells/Recall 的 SpellDataResource 没有 ChannelDuration / CastTime，冷却是 0。起手 0.5 秒期间是否算进 8 秒：按 Wiki 字面（先 0.5 秒起手、再引导 8 秒，共 8.5 秒），仍未核实（批次3 复查，没有明确出处）：① Wiki 原文「starts to channel for 8 seconds after a 0.5-second cast time」两种读法都说得通；Wiki「Recall」页历史里旧的 Enhanced Recall 是「channel for 4.5 seconds」，现在的 Empowered 是「4 秒 + 0.5 秒起手」，和「起手单独算、共 4.5 秒」吻合，但那只是旁证；② wad 的 Items/Spells/Recall（以及 Shared/Spells/RecallImproved、SuperRecall）没有 mChannelDuration / CastTime，只有 castFrame = 10（动画帧，useAnimatorFramerate = true，换算成秒要看动画帧率，未核实，不等于 0.5 秒）；唯一带 mChannelDuration 的是 Shared/Spells/MasteryRecall_Jade = 10.0（旧天赋改的回城，不是现行 8 秒，不能当出处）。结论：保持 0.5 + 8。强化回城（4 秒）不在本批（男爵遗留）。"
+  },
+  "noInterruptTail": 0.1,
+  "_noInterruptTail": "非 wad 读数：Wiki「Recall」页 Notes：「Recall's channel is not interrupted by any incoming damage in the final 0.1 seconds before it completes.」",
+  "interrupt": {
+    "move": true, "attack": true, "spell": true, "damage": true, "death": true,
+    "stun": true, "knockup": true, "root": true, "silence": true, "dash": true,
+    "_src": "非 wad 读数：Wiki「Recall」页 Interactions 表：Attacking / Abilities / Movement 打断；伤害、死亡、Grounding（落地）、Immobilizing（定身类）、Cast-inhibiting 效果打断；Notes：「Recall's channel is interrupted by ground and root.」。对应到本游戏有的状态：stun / knockup / root 按定身类打断；silence 按「Cast-inhibiting」打断，但 Wiki 的 Notes 只写了 ground 和 root，表里的 Cast-inhibiting 是否包含沉默，未核实（silence 设 false 即可关掉）；dash（被位移）按「Movement / 位移」打断，未核实。blind（致盲）、slow（减速）Wiki 没列，不打断。Grounding 本游戏没有对应状态。",
+    "damageIgnore": "非 wad 读数：Wiki Notes：伤害被减到 0 或以下、打在护盾上、被无敌吸收 → 不打断。实现：只看扣完护盾后实际落到生命上的伤害 > 0（World.damage 里 invuln 目标本来就提前返回）。「死亡之舞的忍痛伤害不打断回城」：本游戏没有这件装备（未实现），所以没有对应处理。",
+    "stopCommandInterrupts": false,
+    "_stopCommand": "未核实：S（停止）命令是否打断回城，Wiki 没写；这里不打断。",
+    "recallAgainWhileChanneling": "未核实：回城中再按 B / 点按钮，Wiki 只写了「有强化回城可用时再按会放强化回城」；这里重复按键不做任何事（不重启、不取消）。",
+    "cancelableDuringCast": true,
+    "_cancelableDuringCast": "未核实：wad 的 Items/Spells/Recall 有 mCantCancelWhileWindingUp = true，我没法确认这个标志在引擎里的确切含义（是否指起手 0.5 秒内移动命令不取消）；Wiki 的「Movement 打断」没有区分起手和引导，这里按 Wiki：起手期间的移动 / 攻击 / 施法同样打断。设为 false 则起手期间忽略这些命令（只有伤害 / 控制仍打断）。"
+  },
+  "items": {
+    "allowed": ["2065", "3142", "3143"],
+    "_src": "非 wad 读数：Wiki 表 Items：「Usable: Shurelya's Battlesong、Youmuu's Ghostblade、Randuin's Omen」「Interrupted by: All item-actives not specified above」。Shurelya's = 2065、Youmuu's = 3142、Randuin's = 3143（本项目 items_wad.json 的编号）。其它主动装备（本游戏有的：九头蛇 3074 / 3077 / 6698、水银 3139 / 3140、救赎 3107 等）一律打断。消耗品：Wiki 写「可用，但先锋之眼打断」；本游戏没有消耗品，先锋之眼也不是主动使用（自动召唤），所以没有对应处理。"
+  },
+  "summoners": {
+    "allowed": ["SummonerBarrier", "SummonerBoost", "SummonerExhaust", "SummonerHaste", "SummonerHeal", "SummonerDot", "SummonerSmite", "SummonerMana"],
+    "interrupt": ["SummonerFlash", "SummonerTeleport", "SummonerDash", "SummonerHexflash", "SummonerSnowball"],
+    "_src": "非 wad 读数：Wiki 表 Spells：「Usable: Barrier, Clarity, Cleanse, Exhaust, Ghost, Heal, Ignite, Smite」「Interrupted by: Flash, Teleport, Hexflash, Mark Dash」。内部名是按召唤师技能的常见 wad 名对应的（Boost = 净化、Haste = 幽灵疾步、Dot = 引燃、Mana = 清晰术），未逐个核实；本游戏目前只有惩戒（SummonerSmite，在允许列表里，不打断），其它技能日后接进来时由 Summoners.cast 调 Recall.onSummoner。"
+  },
+  "arrive": {
+    "to": "spawn",
+    "_src": "推断：Wiki 只写「blink to their team's fountain」。落点取该英雄的出生点（u.spawn，开局 / 复活用的同一个点），不是泉水塔位置本身。"
+  },
+  "breaksStealth": true,
+  "_breaksStealth": "wad：Items/Spells/Recall mCastingBreaksStealth = true（Wiki 同：Breaks stealth Yes）。开始回城时清掉 Unit.stealthed。",
+  "cantCastWhileRooted": true,
+  "_cantCastWhileRooted": "wad：Items/Spells/Recall cantCastWhileRooted = true。被定身 / 眩晕 / 击飞 / 正在位移时按键无效，并给「无法回城」提示。",
+  "key": "b",
+  "_key": "非 wad 读数：Wiki「Recall is activated by either clicking on its icon in the HUD or by using the assigned hotkey (default: B).」"
+}

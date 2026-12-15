@@ -1,0 +1,2602 @@
+{
+ "_来源": "UI.wad gameplay.endofgame.bin（EoG_Victory_VFX / EoG_Defeat_VFX 的 complexEmitterDefinitionData）+ clientstates/gameplay/ux/endofgame/uibase（EndOfGameMainScene）。tools/convert/endbanner_vfx.py 生成，勿手改",
+ "scene": {
+  "Layer": 1000.0,
+  "transitionIn": 0.5,
+  "transitionOut": 0.5
+ },
+ "victory": {
+  "element": {
+   "size": [
+    1600.0,
+    1200.0
+   ],
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "srcRes": [
+    1600,
+    1200
+   ]
+  },
+  "system": "ClientStates/Gameplay/UX/EndOfGame/EndOfGame_VFX/EoG_Victory_VFX",
+  "emitters": [
+   {
+    "name": "Erode",
+    "t0": 1.2000000476837158,
+    "life": 1.2000000476837158,
+    "emitterLife": 2.5,
+    "linger": null,
+    "blendMode": 1,
+    "pass": 9995,
+    "offset": [
+     3.0,
+     73.0,
+     0.0
+    ],
+    "birthScale": {
+     "c": [
+      175.0,
+      90.0,
+      90.0
+     ]
+    },
+    "scale": {
+     "times": [
+      0.0,
+      0.4000000059604645
+     ],
+     "values": [
+      [
+       1.149999976158142,
+       1.350000023841858,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.0,
+      0.10000000149011612,
+      0.5
+     ],
+     "values": [
+      [
+       0.0,
+       0.7843137383460999,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.6000000238418579,
+       1.0,
+       0.36000609397888184
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_Base.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": false,
+    "emitterPosition": {
+     "times": [
+      0.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "erosion": {
+     "drive": {
+      "times": [
+       0.0,
+       1.0
+      ],
+      "values": [
+       [
+        0.8999999761581421
+       ],
+       [
+        0.0
+       ]
+      ]
+     },
+     "featherIn": 0.05000000074505806,
+     "featherOut": 0.05000000074505806,
+     "sliceWidth": 1.0,
+     "map": "ASSETS/Shared/Particles/EoG_Base_errosion.tex",
+     "mixer": [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Erode1",
+    "t0": 1.2000000476837158,
+    "life": 1.2000000476837158,
+    "emitterLife": 2.5,
+    "linger": null,
+    "blendMode": 4,
+    "pass": 9996,
+    "offset": [
+     3.0,
+     73.0,
+     0.0
+    ],
+    "birthScale": {
+     "c": [
+      175.0,
+      90.0,
+      90.0
+     ]
+    },
+    "scale": {
+     "times": [
+      0.0,
+      0.4000000059604645
+     ],
+     "values": [
+      [
+       1.149999976158142,
+       1.350000023841858,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "birthColor": {
+     "c": [
+      1.0,
+      1.0,
+      1.0,
+      0.8200045824050903
+     ]
+    },
+    "color": {
+     "times": [
+      0.0,
+      0.10000000149011612,
+      0.5,
+      1.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.7843137383460999,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.6000000238418579,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_Base.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": false,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": null,
+     "selector": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "count": 4
+    },
+    "emitterPosition": {
+     "times": [
+      0.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "erosion": {
+     "drive": {
+      "times": [
+       0.0,
+       1.0
+      ],
+      "values": [
+       [
+        0.8999999761581421
+       ],
+       [
+        0.0
+       ]
+      ]
+     },
+     "featherIn": 0.05000000074505806,
+     "featherOut": 0.05000000074505806,
+     "sliceWidth": 0.800000011920929,
+     "map": "ASSETS/Shared/Particles/EoG_Base_errosion.tex",
+     "mixer": [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack",
+    "t0": 0.0,
+    "life": 1.2000000476837158,
+    "emitterLife": 2.5,
+    "linger": null,
+    "blendMode": 2,
+    "pass": 9985,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      250.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": null,
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Subtract.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": 15.0,
+    "numFrames": 17,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "selector": null,
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      -100.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack1",
+    "t0": 0.0,
+    "life": 1.2000000476837158,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 0,
+    "pass": 9986,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      250.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.8999999761581421,
+      1.0
+     ],
+     "values": [
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Color.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": 15.0,
+    "numFrames": 17,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "selector": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      -100.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack2",
+    "t0": 2.690999984741211,
+    "life": -1.0,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 2,
+    "pass": 9986,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      350.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": null,
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Subtract.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": null,
+    "numFrames": 12,
+    "birthFrameRate": {
+     "c": [
+      0.0
+     ]
+    },
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "selector": null,
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      1.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack3",
+    "t0": 2.4000000953674316,
+    "life": -1.0,
+    "emitterLife": null,
+    "linger": null,
+    "blendMode": 1,
+    "pass": 9994,
+    "offset": [
+     3.0,
+     73.0,
+     0.0
+    ],
+    "birthScale": {
+     "c": [
+      175.0,
+      90.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": null,
+    "texture": "ASSETS/UX/EndOfGame/EoG_Base.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": false,
+    "emitterPosition": {
+     "times": [
+      0.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   {
+    "name": "Text Intrp",
+    "t0": 1.2999999523162842,
+    "life": 2.0,
+    "emitterLife": 2.5,
+    "linger": null,
+    "blendMode": 1,
+    "pass": 9997,
+    "offset": [
+     3.0,
+     73.0,
+     0.0
+    ],
+    "birthScale": {
+     "c": [
+      175.0,
+      90.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.0,
+      0.20000000298023224,
+      0.5,
+      0.8999999761581421
+     ],
+     "values": [
+      [
+       0.0,
+       0.7843137383460999,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.6000000238418579,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/en_US/Victory.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": false,
+    "emitterPosition": {
+     "times": [
+      0.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "erosion": {
+     "drive": {
+      "times": [
+       0.0,
+       0.6000000238418579,
+       0.800000011920929
+      ],
+      "values": [
+       [
+        1.0
+       ],
+       [
+        0.0
+       ],
+       [
+        -0.0010000000474974513
+       ]
+      ]
+     },
+     "featherIn": null,
+     "featherOut": null,
+     "sliceWidth": null,
+     "map": "ASSETS/Shared/Particles/EoG_Base_errosion.tex",
+     "mixer": [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack5",
+    "t0": 3.299999952316284,
+    "life": -1.0,
+    "emitterLife": null,
+    "linger": null,
+    "blendMode": 1,
+    "pass": 9998,
+    "offset": [
+     3.0,
+     73.0,
+     0.0
+    ],
+    "birthScale": {
+     "c": [
+      175.0,
+      90.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": null,
+    "texture": "ASSETS/UX/EndOfGame/en_US/Victory.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": false,
+    "emitterPosition": {
+     "times": [
+      0.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack6",
+    "t0": 1.2000000476837158,
+    "life": 1.2000000476837158,
+    "emitterLife": 2.5,
+    "linger": null,
+    "blendMode": 4,
+    "pass": 9999,
+    "offset": [
+     3.0,
+     73.0,
+     0.0
+    ],
+    "birthScale": {
+     "c": [
+      175.0,
+      90.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": {
+     "c": [
+      1.0,
+      1.0,
+      1.0,
+      0.8200045824050903
+     ]
+    },
+    "color": {
+     "times": [
+      0.0,
+      0.10000000149011612,
+      0.5,
+      1.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.7843137383460999,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.6000000238418579,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/en_US/Victory.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": false,
+    "palette": {
+     "texture": "ASSETS/Shared/Particles/EoG_GradientMap_2.tex",
+     "mix": null,
+     "selector": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "count": 4
+    },
+    "emitterPosition": {
+     "times": [
+      0.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "erosion": {
+     "drive": {
+      "times": [
+       0.0,
+       1.0
+      ],
+      "values": [
+       [
+        0.8999999761581421
+       ],
+       [
+        0.0
+       ]
+      ]
+     },
+     "featherIn": 0.05000000074505806,
+     "featherOut": 0.05000000074505806,
+     "sliceWidth": 0.800000011920929,
+     "map": "ASSETS/Shared/Particles/EoG_Base_errosion.tex",
+     "mixer": [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack7",
+    "t0": 1.0,
+    "life": 1.100000023841858,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 0,
+    "pass": 9987,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      250.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.0,
+      0.10000000149011612,
+      0.8999999761581421,
+      1.0
+     ],
+     "values": [
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Color.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": 15.0,
+    "numFrames": 17,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "selector": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      0.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack8",
+    "t0": 1.0,
+    "life": 1.100000023841858,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 2,
+    "pass": 9986,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      250.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.0,
+      0.30000001192092896,
+      0.800000011920929,
+      1.0
+     ],
+     "values": [
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Subtract.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": null,
+    "numFrames": 12,
+    "birthFrameRate": {
+     "c": [
+      0.0
+     ]
+    },
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "selector": null,
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      0.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack9",
+    "t0": 1.899999976158142,
+    "life": 0.7910000085830688,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 0,
+    "pass": 9987,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      250.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.0,
+      0.20000000298023224,
+      0.8999999761581421,
+      1.0
+     ],
+     "values": [
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Color.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": 15.0,
+    "numFrames": 12,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "selector": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      0.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack10",
+    "t0": 1.899999976158142,
+    "life": 0.7910000085830688,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 2,
+    "pass": 9986,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      350.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.0,
+      0.20000000298023224
+     ],
+     "values": [
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Subtract.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": null,
+    "numFrames": 12,
+    "birthFrameRate": {
+     "c": [
+      0.0
+     ]
+    },
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "selector": null,
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      0.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack11",
+    "t0": 2.690999984741211,
+    "life": -1.0,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 0,
+    "pass": 9987,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      250.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": null,
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Color.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": 15.0,
+    "numFrames": 12,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "selector": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      0.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Avatar",
+    "t0": 0.0,
+    "life": 1.2000000476837158,
+    "emitterLife": 5.0,
+    "linger": 0.20000000298023224,
+    "blendMode": 1,
+    "pass": 9900,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      2500.0,
+      2500.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": {
+     "c": [
+      1.0,
+      1.0,
+      1.0,
+      0.5100023150444031
+     ]
+    },
+    "color": {
+     "c": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "times": [
+      0.0,
+      0.75
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/Shared/Particles/DefaultColorOverlifetime.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "emitterPosition": {
+     "c": [
+      0.0,
+      -50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Avatar1",
+    "t0": 1.2000000476837158,
+    "life": -1.0,
+    "emitterLife": null,
+    "linger": 0.20000000298023224,
+    "blendMode": 1,
+    "pass": 9900,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      2500.0,
+      2500.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": {
+     "c": [
+      1.0,
+      1.0,
+      1.0,
+      0.5000076293945312
+     ]
+    },
+    "color": {
+     "c": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "texture": "ASSETS/Shared/Particles/DefaultColorOverlifetime.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "emitterPosition": {
+     "c": [
+      0.0,
+      -50.0,
+      0.0
+     ]
+    }
+   }
+  ]
+ },
+ "defeat": {
+  "element": {
+   "size": [
+    1600.0,
+    1200.0
+   ],
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "srcRes": [
+    1600,
+    1200
+   ]
+  },
+  "system": "ClientStates/Gameplay/UX/EndOfGame/EndOfGame_VFX/EoG_Defeat_VFX",
+  "emitters": [
+   {
+    "name": "Erode",
+    "t0": 1.2000000476837158,
+    "life": 1.2000000476837158,
+    "emitterLife": 2.5,
+    "linger": null,
+    "blendMode": 1,
+    "pass": 9995,
+    "offset": [
+     3.0,
+     73.0,
+     0.0
+    ],
+    "birthScale": {
+     "c": [
+      175.0,
+      90.0,
+      90.0
+     ]
+    },
+    "scale": {
+     "times": [
+      0.0,
+      0.4000000059604645
+     ],
+     "values": [
+      [
+       1.149999976158142,
+       1.350000023841858,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.0,
+      0.10000000149011612,
+      0.5
+     ],
+     "values": [
+      [
+       1.0,
+       0.1921568661928177,
+       0.20392157137393951,
+       0.0
+      ],
+      [
+       1.0,
+       0.0,
+       0.01568627543747425,
+       0.3607843220233917
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_Defeat_Base.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": false,
+    "emitterPosition": {
+     "times": [
+      0.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "erosion": {
+     "drive": {
+      "times": [
+       0.0,
+       1.0
+      ],
+      "values": [
+       [
+        0.8999999761581421
+       ],
+       [
+        0.0
+       ]
+      ]
+     },
+     "featherIn": 0.05000000074505806,
+     "featherOut": 0.05000000074505806,
+     "sliceWidth": 1.0,
+     "map": "ASSETS/Shared/Particles/EoG_Base_errosion.tex",
+     "mixer": [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Erode1",
+    "t0": 1.2000000476837158,
+    "life": 1.2000000476837158,
+    "emitterLife": 2.5,
+    "linger": null,
+    "blendMode": 4,
+    "pass": 9996,
+    "offset": [
+     3.0,
+     73.0,
+     0.0
+    ],
+    "birthScale": {
+     "c": [
+      175.0,
+      90.0,
+      90.0
+     ]
+    },
+    "scale": {
+     "times": [
+      0.0,
+      0.4000000059604645
+     ],
+     "values": [
+      [
+       1.149999976158142,
+       1.350000023841858,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "birthColor": {
+     "c": [
+      1.0,
+      1.0,
+      1.0,
+      0.8200045824050903
+     ]
+    },
+    "color": {
+     "times": [
+      0.0,
+      0.10000000149011612,
+      0.5,
+      1.0
+     ],
+     "values": [
+      [
+       1.0,
+       0.125490203499794,
+       0.13725490868091583,
+       0.0
+      ],
+      [
+       1.0,
+       0.0,
+       0.01568627543747425,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_Defeat_Base.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": false,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": null,
+     "selector": [
+      2.0,
+      0.0,
+      0.0
+     ],
+     "count": 4
+    },
+    "emitterPosition": {
+     "times": [
+      0.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "erosion": {
+     "drive": {
+      "times": [
+       0.0,
+       1.0
+      ],
+      "values": [
+       [
+        0.8999999761581421
+       ],
+       [
+        0.0
+       ]
+      ]
+     },
+     "featherIn": 0.05000000074505806,
+     "featherOut": 0.05000000074505806,
+     "sliceWidth": 0.800000011920929,
+     "map": "ASSETS/UX/EndOfGame/EoG_Base_errosion.tex",
+     "mixer": [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack",
+    "t0": 0.0,
+    "life": 1.2000000476837158,
+    "emitterLife": 2.5,
+    "linger": null,
+    "blendMode": 2,
+    "pass": 9985,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      250.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": null,
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Subtract.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": 15.0,
+    "numFrames": 17,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "selector": null,
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      -100.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack1",
+    "t0": 0.0,
+    "life": 1.2000000476837158,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 0,
+    "pass": 9986,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      250.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.8999999761581421,
+      1.0
+     ],
+     "values": [
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Color.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": 15.0,
+    "numFrames": 17,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "selector": [
+      2.0,
+      0.0,
+      0.0
+     ],
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      -100.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack2",
+    "t0": 2.690999984741211,
+    "life": -1.0,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 2,
+    "pass": 9986,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      350.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": null,
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Subtract.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": null,
+    "numFrames": 12,
+    "birthFrameRate": {
+     "c": [
+      0.0
+     ]
+    },
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "selector": null,
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      1.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack3",
+    "t0": 2.4000000953674316,
+    "life": -1.0,
+    "emitterLife": null,
+    "linger": null,
+    "blendMode": 1,
+    "pass": 9994,
+    "offset": [
+     3.0,
+     73.0,
+     0.0
+    ],
+    "birthScale": {
+     "c": [
+      175.0,
+      90.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": null,
+    "texture": "ASSETS/UX/EndOfGame/EoG_Defeat_Base.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": false,
+    "emitterPosition": {
+     "times": [
+      0.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack4",
+    "t0": 1.2999999523162842,
+    "life": 2.0,
+    "emitterLife": 2.5,
+    "linger": null,
+    "blendMode": 1,
+    "pass": 9997,
+    "offset": [
+     3.0,
+     73.0,
+     0.0
+    ],
+    "birthScale": {
+     "c": [
+      175.0,
+      90.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.0,
+      0.20000000298023224,
+      0.5,
+      0.8999999761581421
+     ],
+     "values": [
+      [
+       1.0,
+       0.14509804546833038,
+       0.1568627506494522,
+       0.0
+      ],
+      [
+       1.0,
+       0.0,
+       0.01568627543747425,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/en_US/Defeat.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": false,
+    "emitterPosition": {
+     "times": [
+      0.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "erosion": {
+     "drive": {
+      "times": [
+       0.0,
+       0.6000000238418579,
+       0.800000011920929
+      ],
+      "values": [
+       [
+        1.0
+       ],
+       [
+        0.0
+       ],
+       [
+        -0.0010000000474974513
+       ]
+      ]
+     },
+     "featherIn": null,
+     "featherOut": null,
+     "sliceWidth": null,
+     "map": "ASSETS/Shared/Particles/EoG_Base_errosion.tex",
+     "mixer": [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack5",
+    "t0": 3.299999952316284,
+    "life": -1.0,
+    "emitterLife": null,
+    "linger": null,
+    "blendMode": 1,
+    "pass": 9998,
+    "offset": [
+     3.0,
+     73.0,
+     0.0
+    ],
+    "birthScale": {
+     "c": [
+      175.0,
+      90.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": null,
+    "texture": "ASSETS/UX/EndOfGame/en_US/Defeat.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": false,
+    "emitterPosition": {
+     "times": [
+      0.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack6",
+    "t0": 1.2000000476837158,
+    "life": 1.2000000476837158,
+    "emitterLife": 2.5,
+    "linger": null,
+    "blendMode": 4,
+    "pass": 9999,
+    "offset": [
+     3.0,
+     73.0,
+     0.0
+    ],
+    "birthScale": {
+     "c": [
+      175.0,
+      90.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": {
+     "c": [
+      1.0,
+      1.0,
+      1.0,
+      0.8200045824050903
+     ]
+    },
+    "color": {
+     "times": [
+      0.0,
+      0.10000000149011612,
+      0.5,
+      1.0
+     ],
+     "values": [
+      [
+       1.0,
+       0.15294118225574493,
+       0.16470588743686676,
+       0.0
+      ],
+      [
+       1.0,
+       0.0,
+       0.01568627543747425,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/en_US/Defeat.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": false,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": null,
+     "selector": [
+      2.0,
+      0.0,
+      0.0
+     ],
+     "count": 4
+    },
+    "emitterPosition": {
+     "times": [
+      0.0
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0
+      ]
+     ]
+    },
+    "erosion": {
+     "drive": {
+      "times": [
+       0.0,
+       1.0
+      ],
+      "values": [
+       [
+        0.8999999761581421
+       ],
+       [
+        0.0
+       ]
+      ]
+     },
+     "featherIn": 0.05000000074505806,
+     "featherOut": 0.05000000074505806,
+     "sliceWidth": 0.800000011920929,
+     "map": "ASSETS/UX/EndOfGame/EoG_Base_errosion.tex",
+     "mixer": [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack7",
+    "t0": 1.0,
+    "life": 1.100000023841858,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 0,
+    "pass": 9987,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      250.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.0,
+      0.10000000149011612,
+      0.8999999761581421,
+      1.0
+     ],
+     "values": [
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Color.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": 15.0,
+    "numFrames": 17,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "selector": [
+      2.0,
+      0.0,
+      0.0
+     ],
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      0.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack8",
+    "t0": 1.0,
+    "life": 1.100000023841858,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 2,
+    "pass": 9986,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      250.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.0,
+      0.30000001192092896,
+      0.800000011920929,
+      1.0
+     ],
+     "values": [
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Subtract.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": null,
+    "numFrames": 12,
+    "birthFrameRate": {
+     "c": [
+      0.0
+     ]
+    },
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "selector": null,
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      0.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack9",
+    "t0": 1.899999976158142,
+    "life": 0.7910000085830688,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 0,
+    "pass": 9987,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      250.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.0,
+      0.20000000298023224,
+      0.8999999761581421,
+      1.0
+     ],
+     "values": [
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Color.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": 15.0,
+    "numFrames": 12,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "selector": [
+      2.0,
+      0.0,
+      0.0
+     ],
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      0.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack10",
+    "t0": 1.899999976158142,
+    "life": 0.7910000085830688,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 2,
+    "pass": 9986,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      350.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": {
+     "times": [
+      0.0,
+      0.20000000298023224
+     ],
+     "values": [
+      [
+       1.0,
+       1.0,
+       1.0,
+       0.0
+      ],
+      [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Subtract.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": null,
+    "numFrames": 12,
+    "birthFrameRate": {
+     "c": [
+      0.0
+     ]
+    },
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "selector": null,
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      0.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Intro_GreyPack11",
+    "t0": 2.690999984741211,
+    "life": -1.0,
+    "emitterLife": 5.0,
+    "linger": null,
+    "blendMode": 0,
+    "pass": 9987,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      300.0,
+      250.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": null,
+    "color": null,
+    "texture": "ASSETS/UX/EndOfGame/EoG_FB_Color.tex",
+    "texDiv": [
+     3.0,
+     6.0
+    ],
+    "frameRate": 15.0,
+    "numFrames": 12,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "palette": {
+     "texture": "ASSETS/UX/EndOfGame/EoG_GradientMap.tex",
+     "mix": [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "selector": [
+      2.0,
+      0.0,
+      0.0
+     ],
+     "count": 4
+    },
+    "emitterPosition": {
+     "c": [
+      0.0,
+      50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Avatar",
+    "t0": 0.0,
+    "life": 1.2000000476837158,
+    "emitterLife": 5.0,
+    "linger": 0.20000000298023224,
+    "blendMode": 1,
+    "pass": 9900,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      2500.0,
+      2500.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": {
+     "c": [
+      1.0,
+      1.0,
+      1.0,
+      0.5100023150444031
+     ]
+    },
+    "color": {
+     "c": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "times": [
+      0.0,
+      0.75
+     ],
+     "values": [
+      [
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "texture": "ASSETS/Shared/Particles/DefaultColorOverlifetime.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "emitterPosition": {
+     "c": [
+      0.0,
+      -50.0,
+      0.0
+     ]
+    }
+   },
+   {
+    "name": "Avatar1",
+    "t0": 1.2000000476837158,
+    "life": -1.0,
+    "emitterLife": null,
+    "linger": 0.20000000298023224,
+    "blendMode": 1,
+    "pass": 9900,
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "birthScale": {
+     "c": [
+      2500.0,
+      2500.0,
+      90.0
+     ]
+    },
+    "scale": null,
+    "birthColor": {
+     "c": [
+      1.0,
+      1.0,
+      1.0,
+      0.5000076293945312
+     ]
+    },
+    "color": {
+     "c": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "texture": "ASSETS/Shared/Particles/DefaultColorOverlifetime.tex",
+    "texDiv": null,
+    "frameRate": null,
+    "numFrames": null,
+    "birthFrameRate": null,
+    "isSingleParticle": true,
+    "miscRenderFlags": 1,
+    "uniformScale": true,
+    "emitterPosition": {
+     "c": [
+      0.0,
+      -50.0,
+      0.0
+     ]
+    }
+   }
+  ]
+ }
+}

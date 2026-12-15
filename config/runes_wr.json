@@ -1,0 +1,142 @@
+{
+ "_comment": "gameplay1 B2 手游符文预设（按定位）：6 个定位各一页（1 基石 + 主系 3 格 + 副系 1 格，无碎片），英雄 → 定位表。参考手游 7.3g；页取自 wildriftalpha 各英雄页（第三方，非官方，推测，未核实），原文 gaps/gameplay1/runes_wr/src/champ/；四个未实现的符文（僵尸守卫 / 植物学家 / 海克斯闪现 / 伊克斯塔利种子罐）不进任何预设。定位 = Riot Data Dragon 16.22.1 champion.json 的 tags[0]（官方数据，端游定位；手游定位推测，未核实）。",
+ "version": "7.3g",
+ "presets": {
+  "Marksman": {
+   "keystone": "LethalTempo",
+   "primary": "Precision",
+   "minors": [
+    "Brutal",
+    "CutDown",
+    "LegendBloodline"
+   ],
+   "secondary": "Resolve",
+   "secMinor": "BonePlating",
+   "source": {
+    "from": "Ashe",
+    "url": "https://www.wildriftalpha.com/champions/ashe",
+    "patch": "7.3d · China creator",
+    "kind": "wildriftalpha 英雄页（第三方统计站，非官方，推测，未核实）",
+    "why": "艾希 / 凯特琳 / 薇恩三页逐格相同，取这一页（金克丝页只有第 3 格不同：传说：Alacrity 而不是血统）"
+   }
+  },
+  "Fighter": {
+   "keystone": "Conqueror",
+   "primary": "Precision",
+   "minors": [
+    "BattleZeal",
+    "CutDown",
+    "LegendAlacrity"
+   ],
+   "secondary": "Sorcery",
+   "secMinor": "AbsoluteFocus",
+   "source": {
+    "from": "LeeSin",
+    "url": "https://www.wildriftalpha.com/champions/lee-sin",
+    "patch": "7.3d · China creator",
+    "kind": "wildriftalpha 英雄页（第三方统计站，非官方，推测，未核实）",
+    "why": "战士页基石多为征服者（德莱厄斯、李青、劫都是）；德莱厄斯页副系是启迪：Nimbus Cloak、主系坚决，李青页主系精密；取李青页（征服者 + 精密 + 绝对专注），不含未实现符文。哪一页算战士最典型是我的判断（推测）"
+   }
+  },
+  "Mage": {
+   "keystone": "ArcaneComet",
+   "primary": "Sorcery",
+   "minors": [
+    "ManaflowBand",
+    "Transcendence",
+    "Scorch"
+   ],
+   "secondary": "Resolve",
+   "secMinor": "BonePlating",
+   "source": {
+    "from": "Morgana",
+    "url": "https://www.wildriftalpha.com/champions/morgana",
+    "patch": "7.3d · China creator",
+    "kind": "wildriftalpha 英雄页（第三方统计站，非官方，推测，未核实）",
+    "why": "拉克丝与莫甘娜主系相同（启迪：法力流系带 / 超然 / 灼烧）、基石都是奥术彗星；拉克丝副系是僵尸守卫（未实现），所以取莫甘娜页"
+   }
+  },
+  "Tank": {
+   "keystone": "IceOverlord",
+   "primary": "Resolve",
+   "minors": [
+    "CourageOfTheColossus",
+    "BonePlating",
+    "Unshakeable"
+   ],
+   "secondary": "Precision",
+   "secMinor": "LegendBloodline",
+   "source": {
+    "from": "Amumu",
+    "url": "https://www.wildriftalpha.com/champions/amumu",
+    "patch": "7.3 · WildriftAlpha build",
+    "kind": "wildriftalpha 英雄页（第三方统计站，非官方，推测，未核实）",
+    "why": "阿木木页（冰霜霸主 + 坚决 + 精密副系）；锤石也是冰霜霸主 + 坚决，但副系是种子罐（未实现）；瑟庄妮页在 wildriftalpha 上 404，不能用"
+   }
+  },
+  "Assassin": {
+   "keystone": "Electrocute",
+   "primary": "Domination",
+   "minors": [
+    "SuddenImpact",
+    "ChainAssault",
+    "RelentlessHunter"
+   ],
+   "secondary": "Resolve",
+   "secMinor": "SecondWind",
+   "source": {
+    "from": "Katarina",
+    "url": "https://www.wildriftalpha.com/champions/katarina",
+    "patch": "7.3b · China creator",
+    "kind": "wildriftalpha 英雄页（第三方统计站，非官方，推测，未核实）",
+    "why": "卡特琳娜页（电刑 + 主宰，不含未实现符文）；劫页是征服者 + 精密 + 复苏之风，另一种走法；两个刺客页二选一，取电刑这页（电刑当刺客爆发基石是我的判断，推测）"
+   }
+  },
+  "Support": {
+   "keystone": "Guardian",
+   "primary": "Resolve",
+   "minors": [
+    "FontOfLife",
+    "SecondWind",
+    "Revitalize"
+   ],
+   "secondary": "Sorcery",
+   "secMinor": "Transcendence",
+   "source": {
+    "from": "Braum",
+    "url": "https://www.wildriftalpha.com/champions/braum",
+    "patch": "7.3d · China creator",
+    "kind": "wildriftalpha 英雄页（第三方统计站，非官方，推测，未核实）",
+    "why": "布隆页（守护者 + 坚决 + 超然，不含未实现符文）；索拉卡页是奥术艾黎、锤石页副系是种子罐（未实现），都不能取；取布隆页是因为能完整照抄且含守护者"
+   }
+  }
+ },
+ "classes": {
+  "Ahri": "Mage",
+  "Amumu": "Tank",
+  "Annie": "Mage",
+  "Ashe": "Marksman",
+  "Braum": "Tank",
+  "Caitlyn": "Marksman",
+  "Darius": "Fighter",
+  "Ezreal": "Marksman",
+  "Garen": "Fighter",
+  "Jinx": "Marksman",
+  "Katarina": "Assassin",
+  "LeeSin": "Fighter",
+  "Lucian": "Marksman",
+  "Lux": "Mage",
+  "Malphite": "Tank",
+  "MasterYi": "Fighter",
+  "Morgana": "Support",
+  "Sejuani": "Tank",
+  "Soraka": "Support",
+  "Teemo": "Marksman",
+  "Thresh": "Support",
+  "Vayne": "Marksman",
+  "XinZhao": "Fighter",
+  "Yasuo": "Fighter",
+  "Zed": "Assassin"
+ },
+ "classSource": "Riot Data Dragon 16.22.1 champion.json tags[0]（官方，端游定位）；手游里同一英雄的定位可能不同 = 推测，未核实"
+}

@@ -1,0 +1,380 @@
+{
+ "effect": "asheR",
+ "name": "艾希 R 魔法水晶箭（WR 风格）",
+ "phases": [
+  {
+   "id": "anticipation",
+   "label": "前摇：拉弓",
+   "ms": "dyn",
+   "defaultMs": 250,
+   "src": "wad Characters/Ashe/Spells/EnchantedCrystalArrowAbility/EnchantedCrystalArrow castFrame 7.5 @30fps = 250ms；gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4 #165–#173 无可见前摇光（青色计数在基线 290–330）→ 本段不出光",
+   "layers": []
+  },
+  {
+   "id": "release",
+   "label": "脱手：枪口闪光（与弹体出生同帧）",
+   "ms": 117,
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4 #174→#181（白青色计数 649→峰 1248@#179→653，7 帧 = 117ms）",
+   "layers": [
+    "muzzle"
+   ]
+  },
+  {
+   "id": "sustain",
+   "label": "飞行：冰晶箭 + 拖尾",
+   "ms": "dyn",
+   "defaultMs": 700,
+   "src": "模拟弹体（距离 / 速度）；wad mMissileSpec AcceleratingMovement 1500→2100、mHeightOffset 100",
+   "layers": [
+    "arrow",
+    "glow",
+    "trail"
+   ]
+  },
+  {
+   "id": "impact",
+   "label": "命中：弹头立即隐藏，拖尾解绑；定向爆裂 + 受击闪白",
+   "ms": 100,
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4 #427 起爆（1545→5063）→ #433 峰值（6150），6 帧 = 100ms",
+   "layers": [
+    "flash",
+    "star",
+    "fan",
+    "ring",
+    "frost",
+    "hitflash"
+   ]
+  },
+  {
+   "id": "dissipation",
+   "label": "消散：爆裂 / 冰雾噪点溶解；拖尾 217ms 淡出",
+   "ms": 383,
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4 #433→#456（6150→1574，23 帧 = 383ms，#457 切镜，实际消散只会更长）；拖尾 #427→#440 消失 = 217ms",
+   "layers": [
+    "flash",
+    "fan",
+    "frost",
+    "trail"
+   ]
+  }
+ ],
+ "params": {
+  "height": {
+   "v": 100,
+   "src": "wad EnchantedCrystalArrow mMissileSpec.heightSolver.mHeightOffset = 100"
+  },
+  "muzzle_ms": {
+   "v": 117,
+   "src": "见 release 段"
+  },
+  "muzzle_curve": {
+   "v": [
+    0.37,
+    0.56,
+    0.76,
+    0.88,
+    0.99,
+    1,
+    0.84,
+    0.37
+   ],
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4 #174–#181 每帧白青计数减基线 300 后归一"
+  },
+  "muzzle_r_over_h": {
+   "v": 0.768,
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4@#178：白色闪光等效半径 35.3px / 艾希身高 46px（#172 人工读数）"
+  },
+  "muzzle_rgb": {
+   "v": [
+    236,
+    254,
+    255
+   ],
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4@#178：闪光像素亮度前 50% 均值"
+  },
+  "muzzle_alpha": {
+   "v": 1.35,
+   "src": "第三轮：枪口白核面积实测 0.66（官方 1.02）且放大面片无效（遮罩由亮度决定），改抬强度；推断"
+  },
+  "arrow_rgb": {
+   "v": [
+    170,
+    235,
+    252
+   ],
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4@#196：箭身取拖尾色 (122,223,248) 与闪光色的中间值（推断）"
+  },
+  "arrow_alpha": {
+   "v": 0.95,
+   "src": "第五轮：箭身原 0.7 且加色叠在亮拖尾上几乎看不出箭模型，提高到 0.95；推断"
+  },
+  "arrow_len_over_h": {
+   "v": 1.25,
+   "src": "第五轮：箭模型放大一点让轮廓可读（原 1.0，官方人工读数约 1 个身高）；推断"
+  },
+  "head_glow_over_h": {
+   "v": 1,
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4@#196：拖尾宽 52px / 46px ≈ 1.13（头部光晕取 1.0，推断）"
+  },
+  "head_glow_alpha": {
+   "v": 0.5,
+   "src": "推断：箭头光晕发白"
+  },
+  "trail_rgb": {
+   "v": [
+    122,
+    223,
+    248
+   ],
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4@#196：最大连通块青色像素亮度前 50% 均值"
+  },
+  "trail_dark_rgb": {
+   "v": [
+    25,
+    120,
+    225
+   ],
+   "src": "推断：底衬改更饱和的冰蓝正常混合，压住白"
+  },
+  "trail_dark_alpha": {
+   "v": 0.62,
+   "src": "推断"
+  },
+  "trail_alpha": {
+   "v": 0.34,
+   "src": "第七轮：仍为 0.34（r6 值）。曾设想跳过通用白芯丝带并把它提到 0.5，但 measure_cap 加「青+白」掩膜重量 r6 拖尾宽 = 0.98H（官方 1.13H），r6 的 0.25 只是白芯把青色掩膜切成两条边的量法问题，所以默认保留丝带，不再加亮"
+  },
+  "trail_len_over_h": {
+   "v": 3.35,
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4@#196：箭 + 拖尾主轴长度 154px / 46px"
+  },
+  "trail_w_over_h": {
+   "v": 1.13,
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4@#196：拖尾次轴 2σ×2 = 52.2px / 46px"
+  },
+  "trail_fade_ms": {
+   "v": 217,
+   "src": "见 dissipation 段"
+  },
+  "impact_ms": {
+   "v": 100,
+   "src": "见 impact 段"
+  },
+  "impact_curve": {
+   "v": [
+    0.82,
+    0.8,
+    0.72,
+    0.71,
+    0.79,
+    0.91,
+    1
+   ],
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4 #427–#433 每帧计数 / 6150"
+  },
+  "dissipate_ms": {
+   "v": 383,
+   "src": "见 dissipation 段"
+  },
+  "impact_r_over_h": {
+   "v": 2.1,
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4@#433：爆裂等效半径 92.1px / 46px；第九轮：2→2.1（实测半径 1.90H；命中在画面顶部被裁，面积法测量对该参数不敏感，试参 2.1 → 1.92H）"
+  },
+  "impact_rgb": {
+   "v": [
+    150,
+    228,
+    252
+   ],
+   "src": "gaps/vfx_1to1/ingame/ref_official/ashe_4.mp4@#433：爆裂像素亮度前 50% 均值"
+  },
+  "impact_alpha": {
+   "v": 1,
+   "src": "-"
+  },
+  "impact_y_over_h": {
+   "v": 0.5,
+   "src": "推断（胸口）"
+  },
+  "fan_alpha": {
+   "v": 0.8,
+   "src": "推断"
+  },
+  "ring_alpha": {
+   "v": 0.7,
+   "src": "推断"
+  },
+  "frost_rgb": {
+   "v": [
+    20,
+    52,
+    70
+   ],
+   "src": "原版贴图 ashe_base_ground_frozen 作暗色托底（推断色）"
+  },
+  "frost_alpha": {
+   "v": 0.45,
+   "src": "推断"
+  },
+  "hitflash_ms": {
+   "v": 90,
+   "src": "QA 要求 60–100ms；官方 #427→#433 目标被爆裂整体盖住、量不出单独闪白 → 取 90ms（推断，在区间内）"
+  },
+  "muzzle_quad_calib": {
+   "v": 1.86,
+   "src": "第二轮录屏枪口 0.657×H@1.59 → 目标 0.768×H"
+  },
+  "impact_quad_calib": {
+   "v": 5.0,
+   "src": "第八轮：4.11→4.3。r7 命中等效半径 1.90H（目标 2.0H），需面积 +10.8%；星芒/闪光面片放大 +4.6%（面积 +9%），同时外环 ring_calib 1.3→1.4；推断，待录屏复核；第十轮：命中点放画面中央重录（asheRmid，无顶边截断；艾希身高取「她站在命中点」像素 78.3px）：4.3 → 等效半径 1.87H，4.8 → 1.96H，5.0 → 2.00H（目标 2.0H，同步官方 92.1/46）；推断"
+  },
+  "impact_add_gain": {
+   "v": 0.1,
+   "src": "第七轮：命中颜色目标 150,228,252（第六轮量到 199,248,252 偏白，霜雾加了白）加色增益 0.15→0.10；推断"
+  },
+  "trail_geo_calib": {
+   "v": 1.4,
+   "src": "第七轮：1.32→1.4。青+白掩膜量 r6 拖尾宽 0.98H（官方 1.13H，审片目标 0.9–1.1H）；按线性比例 1.32×1.06/0.98≈1.43，取 1.4；推断，待录屏复核"
+  },
+  "trail_soft": {
+   "v": 1.0,
+   "src": "推断：剖面放宽、白芯混色 0.2→0.03，使拖尾呈冰蓝而非白（第二轮用户指令（gap/vfx_ingame 第二轮：冰蓝不是白）"
+  },
+  "mist_rgb": {
+   "v": [
+    196,
+    232,
+    255
+   ],
+   "src": "推断：冰霜烟色，取官方拖尾外缘浅色（ashe_4.mp4 #182 外缘）"
+  },
+  "mist_alpha": {
+   "v": 0.9,
+   "src": "第三轮：改用贴图自带 alpha（均值 0.07、p99 0.77，很稀疏），整体需要抬高才有雾感；推断"
+  },
+  "mist_ms": {
+   "v": 700,
+   "src": "推断：官方 #180-#222 拖尾外雾约 0.7s 散完"
+  },
+  "mist_size_over_h": {
+   "v": 0.9,
+   "src": "推断"
+  },
+  "mist_step_over_h": {
+   "v": 0.45,
+   "src": "推断"
+  },
+  "mist_drift_over_h": {
+   "v": 0.5,
+   "src": "推断"
+  },
+  "impact_ring_calib": {
+   "v": 1.4,
+   "src": "第八轮：1.3→1.4，外环是命中掩膜里面积最大的一层（离线径向统计 1.0–1.5H 最密）；推断"
+  },
+  "impact_fan_gain": {
+   "v": 0.12,
+   "src": "第五轮：扇面加色 0.55→0.35，减少叠白；推断；第九轮：0.35→0.12。逐层隐藏二分（r9 实测）：隐藏 mFan 命中色 190,241,251→131,206,236，说明放射扇是白色主因；试参 fan 0.12+pad_alpha 1.0 → 156,227,244（目标 150,228,252）"
+  },
+  "trail_len_calib": {
+   "v": 1.6,
+   "src": "第三轮复测：命中前长度 2.55H（官方 3.35）；1.25→1.6（1.25×3.35/2.55=1.64；推断，待复核）"
+  },
+  "impact_star_rgb": {
+   "v": [
+    80,
+    185,
+    255
+   ],
+   "src": "第五轮：星芒 120,210,255→80,185,255，更饱和；推断"
+  },
+  "impact_pad_rgb": {
+   "v": [
+    60,
+    170,
+    245
+   ],
+   "src": "第五轮：垫层更饱和更深的蓝，往官方冰蓝碎裂靠；推断"
+  },
+  "impact_pad_alpha": {
+   "v": 1.0,
+   "src": "第五轮：冰蓝正常混合垫层 0.85→0.95；推断；第九轮：0.95→1.0（同上试参）"
+  },
+  "impact_pad_scale": {
+   "v": 0.75,
+   "src": "第五轮：垫层 0.6→0.75，让冰蓝垫层盖住更大范围的白闪；半径同时由 impact_quad_calib 收小；推断"
+  },
+  "spiral_n": {
+   "v": 4,
+   "src": "第五轮 推断：螺旋片数"
+  },
+  "spiral_rgb": {
+   "v": [
+    70,
+    180,
+    255
+   ],
+   "src": "第五轮：原版 WindTunnel 颜色 (0.18,0.67,1.0) ≈ (46,171,255)，取接近值；推断"
+  },
+  "spiral_alpha": {
+   "v": 0.75,
+   "src": "第六轮：第五轮飞行帧里螺旋冰效仍不明显，0.55→0.75（推断，待逐帧复核）"
+  },
+  "spiral_lum_alpha": {
+   "v": 0,
+   "src": "第五轮：windswirl 贴图 RGB 全白、形状在 alpha（alpha 均值 59），用贴图自带 alpha"
+  },
+  "spiral_len_over_h": {
+   "v": 2.6,
+   "src": "第五轮 推断：螺旋覆盖拖尾长度的大部分"
+  },
+  "spiral_w_over_h": {
+   "v": 0.9,
+   "src": "第五轮 推断：螺旋直径略小于拖尾宽 1.13"
+  },
+  "spiral_deg_per_s": {
+   "v": 500,
+   "src": "wad Ashe_Base_R_mis 发射器 WindTunnel / WindTunnel1 birthRotationalVelocity0.y = 500（°/s）"
+  },
+  "hitmist_n": {
+   "v": 24,
+   "src": "第七轮：审片「命中霜雾太弱」：10→24 团，要有体积和密度；推断"
+  },
+  "hitmist_rgb": {
+   "v": [
+    170,
+    220,
+    250
+   ],
+   "src": "第七轮：205,232,250→170,220,250，更饱和的冰蓝，避免把命中颜色推白；推断"
+  },
+  "hitmist_alpha": {
+   "v": 0.9,
+   "src": "第七轮：0.75→0.9；推断"
+  },
+  "hitmist_ms": {
+   "v": 1400,
+   "src": "第七轮：900→1400；wad Ashe_Base_R_tar frost_smoke 寿命 1.0s、smoke 0.8s、Frozen_Ground 更长；取 1.4s（推断）"
+  },
+  "hitmist_size_over_h": {
+   "v": 1.5,
+   "src": "第七轮：1.1→1.5；推断"
+  },
+  "hitmist_spread_over_h": {
+   "v": 1.0,
+   "src": "第七轮：0.9→1.0；推断"
+  },
+  "hitmist_drift_over_h": {
+   "v": 0.6,
+   "src": "推断"
+  },
+  "hitflash_rgb": {
+   "v": [
+    160,
+    235,
+    255
+   ],
+   "src": "第八轮新增：受击闪白的颜色（原为纯白 255,255,255）。r7 命中颜色量到 199,247,253（目标 150,228,252）；离线把命中帧红通道缩 0.6 估计可到 149,247,253，所以闪白改偏青；推断"
+  }
+ }
+}

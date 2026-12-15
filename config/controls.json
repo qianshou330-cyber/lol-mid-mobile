@@ -1,0 +1,34 @@
+{
+ "_说明": "英雄索敌范围（攻击移动扫描用）。原版读数：各英雄 bin Characters/<名>/CharacterRecords/Root.acquisitionRange（assets_riot/raw/cdragon/<名>.bin.json）。sejuani 的 bin 未写该字段，缺省按攻击距离（未核实）。由 tools/convert/acquisition_range.ts 生成。",
+ "acquisitionRange": {
+  "ahri": 525,
+  "amumu": 600,
+  "annie": 625,
+  "ashe": 600,
+  "braum": 600,
+  "caitlyn": 800,
+  "darius": 600,
+  "ezreal": 550,
+  "garen": 400,
+  "jinx": 550,
+  "katarina": 400,
+  "leesin": 400,
+  "lucian": 800,
+  "lux": 625,
+  "malphite": 400,
+  "masteryi": 600,
+  "morgana": 600,
+  "soraka": 600,
+  "teemo": 500,
+  "thresh": 475,
+  "vayne": 575,
+  "xinzhao": 600,
+  "yasuo": 400,
+  "zed": 400
+ },
+ "attackMoveOnCursor": {
+  "_说明": "非 wad 读数：Riot 官方论坛 Experimental attack-move change（archive.runeterra.net/na/gameplay-balance/E49lA2pw）与 V5.9 补丁说明：攻击移动点地时，优先攻击离点击点 250 以内、且在攻击距离 +50 以内的敌人中离点击点最近的",
+  "cursorRadius": 250,
+  "rangeSlack": 50
+ }
+}

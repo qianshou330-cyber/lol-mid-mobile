@@ -1,0 +1,7 @@
+{
+ "_说明": "gameplay1 B14 升级回血。wad 读数：ai_levelUp_healthGainNetGain —— 峡谷 1.0（map11.bin Modes/CLASSIC，map11.json constants 已导出，代码优先读它）、大乱斗 1.1（map12.bin Modes/ARAM → GameModeConstants {332b9e84} 组 {5cb02b41}；extract_rules.py 没导出，放这里）。规则（公开资料，非 wad 读数：League Wiki「Health」— 最大生命增加时当前生命同量增加）：升级时 当前生命 += 本次最大生命增量 × NetGain（推测：NetGain 就是这个倍率，未核实），不超过上限；原来是按比例保持。大乱斗另有 ai_levelUp_healthGainPercentMissingPenalty = 0.7（峡谷未设），语义未核实，本项不做。",
+ "map12": {
+  "ai_levelUp_healthGainNetGain": 1.1,
+  "ai_levelUp_healthGainPercentMissingPenalty_未接": 0.7
+ }
+}

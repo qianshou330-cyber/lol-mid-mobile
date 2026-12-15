@@ -1,0 +1,6 @@
+{
+ "_说明": "gap #9 胜负横幅的可调参数。横幅本身（贴图 / 位置 / 尺寸 / 时间线 / 颜色曲线 / 溶解）全部是 wad 读数，在 config/end_banner_vfx.json（tools/convert/endbanner_vfx.py 生成）；这里全部是非 wad 读数，出处写在各项里。",
+ "syncAt": { "_说明": "非 wad 读数（自定）：原版 VFX 时间线的第几秒对齐到本项目结束演出的 OUTRO.slowDur（慢放结束、原来出 VICTORY 排字、gameSound 播原版 Victory_Banner / Defeat_Banner 音效的时刻）。取 1.2 = 横幅底板 Erode 发射器的 timeBeforeFirstEmission（底板开始溶解出现），这样原版音效和底板出现同时；原版客户端里横幅相对水晶爆炸的时刻没有找到数据，未核实。", "value": 1.2 },
+ "erosionFeatherDefault": { "_说明": "非 wad 读数：发射器没写 erosionFeatherIn / Out 时的默认值，和 src/render/vfx/runtime.ts 的缺省（0.1）一致（原版缺省未核实）。", "value": 0.1 },
+ "unitsPerSrcPx": { "_说明": "非 wad 读数（推断）：UI 粒子系统的 1 个粒子单位 = 元素源分辨率（1600×1200）的 1 像素，面片边长 = 2 × scale（和 src/render/vfx 的面片一致，position ∈ [-1,1] × size）。横幅底板 birthScale (175, 90) → 350×180 源像素。原版截图对照不到，未核实。", "value": 1 }
+}

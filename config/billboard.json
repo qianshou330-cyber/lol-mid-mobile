@@ -1,0 +1,283 @@
+{
+  "_note": "峡谷大龙坑外沿装饰广告牌（仅渲染层）。位置为 LoL 世界坐标 [x, y, z]；yawDeg 是牌面朝向（0=+Z 北，90=+X 东，180=-Z 南），pitchDeg 是绕局部 X 的倾角（与岩面法线对齐）。width 为牌面内容区宽度（不含边框）。贴图路径相对 /riot/（map11 已转换的原版 ctex）；uv 为 [u0,v0,u1,v1]，v=0 在贴图上方。logo 路径由本机 vite 以 /local/billboard/ 提供，换图只改 image。不参与碰撞、导航格、视野、迷雾模拟、小地图和图标哈希。用户 11/23 20:12 定稿方向：两块牌都融合到石头上，去掉立柱和底座，把黑底 logo 版面嵌进岩壁做成石板；框体贴邻近岩石同一张 map11 原版图并用与地图相同的 baked 着色（漫反射×tint0.5×2），不画新纹理。variants.final 用 plaques 数组放两块；?billboard=final|stone|wood|glow 切换，?billboard=off 关闭。 用户 11/23 北京时间 20:47 定稿确认：东南块保持宽 308、伸出不缩；纯岩石框不加金属包边；石拱留在大龙坑南沿现在的位置（即 412af5d 状态）。",
+  "map": "map11",
+  "enabled": true,
+  "image": "/local/billboard/allin_logo.png",
+  "logoSize": [
+    2048,
+    682
+  ],
+  "defaultVariant": "final",
+  "baronWidth": 617,
+  "variants": {
+    "stone": {
+      "label": "石框 · 金属包边 · 黑底直贴",
+      "blurb": "边框用英雄联盟博物馆凯莎台的石砖（hol_kaisaplatform_a 下部砖墙），包边和底座用基座贴图 plinths_a 的切石面。Logo 黑底直贴，不改内容。摆在大龙坑东南外沿、入口东侧，正面朝南略偏东，对着常规默认镜头（从南往北看）。",
+      "position": [
+        5420,
+        48,
+        10120
+      ],
+      "yawDeg": 196,
+      "width": 308,
+      "logoMode": "direct",
+      "frame": {
+        "thickness": 24,
+        "depth": 16,
+        "recess": 3,
+        "postWidth": 16,
+        "postDepth": 16,
+        "postExtend": 36,
+        "baseWidth": 44,
+        "baseHeight": 10,
+        "trimSize": 4.5
+      },
+      "textures": {
+        "frame": {
+          "path": "tex/map11__kitpieces__srs__base__textures__hol_kaisaplatform_a.ctex",
+          "uv": [
+            0.38,
+            0.72,
+            0.98,
+            0.985
+          ],
+          "src": "Maps/KitPieces/SRS/Base/Materials/Default/HoL_KaisaPlatform_A_MAT（map11 已用）"
+        },
+        "trim": {
+          "path": "tex/map11__kitpieces__srs__base__textures__plinths_a.ctex",
+          "uv": [
+            0.03,
+            0.06,
+            0.3,
+            0.36
+          ],
+          "src": "Maps/KitPieces/SRS/Base/Materials/Default/Plinths_A_MAT（map11 已用）"
+        },
+        "post": {
+          "path": "tex/map11__kitpieces__srs__base__textures__hol_kaisaplatform_a.ctex",
+          "uv": [
+            0.55,
+            0.48,
+            0.88,
+            0.68
+          ],
+          "src": "同 frame，取中部石墙"
+        }
+      }
+    },
+    "wood": {
+      "label": "木框 · 金属包边 · 黑底直贴",
+      "blurb": "边框和立柱用 map11 Sodapop_PropKit_C 图集里的木板条，包边用同一张图集的黄铜/金属块。摆放与朝向同石框方案，便于对比框样式。",
+      "position": [
+        5420,
+        48,
+        10120
+      ],
+      "yawDeg": 196,
+      "width": 308,
+      "logoMode": "direct",
+      "frame": {
+        "thickness": 24,
+        "depth": 16,
+        "recess": 3,
+        "postWidth": 16,
+        "postDepth": 16,
+        "postExtend": 36,
+        "baseWidth": 44,
+        "baseHeight": 10,
+        "trimSize": 4.5
+      },
+      "textures": {
+        "frame": {
+          "path": "tex/map11__kitpieces__srs__sodapop__textures__sodapop_propkit_c.ctex",
+          "uv": [
+            0.7,
+            0.24,
+            0.875,
+            0.6
+          ],
+          "src": "Maps/KitPieces/SRS/Sodapop/Materials/Default/Sodapop_PropKit_C_MAT（map11 已用，木板区域）"
+        },
+        "trim": {
+          "path": "tex/map11__kitpieces__srs__sodapop__textures__sodapop_propkit_c.ctex",
+          "uv": [
+            0.5,
+            0.66,
+            0.72,
+            0.84
+          ],
+          "src": "同一图集的黄铜/金属六边块"
+        },
+        "post": {
+          "path": "tex/map11__kitpieces__srs__sodapop__textures__sodapop_propkit_c.ctex",
+          "uv": [
+            0.7,
+            0.24,
+            0.875,
+            0.6
+          ],
+          "src": "同 frame 木板"
+        }
+      }
+    },
+    "glow": {
+      "label": "石框 · 金属包边 · 白字微光 · 朝向更偏河道",
+      "blurb": "框体与石框方案相同。Logo 内容不改，只在白字/图形上叠加一层由亮度驱动的加色微光。位置略向南移、朝向更偏正南（更对着河道与默认镜头），方便对比摆放角度。",
+      "position": [
+        5380,
+        50,
+        10050
+      ],
+      "yawDeg": 178,
+      "width": 308,
+      "logoMode": "glow",
+      "frame": {
+        "thickness": 24,
+        "depth": 16,
+        "recess": 3,
+        "postWidth": 16,
+        "postDepth": 16,
+        "postExtend": 36,
+        "baseWidth": 44,
+        "baseHeight": 10,
+        "trimSize": 4.5
+      },
+      "textures": {
+        "frame": {
+          "path": "tex/map11__kitpieces__srs__base__textures__hol_kaisaplatform_a.ctex",
+          "uv": [
+            0.38,
+            0.72,
+            0.98,
+            0.985
+          ],
+          "src": "同 stone 方案"
+        },
+        "trim": {
+          "path": "tex/map11__kitpieces__srs__base__textures__plinths_a.ctex",
+          "uv": [
+            0.03,
+            0.06,
+            0.3,
+            0.36
+          ],
+          "src": "同 stone 方案"
+        },
+        "post": {
+          "path": "tex/map11__kitpieces__srs__base__textures__hol_kaisaplatform_a.ctex",
+          "uv": [
+            0.55,
+            0.48,
+            0.88,
+            0.68
+          ],
+          "src": "同 stone 方案"
+        }
+      }
+    },
+    "final": {
+      "label": "定稿：两块嵌岩石板 · 黑底直贴 · 宽 308",
+      "blurb": "用户 11/23 20:12：去掉立柱和底座，把黑底 logo 版面嵌进岩壁。东南块贴在树丛/小水潭旁的褐色岩壁上（朝西南偏西，对着蓝方镜头）；第二块嵌在红方镜头红框里的石拱（该拱在坑的南沿，红方镜头从北往南看时位于画面上方，不是坑北沿）。两块都按岩面法线定朝向，框体沉进岩体，贴邻近 map11 原版岩石图，不用金属包边以免跳色。牌面宽 308。 用户 11/23 20:47 确认此状态为定稿。",
+      "width": 308,
+      "logoMode": "direct",
+      "mount": "inset",
+      "useTrim": false,
+      "frame": {
+        "thickness": 24,
+        "depth": 20,
+        "recess": 3,
+        "postWidth": 16,
+        "postDepth": 16,
+        "postExtend": 36,
+        "baseWidth": 44,
+        "baseHeight": 10,
+        "trimSize": 4.5,
+        "embed": 6
+      },
+      "textures": {
+        "frame": {
+          "path": "tex/map11__kitpieces__srs__base__textures__ground_b2_baronpit_upgraded_a.ctex",
+          "uv": [
+            0.88,
+            0.18,
+            0.995,
+            0.36
+          ],
+          "src": "Maps/KitPieces/SRS/Base/Materials/Default/Ground_B2_Baron_Upgraded_A_MAT（map11 已用）。取图集右上角岩壁（稍偏下的裂纹石面，避开草皮和坑底紫光）。"
+        },
+        "trim": {
+          "path": "tex/map11__kitpieces__srs__base__textures__ground_b2_baronpit_upgraded_a.ctex",
+          "uv": [
+            0.88,
+            0.18,
+            0.995,
+            0.36
+          ],
+          "src": "嵌岩方案不使用金属包边，占位同 frame。"
+        },
+        "post": {
+          "path": "tex/map11__kitpieces__srs__base__textures__ground_b2_baronpit_upgraded_a.ctex",
+          "uv": [
+            0.88,
+            0.18,
+            0.995,
+            0.36
+          ],
+          "src": "嵌岩方案无立柱，占位同 frame。"
+        }
+      },
+      "plaques": [
+        {
+          "id": "se_pond",
+          "label": "东南树丛/小水潭南侧岩壁（正对蓝方镜头）",
+          "position": [
+            5850.0,
+            135.0,
+            9578.0
+          ],
+          "yawDeg": 178.9,
+          "pitchDeg": -1.0,
+          "mount": "inset",
+          "embed": 2,
+          "textures": {
+            "frame": {
+              "path": "tex/map11__kitpieces__srs__base__textures__ground_b2_baronpit_upgraded_a.ctex",
+              "uv": [
+                0.88,
+                0.18,
+                0.995,
+                0.36
+              ],
+              "src": "邻近可见岩面是 Chaos_Baron_Walled_B 等剪裁网格的南向近乎垂直壁（小水潭南侧褐色岩壁正面，对着蓝方镜头）。框体用同区域实体岩石图 Ground_B2_Baron_Upgraded_A，UV 取图集右上角裂纹石面。"
+            }
+          }
+        },
+        {
+          "id": "south_arch",
+          "label": "南沿石拱（红方镜头红框）",
+          "position": [
+            5569.0,
+            140.0,
+            9632.5
+          ],
+          "yawDeg": 0,
+          "pitchDeg": -16,
+          "mount": "inset",
+          "embed": 6,
+          "textures": {
+            "frame": {
+              "path": "tex/map11__kitpieces__srs__base__textures__ground_b2_baronpit_walled_a.ctex",
+              "uv": [
+                0.88,
+                0.18,
+                0.995,
+                0.36
+              ],
+              "src": "邻近可见岩面是 Chaos_Baron_Walled/B/Tunnel 剪裁网格；框体用同区域实体岩石图 Ground_B2_Baron_Walled_A。UV 同样取图集右上角岩壁，避开坑底紫光。"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

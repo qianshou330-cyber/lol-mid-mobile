@@ -1,0 +1,48 @@
+{
+  "_note": "嚎哭深渊单向传送门（Frost-gates）。引导时间、施法距离、OneWay 冷却和飞行时间来自 16.22 HA_Hexgate_Shared / ha_hexgate.bin。入口出口配对、出口随外塔切换、首现时间来自 League Wiki，标「非 wad 读数」。引导打断：wad 与 Wiki 矛盾时以 wad 为准。mChannelIsInterruptedByDisables=false，故控制不打断引导；受伤、非 Hold/Stop 指令、死亡 wad 未写，仍按 Wiki。穿坑门（CrossPit）不做。Bloom 加速不接。",
+  "wad": {
+    "source": "Shared/Spells/HA_Hexgate_Shared DataValues 与 ha_hexgate.bin（16.22）",
+    "channelDuration": 0.75,
+    "castRange": 350,
+    "hoverRadius": 150,
+    "oneWayCd": 15,
+    "oneWayTravel": 2.25,
+    "repositionRange": 350,
+    "crossPitCd": 10,
+    "crossPitTravel": 1.5,
+    "turretDownTravel": 2.25,
+    "channelInterruptedByDisables": false
+  },
+  "wiki": {
+    "pages": [
+      "https://wiki.leagueoflegends.com/en-us/Warp_gate",
+      "https://wiki.leagueoflegends.com/en-us/Howling_Abyss"
+    ],
+    "also": "https://wiki.leagueoflegends.com/en-us/ARAM",
+    "patch": "Frost-gates 引入于 V12.23（见 ARAM / Howling Abyss 页面）；打断与锁闭见 Warp gate 页面。查阅日期 2026-11-24。",
+    "appearAt": 15,
+    "oneWayOnly": true,
+    "interruptOnDamage": true,
+    "interruptOnGround": true,
+    "interruptOnCastInhibiting": true,
+    "interruptOnNonStopOrder": true,
+    "stopDoesNotInterrupt": true,
+    "interruptLockout": 1.5,
+    "exitStartsAtOuter": true,
+    "exitMovesToInhibWhenOuterDown": true,
+    "followUpDashHowlingAbyss": 250
+  },
+  "inferred": {
+    "pairing": "wad 无入口↔出口对照表。按点位把每个入口归到离它更近的泉水/水晶，同侧两个出口按 x+z 分成靠河（outer）和靠高地（inhib）。",
+    "damageDetect": "不改 world.damage()（程序分段）。引导开始时记下生命，step 开头若生命下降则视为受伤打断。",
+    "untargetableDuringTravel": "飞行期间置 Unit.gateUntargetable，使 targetable 为假；不设 invuln，已在路上的伤害仍可结算。",
+    "turretDownTravel": "TurretDownMisTravelTime 与 OneWayMisTravelTime 同为 2.25，本批一律用 2.25。字段语义（何时改用这条）未核实。",
+    "ccDoesNotInterrupt": "不再用 root / stun / knockup / silence 近似打断：wad 已写控制不打断引导，无需这项推断。"
+  },
+  "conflict": {
+    "rule": "wad 与 Wiki 矛盾时以 wad 为准（程序 2026-11-24 审意见：查 Wiki 只用于 wad 里没有的字段）。",
+    "field": "wad.channelInterruptedByDisables = false（HA_Hexgate_Shared / ha_hexgate.bin，16.22）",
+    "wiki": "Warp gate 页写引导可被地面控制与禁止施法控制打断。",
+    "decision": "已开始的引导不被 root / stun / knockup / silence 打断。受伤、非 Hold/Stop 的指令、死亡仍按 Wiki，标「非 wad 读数」。打断后入口锁 1.5 秒仍按 Wiki。"
+  }
+}

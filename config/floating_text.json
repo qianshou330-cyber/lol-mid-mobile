@@ -1,0 +1,61 @@
+{
+  "_说明": "原版飘字类型表（gap #1）。数值来自 UI.wad ux/floatingtext（FloatTextFormattingData）与 ux/fonts（GameFontDescription + FontResolutionData），颜色已按 BGRA 换成显示 RGB；字段缺省 = bin 里没写该字段。_推断 列出不是直接读数的部分，详见 /workspace/share/aram3d/gaps/combat_text/README.md。",
+  "_来源": { "types": "UX/FloatingText/Types/<名>", "fonts": "UX/Fonts/Descriptions/FloatText_<名>", "queueDelay": "UX/FloatingText/Config mTunables.mAnimatedTextQueueDelay = 0.2", "maxItems": "mTunables.mMaxFloatingTextItems = 20" },
+  "_推断": {
+    "max": "原版 20 是全局上限；这里按类型各 20（金币飘字行为不变）",
+    "forceY": "continualForce 方向按与初速相反（重力）解释，与金币飘字相同",
+    "shrink": "shrinkTime 内从 (1+shrinkScale) 倍缩到 1 倍",
+    "worldY": "挂点高度不在 wad 里：金币 = 地面 + 110（原有）；伤害 = 地面 + 单位血条高度 × 0.85（gameApp.ts processEvents 的 damage 分支）"
+  },
+  "types": {
+    "Gold": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 20, "outline": 1, "shadow": [2, 2], "color": "#fdd22e", "outlineColor": "#463600",
+      "format": "+@Value0@", "negFormat": "@Value0@", "vy": [300, 300], "startY": 40, "forceY": 550, "decayDelay": 0.7, "decay": 0.25,
+      "combinable": true, "ignoreQueue": true, "priority": 2, "icon": { "url": "/riot/ux/floatingtext/goldicon.png", "w": 20, "h": 22, "ox": 3, "oy": 2 } },
+    "PhysicalDamage": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 27, "outline": 1, "shadow": [2, 2], "color": "#ff8c34", "outlineColor": "#190d05",
+      "vx": [50, 65], "vy": [150, 180], "forceY": 500, "decayDelay": 0.4, "decay": 0.45, "shrinkTime": 0.15, "shrinkScale": 0.5, "alternate": true, "priority": 6 },
+    "MagicalDamage": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 27, "outline": 1, "shadow": [2, 2], "color": "#00b0f0", "outlineColor": "#001219",
+      "vx": [50, 65], "vy": [150, 180], "forceY": 500, "decayDelay": 0.4, "decay": 0.45, "shrinkTime": 0.15, "shrinkScale": 0.5, "alternate": true, "priority": 6 },
+    "TrueDamage": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 27, "outline": 1, "shadow": [2, 2], "color": "#ffffff", "outlineColor": "#191919",
+      "vx": [50, 65], "vy": [150, 180], "forceY": 500, "decayDelay": 0.4, "decay": 0.45, "shrinkTime": 0.15, "shrinkScale": 0.5, "alternate": true, "priority": 6 },
+    "EnemyPhysicalDamage": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 19, "outline": 1, "shadow": [2, 2], "color": "#ff8c34", "outlineColor": "#190d05",
+      "vx": [50, 65], "vy": [150, 180], "forceY": 500, "decayDelay": 0.4, "decay": 0.45, "shrinkTime": 0.15, "shrinkScale": 0.5, "alternate": true, "priority": 6 },
+    "EnemyMagicalDamage": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 19, "outline": 1, "shadow": [2, 2], "color": "#00b0f0", "outlineColor": "#001219",
+      "vx": [50, 65], "vy": [150, 180], "forceY": 500, "decayDelay": 0.4, "decay": 0.45, "shrinkTime": 0.15, "shrinkScale": 0.5, "alternate": true, "priority": 6 },
+    "EnemyTrueDamage": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 19, "outline": 1, "shadow": [2, 2], "color": "#ffffff", "outlineColor": "#191919",
+      "vx": [50, 65], "vy": [150, 180], "forceY": 500, "decayDelay": 0.4, "decay": 0.45, "shrinkTime": 0.15, "shrinkScale": 0.5, "alternate": true, "priority": 5 },
+    "Heal": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 24, "outline": 1, "shadow": [2, 2], "color": "#4cf854", "outlineColor": "#232323",
+      "format": "+@Value0@", "vx": [0, 0], "vy": [110, 110], "startY": 40, "decayDelay": 0.3, "decay": 0.45, "scale": 0.9, "shrinkTime": 0.15, "shrinkScale": 0.5, "alternate": true, "combinable": true, "priority": 5, "_来源": "吸血、技能治疗（含按已损失生命百分比）、大乱斗血包；自然回复 / 泉水不出字" },
+    "ManaHeal": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 9, "outline": 1, "shadow": [1, 1], "color": "#4e79f0", "outlineColor": "#042241",
+      "format": "+@Value0@", "vy": [0, 0], "decayDelay": 0.6, "decay": 0.4, "combinable": true, "priority": 7, "_来源": "大乱斗血包回蓝；bin 未写 isAnimated / 速度（原地淡出）" },
+    "PhysicalDamageCritical": {"font": "spiegel", "fontCjk": "fzdhtk", "size": 27, "outline": 1, "shadow": [2, 2], "color": "#ff8c34", "outlineColor": "#190d05", "vx": [90, 105], "vy": [190, 210], "startX": 25, "startY": 10, "forceY": 625, "decayDelay": 0.4, "decay": 0.45, "scale": 1.75, "shrinkTime": 0.1, "shrinkScale": 0.35, "alternate": true, "combinable": true, "ignoreQueue": true, "priority": 3, "forceX": -40, "_来源": "UX/FloatingText/Types/PhysicalDamageCritical（wad 读数；criticon*.tex 图标本机没有 → 只有字样；hangTime 0.5 / randomStartOffset ±20 本层未实现；颜色 / 字号同对应普通伤害 = 字体描述里就是同一组）"},
+    "MagicalDamageCritical": {"font": "spiegel", "fontCjk": "fzdhtk", "size": 27, "outline": 1, "shadow": [2, 2], "color": "#00b0f0", "outlineColor": "#001219", "vx": [90, 105], "vy": [190, 210], "startX": 25, "startY": 10, "forceY": 625, "decayDelay": 0.4, "decay": 0.45, "scale": 1.75, "shrinkTime": 0.1, "shrinkScale": 0.35, "alternate": true, "combinable": true, "ignoreQueue": true, "priority": 3, "forceX": -40, "_来源": "UX/FloatingText/Types/MagicalDamageCritical（wad 读数；criticon*.tex 图标本机没有 → 只有字样；hangTime 0.5 / randomStartOffset ±20 本层未实现；颜色 / 字号同对应普通伤害 = 字体描述里就是同一组）"},
+    "TrueDamageCritical": {"font": "spiegel", "fontCjk": "fzdhtk", "size": 27, "outline": 1, "shadow": [2, 2], "color": "#ffffff", "outlineColor": "#191919", "vx": [90, 105], "vy": [190, 210], "startX": 25, "startY": 10, "forceY": 500, "decayDelay": 0.4, "decay": 0.45, "scale": 1.75, "shrinkTime": 0.1, "shrinkScale": 0.35, "alternate": true, "combinable": true, "ignoreQueue": true, "priority": 3, "_来源": "UX/FloatingText/Types/TrueDamageCritical（wad 读数；criticon*.tex 图标本机没有 → 只有字样；hangTime 0.5 / randomStartOffset ±20 本层未实现；颜色 / 字号同对应普通伤害 = 字体描述里就是同一组）"},
+    "EnemyPhysicalDamageCritical": {"font": "spiegel", "fontCjk": "fzdhtk", "size": 19, "outline": 1, "shadow": [2, 2], "color": "#ff8c34", "outlineColor": "#190d05", "vx": [90, 105], "vy": [190, 210], "startX": 25, "startY": 10, "forceY": 625, "decayDelay": 0.4, "decay": 0.45, "scale": 1.75, "shrinkTime": 0.1, "shrinkScale": 0.35, "alternate": true, "combinable": true, "ignoreQueue": true, "priority": 3, "forceX": -40, "_来源": "UX/FloatingText/Types/EnemyPhysicalDamageCritical（wad 读数；criticon*.tex 图标本机没有 → 只有字样；hangTime 0.5 / randomStartOffset ±20 本层未实现；颜色 / 字号同对应普通伤害 = 字体描述里就是同一组）"},
+    "EnemyMagicalDamageCritical": {"font": "spiegel", "fontCjk": "fzdhtk", "size": 19, "outline": 1, "shadow": [2, 2], "color": "#00b0f0", "outlineColor": "#001219", "vx": [90, 105], "vy": [190, 210], "startX": 25, "startY": 10, "forceY": 625, "decayDelay": 0.4, "decay": 0.45, "scale": 1.75, "shrinkTime": 0.1, "shrinkScale": 0.35, "alternate": true, "combinable": true, "ignoreQueue": true, "priority": 3, "forceX": -40, "_来源": "UX/FloatingText/Types/EnemyMagicalDamageCritical（wad 读数；criticon*.tex 图标本机没有 → 只有字样；hangTime 0.5 / randomStartOffset ±20 本层未实现；颜色 / 字号同对应普通伤害 = 字体描述里就是同一组）"},
+    "EnemyTrueDamageCritical": {"font": "spiegel", "fontCjk": "fzdhtk", "size": 19, "outline": 1, "shadow": [2, 2], "color": "#ffffff", "outlineColor": "#191919", "vx": [90, 105], "vy": [190, 210], "startX": 25, "startY": 10, "forceY": 500, "decayDelay": 0.4, "decay": 0.45, "scale": 1.75, "shrinkTime": 0.1, "shrinkScale": 0.35, "alternate": true, "combinable": true, "ignoreQueue": true, "priority": 3, "_来源": "UX/FloatingText/Types/EnemyTrueDamageCritical（wad 读数；criticon*.tex 图标本机没有 → 只有字样；hangTime 0.5 / randomStartOffset ±20 本层未实现；颜色 / 字号同对应普通伤害 = 字体描述里就是同一组）"},
+    "Absorbed": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 24, "outline": 1, "shadow": [2, 2], "color": "#e6e6eb", "outlineColor": "#232323",
+      "format": "-@Value0@", "vx": [0, 0], "vy": [100, 100], "startY": 40, "decayDelay": 0.3, "decay": 0.45, "shrinkTime": 0.15, "shrinkScale": 0.5, "combinable": true, "follow": true, "priority": 4, "_来源": "gameplay1 A6（只峡谷）：UX/FloatingText/Types/Absorbed + FloatText_Absorbed（字号 24 / 描边 1 / 阴影 2,2，{066efa69}）；格式 game_floatingtext_absorbed = -@Value0@；followSource = 跟随单位。护盾吸收量：模拟 damage 事件的 abs（只读字段）" },
+    "Disable": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 50, "outline": 4, "shadow": [2, 2], "color": "#e6e6eb", "outlineColor": "#232323", "vx": [0, 0], "vy": [46, 46], "startY": 25, "decayDelay": 0.55, "decay": 0.45, "shrinkTime": 0.1, "shrinkScale": 0.5, "priority": 0, "_来源": "gameplay1 A8（只峡谷）：UX/FloatingText/Types/Disable + FloatText_Disable（字号 50 / 描边 4 / 阴影 2,2，{63e39b9d}；颜色 BGRA (235,230,230) → #e6e6eb）。文字按控制种类取 disableText；「Disable 类型用来做自己被控提示」是推测，未核实" }
+  },
+  "_已关闭类型": {
+    "_说明": "gameplay1 xp_ring：用户要求峡谷关掉「+N经验值」和「升级！」飘字（改头顶等级圈 + 经验环）。这两类的 wad 参数（A6 读的 UX/FloatingText/Types，原 separate / priority 字段一并去掉）留在这里备查，不进 types，代码不读。",
+    "Experience": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 19, "outline": 1, "shadow": [2, 2], "color": "#afafaf", "outlineColor": "#0a0a0a",
+      "format": "+@Value0@经验值", "vx": [0, 0], "vy": [46, 46], "startY": 80, "decayDelay": 0.55, "decay": 0.45, "shrinkTime": 0.1, "shrinkScale": 0.7, "combinable": true, "follow": true, "_来源": "gameplay1 A6（只峡谷）：UX/FloatingText/Types/Experience + FloatText_Experience（字号 19，{2526c335}）；格式 game_floatingtext_xp（zh_CN）= +@Value0@经验值。只给玩家、只在击杀 / 助攻 / 野怪 / 任务给经验时出，环境经验不出（推测，未核实）" },
+    "Level": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 24, "outline": 1, "shadow": [2, 2], "color": "#26faff", "outlineColor": "#000032",
+      "format": "升级！", "vx": [0, 0], "vy": [46, 46], "startY": 25, "decayDelay": 0.55, "decay": 0.45, "shrinkTime": 0.1, "shrinkScale": 0.7, "_来源": "gameplay1 A6（只峡谷）：UX/FloatingText/Types/level（mTypeName Level）+ FloatText_Level（字号 24，{066efa69}；bin 颜色 BGRA (255,250,38) → 显示 #26faff，描边 (50,0,0) → #000032）；文字 game_floatingtext_levelup（zh_CN）= 升级！；bin 无 followSource → 原地上飘" }
+  },
+  "_未接类型": {
+    "_说明": "gameplay1 A6：wad 有格式、但本机 stringtable 找不到文字 key 的类型，参数先记在这里，不进 types（没有文字可显示）。Disable 在 A8 用 buff 名称文案接上了（见 types.Disable / disableText）。试过的 key（xxh3 哈希查 Global.zh_CN.wad lol.stringtable）：game_floatingtext_ / game_floating_text_ / floatingtext_ / game_hud_ / game_ 等前缀 × invulnerable / invulnerability / invincible / immune / damageimmune / disable / disabled / stunned / stun / silenced / rooted / knockup / slowed 等，均未命中；能命中的只有 levelup / dodge / miss / xp / absorbed / heal / manaheal / critical / gold_add / gold_neg / manadamage。原版这两类推断由技能脚本自带文字（推测，未核实）",
+    "Invulnerable": { "font": "spiegel", "fontCjk": "fzdhtk", "size": 19, "outline": 1, "shadow": [2, 2], "color": "#e6e6e6", "outlineColor": "#232323", "vx": [0, 0], "vy": [0, 0], "startY": 24, "decayDelay": 0.55, "decay": 0.45, "shrinkTime": 0.1, "shrinkScale": 0.7, "ignoreQueue": true, "follow": true, "refreshExisting": true, "priority": 5 }
+  },
+  "mobileRift": {
+    "_说明": "手机峡谷（touch + map11）飘字可读性调整，整块是推断 / 设计值，不是 wad 读数（真机未核实）；桌面峡谷、大乱斗不读这一块。",
+    "merge": 0.45,
+    "max": 6,
+    "own": { "_说明": "玩家打出的伤害：挂在目标头顶（和原来一样），字号保持 wad 值", "critScale": 1.4 },
+    "taken": { "_说明": "打到玩家身上的伤害：挂点降到身体中段（血条高度 × yFrac），横向偏出去、少往上飘，不再盖住自己的血条", "size": 22, "yFrac": 0.4, "startX": 20, "vx": [60, 80], "vy": [50, 80], "forceY": 320, "critScale": 1.4 }
+  },
+  "disableText": { "_说明": "gameplay1 A8：玩家自己吃到硬控 / 沉默 / 致盲时头顶的 Disable 飘字文案。文字取 Global.zh_CN.wad lol.stringtable 的 buff 提示标题（原版文案）：stun = game_buff_tooltip_stun 的 titleLeft，knockup = game_buff_name_knockedup，root / silence / blind 同理取 game_buff_tooltip_*。减速不出（软控，推测）", "stun": "晕眩", "knockup": "击飞", "root": "束缚", "silence": "沉默", "blind": "致盲" },
+  "showMin": { "_说明": "非 wad 读数：League Wiki「Healing」——回复不足 20 的治疗不显示绿色 +X（个别技能特例除外）。回蓝的门槛未核实，先按同样的 20。", "Heal": 20, "ManaHeal": 20 },
+  "fonts": { "spiegel": "/riot/fonts/spiegel-bold.otf", "fzdhtk": "/riot/fonts/fzdhtk.ttf" }
+}

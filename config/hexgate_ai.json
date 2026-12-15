@@ -1,0 +1,15 @@
+{
+  "_note": "大乱斗电脑使用传送门的条件。全部为推断：原版 bot 何时走传送门不在 wad，Wiki 也没有阈值。只在从泉水出门、往前线走时用。",
+  "inferred": {
+    "approachRadius": 800,
+    "approachRadiusReason": "人还在己方入口 800 码内，或仍在商店半径里，才视为「从泉水出门」，避免已经到了前线再折返回去。800 是推断。",
+    "notPastGateSlack": 0.02,
+    "notPastGateSlackReason": "沿路进度若已明显超过入口，不再回头用门。0.02 是推断。",
+    "minFrontLead": 0.05,
+    "minFrontLeadReason": "兵线（或没有小兵时的默认 0.5 进度）比自己超前至少 0.05，视为「往前线走」。数值是推断。",
+    "defaultFrontProgress": 0.5,
+    "defaultFrontProgressReason": "开局还没有小兵时，把前线近似成路中（0.5）。推断。",
+    "enemyClearRadius": 800,
+    "enemyClearRadiusReason": "附近 800 码内有敌方英雄时不用门（可能正在被越塔或泉水防守）。800 是推断；Wiki 无此条件。"
+  }
+}

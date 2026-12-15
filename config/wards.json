@@ -1,0 +1,232 @@
+{
+  "_note": "M5.4 第 2/3 批：饰品眼 / 控制守卫 / 扫描透镜。数值尽量来自 wad（items.cdtb.bin / CharacterRecord / SpellData）。缺失的公式或绑定在字段里标「非 wad 读数」或「推断」，并写来源。大乱斗不启用本配置。装备效果与商店由程序2 做；本文件是模拟/渲染层可改配置。",
+  "scale": {
+    "gameTimeThresholdMin": 14,
+    "source": "Items/3340 与 Items/3364 的 mDataValues.GameTimeThreshold = 14（wad）",
+    "formulaNote": "充电时间与黄眼持续时间的插值公式未在 bin 里写明。本模拟按 0→GameTimeThreshold 分钟线性插值 Starting…→Ending…（推断，由字段名与起止值得出）。维基常见写法是按全场英雄平均等级 1–18 线性；本批未采用。物品急速未实现（本模拟没有，跳过，见 README）。"
+  },
+  "yellow": {
+    "itemId": 3340,
+    "spellName": "TrinketTotemLvl1",
+    "character": "YellowTrinket",
+    "model": "yellowtrinket_skin0",
+    "hp": 3,
+    "sight": 900,
+    "placeRange": 625,
+    "placeCd": 1.25,
+    "maxAmmo": 2,
+    "maxPlaced": 3,
+    "durationMin": 90,
+    "durationMax": 120,
+    "chargeTimeStart": 210,
+    "chargeTimeEnd": 90,
+    "collisionRadius": 1,
+    "selectionRadius": 5,
+    "bounty": 10,
+    "armStealthDelay": 2,
+    "sources": {
+      "hp": "CharacterRecord YellowTrinket baseHP = 3（wad）",
+      "sight": "CharacterRecord pathfinding / 与 SpellData.castRadius = 900（wad）",
+      "placeRange": "Items/Spells/TrinketTotemLvl1 castRange = 625（wad；维基模块有写 600，以 wad 为准）",
+      "placeCd": "TrinketTotemLvl1 cooldownTime = 1.25（wad；维基有写 2s，以 wad 为准）",
+      "maxAmmo": "ItemData 3340 MaxAmmo = 2 与 Spell mMaxAmmo（wad）",
+      "maxPlaced": "ItemData 3340 MaxWardsPlaced = 3；Spell mSpawningUIDefinition.maxNumberOfUnits = 3（wad）",
+      "durationMinMax": "ItemData 3340 mEffectAmount[0]=90、[2]=120（wad）。插值方式见 scale.formulaNote（推断）",
+      "chargeTime": "ItemData 3340 StartingSingleChargeTime=210、EndingSingleChargeTime=90（wad）。插值见 scale.formulaNote（推断）",
+      "collision": "CharacterRecord collision / selection radius 1 / 5（wad）",
+      "bounty": "CharacterRecord goldGivenOnDeath=0；击杀赏金 10g 来自 League wiki（非 wad 读数）",
+      "armStealthDelay": "维基“放置后数秒显形再进入隐身”；wad 未给秒数。配置默认 2（非 wad 读数 / 推断）",
+      "goldExpRecord": "CharacterRecord gold/exp = 0（wad，不给经验）"
+    }
+  },
+  "control": {
+    "itemId": 2055,
+    "spellName": "JammerDevice",
+    "character": "JammerDevice",
+    "model": "jammerdevice_skin0",
+    "hp": 4,
+    "sight": 900,
+    "placeRange": 625,
+    "placeCd": 0.5,
+    "maxCarry": 2,
+    "maxPlaced": 1,
+    "price": 75,
+    "collisionRadius": 1,
+    "selectionRadius": 5,
+    "bounty": 30,
+    "regenDelay": 6,
+    "regenPeriod": 3,
+    "regenAmount": 1,
+    "sources": {
+      "hp": "CharacterRecord JammerDevice baseHP = 4（wad）",
+      "sight": "castRadius = 900（wad）",
+      "placeRange": "Items/Spells/JammerDevice castRange = 625（wad；维基有写 600，以 wad 为准）",
+      "placeCd": "JammerDevice cooldownTime = 0.5（wad）",
+      "maxCarry": "ItemData 2055 maxStack = 2（wad）",
+      "maxPlaced": "mSpawningUIDefinition.maxNumberOfUnits = 1（wad）；新放置替换旧的",
+      "price": "ItemData 2055 price = 75（wad）",
+      "bounty": "CharacterRecord goldGivenOnDeath=0；击杀赏金 30g 来自 League wiki（非 wad 读数）",
+      "regen": "CharacterRecord 生命回复为 0。受击 6 秒后每 3 秒回复 1 点来自 League wiki（非 wad 读数）",
+      "trueSight": "揭示并禁用范围内敌方隐身守卫 / 可见伪装单位。半径用 sight，并要求 hasLos（推断：真眼需视线，wad 未写公式）",
+      "cannotDisable": "控制守卫自身不能被扫描/真眼禁用（维基，非 wad 读数）"
+    }
+  },
+  "blue": {
+    "itemId": 3363,
+    "spellName": "TrinketOrbLvl3",
+    "character": "BlueTrinket",
+    "model": "bluetrinket_skin0",
+    "requiredLevel": 9,
+    "hp": 1,
+    "sight": 500,
+    "scryerSight": 800,
+    "placeRange": 4000,
+    "revealDuration": 2,
+    "chargeTimeStart": 198,
+    "chargeTimeEnd": 99,
+    "maxAmmo": 1,
+    "detectDieAfter": 3,
+    "bounty": 15,
+    "sources": {
+      "requiredLevel": "ItemData 3363 mRequiredLevel / RequiredLevel = 9（wad）",
+      "hp": "CharacterRecord BlueTrinket baseHP = 1（wad）",
+      "sight": "ItemData 3363 PersistVisionRange = 500（wad）",
+      "scryerSight": "ItemData 3363 ScryerVisionRange = 800（wad）",
+      "placeRange": "TrinketOrbLvl3 castRange = 4000；mEffectAmount[0]=4000（wad）",
+      "revealDuration": "放置瞬间的大范围显形 2 秒来自 League wiki（非 wad 读数）。显形半径用 ScryerVisionRange=800（wad 半径 + 维基时长）",
+      "chargeTime": "ItemData 3363 mEffectAmount 含 198 与 99（wad）。插值见 scale.formulaNote（推断）。Spell cooldownTime=48 视为旧值，不用",
+      "maxAmmo": "远见只有 1 层（维基 / 现行装备，非 ItemData MaxAmmo 字段；非 wad 读数）",
+      "ignoreLos": "远见守卫视野穿过地形与草丛（维基，非 wad 读数；与 PersistVision 设计一致）",
+      "detectDieAfter": "侦测到敌方英雄后视野扩到 ScryerVisionRange 并在 3 秒后消失（维基，非 wad 读数）",
+      "bounty": "CharacterRecord gold=0；击杀赏金 15g 来自 League wiki（非 wad 读数）",
+      "noWardCap": "不占黄眼 3 个上限（维基，非 wad 读数）"
+    }
+  },
+  "oracle": {
+    "itemId": 3364,
+    "spellName": "TrinketSweeperLvl3",
+    "requiredLevel": 1,
+    "duration": 8,
+    "maxAmmo": 2,
+    "placeCd": 5,
+    "chargeTimeStart": 160,
+    "chargeTimeEnd": 100,
+    "radiusStart": 600,
+    "radiusEnd": 750,
+    "castTime": 0.25,
+    "linger": 2,
+    "sources": {
+      "duration": "ItemData 3364 Duration = 8（wad）",
+      "maxAmmo": "ItemData 3364 MaxAmmo = 2；Spell mMaxAmmo（wad）",
+      "placeCd": "TrinketSweeperLvl3 cooldownTime = 5（wad）",
+      "chargeTime": "StartingSingleChargeTime=160、EndingSingleChargeTime=100（wad）。插值见 scale.formulaNote（推断）",
+      "radius": "ItemData StartingRadius=600、EndingRadius=750（wad）。Spell castRadius 另有 7 段 570–750（旧等级表），本批用 ItemData 起止值。插值见 scale.formulaNote（推断）",
+      "castTime": "TrinketSweeperLvl3 spellCastTime = 0.25（wad）",
+      "linger": "离开扫描范围后守卫再保持揭示/禁用 2 秒来自 League wiki（非 wad 读数）",
+      "effect": "揭示并禁用范围内隐身守卫、侦测未见单位。守卫不要求 LOS（推断，扫描是范围效果）。控制守卫不被禁用"
+    }
+  },
+  "vfx": {
+    "_note": "只播放已在 wad 绑定或 ItemData ResourceResolver 里给出的 VfxSystemDefinitionData。皮肤 ResourceResolver 未绑定的放置/存续粒子不自编映射。",
+    "controlDeath": {
+      "key": "Characters/JammerDevice/Skins/Skin0/Particles/Sightward_Base_death",
+      "bind": "JammerDevice skin0 ResourceResolver SightWard_Death（wad）"
+    },
+    "oracleBuff": {
+      "key": "Items/3364/Particles/3364_Buff",
+      "bind": "Items/3364 mVFXResourceResolver 3364_Buff（wad）"
+    },
+    "oracleDeath": {
+      "key": "Items/3364/Particles/3364_Global_Trinket_Spotter_Death",
+      "bind": "Items/3364 mVFXResourceResolver {b28120e6}（wad）。播放时机按系统名 Death，在扫描结束时播放（推断）"
+    },
+    "oracleAlert": {
+      "key": "Items/3364/Particles/3364_Alert",
+      "bind": "Items/3364 mVFXResourceResolver 3364_Alert（wad）。播放时机：扫描首次侦测到未见敌方英雄（推断）"
+    },
+    "farsightRing": {
+      "key": "Items/3363/Particles/3363_ring",
+      "bind": "Items/3363 mVFXResourceResolver 3363_ring（wad）。播放时机：放置点（推断）"
+    },
+    "farsightTar": {
+      "key": "Items/3363/Particles/3363_Tar",
+      "bind": "Items/3363 mVFXResourceResolver 3363_Tar（wad）。播放时机：侦测到英雄时打在目标上（推断）"
+    },
+    "farsightAudioVfx": {
+      "key": "Items/3363/Particles/3363_TrinketOrbLv2Audio",
+      "bind": "Items/3363 mVFXResourceResolver（wad）。与放置同时播放（推断）"
+    },
+    "sweepWardAvatar": {
+      "key": "Shared/Particles/Trinket_SweepingLens_Ward_Avatar",
+      "bind": "shared.cdtb.bin VfxSystemDefinitionData（wad）。挂在被扫描揭示的守卫上（推断，由系统名）"
+    },
+    "unbound": [
+      "YellowTrinket / BlueTrinket skin0 ResourceResolver 未绑定 Idle/Spawn/Death 粒子（字段为 {00000000}）",
+      "ItemData 3340 / 2055 无 mVFXResourceResolver",
+      "仓库里仍有官方旧格式 troybin（global_trinket_yellow、item_warddeath_*_pop 等），因当前皮肤/物品 bin 未绑定，本批不自行映射播放"
+    ]
+  },
+  "sfx": {
+    "group": "items_global",
+    "placeYellow": "Play_sfx_YellowTrinket_SightWardAudioBuff_OnBuffActivate",
+    "endYellow": "Play_sfx_YellowTrinket_SightWardAudioBuff_OnBuffDeactivate",
+    "placeControl": "Play_sfx_JammerDevice_OnBuffActivate",
+    "endControl": "Play_sfx_JammerDevice_OnBuffDeactivate",
+    "placeBlue": "Play_sfx_BlueTrinket_SightWardAudioBuff_OnBuffActivate",
+    "oracleOn": "Play_sfx_TrinketLensLvl3Audio_buffactivate",
+    "farsightCast": "Play_sfx_TrinketOrbLvl3_OnCast",
+    "source": "事件名均在 Common.wad items_global 银行 index.json 中核对存在（官方 Wwise 名）。",
+    "missingInBank": [
+      "Play_sfx_BlueTrinket_*Deactivate：银行无蓝饰品结束事件（只有 OnBuffActivate）",
+      "Play_sfx_TrinketLensLvl3Audio_buffdeactivate：银行只有 Lvl3 buffactivate；Lvl1 有 deactivate，本批不用 Lvl1 顶替 Lvl3",
+      "Play_sfx_TrinketSweeperLvl1_OnCast / Lvl3 OnCast：银行无扫描施法事件（wwnames 里有名字但未打进 items_global）。不用 RelicSpotter_OnCast 顶替"
+    ]
+  },
+  "minimap": {
+    "yellowAlly": {
+      "icon": "ward_green",
+      "def": "Ward",
+      "tex": "minimap_ward_green_full"
+    },
+    "yellowAllyLow": {
+      "icon": "ward_green_low",
+      "def": "{d016da57}",
+      "tex": "minimap_ward_green_low"
+    },
+    "yellowEnemy": {
+      "icon": "ward_green_enemy",
+      "def": "Ward",
+      "tex": "minimap_ward_green_enemy_new"
+    },
+    "blueAlly": {
+      "icon": "ward_blue",
+      "def": "{792c58fb}",
+      "tex": "minimap_ward_blue_full"
+    },
+    "blueEnemy": {
+      "icon": "ward_green_enemy",
+      "def": "{792c58fb}",
+      "tex": "minimap_ward_green_enemy_new"
+    },
+    "controlAlly": {
+      "icon": "jammer",
+      "def": "JammerDevice",
+      "tex": "minimap_jammer_friendly"
+    },
+    "controlEnemy": {
+      "icon": "jammer_enemy",
+      "def": "JammerDevice",
+      "tex": "minimap_jammer_enemy"
+    },
+    "source": "gameplay.lolminimap.bin MinimapData（assets_riot/raw/_meta/minimap_defs.json）"
+  },
+  "apiForProgram2": {
+    "grantTrinket": "W.wards.grantTrinket(champion, 'yellow'|'blue'|'oracle')：发当前饰品并填满层数。不改商店。",
+    "grantControlWards": "W.wards.grantControlWards(champion, n)：增加控制守卫携带数，上限 maxCarry。不占 6 格装备栏、不改商店。",
+    "swapTrinket": "W.wards.swapTrinket(champion, 'yellow'|'blue'|'oracle')：切换饰品槽（3340 / 3363 / 3364 sidegrade）。蓝饰需英雄等级 >= requiredLevel，否则返回 false。",
+    "placeWard": "W.wards.placeWard(champion, 'yellow'|'control'|'blue', x, z)：按范围/层数/冷却放置。蓝=远见（含瞬间显形）。",
+    "startOracle": "W.wards.startOracle(champion)：消耗一层并开始 8 秒扫描。",
+    "wardCharges / trinketState": "W.wards.trinketState(champion) 只读：slot、charges、maxCharges、rechargeAt、placeCd、controlCharges、oracleUntil、oracleRadius。也可直接改返回对象的 charges 等（可改配置/调试）。",
+    "shop": "不修改 src/game/sim/shop.ts 与商店 UI。商店入口由程序2 接到上述 API。"
+  }
+}

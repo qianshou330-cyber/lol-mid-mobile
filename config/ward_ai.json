@@ -1,0 +1,46 @@
+{
+  "comment": "M5.4 第 4 批：峡谷电脑插眼 / 排眼。只在 classic 使用。点位是导航草丛连通区质心，用途按常见插眼位置归类，标「非 wad 读数」。",
+  "startTrinket": {
+    "slot": "yellow",
+    "src": "原版开局自带黄饰品（物品 3340）。本模拟不经商店，由 Wards.step 给每位峡谷英雄发一次。程序2 接商店后可改为商店发放，此自动发放在已有 slot 时不会覆盖。"
+  },
+  "level9Swap": {
+    "support": "oracle",
+    "jungle": "oracle",
+    "mid": "blue",
+    "bot": "blue",
+    "top": "blue",
+    "src": "推断 / 非 wad 读数。原版 9 级可把黄饰换成扫描透镜或远见；常见推荐是辅助/打野换扫描，对线换远见。不是某条官方脚本，可在本文件改。"
+  },
+  "controlWard": {
+    "roles": ["support"],
+    "src": "控制守卫价格与携带上限用 items.bin（75 金、最多带 2）。电脑辅助在泉水且金币足够时扣金补货；商店接上后可改由商店出售，本逻辑在已达上限时不再发。"
+  },
+  "coverRadius": 850,
+  "coverRadiusSrc": "推断：已有我方活着的守卫在此距离内则不再往该点插，避免叠眼。",
+  "walkBudget": { "support": 2200, "jungle": 2800, "mid": 1000, "top": 1000, "bot": 900, "default": 900 },
+  "walkBudgetSrc": "推断：辅助/打野愿意走出较远插眼或排眼；对线英雄只处理身边的点。",
+  "combatRange": 700,
+  "laneBrushAfter": 70,
+  "riverAfter": 120,
+  "timingSrc": "推断：对线草约 1:10 起插，河道/龙坑/男爵坑约 2:00 起。不是 wad 字段。",
+  "spots": [
+    { "id": "mid_river_sw", "x": 6534, "z": 8334, "tags": ["river", "mid"], "roles": ["mid", "jungle", "support"] },
+    { "id": "mid_river_ne", "x": 8380, "z": 6434, "tags": ["river", "mid"], "roles": ["mid", "jungle", "support"] },
+    { "id": "dragon_brush_w", "x": 8574, "z": 4708, "tags": ["dragon", "river"], "roles": ["jungle", "support", "bot", "mid"] },
+    { "id": "dragon_brush_n", "x": 9444, "z": 5632, "tags": ["dragon", "river"], "roles": ["jungle", "support", "bot"] },
+    { "id": "baron_brush_e", "x": 6237, "z": 10300, "tags": ["baron", "river"], "roles": ["jungle", "top", "mid"] },
+    { "id": "baron_brush_s", "x": 5238, "z": 9143, "tags": ["baron", "river"], "roles": ["jungle", "top", "mid"] },
+    { "id": "bot_tri_sw", "x": 10386, "z": 3049, "tags": ["tri", "bot"], "roles": ["support", "bot", "jungle"] },
+    { "id": "bot_tri_ne", "x": 11898, "z": 3877, "tags": ["tri", "bot"], "roles": ["support", "bot", "jungle"] },
+    { "id": "top_tri_sw", "x": 2311, "z": 9771, "tags": ["tri", "top"], "roles": ["top", "jungle"] },
+    { "id": "top_tri_ne", "x": 4444, "z": 11805, "tags": ["tri", "top"], "roles": ["top", "jungle"] },
+    { "id": "bot_lane_sw", "x": 9215, "z": 2151, "tags": ["lane", "bot"], "roles": ["support", "bot"] },
+    { "id": "bot_lane_ne", "x": 13004, "z": 1928, "tags": ["lane", "bot"], "roles": ["support", "bot"] },
+    { "id": "top_lane_sw", "x": 2961, "z": 11068, "tags": ["lane", "top"], "roles": ["top"] },
+    { "id": "top_lane_ne", "x": 1126, "z": 12403, "tags": ["lane", "top"], "roles": ["top"] },
+    { "id": "mid_side_e", "x": 9820, "z": 6468, "tags": ["lane", "mid"], "roles": ["mid"] },
+    { "id": "mid_side_w", "x": 4806, "z": 7117, "tags": ["lane", "mid"], "roles": ["mid"] }
+  ],
+  "spotsSrc": "非 wad 读数。坐标取自 map11 navgrid 草丛连通区（flag bit 1）质心；用途（河道/龙坑/三岔口/对线草）按它们相对中路、大龙坑、小龙坑的位置归类，不是官方推荐插眼表。"
+}

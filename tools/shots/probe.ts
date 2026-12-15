@@ -1,0 +1,15 @@
+import { chromium } from 'playwright-core';
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+page.on('console', m => console.log('[console]', m.type(), m.text()));
+page.on('pageerror', e => console.log('[pageerror]', e.message));
+await page.goto('http://127.0.0.1:4230/?capture=1');
+await page.waitForFunction(() => (window as any).__viewer, null, { timeout: 30000 });
+await page.evaluate(() => (window as any).__viewer.ready);
+const args = process.argv.slice(2);
+await page.evaluate(async (a) => { const V = (window as any).__viewer; if (a[0]) await eval(a[0]); await V.idle(); V.step(0.0); }, args);
+await page.waitForTimeout(300);
+await page.evaluate(() => (window as any).__viewer.step(0));
+console.log(JSON.stringify(await page.evaluate(() => (window as any).__viewer.info())));
+await page.screenshot({ path: '/tmp/probe.png' });
+await browser.close();

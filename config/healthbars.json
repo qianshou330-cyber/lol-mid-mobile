@@ -1,0 +1,53 @@
+{
+  "_说明": "头顶血条可改参数。元素位置 / 尺寸 / 图集 UV / 队伍色全在 healthbars_layout.json（wad 读数，tools/convert/healthbars_layout.py 生成）。本文件里的是 wad 里没有的部分，逐项标来源。",
+  "atlasUrl": "/riot/ux/floatinghealthbars/",
+  "scale": { "value": 1, "_来源": "非 wad 读数：布局元素都带 IgnoreGlobalScale / DisableResolutionDownscale，按 1 屏幕像素 = 1 布局像素画（推断）" },
+  "anchor": {
+    "_说明": "血条挂点高度（世界单位，从单位脚底算）= max(minHeight, 模型包围盒顶 + aboveModelTop)。名字牌、等级块都在血条布局里，跟着挂点走；nameOffsetY / levelOffsetY 是在原版布局之外再加的屏幕像素偏移（默认 0）。非 wad 读数：原版挂点来自各单位 bin 的 healthBarHeight，我们的模型包围盒不等价，沿用之前的经验公式（max(140, 顶 + 30)，战斗 / 金币飘字也用这个高度，所以不能随便改默认值）",
+    "champion": { "minHeight": 140, "aboveModelTop": 30, "nameOffsetY": 0, "levelOffsetY": 0 },
+    "minion": { "minHeight": 140, "aboveModelTop": 30 },
+    "monster": { "minHeight": 140, "aboveModelTop": 30 },
+    "structure": { "minHeight": 140, "aboveModelTop": 30 }
+  },
+  "styleFor": {
+    "_来源": "非 wad 推断（未核实）：bin 的 InfoBarStyleSourceMap 只给了枚举号→场景，枚举号对应哪种单位不在 bin 里；按场景名和尺寸对应",
+    "champion": "ChampBars",
+    "minion": { "melee": "FHBMinionSmall", "caster": "FHBMinionSmall", "siege": "FHBMinionSmall", "super": "FHBMinionMed" },
+    "monsterEpic": { "match": "dragon|baron|riftherald|atakhan", "style": "FHBEpic" },
+    "monsterObj": { "match": "horde|crab", "style": "FHBObj" },
+    "monsterSmall": { "match": "mini", "style": "FHBMinionSmall" },
+    "monsterLarge": "FHBMinionLarge",
+    "turret": "FHBStructure", "inhibitor": "FHBStructure", "nexus": "FHBEpicStructure"
+  },
+  "champBarType": { "self": "Green", "ally": "Blue", "enemy": "Red", "_来源": "非 wad 读数：bin 只给了 Blue/Green/Red/Yellow 四种血条贴图；自己绿、友方蓝、敌方红（Yellow 是色盲模式的自己）按 League Wiki「Health bar」/ 原版客户端默认设置" },
+  "levelBox": { "self": "Self", "ally": "Blue", "enemy": "Red" },
+  "parType": { "mana": "Blue", "energy": "Yellow", "none": null, "_说明": "法力英雄用 ChampPAR_BarTextureBlue / 底部 PlayerPar_BarTextureBlue。能量英雄（李青、劫）头顶用 ChampPAR_BarTextureYellow，底部用 PlayerPARMeterSkins/PlayerPar_BarTextureYellow（wad 原版贴图，已在血条图集里）。maxMp=0 不画资源条。" },
+  "tint": {
+    "_来源": "UX/HUD/Globals HudColorData（wad 读数，见 healthbars_layout.json hudColors）。小兵 / 野怪 / 建筑的血条贴图是灰白的，运行时乘队伍色（乘法着色是推断）",
+    "minion": { "ally": "mFriendlyLaneMinionBarColor", "enemy": "mEnemyLaneMinionBarColor" },
+    "structure": { "ally": "mFriendlyColor", "enemy": "mEnemyColor" },
+    "monster": { "neutral": "mEnemyColor", "_未核实": "中立野怪血条用哪种色 bin 里没写，先按敌方色" }
+  },
+  "ticks": {
+    "_来源": "非 wad 读数：League Wiki「Health」——英雄血条每 1000 生命一条粗刻度（StandardTick），中间细刻度（MicroTick）每 100 一条；maxHp ≥ 3000 起细刻度条数按 bin 的 MicroTickPerStandardTickData 减少（wad 读数）。3000 以下按 9 条（推断）",
+    "standardHp": 1000, "microBelow3000": 9,
+    "tickUv": [282, 4, 283, 7], "_tickUv": "ChampHP_Tick / MicroTick 在 bin 里没有贴图数据（UiElementEffectInstancedData），借用小兵 / 建筑刻度同一块 UV（推断）",
+    "unitTickHp": 0, "_unitTickHp": "小兵 / 建筑 / 野怪不画刻度（bin 有 StandardTick 元素但刻度间隔不在 bin 里，未核实）"
+  },
+  "fonts": {
+    "name": { "url": "/riot/fonts/fzdhtk.ttf", "size": 10, "color": [227, 227, 227], "_来源": "UX/Fonts/Descriptions/HealthBarTitleSpotlight：BeaufortBold（zh_cn → FZDHTK.TTF）、颜色 (227,227,227)；≤1200 高度的字号 bin 省略（类默认值，未核实），先按 10" },
+    "level": { "url": "/riot/fonts/fzdhtk.ttf", "size": 9, "_来源": "UX/Fonts/Descriptions/ChampFHB_Level_White：BeaufortBold（zh_cn → FZDHTK）、≤1200 高度 9 号；颜色按 bin LevelTextColorAlly/Enemy/SelfColorblind（BGR→RGB），自己用 ChampFHB_Level_White (247,247,247)" }
+  },
+  "xpRing": {
+    "_说明": "gameplay1 xp_ring（只峡谷；gameApp 对 map11 调 bars.enableXpRing，大乱斗不走这段）：英雄头顶血条左边的方块等级块换成圆圈（圈里等级数字）+ 圈外经验进度环。wad 的头顶血条（UI.wad lolfloatinginfobars ChampBars）没有任何经验元素，所以环的位置 / 半径 / 线宽 / 起点 / 方向 / 满级样式全是推测，未核实。能从 wad 取的只有颜色：",
+    "light": [180, 97, 255], "dark": [93, 5, 170],
+    "_light_dark": "wad 读数的贴图像素：底部 HUD 经验弧 PlayerExp_BarTexture（clarity_hudatlas UV 631,869,679,989，紫色渐变，整块平均 (153,51,252)，中位 (156,52,255)）自上而下 (180,97,255) → (93,5,170)；环按同样的上亮下暗渐变（渐变方向沿用，推测）",
+    "disc": { "self": [2, 28, 43], "ally": [2, 28, 43], "enemy": [52, 2, 0], "_来源": "wad 读数的贴图像素：ChampFHB_LevelBox_Default_Self / Blue（同一块 UV 299,4,318,25，中心 (2,28,43)）/ Red（UV 351,4,370,25，中心 (52,2,0)），即原版方块等级块的底色" },
+    "discAlpha": 0.95, "track": [0, 0, 0, 0.6], "_alpha_track": "推测：圆盘 95% 不透明；未填部分的环底（轨道）黑色 60% 不透明",
+    "center": [148.5, 126], "rDisc": 9.5, "rIn": 10.5, "rOut": 13.5, "cropBorderX": 23,
+    "_几何": "推测，未核实：圆心 = 底框左边方块槽的中心（布局坐标，相对 ChampBars 底框 136,112 起 136×29：槽宽约 24、高约 27）；盘半径 9.5（放得下 9 号等级数字），环内 10.5 外 13.5（线宽 3，环外径 13.5 = 槽高的一半，环不超出底框上下沿）；cropBorderX = 底框左起 23 个布局像素的方块槽不画（只画右边的血条框），由圆圈取代",
+    "clockwise": true, "startAtTop": true, "_方向": "推测，未核实：起点 12 点钟方向，顺时针填满；清空重来 = 升级后等级数字 +1、环回到 0",
+    "maxLevel": 18, "_满级": "推测，未核实：18 级（模拟里的等级上限，任务等级上限 20 也同样）环整圈常亮，用经验色的亮端 (180,97,255) 实心填满，不再有进度"
+  },
+  "showText": { "name": true, "_说明": "名字显示英雄中文名（单机没有召唤师名）" }
+}

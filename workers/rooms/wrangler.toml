@@ -1,0 +1,14 @@
+# 联机第 ③ 步：房间服务器 Worker（只有 Durable Object，不对外开放）。部署前须经德邦总管确认。
+name = "aram3d-rooms"
+main = "room.js"
+compatibility_date = "2025-11-30"
+workers_dev = false
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomDO"
+
+# 免费套餐只支持 SQLite 后端的 Durable Object
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO"]

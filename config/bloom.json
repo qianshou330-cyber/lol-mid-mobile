@@ -1,0 +1,10 @@
+{
+ "_doc": "M5 选择性泛光（src/render/bloom.ts）。只把特效层（粒子/弹体/精灵）画进离屏缓冲做阈值+模糊，再叠加回屏幕；地图、英雄、建筑不参与。默认开启（enabled=true，2026-11-16 用户定），URL ?bloom=0 关闭，?bloomThr= ?bloomStr= ?bloomRad= ?bloomRes= ?bloomMips= ?bloomClamp= 覆盖下列值。clamp = 进泛光前特效亮度上限（0 = 不限），防止大面积叠加粒子（爆炸、火焰）整团发白糊住英雄。数值是对照原版录像目测调的视觉参数，非 wad 读数。",
+ "enabled": true,
+ "threshold": 0.9,
+ "strength": 1.0,
+ "radius": 0.5,
+ "resolution": 0.5,
+ "mips": 5,
+ "clamp": 1.5
+}

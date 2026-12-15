@@ -1,0 +1,94 @@
+{
+  "_note": "gaps B9 第 2 阶段：元素峡谷（云 / 海克斯 / 化学科技 / 炼狱开关）的玩法数值和点位。每个值标来源：wad = 本机 Riot 文件读数；非 wad 读数 = 公开资料（出处见 sources）；推断 = 没有资料、按描述自定。gaps/b9/phase2/README.md 有逐项说明。",
+  "sources": {
+    "placeables": "wad：data/maps/mapgeometry/map11/base_srx.materials.bin 的 MapPlaceableContainer（容器 0xc79ed313）条目，可见性控制器 0x4f0b2a3e = Cloud（解析脚本 gaps/b9/probe2/placeables.py，结果 placeables.json）",
+    "map11bin": "wad：data/maps/shipping/map11/map11.bin（导出 _meta/_map11_bin.json）",
+    "hexgateShared": "wad：Shared/Spells/HA_Hexgate_Shared DataValues（16.22，config/hexgates.json 已录）",
+    "hexgateAnm": "本机素材：assets/characters/ha_hexgate(_exit)/skins/base/animations/*.anm 的时长（大乱斗传送门模型，峡谷 Hexgate 角色本机没有）",
+    "wikiRift": "非 wad：https://wiki.leagueoflegends.com/en-us/Elemental_rift（2026-12-11 读，存档 gaps/b9/phase2/src_wiki/Elemental_rift_2026-12-11.txt）",
+    "wikiPlants": "非 wad：https://wiki.leagueoflegends.com/en-us/Jungle_plants（2026-12-11 读，存档 gaps/b9/phase2/src_wiki/Jungle_plants_2026-12-11.txt）"
+  },
+  "cloud": {
+    "msInZone": { "v": 0.20, "src": "wad：map11.bin {6f0cab84}「URFDragonSoulMultipliers」.mConstants.CloudZoneSpeedBuffMSInc = 0.2（这组的名字带 URF，经典模式是否同读这一项未核实；与 Wiki 20% 一致）" },
+    "msOutOfCombat": { "v": 0.35, "src": "非 wad：Wiki Elemental_rift V10.12「increased to 35% while out-of-combat with champions」" },
+    "combatWindow": { "v": 5, "src": "推断：脱战 = 5 秒内没打到、也没被英雄打到（与 roleQuest 打野移速的脱战判定同值）" },
+    "refresh": { "v": 0.25, "src": "推断：在区内每帧续 0.25 秒加速（离开区后 0.25 秒内消失）" },
+    "activeFrom": "applied：元素锁定后过渡时间结束（wad TransitionTime air = 4.5 秒，riftTerrain.ts）起一直生效到本局结束（推断：Wiki 写地形永久）",
+    "zones": [
+      { "id": "order_blue", "pos": [3821, 8223], "r": 550, "wad": "SRX_Dragon_Air_Wind_Particle_Order_Bluebuff2" },
+      { "id": "order_red", "pos": [7955, 4338], "r": 550, "wad": "SRX_Dragon_Air_Wind_Particle_Order_Redbuff1" },
+      { "id": "chaos_red", "pos": [7022, 10462], "r": 550, "wad": "SRX_Dragon_Air_Wind_Particle_Chaos_Redbuff1" },
+      { "id": "chaos_blue_center", "pos": [10844, 6944], "r": 450, "wad": "SRX_Cloud_Chaos_Bluebuff_Center1" },
+      { "id": "chaos_blue_tower", "pos": [9781, 7565], "r": 450, "wad": "SRX_Cloud_Chaos_Bluebuff_Tower1" },
+      { "id": "chaos_blue_top", "pos": [10921, 7891], "r": 450, "wad": "SRX_Cloud_Chaos_Bluebuff_Top1" },
+      { "id": "dragon_pit", "pos": [9861, 4393], "r": 650, "wad": "SRX_Cloud_DragonPit_Base1" }
+    ],
+    "zonesSrc": "中心 = wad 读数（带 Play_sfx_Env_Map11_SRX_Dragon_Cloud_Wind_Speed_Zone_loop 音效的风带特效摆放点，Cloud 可见性控制器）；半径 r = 推断（风带地面网格 SRX_*Windbuff_Terrain_*.scb 本机没有，量不到形状）。SRX_Dragon_Air_Wind_Particle_Chaos_Bluebuff1 摆在 z = −3137（地图外），不用。Wiki 写的「Raptor 营地（unexpected）」wad 里没有对应摆放点，不做。"
+  },
+  "hexgate": {
+    "channel": { "v": 0.75, "src": "wad：HA_Hexgate_Shared ChannelDuration（与 Wiki V11.23 一致）" },
+    "castRange": { "v": 350, "src": "wad：HA_Hexgate_Shared CastRange" },
+    "hoverRadius": { "v": 150, "src": "wad：ha_hexgate.bin 选取半径（config/hexgates.json）" },
+    "baseCd": { "v": 15, "src": "wad：HA_Hexgate_Shared OneWayCD（基地单向门；Wiki V11.23 写一对门 30 秒，wad 与 Wiki 矛盾以 wad 为准）" },
+    "baseTravel": { "v": 2.25, "src": "wad：HA_Hexgate_Shared OneWayMisTravelTime（与 Wiki 2.25 一致）" },
+    "pitCd": { "v": 10, "src": "wad：HA_Hexgate_Shared CrossPitCD（「CrossPit」对应峡谷绕坑双向门是推断）" },
+    "pitTravel": { "v": 1.5, "src": "wad：HA_Hexgate_Shared CrossPitMisTravelTime（同上，推断对应）" },
+    "interruptLockout": { "v": 1.5, "src": "非 wad：Wiki Elemental_rift V11.23「hex-gate is placed on a 1.5-second cooldown」" },
+    "cdScope": "非 wad：Wiki V11.23「Pairs of hex-gates have a … cooldown after being activated」→ 冷却按整对门算（时长按 wad）",
+    "interrupt": "非 wad：Wiki V11.23 受伤 / 做别的动作打断；wad HA_Hexgate_Shared mChannelIsInterruptedByDisables=false → 控制不打断（与大乱斗传送门同规则）",
+    "spawnAnim": { "v": 3.6667, "src": "本机素材：ha_hexgate_spawn.anm 时长 3.667 秒（大乱斗模型代用）；推断：门在出现动画放完后才能用" },
+    "anims": { "spawn": 3.6667, "open": 0.8667, "open_loop": 1.6667, "close": 2.4333, "click": 0.6667, "idle": 13.6667, "exit_spawn": 2.6667, "exit_open": 0.7333, "exit_close": 2.0, "src": "本机 .anm 时长（秒）" },
+    "pairsSrc": "坐标全部推断：本机 wad 没有峡谷 Hexgate 摆放点（关卡脚本只预载 Hexgate / Hexgate_Exit 角色，不带坐标）；按 Wiki 文字描述摆，红方 = 蓝方中心对称（14794 − x, 14895 − z）。",
+    "pairs": [
+      { "id": "blue_base_wolves", "kind": "base", "team": 100, "a": [2000, 3000], "b": [3350, 6050], "desc": "蓝方基地 ↔ 蓝方暗影狼营地（只能从基地出发）" },
+      { "id": "blue_base_red", "kind": "base", "team": 100, "a": [3000, 2000], "b": [7250, 3650], "desc": "蓝方基地 ↔ 蓝方红 buff 营地（只能从基地出发）" },
+      { "id": "red_base_wolves", "kind": "base", "team": 200, "a": [12794, 11895], "b": [11444, 8845], "desc": "红方基地 ↔ 红方暗影狼营地（只能从基地出发）" },
+      { "id": "red_base_red", "kind": "base", "team": 200, "a": [11794, 12895], "b": [7544, 11245], "desc": "红方基地 ↔ 红方红 buff 营地（只能从基地出发）" },
+      { "id": "blue_blue_baron", "kind": "pit", "a": [3300, 7500], "b": [4400, 11300], "desc": "蓝方蓝 buff ↔ 大龙坑后面（双向，两队都能用）" },
+      { "id": "red_blue_dragon", "kind": "pit", "a": [11494, 7395], "b": [10394, 3595], "desc": "红方蓝 buff ↔ 小龙坑后面（双向，两队都能用）" }
+    ]
+  },
+  "chemtech": {
+    "blastDistMult": { "v": 2, "src": "非 wad：Wiki Jungle_plants「displacement radius is doubled」/ Elemental_rift「twice the distance」" },
+    "honeyNoSlow": { "v": true, "src": "非 wad：Wiki「Honeyfruit's slow is removed」" },
+    "honeyShield": { "v": "heal", "src": "推断：每个果子的护盾 = 该果子的回血量（Wiki 只写「grants a bonus shield」，没写数值；wad 的 SRE_Dragon_Chemtech_Mutated_HoneyFruit_Mis 只有弹道，没有数值）" },
+    "honeyShieldDecay": { "v": 0.05, "src": "非 wad：Wiki Elemental_rift「decay in total value by 5% each second」（按当前总量每秒 −5% 实现）" },
+    "scryerAreaReveal": { "v": 500, "src": "推断：半径 500（Wiki 只写「reveals the area around it」）" },
+    "scryerAreaRevealDur": { "v": 3, "src": "推断：与普通净化果显形英雄同 3 秒（plants.ts PLANT_WIKI.champReveal）" },
+    "scryerWardHp": { "v": 1, "src": "非 wad：Wiki「reduces the health of all revealed wards to 1」" },
+    "scryerMs": { "v": 0.40, "src": "非 wad：Wiki Elemental_rift「40% bonus movement speed」" },
+    "scryerMsDur": { "v": 4.5, "src": "非 wad：Wiki Elemental_rift「for 4.5 seconds」；只给锥形内的己方英雄（「朝花粉方向移动时才有」这一条简化掉，推断）" },
+    "extraFirstAt": { "v": 0, "src": "推断：化学科技地形生效时立即长出（花苞期仍按 wad 60 秒）" },
+    "extraSrc": "点位全部推断（本机没有点位数据），按 Wiki Elemental_rift 与 Jungle_plants 的文字描述摆。两页对蜜糖果第 3、4 个点的说法不一致（Elemental_rift：蓝方暗影狼 + 红方蓝 buff；Jungle_plants：第 3 象限暗影狼 + 第 1 象限蓝 buff），按 Elemental_rift。",
+    "honey": [
+      { "id": "ch_h1", "pos": [2300, 4400], "desc": "蓝方基地石堆前" },
+      { "id": "ch_h2", "pos": [4400, 2300], "desc": "蓝方基地石堆前" },
+      { "id": "ch_h3", "pos": [12494, 10495], "desc": "红方基地石堆前" },
+      { "id": "ch_h4", "pos": [10394, 12595], "desc": "红方基地石堆前" },
+      { "id": "ch_h5", "pos": [7200, 6050], "desc": "蓝方 Raptor 旁的河道入口" },
+      { "id": "ch_h6", "pos": [7594, 8845], "desc": "红方 Raptor 旁的河道入口" },
+      { "id": "ch_h7", "pos": [4250, 6100], "desc": "蓝方暗影狼旁" },
+      { "id": "ch_h8", "pos": [10700, 7350], "desc": "红方蓝 buff 旁" }
+    ],
+    "scryer": [
+      { "id": "ch_s1", "pos": [2150, 5250], "desc": "蓝方基地门前（上）" },
+      { "id": "ch_s2", "pos": [5250, 2150], "desc": "蓝方基地门前（下）" },
+      { "id": "ch_s3", "pos": [12644, 9645], "desc": "红方基地门前（下）" },
+      { "id": "ch_s4", "pos": [9544, 12745], "desc": "红方基地门前（上）" },
+      { "id": "ch_s5", "pos": [2200, 6800], "desc": "蓝方上路二塔旁" },
+      { "id": "ch_s6", "pos": [6800, 2200], "desc": "蓝方下路二塔旁" },
+      { "id": "ch_s7", "pos": [12594, 8095], "desc": "红方下路二塔旁" },
+      { "id": "ch_s8", "pos": [7994, 12695], "desc": "红方上路二塔旁" },
+      { "id": "ch_s9", "pos": [3300, 5900], "desc": "蓝方暗影狼旁" },
+      { "id": "ch_s10", "pos": [11494, 8995], "desc": "红方暗影狼旁" },
+      { "id": "ch_s11", "pos": [7300, 3500], "desc": "蓝方红 buff 旁" },
+      { "id": "ch_s12", "pos": [7494, 11395], "desc": "红方红 buff 旁" },
+      { "id": "ch_s13", "pos": [3700, 11000], "desc": "上路三角草旁的河道入口" },
+      { "id": "ch_s14", "pos": [11094, 3895], "desc": "下路三角草旁的河道入口" }
+    ]
+  },
+  "infernal": {
+    "layerDefault": false,
+    "src": "德邦决定：炼狱墙不改；wad 里残留的炼狱显示层（3 个网格、4993 三角形，藏龙坑网格 18 / 447 / 470）做成开关，默认关（?riftinfernal=1 或 __riftTerrain.setInfernal(true) 打开）"
+  }
+}

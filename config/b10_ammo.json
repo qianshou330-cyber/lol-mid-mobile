@@ -1,0 +1,7 @@
+{
+  "_说明": "gameplay1 B10 充能技能。wad 读数：assets_riot/raw/cdragon/<英雄>.bin.json 里该技能 mSpell 的 mMaxAmmo / mAmmoRechargeTime（数组下标 = 技能等级，同 cooldown 数组）；运行时规则 json 没导出这两个字段，所以抄进 git。施放间隔用规则里的 cooldown（wad cooldownTime）。充能时间吃技能急速（×100/(100+AH)）按 League Wiki「Ability haste」，非 wad 读数。学会技能时充满；升级使上限增加时补上增加的层数（推测，未核实）。",
+  "Teemo": { "R": { "maxAmmo": [3,3,4,5,3,3,3], "recharge": [0,35,30,25,0,0,0], "_src": "teemo.bin.json Characters/Teemo/Spells/TeemoRAbility/TeemoR mMaxAmmo/mAmmoRechargeTime" } },
+  "Amumu": { "Q": { "maxAmmo": [2,2,2,2,2,2,2], "recharge": [16,16,15,14,13,12,12], "_src": "amumu.bin.json Characters/Amumu/Spells/BandageTossAbility/BandageToss mMaxAmmo/mAmmoRechargeTime" } },
+  "Ashe": { "E": { "maxAmmo": [2,2,2,2,2,2,2], "recharge": [100,90,80,70,60,50,50], "_src": "ashe.bin.json Characters/Ashe/Spells/AsheSpiritOfTheHawkAbility/AsheSpiritOfTheHawk mMaxAmmo/mAmmoRechargeTime" } },
+  "Caitlyn": { "W": { "maxAmmo": [2, 3, 3, 4, 4, 5, 5], "recharge": [38.0, 26.0, 22.0, 18.0, 14.0, 10.0, 10.0], "_src": "caitlyn.bin.json Characters/Caitlyn/Spells/CaitlynWAbility/CaitlynW" } }
+}

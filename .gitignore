@@ -1,0 +1,67 @@
+# Riot 资产 / 数据一律不入库（含本地 git）
+assets_riot/
+# T-32 P2：从参考截图裁的素材（牵手 12-05 11:14 同意直接裁用），按 Riot 素材对待：不进 git，运行时 /ref/…，只进峡谷部署包（tools/ui/crop_ref_assets.py 生成）
+assets_ref/
+research/lol-model-viewer/
+research/riot_cdn/
+research/ddragon/
+research/bin_json/
+research/.venv/
+research/*.json
+research/*.txt
+research/*.png
+node_modules/
+dist/
+research/scripts/__pycache__/
+tools/fetch/__pycache__/
+# 截图/录屏里有 Riot 画面，只放 /workspace/share，不进仓库
+/shots/
+*.mp4
+*.ctex
+*.aclip
+tools/data/__pycache__/
+tools/audio/__pycache__/
+.vite_site_cache/
+# 本机素材层软链（→ /workspace/aram3d_rift/.gap_assets），不进 git
+/.gap_assets
+
+# ---- 公开仓库附加规则（2026-12-15 德邦总管，推到 GitHub 时加）----
+# 二进制图片/模型/音视频一律不进公开仓库（可能含 Riot 或参考截图衍生内容）
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.glb
+*.gltf
+*.fbx
+*.blend
+*.mp4
+*.webm
+*.ogg
+*.wav
+*.mp3
+*.bnk
+*.wpk
+*.wad
+*.wad.client
+*.bin
+*.dds
+*.tex
+*.skn
+*.skl
+*.anm
+*.ktx2
+# 从 wad/bin 读出的数据表（由 tools/convert/items.py、passives.py 从本机原版生成）
+config/*_wad.json
+# 凭据、环境文件、私钥
+.env
+.env.*
+*.env
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+# 部署入口脚本不进公开仓库（部署必须经用户本人批准）
+tools/deploy/deploy_pages.sh
+tools/deploy/takedown.sh

@@ -1,0 +1,6 @@
+{
+  "_说明": "gameplay1 B11 小兵追赶（mvm_*）。峡谷用 map11.json constants 里 extract_rules_map11 导出的 CLASSIC 模式值（wad 读数：map11.bin Modes/CLASSIC → GameModeConstants {6cf687be}）；大乱斗用这里的 map12 值（wad 读数：map12.bin Modes/ARAM → GameModeConstants {332b9e84} 组 {6ec75fd4}；extract_rules.py 没导出 mvm_*，共享 assets_riot 的 map12.json 不改，所以放进 git 的 config）。null = wad 里该字段未设（按 0 处理）；LevelDiffCap -1 = 不封顶（推测，未核实）。公式（非 wad 读数，League Wiki「Minion」Minion Pushing 一节，2026-12-07 读）：等级优势高的一方 —— 峡谷：小兵打小兵伤害 ×(1 + (PercentBase + PercentByTowerAdvantage × 本路塔优势) × 等级优势)，受到小兵伤害每次减 FlatDRBase + 本路塔优势 × 等级优势（固定值）；嚎叫深渊：只有减伤 = 等级优势 × 塔优势（塔优势数「inner 和 nexus」塔，本项目映射为 HA_Inhibitor + HA_Nexus，推测，未核实）。等级优势 = 双方英雄（整数）等级平均值之差；StartTime 秒后生效，每 UpdateInterval 秒重算。MaxLifetime / MoveSpeed* 本项不做（移速相关字段 wad 未设或只有指数 1.0）。",
+  "map12": { "mvm_FlatDRFromOtherMinionsBase": null, "mvm_LevelDiffCap": -1.0, "mvm_PercentDamageToOtherMinionsBase": null, "mvm_PercentDamageToOtherMinionsByTowerAdvantage": null, "mvm_StartTime": 210.0, "mvm_UpdateInterval": 1.0 },
+  "map12TowerSubs": ["inhibitor", "nexus"],
+  "map11TowerSubs": ["outer", "inner", "inhibitor"]
+}

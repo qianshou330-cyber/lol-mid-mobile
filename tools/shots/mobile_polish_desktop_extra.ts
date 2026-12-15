@@ -1,0 +1,23 @@
+import { chromium } from 'playwright-core';
+const BASE = 'http://127.0.0.1:4263';
+const OUT = process.env.M3_OUT ?? '/workspace/share/aram3d/gaps/mobile_polish';
+const TAG = process.argv[2] ?? 'before';
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+const ctx = await b.newContext({ viewport: { width: 1280, height: 720 }, bypassCSP: true });
+await ctx.addInitScript('globalThis.__name = (f) => f; { let s = 12345; Math.random = () => ((s = (s * 16807) % 2147483647) / 2147483647); }');
+const p = await ctx.newPage();
+await p.route('**/*', r => { const u = new URL(r.request().url()); if (u.protocol === 'data:' || u.protocol === 'blob:' || u.hostname === '127.0.0.1') return r.continue(); return r.abort(); });
+await p.goto(`${BASE}/site.html?capture&seed=1`);
+for (let i = 0; i < 120; i++) { if (await p.evaluate(() => (window as any).__game?.flow?.stage === 'login')) break; await sleep(500); }
+const F = (f: string) => p.evaluate(`(() => { const F = window.__game.flow; return (${f}); })()`);
+const step = async (n: number) => { for (let i = 0; i < n; i++) await p.evaluate(() => (window as any).__game.step(1 / 30)); };
+const settle = async () => { for (let k = 0; k < 4; k++) { await p.evaluate(() => (window as any).__game.idle()); await step(1); await sleep(200); } };
+await step(5); await F('F.guest()'); await step(8);
+await F(`F.debugEnsureWallet({ be: 50000, oe: 2200, owned: ['Garen','Ashe','Ezreal','Annie','Lux'], skinShards: [{ champ: 'Ezreal', skin: 1 }, { champ: 'Ashe', skin: 1 }], skins: { Ezreal: [0, 1] }, selected: { Ezreal: 0 } })`);
+await step(5); await settle();
+await F('F.openStore()'); await step(8); await settle(); await p.screenshot({ path: `${OUT}/shots/desktop_${TAG}_f10_store.png` });
+console.log('store', await F('F.stage'));
+await F('F.openCollection()'); await step(8); await settle(); await p.screenshot({ path: `${OUT}/shots/desktop_${TAG}_f11_collection.png` });
+console.log('collection', await F('F.stage'));
+await b.close();

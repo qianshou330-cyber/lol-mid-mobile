@@ -1,0 +1,22 @@
+// 第 6 项第 4 批改动前：20f87cd，尚无左侧队友头像。大乱斗 / 峡谷同一开局。
+import { mkdirSync } from 'node:fs';
+import { open } from './gap_lib';
+const OUT = process.argv[2] ?? '/workspace/share/aram3d/gaps/hud/4_allies';
+mkdirSync(OUT, { recursive: true });
+const HEAL = '(() => { const P = G.player; if (P.alive) P.hp = P.maxHp; })()';
+const A = await open('capture=1&champ=Ezreal&map=map12&fog=0&seed=1', '/tmp/gap_hud_allies_before_aram');
+await A.G('G.world.cmdStop(G.player)');
+await A.G('window.dispatchEvent(new KeyboardEvent("keydown", { key: "y" }))');
+await A.G('G.lookAt(G.player.x, G.player.z)');
+await A.hold(0.4, HEAL);
+await A.snap(`${OUT}/before_aram.png`);
+await A.b.close();
+console.log('before_aram ok');
+const B = await open('capture=1&champ=Ezreal&map=map11&fog=0&seed=1&role=jungle', '/tmp/gap_hud_allies_before_rift');
+await B.G('G.world.cmdStop(G.player)');
+await B.G('window.dispatchEvent(new KeyboardEvent("keydown", { key: "y" }))');
+await B.G('G.lookAt(G.player.x, G.player.z)');
+await B.hold(0.4, HEAL);
+await B.snap(`${OUT}/before_rift.png`);
+await B.b.close();
+console.log('before_rift ok');

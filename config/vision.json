@@ -1,0 +1,45 @@
+{
+  "comment": "M5.4 峡谷视野数值。大乱斗仍用 world.ts ASSUME.sight，不读本文件。每项出处见 notes；README 同步。",
+  "sight": {
+    "champion": 1350,
+    "minion": 1200,
+    "minionSuper": 1350,
+    "turret": 1350,
+    "inhibitor": 1350,
+    "nexus": 1350,
+    "monster": 1350,
+    "horde": 0
+  },
+  "wad": {
+    "fadeStart": -100,
+    "fadeFinish": -15000,
+    "edgeTintPoint": 0.5,
+    "revealAttackerRange": 300,
+    "revealAttackerTimeout": 2,
+    "extendedVisibilityDuration": 1.0,
+    "overlayMap11": "assets/maps/info/map11/fogofwaroverlay.tex"
+  },
+  "inferred": {
+    "eyeHeight": 100,
+    "comment": "墙体 LOS 用导航格 flag bit 2 + 高度：墙顶高于视线（两端地面高度 + eyeHeight 的线性插值）则挡住。引擎算法，wad 无源码。不做翻墙窥视的额外规则。"
+  },
+  "notes": {
+    "champion": "非 wad 读数：当前仓库内英雄 CharacterRecord 均未写 perceptionBubbleRadius。缺省 1350 取自 Riot typetree / 社区元数据常用值，并以 Nexus CharacterRecord 显式写 1350 为旁证。",
+    "minion": "wad 读数：SRU/HA 近战、远程、炮车 CharacterRecord perceptionBubbleRadius = 1200。",
+    "minionSuper": "非 wad 读数：超级兵 CharacterRecord 未写 perceptionBubbleRadius，按 typetree 缺省 1350。",
+    "turret": "非 wad 读数：Turret / SRUAP_Turret_Order5 等 CharacterRecord 未写 perceptionBubbleRadius，按 typetree 缺省 1350。",
+    "inhibitor": "非 wad 读数：Inhibitor CharacterRecord 未写 perceptionBubbleRadius，按 typetree 缺省 1350。大乱斗仍用 ASSUME.sight.inhibitor = 800，不改。",
+    "nexus": "wad 读数：Nexus CharacterRecord perceptionBubbleRadius = 1350。大乱斗仍用 ASSUME.sight.nexus = 1000，不改。",
+    "monster": "非 wad 读数：男爵、先锋、大小龙、红/蓝、石甲虫、狼、锋喙鸟、蛤蟆、峡谷迅捷蟹 CharacterRecord 均未写 perceptionBubbleRadius，按 typetree 缺省 1350。中立野怪 team=300，不给任何一方提供视野，此半径仅在野怪被放出（如峡谷先锋）为某方单位时生效。",
+    "horde": "wad 读数：SRU_Horde CharacterRecord perceptionBubbleRadius = 0。",
+    "wardSight": "wad 读数：YellowTrinket / BlueTrinket / SightWard / JammerDevice perceptionBubbleRadius = 900（第二批再用）。",
+    "fadeStart": "wad 读数：Map11 FogOfWarProperties.FadeStart = -100。着色器里按相机距离绝对值使用，用法为推断（当前 WAD 无 HLSL 源码）。",
+    "fadeFinish": "wad 读数：Map11 FogOfWarProperties.FadeFinish = -15000。同上，用法为推断。",
+    "edgeTintPoint": "wad 读数：Map11 FogOfWarProperties.EdgeTintPoint = 0.5。可见度贴图已线性过滤；0.5 与 0..1 插值中点一致，未另做曲线。",
+    "revealAttackerRange": "wad 读数：Map11 脚本常量 ca_RevealAttackerRange = 300（只用于峡谷）。",
+    "revealAttackerTimeout": "wad 读数：Map11 脚本常量 ca_RevealAttackerTimeOut = 2（只用于峡谷）。",
+    "extendedVisibilityDuration": "wad 字段名 ExtendedVisibilityDuration（hashes.binfields ae9071b4）。当前 world.damage 已对攻击者使用 1.0 秒，与常见缺省一致；本批不改大乱斗这条逻辑。",
+    "brushNoPeek": "峡谷：不在同一草丛则看不见（除非 revealUntil 未到期）。原版不能在草丛外 150 码窥视；大乱斗的 150 码例外已删除（round3 P2，无出处）。",
+    "los": "推断：在导航格上 DDA 射线，flag bit 2 为墙；墙顶高于视线则挡住，允许看到第一格墙面。不做单独的「高地俯视」表。"
+  }
+}

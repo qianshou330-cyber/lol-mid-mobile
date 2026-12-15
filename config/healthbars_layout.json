@@ -1,0 +1,6189 @@
+{
+"_来源": "UI.wad clientstates/gameplay/ux/lol/lolfloatinginfobars/uibase + gameplay.lolfloatinginfobars.bin（布局，1600×1200 源分辨率像素，IgnoreGlobalScale）；UX/HUD/Globals HudColorData（队伍色，BGR→RGB）。tools/convert/healthbars_layout.py 生成，勿手改",
+"elements": {
+"FHBMinionSmall/MinionSmallHP_ExecuteBar": {
+"type": "UiElementIconData",
+"pos": [
+11.0,
+174.0
+],
+"size": [
+60.0,
+4.0
+],
+"uv": [
+2.0,
+466.0,
+66.0,
+471.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9,
+"perPixelUvsX": true
+},
+"FHBMinionSmall/MinionSmallPAR_Backdrop": {
+"type": "UiElementIconData",
+"pos": [
+10.0,
+170.0
+],
+"size": [
+62.0,
+4.0
+],
+"uv": [
+287.0,
+4.0,
+297.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9,
+"perPixelUvsX": true
+},
+"FHBMinionSmall/MinionSmallFHB_Aggro": {
+"type": "UiElementIconData",
+"pos": [
+30.0,
+151.0
+],
+"size": [
+22.0,
+18.0
+],
+"uv": [
+265.0,
+64.0,
+287.0,
+82.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"FHBMinionSmall/MinionSmallFHB_Highlight_Default": {
+"type": "UiElementIconData",
+"pos": [
+14.0,
+169.0
+],
+"size": [
+55.0,
+14.0
+],
+"uv": [
+224.0,
+357.0,
+279.0,
+371.0
+],
+"tex": "spotlighthealthbaratlas",
+"perPixelUvsX": true
+},
+"FHBMinionSmall/MinionSmallHP_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+11.0,
+174.0
+],
+"size": [
+2.0,
+5.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 8
+},
+"FHBMinionSmall/MinionSmallPAR_BarTexture": {
+"type": "UiElementIconData",
+"pos": [
+11.0,
+171.0
+],
+"size": [
+60.0,
+2.0
+],
+"uv": [
+2.0,
+448.0,
+145.0,
+450.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"FHBMinionSmall/MinionSmallFHB_Border_Default": {
+"type": "UiElementIconData",
+"pos": [
+10.0,
+173.0
+],
+"size": [
+62.0,
+6.0
+],
+"uv": [
+2.0,
+503.0,
+68.0,
+510.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6,
+"enabled": true,
+"perPixelUvsX": true
+},
+"FHBMinionSmall/MinionSmallFHB_AnchorBase": {
+"type": "UiElementRegionData",
+"pos": [
+41.0,
+179.0
+],
+"size": [
+1.0,
+1.0
+],
+"layer": 5
+},
+"FHBMinionSmall/MinionSmallHP_DamagePrediction": {
+"type": "UiElementIconData",
+"pos": [
+11.0,
+174.0
+],
+"size": [
+60.0,
+4.0
+],
+"uv": [
+2.0,
+466.0,
+66.0,
+471.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9,
+"perPixelUvsX": true
+},
+"FHBMinionSmall/MinionSmallPAR_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+11.0,
+170.0
+],
+"size": [
+2.0,
+4.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11
+},
+"FHBMinionSmall/MinionSmallFHB_Execute": {
+"type": "UiElementIconData",
+"pos": [
+4.0,
+166.0
+],
+"size": [
+74.0,
+20.0
+],
+"perPixelUvsX": true
+},
+"FHBMinionSmall/MinionSmallHP_BarTexture": {
+"type": "UiElementIconData",
+"pos": [
+11.0,
+174.0
+],
+"size": [
+60.0,
+4.0
+],
+"uv": [
+2.0,
+466.0,
+66.0,
+471.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampPAR_BarTextureRed": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+132.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+119.0,
+114.0,
+122.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampPAR_BarTextureGrey": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+132.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+128.0,
+114.0,
+131.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampPAR_BarTextureYellow": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+132.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+122.0,
+114.0,
+125.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampPAR_BarTexturePurple": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+132.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+140.0,
+114.0,
+143.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_SamiraStyleEmpty": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+141.0
+],
+"size": [
+6.0,
+6.0
+],
+"uv": [
+303.0,
+138.0,
+309.0,
+144.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampSAR_XayahSmall": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+16.0,
+16.0
+],
+"uv": [
+298.0,
+84.0,
+314.0,
+100.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5
+},
+"ChampBars/ParTypeData/ChampSAR_BarTextureGreen": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+139.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+137.0,
+114.0,
+140.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_SyndraLarge": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+16.0,
+16.0
+],
+"uv": [
+367.0,
+180.0,
+382.0,
+195.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5
+},
+"ChampBars/ParTypeData/ChampFHB_BarTextureTenacity": {
+"type": "UiElementIconData",
+"pos": [
+161.0,
+111.0
+],
+"size": [
+111.0,
+2.0
+],
+"uv": [
+3.0,
+131.0,
+114.0,
+134.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 4,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_MediumPip": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+138.0
+],
+"size": [
+20.0,
+12.0
+],
+"uv": [
+317.0,
+123.0,
+336.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7
+},
+"ChampBars/ParTypeData/ChampSAR_BarTextureBlue": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+139.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+116.0,
+114.0,
+119.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_SamiraStyleMedium": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+141.0
+],
+"size": [
+27.0,
+10.0
+],
+"uv": [
+322.0,
+158.0,
+349.0,
+168.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampSAR_EmptyPip16": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+16.0,
+16.0
+],
+"uv": [
+346.0,
+136.0,
+362.0,
+152.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampFHB_BarTextureStatus": {
+"type": "UiElementIconData",
+"pos": [
+161.0,
+111.0
+],
+"size": [
+111.0,
+2.0
+],
+"uv": [
+3.0,
+131.0,
+114.0,
+134.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_PantheonLarge": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+137.0
+],
+"size": [
+20.0,
+12.0
+],
+"uv": [
+317.0,
+123.0,
+336.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampSAR_BarTextureGrey": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+139.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+128.0,
+114.0,
+131.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_FullPip": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+138.0
+],
+"size": [
+20.0,
+12.0
+],
+"uv": [
+317.0,
+123.0,
+336.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7
+},
+"ChampBars/ParTypeData/ChampSAR_JhinLarge": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+137.0
+],
+"size": [
+25.0,
+12.0
+],
+"uv": [
+338.0,
+123.0,
+362.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5
+},
+"ChampBars/ParTypeData/ChampSAR_SamiraStyleLarge": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+141.0
+],
+"size": [
+27.0,
+19.0
+],
+"uv": [
+351.0,
+158.0,
+378.0,
+177.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7
+},
+"ChampBars/ParTypeData/ChampSAR_SamiraStyleSmall": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+141.0
+],
+"size": [
+22.0,
+9.0
+],
+"uv": [
+295.0,
+158.0,
+317.0,
+167.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5
+},
+"ChampBars/ParTypeData/ChampPAR_BarTextureOrange": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+132.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+125.0,
+114.0,
+128.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_AhriLarge": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+16.0,
+16.0
+],
+"uv": [
+345.0,
+182.0,
+359.0,
+196.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5
+},
+"ChampBars/ParTypeData/ChampSAR_AnnieSmall": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+137.0
+],
+"size": [
+20.0,
+12.0
+],
+"uv": [
+317.0,
+123.0,
+336.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampPAR_BarTextureGreen": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+132.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+137.0,
+114.0,
+140.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_RyzeSmall": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+140.0
+],
+"size": [
+12.0,
+12.0
+],
+"uv": [
+317.0,
+86.0,
+329.0,
+98.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampPAR_BarTextureBlue": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+132.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+116.0,
+114.0,
+119.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampPAR_BarTextureBlack": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+132.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+109.0,
+114.0,
+112.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_EmptyPipSmall": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+14.0,
+12.0
+],
+"uv": [
+365.0,
+136.0,
+377.0,
+148.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampSAR_Backdrop": {
+"type": "UiElementIconData",
+"pos": [
+135.0,
+138.0
+],
+"size": [
+137.0,
+12.0
+],
+"uv": [
+3.0,
+242.0,
+140.0,
+254.0
+],
+"tex": "spotlighthealthbaratlas",
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_PipSpacer": {
+"type": "UiElementRegionData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+4.0,
+1.0
+]
+},
+"ChampBars/ParTypeData/ChampSAR_Bg": {
+"type": "UiElementIconData",
+"pos": [
+135.0,
+138.0
+],
+"size": [
+137.0,
+12.0
+],
+"uv": [
+3.0,
+242.0,
+140.0,
+254.0
+],
+"tex": "spotlighthealthbaratlas",
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampPAR_BarTextureWhite": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+132.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+131.0,
+114.0,
+134.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_BarTextureOrange": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+139.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+125.0,
+114.0,
+128.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_GenericLargeUncolored": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+137.0
+],
+"size": [
+25.0,
+12.0
+],
+"uv": [
+317.0,
+123.0,
+336.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5
+},
+"ChampBars/ParTypeData/ChampSAR_PipSpacerSamira": {
+"type": "UiElementRegionData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+8.0,
+1.0
+]
+},
+"ChampBars/ParTypeData/ChampPAR_BarTextureLgtBlue": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+132.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+112.0,
+114.0,
+116.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_BarTextureWhite": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+139.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+131.0,
+114.0,
+134.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_BarTextureTeal": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+139.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+143.0,
+114.0,
+146.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_BarTextureDarkGrey": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+139.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+134.0,
+114.0,
+137.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_LargePip": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+16.0,
+16.0
+],
+"uv": [
+338.0,
+123.0,
+362.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampSAR_EmptyPip": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+138.0
+],
+"size": [
+20.0,
+12.0
+],
+"uv": [
+296.0,
+123.0,
+315.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampSAR_BarTextureRed": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+139.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+119.0,
+114.0,
+122.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_AnnieLarge": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+137.0
+],
+"size": [
+25.0,
+12.0
+],
+"uv": [
+338.0,
+123.0,
+362.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5
+},
+"ChampBars/ParTypeData/ChampSAR_GenericSmall": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+137.0
+],
+"size": [
+20.0,
+12.0
+],
+"uv": [
+317.0,
+123.0,
+336.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampSAR_SeraphineStyleLarge": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+138.0
+],
+"size": [
+43.0,
+11.0
+],
+"uv": [
+294.0,
+177.0,
+337.0,
+189.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5
+},
+"ChampBars/ParTypeData/ChampSAR_GravesSmall": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+16.0,
+16.0
+],
+"uv": [
+298.0,
+101.0,
+314.0,
+117.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5
+},
+"ChampBars/ParTypeData/ChampSAR_GenericLarge": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+137.0
+],
+"size": [
+25.0,
+12.0
+],
+"uv": [
+338.0,
+123.0,
+362.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5
+},
+"ChampBars/ParTypeData/ChampSAR_PantheonSmall": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+137.0
+],
+"size": [
+20.0,
+12.0
+],
+"uv": [
+317.0,
+123.0,
+336.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampSAR_BarTextureLgtBlue": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+139.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+112.0,
+114.0,
+116.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_CorkiSmall": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+14.0,
+12.0
+],
+"uv": [
+365.0,
+123.0,
+377.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampSAR_BarTexturePurple": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+139.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+140.0,
+114.0,
+143.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_JhinSmall": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+137.0
+],
+"size": [
+20.0,
+12.0
+],
+"uv": [
+317.0,
+123.0,
+336.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6
+},
+"ChampBars/ParTypeData/ChampSAR_RyzeLarge": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+16.0,
+16.0
+],
+"uv": [
+332.0,
+84.0,
+348.0,
+100.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5
+},
+"ChampBars/ParTypeData/ChampSAR_BarTextureYellow": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+139.0
+],
+"size": [
+105.0,
+3.0
+],
+"uv": [
+3.0,
+122.0,
+114.0,
+125.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/ParTypeData/ChampSAR_CorkiLarge": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+14.0,
+12.0
+],
+"uv": [
+365.0,
+123.0,
+377.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5
+},
+"ChampBars/ParTypeData/ChampSAR_PipSpacer1": {
+"type": "UiElementRegionData",
+"pos": [
+162.0,
+138.0
+],
+"size": [
+1.0,
+1.0
+]
+},
+"ChampBars/Icons/ChampFHB_Icon_Status": {
+"type": "UiElementIconData",
+"pos": [
+141.0,
+95.0
+],
+"size": [
+16.0,
+16.0
+],
+"tex": "healthbaricons",
+"layer": 7
+},
+"ChampBars/Icons/ChampFHB_Icon_MR_Down3": {
+"type": "UiElementIconData",
+"pos": [
+121.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"uv": [
+492.0,
+6.0,
+507.0,
+21.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_Icon_MR_Down2": {
+"type": "UiElementIconData",
+"pos": [
+121.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"uv": [
+492.0,
+6.0,
+507.0,
+21.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_Icon_MR_Down1": {
+"type": "UiElementIconData",
+"pos": [
+121.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"uv": [
+492.0,
+6.0,
+507.0,
+21.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_effecticon_misc2": {
+"type": "UiElementEffectDesaturateData",
+"pos": [
+300.0,
+112.0
+],
+"size": [
+27.0,
+27.0
+],
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_effecticon_misc3": {
+"type": "UiElementEffectDesaturateData",
+"pos": [
+329.0,
+112.0
+],
+"size": [
+27.0,
+27.0
+],
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_Icon_Armor_Down1": {
+"type": "UiElementIconData",
+"pos": [
+121.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"uv": [
+492.0,
+25.0,
+507.0,
+40.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_Icon_Misc1": {
+"type": "UiElementIconData",
+"pos": [
+271.0,
+112.0
+],
+"size": [
+27.0,
+27.0
+],
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_effecticon_misc1": {
+"type": "UiElementEffectDesaturateData",
+"pos": [
+271.0,
+112.0
+],
+"size": [
+27.0,
+27.0
+],
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_Icon_Armor_Down3": {
+"type": "UiElementIconData",
+"pos": [
+121.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"uv": [
+492.0,
+25.0,
+507.0,
+40.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_Icon_Armor_Down2": {
+"type": "UiElementIconData",
+"pos": [
+121.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"uv": [
+492.0,
+25.0,
+507.0,
+40.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_Icon_Misc2": {
+"type": "UiElementIconData",
+"pos": [
+300.0,
+112.0
+],
+"size": [
+27.0,
+27.0
+],
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_DefSlotLeft": {
+"type": "UiElementRegionData",
+"pos": [
+106.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"layer": 11
+},
+"ChampBars/Icons/ChampFHB_Icon_Unkillable": {
+"type": "UiElementIconData",
+"pos": [
+144.0,
+111.0
+],
+"size": [
+12.0,
+12.0
+],
+"uv": [
+261.0,
+51.0,
+271.0,
+62.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11
+},
+"ChampBars/Icons/ChampFHB_Icon_Armor_Up": {
+"type": "UiElementIconData",
+"pos": [
+121.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"uv": [
+492.0,
+71.0,
+507.0,
+86.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_Icon_BGAnim": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+262.0,
+104.0
+],
+"size": [
+48.0,
+48.0
+],
+"uv": [
+0.0,
+0.0,
+31.0,
+31.0
+],
+"tex": "sylasultindicatorbg"
+},
+"ChampBars/Icons/ChampFHB_Icon_MR_Up": {
+"type": "UiElementIconData",
+"pos": [
+121.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"uv": [
+492.0,
+92.0,
+507.0,
+107.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_Icon_Combo_Down2": {
+"type": "UiElementIconData",
+"pos": [
+117.0,
+116.0
+],
+"size": [
+21.0,
+21.0
+],
+"uv": [
+489.0,
+45.0,
+510.0,
+66.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_Icon_Combo_Down3": {
+"type": "UiElementIconData",
+"pos": [
+117.0,
+116.0
+],
+"size": [
+21.0,
+21.0
+],
+"uv": [
+489.0,
+45.0,
+510.0,
+66.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_Icon_Combo_Down1": {
+"type": "UiElementIconData",
+"pos": [
+117.0,
+116.0
+],
+"size": [
+21.0,
+21.0
+],
+"uv": [
+489.0,
+45.0,
+510.0,
+66.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"ChampBars/Icons/ChampFHB_Icon_Combo_Up": {
+"type": "UiElementIconData",
+"pos": [
+117.0,
+116.0
+],
+"size": [
+21.0,
+21.0
+],
+"uv": [
+489.0,
+111.0,
+510.0,
+132.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Icons/ChampFHB_Icon_1up": {
+"type": "UiElementIconData",
+"pos": [
+136.0,
+109.0
+],
+"size": [
+28.0,
+11.0
+],
+"uv": [
+260.0,
+83.0,
+288.0,
+94.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"ChampBars/Text/ChampFHB_Text_Status": {
+"type": "UiElementTextData",
+"pos": [
+161.0,
+97.0
+],
+"size": [
+111.0,
+13.0
+],
+"layer": 9,
+"enabled": true,
+"font": "UX/Fonts/Descriptions/HealthBarStatusTitle"
+},
+"ChampBars/Text/ChampFHB_Text_Name": {
+"type": "UiElementTextData",
+"pos": [
+139.0,
+99.0
+],
+"size": [
+132.0,
+12.0
+],
+"layer": 9,
+"enabled": true,
+"font": "UX/Fonts/Descriptions/HealthBarTitleSpotlight",
+"alignH": 1
+},
+"ChampBars/Text/ChampFHB_Text_Level": {
+"type": "UiElementTextData",
+"pos": [
+143.0,
+119.0
+],
+"size": [
+14.0,
+13.0
+],
+"layer": 10,
+"enabled": true,
+"font": "UX/Fonts/Descriptions/ChampFHB_Level_White",
+"alignH": 1
+},
+"ChampBars/TicksTips/ChampHP_Divider": {
+"type": "UiElementIconData",
+"pos": [
+162.0,
+116.0
+],
+"size": [
+3.0,
+14.0
+],
+"uv": [
+260.0,
+20.0,
+263.0,
+34.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"ChampBars/TicksTips/ChampHP_PykePassiveCapTick": {
+"type": "UiElementIconData",
+"pos": [
+162.0,
+116.0
+],
+"size": [
+3.0,
+14.0
+],
+"uv": [
+260.0,
+20.0,
+263.0,
+34.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"ChampBars/TicksTips/ChampHP_MicroTick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+1.0,
+6.0
+],
+"layer": 14
+},
+"ChampBars/TicksTips/ChampHP_ElderDragonExecuteTickAbove": {
+"type": "UiElementIconData",
+"pos": [
+162.0,
+115.0
+],
+"size": [
+4.0,
+16.0
+],
+"uv": [
+277.0,
+20.0,
+281.0,
+36.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"ChampBars/TicksTips/ChampHP_ElderDragonExecuteTickBelow": {
+"type": "UiElementIconData",
+"pos": [
+162.0,
+115.0
+],
+"size": [
+4.0,
+16.0
+],
+"uv": [
+283.0,
+20.0,
+287.0,
+36.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"ChampBars/TicksTips/ChampPAR_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+131.0
+],
+"size": [
+1.0,
+4.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7
+},
+"ChampBars/TicksTips/ChampSAR_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+162.0,
+139.0
+],
+"size": [
+1.0,
+3.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7
+},
+"ChampBars/TicksTips/ChampHP_PykeExecuteTickBelow": {
+"type": "UiElementIconData",
+"pos": [
+162.0,
+116.0
+],
+"size": [
+3.0,
+14.0
+],
+"uv": [
+265.0,
+21.0,
+268.0,
+33.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"ChampBars/TicksTips/ChampHP_HPPenaltyTick": {
+"type": "UiElementIconData",
+"pos": [
+162.0,
+116.0
+],
+"size": [
+4.0,
+14.0
+],
+"uv": [
+282.0,
+36.0,
+286.0,
+50.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"ChampBars/TicksTips/ChampHP_PykeExecuteTickAbove": {
+"type": "UiElementIconData",
+"pos": [
+162.0,
+116.0
+],
+"size": [
+3.0,
+14.0
+],
+"uv": [
+271.0,
+21.0,
+274.0,
+33.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"ChampBars/TicksTips/ChampHP_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+2.0,
+11.0
+],
+"layer": 14
+},
+"ChampBars/Borders/ChampFHB_Highlight_Executable": {
+"type": "UiElementIconData",
+"pos": [
+137.0,
+111.0
+],
+"size": [
+136.0,
+31.0
+],
+"uv": [
+377.0,
+312.0,
+513.0,
+343.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_SpellShield_Red": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+113.0
+],
+"size": [
+21.0,
+27.0
+],
+"uv": [
+351.0,
+27.0,
+370.0,
+52.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_Default_Self": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+115.0
+],
+"size": [
+21.0,
+23.0
+],
+"uv": [
+299.0,
+4.0,
+318.0,
+25.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_Executable_Red": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+113.0
+],
+"size": [
+21.0,
+27.0
+],
+"uv": [
+351.0,
+27.0,
+370.0,
+52.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_HasAttachedAlly_Self": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+115.0
+],
+"size": [
+21.0,
+23.0
+],
+"uv": [
+299.0,
+4.0,
+318.0,
+25.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 2
+},
+"ChampBars/Borders/ChampFHB_Border_SpellShield": {
+"type": "UiElementIconData",
+"pos": [
+136.0,
+111.0
+],
+"size": [
+136.0,
+31.0
+],
+"uv": [
+3.0,
+33.0,
+139.0,
+64.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 2
+},
+"ChampBars/Borders/ChampFHB_LevelBox_Default_Red": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+115.0
+],
+"size": [
+21.0,
+23.0
+],
+"uv": [
+351.0,
+4.0,
+370.0,
+25.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_SpellShield_Blue": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+113.0
+],
+"size": [
+21.0,
+27.0
+],
+"uv": [
+299.0,
+27.0,
+318.0,
+52.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_SpellShield_Self": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+113.0
+],
+"size": [
+21.0,
+27.0
+],
+"uv": [
+299.0,
+27.0,
+318.0,
+52.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_HasAttachedAlly_Red": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+115.0
+],
+"size": [
+21.0,
+23.0
+],
+"uv": [
+351.0,
+4.0,
+370.0,
+25.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 2
+},
+"ChampBars/Borders/ChampFHB_LevelBox_HasAttachedAlly_Blue": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+115.0
+],
+"size": [
+21.0,
+23.0
+],
+"uv": [
+299.0,
+4.0,
+318.0,
+25.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 2
+},
+"ChampBars/Borders/ChampFHB_LevelBox_HasAttachedAlly_Yellow": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+115.0
+],
+"size": [
+21.0,
+23.0
+],
+"uv": [
+325.0,
+4.0,
+344.0,
+25.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 2
+},
+"ChampBars/Borders/ChampFHB_Border_Executable": {
+"type": "UiElementIconData",
+"pos": [
+132.0,
+109.0
+],
+"size": [
+140.0,
+35.0
+],
+"uv": [
+0.0,
+150.0,
+140.0,
+185.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 2
+},
+"ChampBars/Borders/ChampFHB_Border_Default": {
+"type": "UiElementIconData",
+"pos": [
+136.0,
+112.0
+],
+"size": [
+136.0,
+29.0
+],
+"uv": [
+3.0,
+2.0,
+139.0,
+31.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 2
+},
+"ChampBars/Borders/ChampFHB_Highlight_SpellShield": {
+"type": "UiElementIconData",
+"pos": [
+137.0,
+111.0
+],
+"size": [
+136.0,
+31.0
+],
+"uv": [
+377.0,
+312.0,
+513.0,
+343.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_FxIn_HasAttachedAlly": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+125.0,
+101.0
+],
+"size": [
+44.0,
+44.0
+],
+"uv": [
+0.0,
+0.0,
+44.0,
+44.0
+],
+"tex": "yuumi_healthbar_attach_sprite",
+"layer": 3
+},
+"ChampBars/Borders/ChampFHB_Highlight_Default": {
+"type": "UiElementIconData",
+"pos": [
+137.0,
+111.0
+],
+"size": [
+136.0,
+31.0
+],
+"uv": [
+377.0,
+312.0,
+513.0,
+343.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_Border_HasAttachedAlly": {
+"type": "UiElementIconData",
+"pos": [
+136.0,
+112.0
+],
+"size": [
+136.0,
+29.0
+],
+"uv": [
+3.0,
+2.0,
+139.0,
+31.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 3
+},
+"ChampBars/Borders/ChampFHB_LevelBox_Default_Yellow": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+115.0
+],
+"size": [
+21.0,
+23.0
+],
+"uv": [
+325.0,
+4.0,
+344.0,
+25.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_Invuln_Blue": {
+"type": "UiElementIconData",
+"pos": [
+138.0,
+114.0
+],
+"size": [
+23.0,
+27.0
+],
+"uv": [
+299.0,
+55.0,
+318.0,
+78.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_Invuln_Self": {
+"type": "UiElementIconData",
+"pos": [
+138.0,
+114.0
+],
+"size": [
+23.0,
+27.0
+],
+"uv": [
+299.0,
+55.0,
+318.0,
+78.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_Executable_Blue": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+113.0
+],
+"size": [
+21.0,
+27.0
+],
+"uv": [
+299.0,
+27.0,
+318.0,
+52.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_Border_Invuln": {
+"type": "UiElementIconData",
+"pos": [
+136.0,
+112.0
+],
+"size": [
+136.0,
+33.0
+],
+"uv": [
+3.0,
+67.0,
+139.0,
+100.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 2
+},
+"ChampBars/Borders/ChampFHB_Highlight_Invuln": {
+"type": "UiElementIconData",
+"pos": [
+137.0,
+111.0
+],
+"size": [
+136.0,
+31.0
+],
+"uv": [
+377.0,
+312.0,
+513.0,
+343.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_Invuln_Yellow": {
+"type": "UiElementIconData",
+"pos": [
+138.0,
+114.0
+],
+"size": [
+23.0,
+27.0
+],
+"uv": [
+325.0,
+56.0,
+344.0,
+79.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_Invuln_Red": {
+"type": "UiElementIconData",
+"pos": [
+138.0,
+114.0
+],
+"size": [
+23.0,
+27.0
+],
+"uv": [
+351.0,
+55.0,
+370.0,
+78.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_AnchorBase": {
+"type": "UiElementRegionData",
+"pos": [
+208.0,
+141.0
+],
+"size": [
+1.0,
+1.0
+],
+"layer": 2
+},
+"ChampBars/Borders/ChampFHB_LevelBox_Executable_Yellow": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+113.0
+],
+"size": [
+21.0,
+27.0
+],
+"uv": [
+325.0,
+28.0,
+344.0,
+53.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_Executable_Self": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+113.0
+],
+"size": [
+21.0,
+27.0
+],
+"uv": [
+299.0,
+27.0,
+318.0,
+52.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_Highlight_HasAttachedAlly": {
+"type": "UiElementIconData",
+"pos": [
+137.0,
+111.0
+],
+"size": [
+136.0,
+31.0
+],
+"uv": [
+377.0,
+312.0,
+513.0,
+343.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 2
+},
+"ChampBars/Borders/ChampFHB_LevelBox_Default_Blue": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+115.0
+],
+"size": [
+21.0,
+23.0
+],
+"uv": [
+299.0,
+4.0,
+318.0,
+25.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Borders/ChampFHB_LevelBox_SpellShield_Yellow": {
+"type": "UiElementIconData",
+"pos": [
+139.0,
+113.0
+],
+"size": [
+21.0,
+27.0
+],
+"uv": [
+325.0,
+28.0,
+344.0,
+53.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1
+},
+"ChampBars/Meters/ChampHP_BarTextureYellow": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+52.0,
+258.0,
+63.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_PShieldBarTexture": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+88.0,
+258.0,
+99.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarTextureRed": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+16.0,
+258.0,
+27.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_IncomingHealingBarTextureYellow": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+196.0,
+258.0,
+207.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarTextureHPPenalty": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+270.0,
+232.0,
+381.0,
+243.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 8,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarFadeHealRed": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+124.0,
+258.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarTextureGreen": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+4.0,
+258.0,
+15.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarFadeBurstRed": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+76.0,
+258.0,
+87.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 4,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarFadeBurst": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+112.0,
+258.0,
+123.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarFadeHealGreen": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+124.0,
+258.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_MShieldBarTexture": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+160.0,
+258.0,
+171.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarFlash": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+76.0,
+258.0,
+87.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarTextureBlue": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+64.0,
+258.0,
+75.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_IncomingHealingBarTextureRed": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+208.0,
+258.0,
+219.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarTextureWhite": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+76.0,
+258.0,
+87.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarFade": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+76.0,
+258.0,
+87.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 4,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarFadeHealBlue": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+124.0,
+258.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarFadeEnemy": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+76.0,
+258.0,
+87.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 4,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_AShieldBarTexture": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+28.0,
+258.0,
+39.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_IncomingHealingBarTextureBlue": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+220.0,
+258.0,
+231.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_IncomingHealingBarTextureGreen": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+184.0,
+258.0,
+195.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"ChampBars/Meters/ChampHP_BarFadeHealYellow": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+124.0,
+258.0,
+135.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11,
+"perPixelUvsX": true
+},
+"ChampBars/ChampSpecific/ChampHP_BTSpecificBlue": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+160.0,
+258.0,
+171.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11,
+"perPixelUvsX": true
+},
+"ChampBars/ChampSpecific/ChampHP_BTSpecificGreen": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+172.0,
+258.0,
+183.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11,
+"perPixelUvsX": true
+},
+"ChampBars/ChampSpecific/ChampHP_BTSpecificDarkGreyNoTicks": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+100.0,
+258.0,
+111.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 16,
+"perPixelUvsX": true
+},
+"ChampBars/ChampSpecific/ChampHP_BTSpecificDarkGrey": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+100.0,
+258.0,
+111.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11,
+"perPixelUvsX": true
+},
+"ChampBars/ChampSpecific/ChampHP_BTSpecificYellow": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+160.0,
+258.0,
+171.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11,
+"perPixelUvsX": true
+},
+"ChampBars/ChampSpecific/ChampHP_BTSpecificDisguise": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+13.0,
+103.0,
+121.0,
+113.0
+],
+"tex": "neekoui_atlas",
+"layer": 12,
+"perPixelUvsX": true
+},
+"ChampBars/ChampSpecific/ChampHP_BTSpecificRed": {
+"type": "UiElementIconData",
+"pos": [
+163.0,
+118.0
+],
+"size": [
+105.0,
+11.0
+],
+"uv": [
+147.0,
+172.0,
+258.0,
+183.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11,
+"perPixelUvsX": true
+},
+"ChampBars/CharacterStateIndicator/Samira/Root/Samira_State4": {
+"type": "UiElementParticleSystemData",
+"pos": [
+105.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"layer": 10
+},
+"ChampBars/CharacterStateIndicator/Samira/Root/Samira_State5": {
+"type": "UiElementParticleSystemData",
+"pos": [
+105.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"layer": 10
+},
+"ChampBars/CharacterStateIndicator/Samira/Root/Samira_State6": {
+"type": "UiElementParticleSystemData",
+"pos": [
+105.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"layer": 10
+},
+"ChampBars/CharacterStateIndicator/Samira/Root/Samira_State0": {
+"type": "UiElementParticleSystemData",
+"pos": [
+105.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"layer": 2
+},
+"ChampBars/CharacterStateIndicator/Samira/Root/Samira_State1": {
+"type": "UiElementParticleSystemData",
+"pos": [
+105.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"layer": 2
+},
+"ChampBars/CharacterStateIndicator/Samira/Root/Samira_State2": {
+"type": "UiElementParticleSystemData",
+"pos": [
+105.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"layer": 2
+},
+"ChampBars/CharacterStateIndicator/Samira/Root/Samira_State3": {
+"type": "UiElementParticleSystemData",
+"pos": [
+105.0,
+119.0
+],
+"size": [
+15.0,
+15.0
+],
+"layer": 2
+},
+"ChampBars/ChampFHB_InvulnIn": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+114.0,
+90.0
+],
+"size": [
+162.0,
+72.0
+],
+"uv": [
+0.0,
+1131.0,
+162.0,
+1203.0
+],
+"tex": "champfhbfxatlas",
+"layer": 11
+},
+"ChampBars/ChampFHB_Icon_ActiveBorder2": {
+"type": "UiElementIconData",
+"pos": [
+300.0,
+112.0
+],
+"size": [
+27.0,
+27.0
+],
+"uv": [
+206.0,
+10.0,
+280.0,
+84.0
+],
+"tex": "clarity_hudatlas",
+"layer": 12
+},
+"ChampBars/ChampFHB_Icon_ActiveBorder3": {
+"type": "UiElementIconData",
+"pos": [
+329.0,
+112.0
+],
+"size": [
+27.0,
+27.0
+],
+"uv": [
+206.0,
+10.0,
+280.0,
+84.0
+],
+"tex": "clarity_hudatlas",
+"layer": 12
+},
+"ChampBars/ChampFHB_Icon_ActiveBorder1": {
+"type": "UiElementIconData",
+"pos": [
+271.0,
+112.0
+],
+"size": [
+27.0,
+27.0
+],
+"uv": [
+206.0,
+10.0,
+280.0,
+84.0
+],
+"tex": "clarity_hudatlas",
+"layer": 12
+},
+"ChampBars/ChampFHB_SpellShieldIn": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+130.0,
+104.0
+],
+"size": [
+148.0,
+44.0
+],
+"uv": [
+0.0,
+1461.0,
+148.0,
+1505.0
+],
+"tex": "champfhbfxatlas",
+"layer": 11
+},
+"ChampBars/ChampFHB_DeathRed": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+112.0,
+81.0
+],
+"size": [
+182.0,
+90.0
+],
+"uv": [
+0.0,
+526.0,
+182.0,
+616.0
+],
+"tex": "champfhbfxatlas",
+"layer": 11
+},
+"ChampBars/ChampFHB_DeathBlue": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+112.0,
+81.0
+],
+"size": [
+182.0,
+90.0
+],
+"uv": [
+0.0,
+0.0,
+182.0,
+90.0
+],
+"tex": "champfhbfxatlas",
+"layer": 11
+},
+"FHBObj/ObjFHB_DeathRed": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+204.0,
+140.0
+],
+"size": [
+207.0,
+86.0
+],
+"uv": [
+0.0,
+468.0,
+207.0,
+554.0
+],
+"tex": "fhbobjdeathfxatlas",
+"layer": 10
+},
+"FHBObj/TicksTips/ObjHP_EnrageTickBelow": {
+"type": "UiElementIconData",
+"pos": [
+235.0,
+180.0
+],
+"size": [
+4.0,
+17.0
+],
+"uv": [
+265.0,
+21.0,
+268.0,
+33.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"FHBObj/TicksTips/FHBObjHP_PykeExecuteTickBelow": {
+"type": "UiElementIconData",
+"pos": [
+235.0,
+180.0
+],
+"size": [
+4.0,
+17.0
+],
+"uv": [
+265.0,
+21.0,
+268.0,
+33.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"FHBObj/TicksTips/FHBObjHP_PykePassiveCapTick": {
+"type": "UiElementIconData",
+"pos": [
+235.0,
+180.0
+],
+"size": [
+4.0,
+17.0
+],
+"uv": [
+260.0,
+20.0,
+263.0,
+34.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"FHBObj/TicksTips/FHBObjHP_PykeExecuteTickAbove": {
+"type": "UiElementIconData",
+"pos": [
+235.0,
+180.0
+],
+"size": [
+4.0,
+17.0
+],
+"uv": [
+271.0,
+21.0,
+274.0,
+33.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"FHBObj/TicksTips/ObjHP_EnrageTickAbove": {
+"type": "UiElementIconData",
+"pos": [
+235.0,
+180.0
+],
+"size": [
+4.0,
+17.0
+],
+"uv": [
+265.0,
+21.0,
+268.0,
+33.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"FHBObj/ObjFHB_Border_Default": {
+"type": "UiElementIconData",
+"pos": [
+232.0,
+162.0
+],
+"size": [
+152.0,
+43.0
+],
+"uv": [
+3.0,
+371.0,
+155.0,
+414.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 1,
+"enabled": true,
+"perPixelUvsX": true
+},
+"FHBObj/ObjHP_AShieldBarTexture": {
+"type": "UiElementIconData",
+"pos": [
+236.0,
+183.0
+],
+"size": [
+143.0,
+12.0
+],
+"uv": [
+2.0,
+451.0,
+145.0,
+463.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7,
+"perPixelUvsX": true
+},
+"FHBObj/ObjFHB_OBAllied": {
+"type": "UiElementIconData",
+"pos": [
+200.0,
+175.0
+],
+"size": [
+43.0,
+28.0
+],
+"uv": [
+211.0,
+297.0,
+256.0,
+326.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"FHBObj/ObjFHB_DeathBlue": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+204.0,
+140.0
+],
+"size": [
+207.0,
+86.0
+],
+"uv": [
+0.0,
+0.0,
+207.0,
+86.0
+],
+"tex": "fhbobjdeathfxatlas",
+"layer": 10
+},
+"FHBObj/ObjFHB_Aggro": {
+"type": "UiElementIconData",
+"pos": [
+297.0,
+147.0
+],
+"size": [
+22.0,
+18.0
+],
+"uv": [
+265.0,
+64.0,
+287.0,
+82.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"FHBObj/ObjHP_BarFadeEnemy": {
+"type": "UiElementIconData",
+"pos": [
+236.0,
+183.0
+],
+"size": [
+143.0,
+12.0
+],
+"uv": [
+2.0,
+451.0,
+145.0,
+463.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 8,
+"perPixelUvsX": true
+},
+"FHBObj/ObjFHB_Highlight_Default": {
+"type": "UiElementIconData",
+"pos": [
+226.0,
+159.0
+],
+"size": [
+162.0,
+50.0
+],
+"uv": [
+175.0,
+453.0,
+336.0,
+509.0
+],
+"tex": "spotlighthealthbaratlas",
+"perPixelUvsX": true
+},
+"FHBObj/ObjHP_ValueText": {
+"type": "UiElementTextData",
+"pos": [
+284.0,
+166.0
+],
+"size": [
+48.0,
+10.0
+],
+"layer": 6,
+"enabled": true,
+"font": "UX/Fonts/Descriptions/HealthBarHPValue",
+"alignH": 1
+},
+"FHBObj/ObjHP_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+236.0,
+183.0
+],
+"size": [
+2.0,
+12.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9
+},
+"FHBObj/ObjPAR_BarTexture": {
+"type": "UiElementIconData",
+"pos": [
+236.0,
+183.0
+],
+"size": [
+143.0,
+2.0
+],
+"uv": [
+2.0,
+448.0,
+145.0,
+450.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11,
+"perPixelUvsX": true
+},
+"FHBObj/ObjHP_BarTexture": {
+"type": "UiElementIconData",
+"pos": [
+236.0,
+183.0
+],
+"size": [
+143.0,
+12.0
+],
+"uv": [
+2.0,
+451.0,
+145.0,
+463.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6,
+"perPixelUvsX": true
+},
+"FHBObj/Icons/ObjFHB_effecticon_misc1": {
+"type": "UiElementEffectDesaturateData",
+"pos": [
+387.0,
+175.0
+],
+"size": [
+27.0,
+27.0
+],
+"layer": 10
+},
+"FHBObj/Icons/ObjFHB_Icon_BGAnim": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+378.0,
+167.0
+],
+"size": [
+48.0,
+48.0
+],
+"uv": [
+0.0,
+0.0,
+31.0,
+31.0
+],
+"tex": "sylasultindicatorbg"
+},
+"FHBObj/ObjFHB_AnchorBase": {
+"type": "UiElementRegionData",
+"pos": [
+308.0,
+205.0
+],
+"size": [
+1.0,
+1.0
+],
+"layer": 5
+},
+"FHBObj/ObjPAR_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+236.0,
+183.0
+],
+"size": [
+2.0,
+3.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 12
+},
+"FHBObj/ObjFHB_Icon_ActiveBorder1": {
+"type": "UiElementIconData",
+"pos": [
+387.0,
+175.0
+],
+"size": [
+27.0,
+27.0
+],
+"uv": [
+206.0,
+10.0,
+280.0,
+84.0
+],
+"tex": "clarity_hudatlas",
+"layer": 11
+},
+"FHBObj/ObjHP_BarFade": {
+"type": "UiElementIconData",
+"pos": [
+236.0,
+183.0
+],
+"size": [
+143.0,
+12.0
+],
+"uv": [
+2.0,
+451.0,
+145.0,
+463.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 8,
+"perPixelUvsX": true
+},
+"FHBObj/ObjPAR_Backdrop": {
+"type": "UiElementIconData",
+"pos": [
+236.0,
+183.0
+],
+"size": [
+143.0,
+3.0
+],
+"uv": [
+287.0,
+4.0,
+297.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"FHBObj/ObjFHB_OBEnemy": {
+"type": "UiElementIconData",
+"pos": [
+200.0,
+175.0
+],
+"size": [
+43.0,
+28.0
+],
+"uv": [
+211.0,
+261.0,
+256.0,
+290.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"FHBStructure/StructureHP_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+235.0,
+75.0
+],
+"size": [
+2.0,
+10.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"FHBStructure/StructureHP_BarFadeBurst": {
+"type": "UiElementIconData",
+"pos": [
+235.0,
+75.0
+],
+"size": [
+143.0,
+10.0
+],
+"uv": [
+147.0,
+112.0,
+258.0,
+123.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"FHBStructure/StructureFHB_OBAllied": {
+"type": "UiElementIconData",
+"pos": [
+200.0,
+68.0
+],
+"size": [
+45.0,
+24.0
+],
+"uv": [
+264.0,
+300.0,
+309.0,
+324.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"FHBStructure/StructureFHB_AnchorBase": {
+"type": "UiElementRegionData",
+"pos": [
+307.0,
+94.0
+],
+"size": [
+1.0,
+1.0
+],
+"layer": 5
+},
+"FHBStructure/StructurePAR_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+235.0,
+62.0
+],
+"size": [
+2.0,
+6.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"FHBStructure/StructureHP_BarFlash": {
+"type": "UiElementIconData",
+"pos": [
+235.0,
+75.0
+],
+"size": [
+143.0,
+10.0
+],
+"uv": [
+147.0,
+76.0,
+258.0,
+87.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11,
+"perPixelUvsX": true
+},
+"FHBStructure/StructureFHB_Aggro": {
+"type": "UiElementIconData",
+"pos": [
+296.0,
+51.0
+],
+"size": [
+22.0,
+18.0
+],
+"uv": [
+265.0,
+64.0,
+287.0,
+82.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 8,
+"perPixelUvsX": true
+},
+"FHBStructure/StructureFHB_Border_Default": {
+"type": "UiElementIconData",
+"pos": [
+231.0,
+71.0
+],
+"size": [
+152.0,
+23.0
+],
+"uv": [
+3.0,
+345.0,
+155.0,
+368.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"enabled": true,
+"perPixelUvsX": true
+},
+"FHBStructure/StructureHP_BarFade": {
+"type": "UiElementIconData",
+"pos": [
+235.0,
+75.0
+],
+"size": [
+143.0,
+10.0
+],
+"uv": [
+2.0,
+435.0,
+145.0,
+445.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 8,
+"perPixelUvsX": true
+},
+"FHBStructure/StructureFHB_Highlight_Default": {
+"type": "UiElementIconData",
+"pos": [
+226.0,
+65.0
+],
+"size": [
+161.0,
+34.0
+],
+"uv": [
+182.0,
+414.0,
+328.0,
+451.0
+],
+"tex": "spotlighthealthbaratlas",
+"perPixelUvsX": true
+},
+"FHBStructure/StructureHP_BarFadeEnemy": {
+"type": "UiElementIconData",
+"pos": [
+235.0,
+75.0
+],
+"size": [
+143.0,
+10.0
+],
+"uv": [
+2.0,
+435.0,
+145.0,
+445.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 8,
+"perPixelUvsX": true
+},
+"FHBStructure/StructureHP_AShieldBarTexture": {
+"type": "UiElementIconData",
+"pos": [
+235.0,
+75.0
+],
+"size": [
+143.0,
+10.0
+],
+"uv": [
+2.0,
+435.0,
+145.0,
+445.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9,
+"perPixelUvsX": true
+},
+"FHBStructure/StructureFHB_DeathBlue": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+201.0,
+37.0
+],
+"size": [
+212.0,
+89.0
+],
+"uv": [
+0.0,
+0.0,
+212.0,
+89.0
+],
+"tex": "fhbstructuredeathfxatlas",
+"layer": 10
+},
+"FHBStructure/StructureHP_BarTexture": {
+"type": "UiElementIconData",
+"pos": [
+235.0,
+75.0
+],
+"size": [
+143.0,
+10.0
+],
+"uv": [
+2.0,
+435.0,
+145.0,
+445.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7,
+"perPixelUvsX": true
+},
+"FHBStructure/StructurePAR_BarTexture": {
+"type": "UiElementIconData",
+"pos": [
+235.0,
+62.0
+],
+"size": [
+143.0,
+6.0
+],
+"uv": [
+147.0,
+112.0,
+258.0,
+123.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7,
+"perPixelUvsX": true
+},
+"FHBStructure/StructureFHB_DeathRed": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+201.0,
+37.0
+],
+"size": [
+212.0,
+89.0
+],
+"uv": [
+0.0,
+563.0,
+212.0,
+652.0
+],
+"tex": "fhbstructuredeathfxatlas",
+"layer": 10
+},
+"FHBStructure/StructureFHB_OBEnemy": {
+"type": "UiElementIconData",
+"pos": [
+200.0,
+68.0
+],
+"size": [
+45.0,
+24.0
+],
+"uv": [
+264.0,
+264.0,
+309.0,
+288.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"FHBEpicStructure/EpicStructureHP_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+194.0,
+359.0
+],
+"size": [
+2.0,
+13.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"FHBEpicStructure/EpicStructureHP_BarFadeBurst": {
+"type": "UiElementIconData",
+"pos": [
+195.0,
+359.0
+],
+"size": [
+238.0,
+13.0
+],
+"uv": [
+147.0,
+112.0,
+258.0,
+123.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"FHBEpicStructure/EpicStructureFHB_Highlight_Default": {
+"type": "UiElementIconData",
+"pos": [
+195.0,
+377.0
+],
+"size": [
+238.0,
+11.0
+],
+"uv": [
+332.0,
+348.0,
+509.0,
+359.0
+],
+"tex": "spotlighthealthbaratlas",
+"perPixelUvsX": true
+},
+"FHBEpicStructure/EpicStructureHP_BarFlash": {
+"type": "UiElementIconData",
+"pos": [
+195.0,
+359.0
+],
+"size": [
+238.0,
+13.0
+],
+"uv": [
+147.0,
+76.0,
+258.0,
+87.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11,
+"perPixelUvsX": true
+},
+"FHBEpicStructure/EpicStructureFHB_OBEnemy": {
+"type": "UiElementIconData",
+"pos": [
+158.0,
+351.0
+],
+"size": [
+45.0,
+29.0
+],
+"uv": [
+211.0,
+261.0,
+256.0,
+290.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"FHBEpicStructure/EpicStructureFHB_DeathBlue": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+143.0,
+310.0
+],
+"size": [
+343.0,
+115.0
+],
+"uv": [
+0.0,
+0.0,
+212.0,
+89.0
+],
+"tex": "fhbstructuredeathfxatlas",
+"layer": 10
+},
+"FHBEpicStructure/EpicStructureHP_BarTexture": {
+"type": "UiElementIconData",
+"pos": [
+195.0,
+359.0
+],
+"size": [
+238.0,
+13.0
+],
+"uv": [
+2.0,
+418.0,
+170.0,
+432.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7,
+"perPixelUvsX": true
+},
+"FHBEpicStructure/EpicStructureFHB_Border_Default": {
+"type": "UiElementIconData",
+"pos": [
+179.0,
+352.0
+],
+"size": [
+270.0,
+34.0
+],
+"uv": [
+6.0,
+256.0,
+198.0,
+290.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"enabled": true,
+"perPixelUvsX": true
+},
+"FHBEpicStructure/EpicStructureFHB_Aggro": {
+"type": "UiElementIconData",
+"pos": [
+303.0,
+331.0
+],
+"size": [
+22.0,
+19.0
+],
+"uv": [
+265.0,
+64.0,
+287.0,
+82.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"FHBEpicStructure/EpicStructureHP_AShieldBarTexture": {
+"type": "UiElementIconData",
+"pos": [
+195.0,
+359.0
+],
+"size": [
+238.0,
+13.0
+],
+"uv": [
+2.0,
+418.0,
+170.0,
+432.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 8,
+"perPixelUvsX": true
+},
+"FHBEpicStructure/EpicStructureHP_BarFade": {
+"type": "UiElementIconData",
+"pos": [
+195.0,
+359.0
+],
+"size": [
+238.0,
+13.0
+],
+"uv": [
+2.0,
+418.0,
+170.0,
+432.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9,
+"perPixelUvsX": true
+},
+"FHBEpicStructure/EpicStructureFHB_OBAllied": {
+"type": "UiElementIconData",
+"pos": [
+158.0,
+351.0
+],
+"size": [
+45.0,
+29.0
+],
+"uv": [
+211.0,
+297.0,
+256.0,
+326.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10
+},
+"FHBEpicStructure/EpicStructureFHB_DeathRed": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+144.0,
+310.0
+],
+"size": [
+340.0,
+114.0
+],
+"uv": [
+0.0,
+563.0,
+212.0,
+652.0
+],
+"tex": "fhbstructuredeathfxatlas",
+"layer": 10
+},
+"FHBEpicStructure/EpicStructureFHB_AnchorBase": {
+"type": "UiElementRegionData",
+"pos": [
+305.0,
+386.0
+],
+"size": [
+1.0,
+1.0
+],
+"layer": 5
+},
+"FHBEpicStructure/EpicStructureHP_BarFadeEnemy": {
+"type": "UiElementIconData",
+"pos": [
+195.0,
+359.0
+],
+"size": [
+238.0,
+13.0
+],
+"uv": [
+2.0,
+418.0,
+170.0,
+432.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9,
+"perPixelUvsX": true
+},
+"FHBMinionMed/MinionMedHP_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+9.0,
+198.0
+],
+"size": [
+2.0,
+6.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 8
+},
+"FHBMinionMed/MinionMedFHB_Highlight_Default": {
+"type": "UiElementIconData",
+"pos": [
+13.0,
+194.0
+],
+"size": [
+83.0,
+14.0
+],
+"uv": [
+212.0,
+375.0,
+295.0,
+389.0
+],
+"tex": "spotlighthealthbaratlas",
+"perPixelUvsX": true
+},
+"FHBMinionMed/MinionMedHP_ExecuteBar": {
+"type": "UiElementIconData",
+"pos": [
+9.0,
+199.0
+],
+"size": [
+90.0,
+4.0
+],
+"uv": [
+2.0,
+473.0,
+92.0,
+478.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9,
+"perPixelUvsX": true
+},
+"FHBMinionMed/MinionMedHP_MShieldBarTexture": {
+"type": "UiElementIconData",
+"pos": [
+9.0,
+199.0
+],
+"size": [
+90.0,
+4.0
+],
+"uv": [
+147.0,
+160.0,
+258.0,
+171.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"FHBMinionMed/MinionMedHP_PShieldBarTexture": {
+"type": "UiElementIconData",
+"pos": [
+9.0,
+199.0
+],
+"size": [
+90.0,
+4.0
+],
+"uv": [
+147.0,
+88.0,
+258.0,
+99.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"FHBMinionMed/MinionMedHP_BarTexture": {
+"type": "UiElementIconData",
+"pos": [
+9.0,
+199.0
+],
+"size": [
+90.0,
+4.0
+],
+"uv": [
+2.0,
+473.0,
+92.0,
+478.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7,
+"perPixelUvsX": true
+},
+"FHBMinionMed/MinionMedHP_DamagePrediction": {
+"type": "UiElementIconData",
+"pos": [
+9.0,
+199.0
+],
+"size": [
+90.0,
+4.0
+],
+"uv": [
+2.0,
+473.0,
+92.0,
+478.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9,
+"perPixelUvsX": true
+},
+"FHBMinionMed/MinionMedPAR_Backdrop": {
+"type": "UiElementIconData",
+"pos": [
+8.0,
+195.0
+],
+"size": [
+92.0,
+4.0
+],
+"uv": [
+287.0,
+4.0,
+297.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9,
+"perPixelUvsX": true
+},
+"FHBMinionMed/MinionMedFHB_Border_Default": {
+"type": "UiElementIconData",
+"pos": [
+8.0,
+198.0
+],
+"size": [
+92.0,
+6.0
+],
+"uv": [
+2.0,
+487.0,
+94.0,
+494.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6,
+"enabled": true,
+"perPixelUvsX": true
+},
+"FHBMinionMed/MinionMedFHB_Aggro": {
+"type": "UiElementIconData",
+"pos": [
+43.0,
+176.0
+],
+"size": [
+22.0,
+18.0
+],
+"uv": [
+265.0,
+64.0,
+287.0,
+82.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"FHBMinionMed/MinionMedFHB_AnchorBase": {
+"type": "UiElementRegionData",
+"pos": [
+54.0,
+204.0
+],
+"size": [
+1.0,
+1.0
+],
+"layer": 5
+},
+"FHBMinionMed/MinionMedPAR_BarTexture": {
+"type": "UiElementIconData",
+"pos": [
+9.0,
+196.0
+],
+"size": [
+90.0,
+2.0
+],
+"uv": [
+2.0,
+448.0,
+145.0,
+450.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"FHBMinionMed/MinionMedPAR_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+9.0,
+195.0
+],
+"size": [
+2.0,
+4.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11
+},
+"FHBEpic/EpicFHB_OBAllied": {
+"type": "UiElementIconData",
+"pos": [
+185.0,
+265.0
+],
+"size": [
+45.0,
+29.0
+],
+"uv": [
+211.0,
+297.0,
+256.0,
+326.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"FHBEpic/FHBEpicHP_PykeExecuteTickBelow": {
+"type": "UiElementIconData",
+"pos": [
+222.0,
+273.0
+],
+"size": [
+2.0,
+13.0
+],
+"uv": [
+265.0,
+21.0,
+268.0,
+33.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"FHBEpic/EpicFHB_OBEnemy": {
+"type": "UiElementIconData",
+"pos": [
+185.0,
+265.0
+],
+"size": [
+45.0,
+29.0
+],
+"uv": [
+211.0,
+261.0,
+256.0,
+290.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"FHBEpic/EpicFHB_Aggro": {
+"type": "UiElementIconData",
+"pos": [
+294.0,
+239.0
+],
+"size": [
+22.0,
+18.0
+],
+"uv": [
+265.0,
+64.0,
+287.0,
+82.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"FHBEpic/FHBEpicHP_PykePassiveCapTick": {
+"type": "UiElementIconData",
+"pos": [
+222.0,
+273.0
+],
+"size": [
+2.0,
+13.0
+],
+"uv": [
+260.0,
+20.0,
+263.0,
+34.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"FHBEpic/EpicFHB_Highlight_Default": {
+"type": "UiElementIconData",
+"pos": [
+215.0,
+291.0
+],
+"size": [
+179.0,
+11.0
+],
+"uv": [
+330.0,
+364.0,
+509.0,
+375.0
+],
+"tex": "spotlighthealthbaratlas",
+"perPixelUvsX": true
+},
+"FHBEpic/EpicHP_BarFade": {
+"type": "UiElementIconData",
+"pos": [
+222.0,
+273.0
+],
+"size": [
+168.0,
+13.0
+],
+"uv": [
+2.0,
+451.0,
+145.0,
+463.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6,
+"perPixelUvsX": true
+},
+"FHBEpic/EpicHP_BarFadeEnemy": {
+"type": "UiElementIconData",
+"pos": [
+222.0,
+273.0
+],
+"size": [
+168.0,
+13.0
+],
+"uv": [
+2.0,
+451.0,
+145.0,
+463.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6,
+"perPixelUvsX": true
+},
+"FHBEpic/EpicFHB_DeathRed": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+179.0,
+233.0
+],
+"size": [
+250.0,
+86.0
+],
+"uv": [
+914.0,
+468.0,
+1164.0,
+554.0
+],
+"tex": "fhbobjdeathfxatlas",
+"layer": 10
+},
+"FHBEpic/EpicFHB_DeathBlue": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+179.0,
+233.0
+],
+"size": [
+250.0,
+86.0
+],
+"uv": [
+914.0,
+-1.0,
+1164.0,
+85.0
+],
+"tex": "fhbobjdeathfxatlas",
+"layer": 10
+},
+"FHBEpic/EpicHP_ValueText": {
+"type": "UiElementTextData",
+"pos": [
+281.0,
+258.0
+],
+"size": [
+50.0,
+9.0
+],
+"layer": 6,
+"enabled": true,
+"font": "UX/Fonts/Descriptions/HealthBarHPValue",
+"alignH": 1
+},
+"FHBEpic/EpicHP_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+222.0,
+273.0
+],
+"size": [
+2.0,
+13.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 8
+},
+"FHBEpic/FHBEpicHP_PykeExecuteTickAbove": {
+"type": "UiElementIconData",
+"pos": [
+222.0,
+273.0
+],
+"size": [
+2.0,
+13.0
+],
+"uv": [
+271.0,
+21.0,
+274.0,
+33.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 15
+},
+"FHBEpic/EpicFHB_Border_Default": {
+"type": "UiElementIconData",
+"pos": [
+210.0,
+252.0
+],
+"size": [
+192.0,
+48.0
+],
+"uv": [
+3.0,
+293.0,
+195.0,
+341.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"enabled": true,
+"perPixelUvsX": true
+},
+"FHBEpic/EpicHP_BarTexture": {
+"type": "UiElementIconData",
+"pos": [
+222.0,
+273.0
+],
+"size": [
+168.0,
+13.0
+],
+"uv": [
+2.0,
+451.0,
+145.0,
+463.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7,
+"perPixelUvsX": true
+},
+"FHBEpic/EpicHP_AShieldBarTexture": {
+"type": "UiElementIconData",
+"pos": [
+222.0,
+273.0
+],
+"size": [
+168.0,
+13.0
+],
+"uv": [
+2.0,
+418.0,
+170.0,
+432.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7,
+"perPixelUvsX": true
+},
+"FHBEpic/EpicFHB_AnchorBase": {
+"type": "UiElementRegionData",
+"pos": [
+305.0,
+300.0
+],
+"size": [
+1.0,
+1.0
+],
+"layer": 5
+},
+"FHBMinionLarge/MinionLargePAR_BarTexture": {
+"type": "UiElementIconData",
+"pos": [
+9.0,
+224.0
+],
+"size": [
+145.0,
+2.0
+],
+"uv": [
+2.0,
+448.0,
+145.0,
+450.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 10,
+"perPixelUvsX": true
+},
+"FHBMinionLarge/MinionLargeFHB_AnchorBase": {
+"type": "UiElementRegionData",
+"pos": [
+81.0,
+232.0
+],
+"size": [
+1.0,
+1.0
+],
+"layer": 5
+},
+"FHBMinionLarge/MinionLargeFHB_Border_Default": {
+"type": "UiElementIconData",
+"pos": [
+8.0,
+226.0
+],
+"size": [
+147.0,
+6.0
+],
+"uv": [
+2.0,
+495.0,
+149.0,
+502.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 6,
+"enabled": true,
+"perPixelUvsX": true
+},
+"FHBMinionLarge/MinionLargeHP_ExecuteBar": {
+"type": "UiElementIconData",
+"pos": [
+9.0,
+227.0
+],
+"size": [
+145.0,
+4.0
+],
+"uv": [
+2.0,
+480.0,
+147.0,
+485.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9,
+"perPixelUvsX": true
+},
+"FHBMinionLarge/Icons/MinionLargeFHB_effecticon_misc1": {
+"type": "UiElementEffectDesaturateData",
+"pos": [
+271.0,
+112.0
+],
+"size": [
+27.0,
+27.0
+],
+"layer": 10
+},
+"FHBMinionLarge/MinionLargePAR_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+9.0,
+223.0
+],
+"size": [
+2.0,
+4.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 11
+},
+"FHBMinionLarge/MinionLargeFHB_Aggro": {
+"type": "UiElementIconData",
+"pos": [
+70.0,
+204.0
+],
+"size": [
+22.0,
+18.0
+],
+"uv": [
+265.0,
+64.0,
+287.0,
+82.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"FHBMinionLarge/MinionLargeHP_DamagePrediction": {
+"type": "UiElementIconData",
+"pos": [
+9.0,
+227.0
+],
+"size": [
+145.0,
+4.0
+],
+"uv": [
+2.0,
+480.0,
+147.0,
+485.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9,
+"perPixelUvsX": true
+},
+"FHBMinionLarge/MinionLargePAR_Backdrop": {
+"type": "UiElementIconData",
+"pos": [
+8.0,
+223.0
+],
+"size": [
+147.0,
+4.0
+],
+"uv": [
+287.0,
+4.0,
+297.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 9,
+"perPixelUvsX": true
+},
+"FHBMinionLarge/MinionLargeFHB_Highlight_Default": {
+"type": "UiElementIconData",
+"pos": [
+14.0,
+222.0
+],
+"size": [
+136.0,
+14.0
+],
+"uv": [
+185.0,
+392.0,
+321.0,
+406.0
+],
+"tex": "spotlighthealthbaratlas",
+"perPixelUvsX": true
+},
+"FHBMinionLarge/MinionLargeHP_Tick": {
+"type": "UiElementEffectInstancedData",
+"pos": [
+9.0,
+226.0
+],
+"size": [
+2.0,
+6.0
+],
+"uv": [
+282.0,
+4.0,
+283.0,
+7.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 8
+},
+"FHBMinionLarge/MinionLargeHP_BarTexture": {
+"type": "UiElementIconData",
+"pos": [
+9.0,
+227.0
+],
+"size": [
+145.0,
+4.0
+],
+"uv": [
+2.0,
+480.0,
+147.0,
+485.0
+],
+"tex": "spotlighthealthbaratlas",
+"layer": 7,
+"perPixelUvsX": true
+}
+},
+"playerFrame": {
+"PlayerResourceBars/PlayerSAR_ValueText": {
+"type": "UiElementTextData",
+"pos": [
+489.0,
+1104.0
+],
+"size": [
+48.0,
+14.0
+],
+"layer": 9,
+"enabled": true,
+"font": "UX/Fonts/Descriptions/HUD_ResourcePlayer",
+"alignH": 1
+},
+"PlayerResourceBars/PlayerPARMeter/PlayerPar_RegenText": {
+"type": "UiElementTextData",
+"pos": [
+919.0,
+1168.0
+],
+"size": [
+26.0,
+13.0
+],
+"layer": 9,
+"font": "UX/Fonts/Descriptions/HUD_ResourcePlayer",
+"alignH": 2
+},
+"PlayerResourceBars/PlayerPARMeter/PlayerPar_BarTip": {
+"type": "UiElementIconData",
+"pos": [
+944.0,
+1154.0
+],
+"size": [
+12.0,
+44.0
+],
+"uv": [
+822.0,
+145.0,
+834.0,
+189.0
+],
+"tex": "clarity_hudatlas",
+"layer": 7,
+"enabled": true
+},
+"PlayerResourceBars/PlayerPARMeter/PlayerPar_Backdrop": {
+"type": "UiElementIconData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+393.0,
+76.0,
+878.0,
+94.0
+],
+"tex": "clarity_hudatlas",
+"layer": 3,
+"enabled": true
+},
+"PlayerResourceBars/PlayerPARMeter/PlayerPar_BookendLeft": {
+"type": "UiElementIconData",
+"pos": [
+487.0,
+1166.0
+],
+"size": [
+4.0,
+18.0
+],
+"uv": [
+469.0,
+854.0,
+473.0,
+872.0
+],
+"tex": "clarity_hudatlas",
+"layer": 6,
+"enabled": true
+},
+"PlayerResourceBars/PlayerPARMeter/PlayerPar_ValueText": {
+"type": "UiElementTextData",
+"pos": [
+684.0,
+1169.0
+],
+"size": [
+84.0,
+12.0
+],
+"layer": 9,
+"enabled": true,
+"font": "UX/Fonts/Descriptions/HUD_ResourcePlayer",
+"alignH": 1
+},
+"PlayerResourceBars/PlayerPARMeter/PlayerPar_BookendRight": {
+"type": "UiElementIconData",
+"pos": [
+951.0,
+1166.0
+],
+"size": [
+4.0,
+18.0
+],
+"uv": [
+478.0,
+854.0,
+482.0,
+872.0
+],
+"tex": "clarity_hudatlas",
+"layer": 6,
+"enabled": true
+},
+"PlayerResourceBars/PlayerPARMeter/PlayerPar_BarTextureBlue": {
+"type": "UiElementIconData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+2.0,
+942.0,
+461.0,
+960.0
+],
+"tex": "clarity_hudatlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"PlayerResourceBars/PlayerPARMeterSkins/PlayerPar_AnimationOrange": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+1.0,
+979.0,
+463.0,
+994.0
+],
+"tex": "animatedmeters",
+"layer": 6
+},
+"PlayerResourceBars/PlayerPARMeterSkins/PlayerPar_AnimationYellow": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+1.0,
+3.0,
+463.0,
+18.0
+],
+"tex": "animatedmeters",
+"layer": 6
+},
+"PlayerResourceBars/PlayerPARMeterSkins/PlayerPar_BarTextureYellow": {
+"type": "UiElementIconData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+2.0,
+876.0,
+461.0,
+894.0
+],
+"tex": "clarity_hudatlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"PlayerResourceBars/PlayerPARMeterSkins/PlayerPar_BarTextureOrange": {
+"type": "UiElementIconData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+2.0,
+964.0,
+461.0,
+982.0
+],
+"tex": "clarity_hudatlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"PlayerResourceBars/PlayerPARMeterSkins/PlayerPar_BarTextureRed": {
+"type": "UiElementIconData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+2.0,
+898.0,
+461.0,
+916.0
+],
+"tex": "clarity_hudatlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"PlayerResourceBars/PlayerPARMeterSkins/PlayerPar_AnimationBlue": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+1.0,
+1333.0,
+463.0,
+1348.0
+],
+"tex": "clarity_levelupatlas2",
+"layer": 6
+},
+"PlayerResourceBars/PlayerPARMeterSkins/PlayerPar_BarTextureLgtBlue": {
+"type": "UiElementIconData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+2.0,
+1005.0,
+461.0,
+1023.0
+],
+"tex": "clarity_hudatlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"PlayerResourceBars/PlayerPARMeterSkins/PlayerPar_BarTexturePurple": {
+"type": "UiElementIconData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+17.0,
+16.0,
+476.0,
+34.0
+],
+"tex": "clarity_resourceatlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"PlayerResourceBars/PlayerPARMeterSkins/PlayerPar_AnimationWhite": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+1.0,
+1466.0,
+463.0,
+1481.0
+],
+"tex": "animatedmeters",
+"layer": 6
+},
+"PlayerResourceBars/PlayerPARMeterSkins/PlayerPar_AnimationRed": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+1.0,
+491.0,
+463.0,
+506.0
+],
+"tex": "animatedmeters",
+"layer": 6
+},
+"PlayerResourceBars/PlayerPARMeterSkins/PlayerPar_BarTextureWhite": {
+"type": "UiElementIconData",
+"pos": [
+491.0,
+1166.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+2.0,
+986.0,
+461.0,
+1004.0
+],
+"tex": "clarity_hudatlas",
+"layer": 5,
+"perPixelUvsX": true
+},
+"PlayerResourceBars/PlayerHPMeter/PlayerHP_BarTextureGreen": {
+"type": "UiElementIconData",
+"pos": [
+491.0,
+1144.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+2.0,
+920.0,
+461.0,
+938.0
+],
+"tex": "clarity_hudatlas",
+"layer": 5,
+"enabled": true,
+"perPixelUvsX": true
+},
+"PlayerResourceBars/PlayerHPMeter/PlayerHP_BarFade": {
+"type": "UiElementIconData",
+"pos": [
+491.0,
+1144.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+914.0,
+272.0,
+930.0,
+288.0
+],
+"tex": "clarity_hudatlas",
+"layer": 4,
+"enabled": true,
+"perPixelUvsX": true
+},
+"PlayerResourceBars/PlayerHPMeter/PlayerHP_BookendRight": {
+"type": "UiElementIconData",
+"pos": [
+951.0,
+1144.0
+],
+"size": [
+4.0,
+18.0
+],
+"uv": [
+478.0,
+854.0,
+482.0,
+872.0
+],
+"tex": "clarity_hudatlas",
+"layer": 6,
+"enabled": true
+},
+"PlayerResourceBars/PlayerHPMeter/PlayerHP_BookendLeft": {
+"type": "UiElementIconData",
+"pos": [
+487.0,
+1144.0
+],
+"size": [
+4.0,
+18.0
+],
+"uv": [
+469.0,
+854.0,
+473.0,
+872.0
+],
+"tex": "clarity_hudatlas",
+"layer": 6,
+"enabled": true
+},
+"PlayerResourceBars/PlayerHPMeter/PlayerHP_Backdrop": {
+"type": "UiElementIconData",
+"pos": [
+491.0,
+1144.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+393.0,
+76.0,
+878.0,
+94.0
+],
+"tex": "clarity_hudatlas",
+"layer": 3,
+"enabled": true
+},
+"PlayerResourceBars/PlayerHPMeter/PlayerHP_ValueText": {
+"type": "UiElementTextData",
+"pos": [
+684.0,
+1147.0
+],
+"size": [
+84.0,
+12.0
+],
+"layer": 9,
+"enabled": true,
+"font": "UX/Fonts/Descriptions/HUD_ResourcePlayer",
+"alignH": 1
+},
+"PlayerResourceBars/PlayerHPMeter/PlayerHP_AnimationGreen": {
+"type": "UiElementEffectAnimationData",
+"pos": [
+491.0,
+1144.0
+],
+"size": [
+461.0,
+18.0
+],
+"uv": [
+1.0,
+466.0,
+463.0,
+481.0
+],
+"tex": "clarity_levelupatlas2",
+"layer": 6
+},
+"PlayerResourceBars/PlayerHPMeter/PlayerHP_BarTip": {
+"type": "UiElementIconData",
+"pos": [
+944.0,
+1132.0
+],
+"size": [
+12.0,
+44.0
+],
+"uv": [
+822.0,
+145.0,
+834.0,
+189.0
+],
+"tex": "clarity_hudatlas",
+"layer": 7,
+"enabled": true
+},
+"PlayerResourceBars/PlayerHPMeter/PlayerHP_RegenText": {
+"type": "UiElementTextData",
+"pos": [
+919.0,
+1146.0
+],
+"size": [
+26.0,
+13.0
+],
+"layer": 9,
+"font": "UX/Fonts/Descriptions/HUD_ResourcePlayer",
+"alignH": 2
+}
+},
+"styles": {
+"FHBMinionSmall": {
+"class": "UnitFloatingInfoBarData",
+"roles": {
+"Scene": "FHBMinionSmall",
+"Anchor": "FHBMinionSmall/MinionSmallFHB_AnchorBase",
+"border": "FHBMinionSmall/MinionSmallFHB_Border_Default",
+"Highlight": "FHBMinionSmall/MinionSmallFHB_Highlight_Default",
+"Aggro": "FHBMinionSmall/MinionSmallFHB_Aggro",
+"ExecuteBar": "FHBMinionSmall/MinionSmallHP_ExecuteBar",
+"DamagePrediction": "FHBMinionSmall/MinionSmallHP_DamagePrediction",
+"DefaultBar": "FHBMinionSmall/MinionSmallHP_BarTexture",
+"StandardTick": "FHBMinionSmall/MinionSmallHP_Tick",
+"Backdrop": "FHBMinionSmall/MinionSmallPAR_Backdrop"
+}
+},
+"FHBStructure": {
+"class": "StructureFloatingInfoBarData",
+"roles": {
+"Scene": "FHBStructure",
+"Anchor": "FHBStructure/StructureFHB_AnchorBase",
+"border": "FHBStructure/StructureFHB_Border_Default",
+"Highlight": "FHBStructure/StructureFHB_Highlight_Default",
+"Aggro": "FHBStructure/StructureFHB_Aggro",
+"DeathAnimAlly": "FHBStructure/StructureFHB_DeathBlue",
+"DeathAnimEnemy": "FHBStructure/StructureFHB_DeathRed",
+"ObjectiveBountyAlly": "FHBStructure/StructureFHB_OBAllied",
+"ObjectiveBountyEnemy": "FHBStructure/StructureFHB_OBEnemy",
+"DefaultBar": "FHBStructure/StructureHP_BarTexture",
+"StandardTick": "FHBStructure/StructureHP_Tick",
+"AllShieldBar": "FHBStructure/StructureHP_AShieldBarTexture",
+"BurstFadeMeter": "FHBStructure/StructureHP_BarFadeBurst",
+"DamageFlashMeter": "FHBStructure/StructureHP_BarFlash",
+"bar_enemy": "FHBStructure/StructureHP_BarFadeEnemy"
+}
+},
+"ChampBars": {
+"class": "HeroFloatingInfoBarData",
+"roles": {
+"Scene": "ChampBars",
+"Anchor": "ChampBars/Borders/ChampFHB_AnchorBase",
+"BurstFadeMeterSelf": "ChampBars/Meters/ChampHP_BarFadeBurstRed",
+"BurstFadeMeterOther": "ChampBars/Meters/ChampHP_BarFadeBurst",
+"DamageFlashMeter": "ChampBars/Meters/ChampHP_BarFlash",
+"BurstHealMeterSelf": "ChampBars/Meters/ChampHP_BarFadeHealGreen",
+"BurstHealMeterSelfColorblind": "ChampBars/Meters/ChampHP_BarFadeHealYellow",
+"BurstHealMeterAlly": "ChampBars/Meters/ChampHP_BarFadeHealBlue",
+"BurstHealMeterEnemy": "ChampBars/Meters/ChampHP_BarFadeHealRed",
+"Divider": "ChampBars/TicksTips/ChampHP_Divider",
+"DeathAnimAlly": "ChampBars/ChampFHB_DeathBlue",
+"DeathAnimEnemy": "ChampBars/ChampFHB_DeathRed",
+"border": "ChampBars/Borders/ChampFHB_Border_Default",
+"Highlight": "ChampBars/Borders/ChampFHB_Highlight_Default",
+"LevelBoxOverlaySelf": "ChampBars/Borders/ChampFHB_LevelBox_Default_Self",
+"LevelBoxOverlaySelfColorblind": "ChampBars/Borders/ChampFHB_LevelBox_Default_Yellow",
+"LevelBoxOverlayAlly": "ChampBars/Borders/ChampFHB_LevelBox_Default_Blue",
+"LevelBoxOverlayEnemy": "ChampBars/Borders/ChampFHB_LevelBox_Default_Red",
+"AnimIn": "ChampBars/ChampFHB_InvulnIn",
+"ArmorIcon": "ChampBars/Icons/ChampFHB_Icon_Armor_Down1",
+"MagicResistIcon": "ChampBars/Icons/ChampFHB_Icon_MR_Down1",
+"ComboIcon": "ChampBars/Icons/ChampFHB_Icon_Combo_Down1",
+"LeftIconRegion": "ChampBars/Icons/ChampFHB_DefSlotLeft",
+"LevelText": "ChampBars/Text/ChampFHB_Text_Level",
+"StatusIcon": "ChampBars/Icons/ChampFHB_Icon_Status",
+"StatusText": "ChampBars/Text/ChampFHB_Text_Status",
+"NameText": "ChampBars/Text/ChampFHB_Text_Name",
+"StatusDurationBar": "ChampBars/ParTypeData/ChampFHB_BarTextureStatus",
+"TenacityBar": "ChampBars/ParTypeData/ChampFHB_BarTextureTenacity",
+"Icon": "ChampBars/Icons/ChampFHB_effecticon_misc1",
+"HighlightAnim": "ChampBars/Icons/ChampFHB_Icon_BGAnim",
+"UiElementLink": "ChampBars/CharacterStateIndicator/Samira/Root/Samira_State0",
+"DefaultBar": "ChampBars/Meters/ChampHP_BarTextureWhite",
+"MicroTick": "ChampBars/TicksTips/ChampHP_MicroTick",
+"StandardTick": "ChampBars/TicksTips/ChampHP_Tick",
+"MaxHpPenaltyBar": "ChampBars/Meters/ChampHP_BarTextureHPPenalty",
+"MaxHpPenaltyDivider": "ChampBars/TicksTips/ChampHP_HPPenaltyTick",
+"AllShieldBar": "ChampBars/Meters/ChampHP_AShieldBarTexture",
+"PhysicalShieldBar": "ChampBars/Meters/ChampHP_PShieldBarTexture",
+"MagicShieldBar": "ChampBars/Meters/ChampHP_MShieldBarTexture",
+"DisguiseHealthBar": "ChampBars/ChampSpecific/ChampHP_BTSpecificDisguise",
+"Backdrop": "ChampBars/ParTypeData/ChampSAR_Bg",
+"DefaultEmptyPip": "ChampBars/ParTypeData/ChampSAR_EmptyPip",
+"DefaultSmallPip": "ChampBars/ParTypeData/ChampSAR_FullPip",
+"DefaultMediumPip": "ChampBars/ParTypeData/ChampSAR_MediumPip",
+"DefaultLargePip": "ChampBars/ParTypeData/ChampSAR_LargePip",
+"DefaultPipSpacer": "ChampBars/ParTypeData/ChampSAR_PipSpacer",
+"bar_1": "ChampBars/Icons/ChampFHB_Icon_1up",
+"bar_4": "ChampBars/Icons/ChampFHB_Icon_Unkillable",
+"bar_Blue": "ChampBars/Meters/ChampHP_BarTextureBlue",
+"bar_Green": "ChampBars/Meters/ChampHP_BarTextureGreen",
+"bar_Red": "ChampBars/Meters/ChampHP_BarTextureRed",
+"bar_Yellow": "ChampBars/Meters/ChampHP_BarTextureYellow",
+"bar_enemy": "ChampBars/Meters/ChampHP_BarFadeEnemy",
+"bar_Orange": "ChampBars/ParTypeData/ChampPAR_BarTextureOrange",
+"bar_Purple": "ChampBars/ParTypeData/ChampPAR_BarTexturePurple",
+"bar_Black": "ChampBars/ParTypeData/ChampPAR_BarTextureBlack"
+},
+"microTicksPerStandardTick": [
+[
+3000.0,
+7
+],
+[
+3500.0,
+6
+],
+[
+4000.0,
+5
+],
+[
+5000.0,
+4
+],
+[
+6000.0,
+3
+],
+[
+7000.0,
+2
+],
+[
+8000.0,
+2
+],
+[
+9000.0,
+1
+],
+[
+10000.0,
+0
+]
+],
+"LevelTextColorSelfColorblind": [
+235,
+255,
+255,
+255
+],
+"LevelTextColorAlly": [
+255,
+251,
+239,
+255
+],
+"LevelTextColorEnemy": [
+235,
+235,
+255,
+255
+]
+},
+"FHBMinionLarge": {
+"class": "UnitFloatingInfoBarData",
+"roles": {
+"Scene": "FHBMinionLarge",
+"Anchor": "FHBMinionLarge/MinionLargeFHB_AnchorBase",
+"border": "FHBMinionLarge/MinionLargeFHB_Border_Default",
+"Highlight": "FHBMinionLarge/MinionLargeFHB_Highlight_Default",
+"Aggro": "FHBMinionLarge/MinionLargeFHB_Aggro",
+"ExecuteBar": "FHBMinionLarge/MinionLargeHP_ExecuteBar",
+"DamagePrediction": "FHBMinionLarge/MinionLargeHP_DamagePrediction",
+"DefaultBar": "FHBMinionLarge/MinionLargeHP_BarTexture",
+"StandardTick": "FHBMinionLarge/MinionLargeHP_Tick",
+"Backdrop": "FHBMinionLarge/MinionLargePAR_Backdrop"
+}
+},
+"FHBObj": {
+"class": "UnitFloatingInfoBarData",
+"roles": {
+"Scene": "FHBObj",
+"Anchor": "FHBObj/ObjFHB_AnchorBase",
+"border": "FHBObj/ObjFHB_Border_Default",
+"Highlight": "FHBObj/ObjFHB_Highlight_Default",
+"Aggro": "FHBObj/ObjFHB_Aggro",
+"DeathAnimAlly": "FHBObj/ObjFHB_DeathBlue",
+"DeathAnimEnemy": "FHBObj/ObjFHB_DeathRed",
+"ObjectiveBountyAlly": "FHBObj/ObjFHB_OBAllied",
+"ObjectiveBountyEnemy": "FHBObj/ObjFHB_OBEnemy",
+"DefaultBar": "FHBObj/ObjHP_BarTexture",
+"StandardTick": "FHBObj/ObjHP_Tick",
+"HealthValueText": "FHBObj/ObjHP_ValueText",
+"AllShieldBar": "FHBObj/ObjHP_AShieldBarTexture",
+"Backdrop": "FHBObj/ObjPAR_Backdrop",
+"Icon": "FHBObj/Icons/ObjFHB_effecticon_misc1",
+"HighlightAnim": "FHBObj/Icons/ObjFHB_Icon_BGAnim",
+"bar_enemy": "FHBObj/ObjHP_BarFadeEnemy"
+}
+},
+"FHBEpicStructure": {
+"class": "StructureFloatingInfoBarData",
+"roles": {
+"Scene": "FHBEpicStructure",
+"Anchor": "FHBEpicStructure/EpicStructureFHB_AnchorBase",
+"border": "FHBEpicStructure/EpicStructureFHB_Border_Default",
+"Highlight": "FHBEpicStructure/EpicStructureFHB_Highlight_Default",
+"Aggro": "FHBEpicStructure/EpicStructureFHB_Aggro",
+"DeathAnimAlly": "FHBEpicStructure/EpicStructureFHB_DeathBlue",
+"DeathAnimEnemy": "FHBEpicStructure/EpicStructureFHB_DeathRed",
+"ObjectiveBountyAlly": "FHBEpicStructure/EpicStructureFHB_OBAllied",
+"ObjectiveBountyEnemy": "FHBEpicStructure/EpicStructureFHB_OBEnemy",
+"DefaultBar": "FHBEpicStructure/EpicStructureHP_BarTexture",
+"StandardTick": "FHBEpicStructure/EpicStructureHP_Tick",
+"AllShieldBar": "FHBEpicStructure/EpicStructureHP_AShieldBarTexture",
+"BurstFadeMeter": "FHBEpicStructure/EpicStructureHP_BarFadeBurst",
+"DamageFlashMeter": "FHBEpicStructure/EpicStructureHP_BarFlash",
+"bar_enemy": "FHBEpicStructure/EpicStructureHP_BarFadeEnemy"
+}
+},
+"FHBMinionMed": {
+"class": "UnitFloatingInfoBarData",
+"roles": {
+"Scene": "FHBMinionMed",
+"Anchor": "FHBMinionMed/MinionMedFHB_AnchorBase",
+"border": "FHBMinionMed/MinionMedFHB_Border_Default",
+"Highlight": "FHBMinionMed/MinionMedFHB_Highlight_Default",
+"Aggro": "FHBMinionMed/MinionMedFHB_Aggro",
+"ExecuteBar": "FHBMinionMed/MinionMedHP_ExecuteBar",
+"DamagePrediction": "FHBMinionMed/MinionMedHP_DamagePrediction",
+"DefaultBar": "FHBMinionMed/MinionMedHP_BarTexture",
+"StandardTick": "FHBMinionMed/MinionMedHP_Tick",
+"Backdrop": "FHBMinionMed/MinionMedPAR_Backdrop"
+}
+},
+"FHBEpic": {
+"class": "UnitFloatingInfoBarData",
+"roles": {
+"Scene": "FHBEpic",
+"Anchor": "FHBEpic/EpicFHB_AnchorBase",
+"border": "FHBEpic/EpicFHB_Border_Default",
+"Highlight": "FHBEpic/EpicFHB_Highlight_Default",
+"Aggro": "FHBEpic/EpicFHB_Aggro",
+"DeathAnimAlly": "FHBEpic/EpicFHB_DeathBlue",
+"DeathAnimEnemy": "FHBEpic/EpicFHB_DeathRed",
+"ObjectiveBountyAlly": "FHBEpic/EpicFHB_OBAllied",
+"ObjectiveBountyEnemy": "FHBEpic/EpicFHB_OBEnemy",
+"DefaultBar": "FHBEpic/EpicHP_BarTexture",
+"StandardTick": "FHBEpic/EpicHP_Tick",
+"HealthValueText": "FHBEpic/EpicHP_ValueText",
+"AllShieldBar": "FHBEpic/EpicHP_AShieldBarTexture",
+"bar_enemy": "FHBEpic/EpicHP_BarFadeEnemy"
+}
+}
+},
+"hudColors": {
+"mSelfColor": [
+255,
+190,
+0
+],
+"mFriendlyColor": [
+81,
+162,
+230
+],
+"mEnemyColor": [
+232,
+61,
+50
+],
+"mNeutralColor": [
+128,
+128,
+128
+],
+"mOrderColor": [
+0,
+153,
+224
+],
+"mChaosColor": [
+232,
+61,
+61
+],
+"mJunglePlantColor": [
+225,
+169,
+112
+],
+"mFriendlyLaneMinionBarColor": [
+85,
+165,
+230
+],
+"mEnemyLaneMinionBarColor": [
+230,
+104,
+104
+],
+"mDeathFriendlyTeamColor": [
+50,
+153,
+255
+],
+"mDeathEnemyTeamColor": [
+210,
+50,
+50
+],
+"mDeathOrderColor": [
+50,
+160,
+180
+],
+"mDeathChaosColor": [
+255,
+0,
+0
+],
+"mInputChatColor": [
+255,
+255,
+255
+],
+"mFriendlyChatColor": [
+64,
+193,
+255
+],
+"mAllChatColor": [
+255,
+255,
+255
+],
+"mEnemyChatColor": [
+255,
+51,
+51
+],
+"mNeutralChatColor": [
+128,
+128,
+128
+],
+"mPingChatColor": [
+255,
+165,
+0
+],
+"mTeamChatColor": [
+255,
+255,
+255
+],
+"mNetworkChatColor": [
+255,
+165,
+0
+],
+"mOrderChatColor": [
+64,
+193,
+255
+],
+"mChaosChatColor": [
+255,
+51,
+51
+],
+"mGoldChatColor": [
+255,
+255,
+0
+],
+"mTimestampChatColor": [
+220,
+220,
+220
+],
+"mWhisperColor": [
+245,
+157,
+241
+],
+"mPartyChatColor": [
+61,
+239,
+157
+],
+"mPlatformChatColor": [
+255,
+255,
+255
+],
+"mFeedbackChatColor": [
+255,
+255,
+255
+],
+"mItemCalloutBodyColor": [
+238,
+204,
+204
+],
+"mItemCalloutItemColor": [
+255,
+165,
+0
+],
+"mMarkedIndicatorColor": [
+160,
+160,
+160
+],
+"mSelectedIndicatorColor": [
+255,
+255,
+255
+],
+"mHighlightedIndicatorColor": [
+255,
+255,
+255
+],
+"mItemHotKeyEnabledColor": [
+255,
+224,
+113
+],
+"mItemHotKeyDisabledColor": [
+180,
+180,
+180
+],
+"mSpellHotKeyEnabledColor": [
+255,
+224,
+113
+],
+"mSpellHotKeyDisabledColor": [
+180,
+180,
+180
+],
+"mStatNormalColor": [
+204,
+204,
+204
+],
+"mStatBoostedColor": [
+255,
+247,
+153
+],
+"mLevelUpColor": [
+255,
+247,
+153
+],
+"mEvolutionColor": [
+255,
+247,
+153
+],
+"mSummonerNameDeadColor": [
+255,
+0,
+0
+],
+"mSummonerNameDefaultColor": [
+200,
+200,
+200
+],
+"mSummonerNameSelfColor": [
+64,
+193,
+255
+],
+"mDeathRecapPhysicalDamageColor": [
+209,
+85,
+60
+],
+"mDeathRecapMagicDamageColor": [
+46,
+180,
+213
+],
+"mDeathRecapTrueDamageColor": [
+220,
+220,
+220
+]
+}
+}

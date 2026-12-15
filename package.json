@@ -1,0 +1,35 @@
+{
+  "name": "aram3d",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "非商业个人粉丝项目：3D 网页版极地大乱斗。Riot 资产不进仓库。",
+  "scripts": {
+    "fetch": "research/.venv/bin/python tools/fetch/fetch_m0.py",
+    "ddragon": "tsx tools/fetch/ddragon.ts",
+    "convert": "tsx tools/convert/convert.ts",
+    "dev": "vite --host 127.0.0.1 --port 4230 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "shots": "tsx tools/shots/m0_shots.ts",
+    "fetch:map": "research/.venv/bin/python tools/fetch/fetch_map.py",
+    "convert:map": "tsx tools/convert/convert_map.ts",
+    "convert:attack": "tsx tools/convert/attack_chain.ts",
+    "shots:map": "tsx tools/shots/m1_shots.ts",
+    "video:map": "tsx tools/shots/m1_video.ts",
+    "shots:game": "tsx tools/shots/m2_shots.ts",
+    "video:game": "tsx tools/shots/m2_video.ts",
+    "sim": "tsx tools/sim/headless.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/three": "^0.170.0",
+    "playwright-core": "^1.65.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^6.4.6"
+  },
+  "dependencies": {
+    "three": "^0.170.0",
+    "troika-three-text": "^0.53.1"
+  }
+}

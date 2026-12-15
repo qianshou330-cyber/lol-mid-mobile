@@ -1,0 +1,104 @@
+{
+  "_note": "英雄被动的非 wad 读数。wad 读数在 passives_wad.json（由 tools/convert/passives.py 生成，勿手改）。每项写 _来源。拿不准的标「未核实」，不要编。",
+  "_version": "16.22.1",
+  "Yasuo": {
+    "shieldDuration": 1,
+    "_shieldDuration_来源": "推断自 wad Characters/Yasuo/Spells/YasuoPassiveShield（以及 YasuoPassive、YasuoPassiveMSShieldOn）的 mSpell.spellTotalTime = 1.0；League Wiki「Way of the Wanderer」也写护盾持续 1 s。按 1 秒用，标为 wad 推断。",
+    "flowFull": 100,
+    "_flowFull_来源": "未核实：按原版 Flow 满层 100 点的惯例。每点所需移动距离取 wad Calc.{74ce5438}（1 级 55，7/13/19/25 级各 −5；18 级封顶为 45）。",
+    "critChanceMultiplierWad": 1,
+    "_critChanceMultiplier_来源": "wad DataValues.CritChanceMultiplier = 1.0。Data Dragon 16.22.1 只写「暴击几率提升」，未写翻倍。历史公开资料（Wiki）曾写翻倍。第 C 批按 wad 1.0 接暴击接口，不另编 2.0；是否仍翻倍标未核实。"
+  },
+  "Garen": {
+    "regenTick": 1,
+    "_regenTick_来源": "未核实是否分 0.25 s 跳。按 Calc.RegenCalc 的 %/s，满 1 秒跳一次回复。"
+  },
+  "Sejuani": {
+    "shatterOncePerStun": true,
+    "_shatterOncePerStun_来源": "未核实：bin 里 SejuaniPassiveCD 没有时长数值。不编冷却秒数，按同一次晕眩只击碎一次处理。",
+    "oocOnAnyDamage": true,
+    "_oocOnAnyDamage_来源": "非 wad 读数：「脱离战斗」的精确口径 bin 没有。按造成或受到任何伤害都重置脱战计时（公开资料口径）。程序审过：保持并标非 wad 读数。"
+  },
+  "Soraka": {
+    "rangeFrom": "castRange",
+    "_range_来源": "机制范围用 wad 技能 Consecration_Self.castRange=2500。CharacterRecord.passiveRange=2750 留给表现层（提示圈/指示器），模拟不用。程序审过此口径。"
+  },
+  "XinZhao": {
+    "attackEvery": 3,
+    "_attackEvery_来源": "非 wad 读数：bin DataValues 没有「第几次」。Data Dragon 16.22.1 zh_CN 被动描述「每第三次攻击造成额外伤害并治疗赵信自身」。"
+  },
+  "Ashe": {
+    "_DamageBonus_来源": "wad Calc.DamageBonus = 1 + critChance × (1 + 额外暴击伤害)。装备的额外暴击伤害在装备系统之前按 0。只对被艾希减速的目标、在普攻 raw 上相乘。艾希 wad critDamageMultiplier=1.0，暴击不加伤，改为强化减速。",
+    "_minion_未核实": "减速和增伤对小兵/野怪同样生效（未核实是否只对英雄）。"
+  },
+  "MasterYi": {
+    "_double_未核实": "第 4 次普攻额外造成 50% AD 物理伤害，不走第二次完整普攻（不再进 onAttackHit / 不再单独掷暴击）。原版双重打击是否触发其它普攻特效未核实。"
+  },
+  "Braum": {
+    "_AlreadyStunnedDamageAmp_未核实": "冷却期间布隆普攻额外魔法伤害按 AlreadyStunnedDamageAmp × AD（0.4×AD）结算。未核实是否按该次普攻伤害的 40%。"
+  },
+  "Zed": {
+    "_trigger_未核实": "在普攻扣血之后看当前生命是否低于 50%。未核实原版是否在普攻结算前判定。只对英雄和野怪生效（有野怪系数和上限）；不对小兵和建筑（未核实小兵）。"
+  },
+  "Annie": {
+    "_startPrimed_来源": "开局和复活满层可晕：Data Dragon 16.22.1 描述「在施放 4 个技能后，下一次伤害类技能造成晕眩」，满层开局/复活与公开资料一致。使第 4 个技能进入满层的那次施放本身不晕；同一技能的范围伤害都会晕，然后消耗。未命中是否消耗标未核实（本批保留到造成技能伤害再消耗）。不对建筑。",
+    "_stunDuration_来源": "wad Calc.StunDuration 已按等级预计算（1–5 级 1.25 秒，6 级 1.5 秒，11 级 1.75 秒）。"
+  },
+  "Ezreal": {
+    "_stack_来源": "wad AttackSpeedPerStack=0.10、StackDuration=6、MaxStacks=5。技能命中叠加，刷新 6 秒。建筑命中是否叠层标未核实（本批允许）。"
+  },
+  "Lux": {
+    "_detonate_未核实": "点燃由拉克丝自己的普攻或其它技能伤害触发；施加当次不引爆。第二段技能可引爆并再挂标记。友军伤害是否引爆未核实（本批不引爆）。不改 E 的二次施放，只读 slot。"
+  },
+  "Morgana": {
+    "_HealPercent_来源": "wad HealPercent=18.0，按 18%（除以 100）治疗已造成的技能伤害。",
+    "_targets_未核实": "只对英雄、炮车/超级兵、以及名称不含 mini 的野怪生效。近战/远程兵不治疗。精确的中型/大型野怪划分未核实。"
+  },
+  "Lucian": {
+    "_lightAdRatio_来源": "wad LucianPassive Calc.TotalDamage 的 mSubpart 是 ByCharLevelBreakpoints：mLevel1Value=0.5，7/13 级各 +0.05（19/25 级 +0.1，本游戏 18 级封顶用不到）。convert 脚本把 sub 收成了常数 0.5，本批按 wad 断点补全，不另编其它公开说法。小兵第二发按 MinionDamage=100% AD。",
+    "_secondShot_未核实": "第二发按同一次普攻立即追加一段伤害，不走第二次完整普攻（不递归 onAttackHit）。原版第二发有间隔，未核实。",
+    "_secondShotCrit_未核实": "第二发若暴击，伤害乘 1.75 + 额外暴击伤害（装备被动之前额外为 0）。bin 里 CritDamage 是 GameCalculationModified（mModifiedGameCalculation=TotalDamage），convert 输出残缺。独立掷骰（PassiveShot.mRollForCriticalHit）；几率为 0 时不调用 Math.random。独立掷骰还是沿用这次普攻的暴击，标未核实。",
+    "_MaxAutos_未核实": "wad MaxAutos=4 未使用。警戒层数用 NumAuto=2。",
+    "_vigilanceTrigger_未核实": "警戒：友军（非自己）的 spell 治疗或护盾，或 1000 范围内敌人英雄被晕眩/定身/击飞的上升沿。不读视野。缓慢不算禁锢。精确口径未全部核实。"
+  },
+  "LeeSin": {
+    "flurryDuration": 3,
+    "_flurryDuration_来源": "非 wad 读数：bin DataValues 没有疾风骤雨窗口时长。League Wiki「Flurry」写 3 秒。PassiveAS=40 按 0.40（40% 攻速）接到 kind=as 的 buff。能量回复用 wad EnergyReturn（1–6 级 10，7–12 级 15，13–18 级 20），第一击 × FirstHitEnergyMult=2。"
+  },
+  "Darius": {
+    "mightDuration": 5,
+    "_mightDuration_来源": "非 wad 读数：bin 里 DariusHemoMax 的 mBuff 只有描述，没有时长。League Wiki「Noxian Might」写 5 秒。满 5 层或 R 击杀进入激怒，期间攻击和伤害技能立刻上满层（公开描述口径，未核实）。",
+    "_BleedDamage_来源": "wad BleedDamagePerStack 是 ByCharLevelInterpolation 13→30 + 0.3 额外 AD。convert 脚本把终值收成了 13，本批按 1–18 级线性插值补全。每跳伤害按（总伤害 × SecondsPerTick / BleedDuration × 层数），对野怪再乘 MonsterMod=2.5。把该公式当成总伤再按跳分摊，每秒口径未核实。第一次跳在 1.26 秒后，刷新层数重置持续时间但不重置下一跳计时（未核实）。",
+    "_NoxianMightBonusAD_来源": "wad 已按等级预计算（30 + 5/级，11 / 14 级加速），用 calcLevel。"
+  },
+  "Ahri": {
+    "_heal_来源": "wad ChampionHeal / MinionHeal 是 ByCharLevelInterpolation（75→165 + 0.3 AP，35→95 + 0.2 AP）。convert 脚本把终值收成了起始值，本批按 1–18 级线性插值补全（18 级取到终值；是否按 1–30 插值未核实）。小兵/野怪击杀叠到 MaxStacks=9 后治疗并清层，可重复。英雄参与击杀（TakedownWindow 3 秒内打过伤害，或自己补刀）另算 ChampionHeal，不消耗小兵层。"
+  },
+  "Jinx": {
+    "_excited_来源": "wad BuffDuration=6、ASBuff=25（按 0.25 接到 kind=as）、MSBuff=175（按 1.75 接到 kind=ms，即 175% 移速加成）、MSDecayRate=0.875、AssistMarkerDuration=3。攻速 6 秒内不变；移速按 1.75 × 0.875^已过秒数 衰减，曲线口径未核实。触发：英雄 / 史诗野怪 / 建筑，且自己是击杀者或 3 秒内打过伤害。史诗野怪按名称/sub 含 dragon、baron、herald、elder、voidgrub、horde 识别（未核实完整名单）。"
+  },
+  "Katarina": {
+    "_reset_来源": "wad ResetWindow=3、ResetCDR=15（按减少 15 秒冷却，不是 15%）。参与击杀：3 秒内打过该英雄，或自己补刀。",
+    "_dagger_来源": "匕首落地复用 e9ef00e 已有的 onSpellLand（Q 单位弹道命中处、W 自己脚下），不改 spells.ts。匕首存在 DaggerDuration=4 秒，拾取后对 DaggerRadius=340 内敌人造成 Calc.TotalDamage（wad 按等级表 + 0.6 额外 AD + 0.7 AP）。Wiki 的法强系数是 70/80/90/100%（按等级），wad 公式里是 0.7，本批按 wad 0.7，差异标未核实。{e1ba6b0f} 是拾取后减少 E 当前冷却、为总冷却的 78/84/90/96%（按等级），不是法强系数。",
+    "pickupRange": 170,
+    "_pickupRange_来源": "非 wad 读数：League Wiki「Katarina/Strategy」写斩击范围（340）大约是拾取半径的两倍，按 170。精确拾取半径未核实。本批不做匕首的普攻特效，也不把 E 改成以匕首为单位目标（走近或闪现落到范围内即可捡）。"
+  },
+  "Caitlyn": {
+    "_headshot_来源": "wad AttacksPerHeadshot=5，草丛里每次再加 BrushStackBonus=1（读 u.inBrush，不改视野）。HeadShotBonusDamage 的 AD 系数是 ByCharLevelBreakpoints：0.6，7/13 级各 +0.1；再加上暴击几率 × CriticalStrikeScaling 0.8 × (暴击伤害倍率−1)。对小兵用 HeadShotMinionBonusDamage（1 − (0.5，7/13 级各 +0.1)）。对建筑把附加伤害上限按 TowerCap=2.5 × AD 处理（精确口径未核实）。中了凯特琳自己的 root / slow（W 夹子 / E 网的公开口径，未核实是否只这两种）立刻爆头。本批不做射程翻倍（plan 留给第 5 批，要改普攻选目标距离）。",
+    "_range_跳过": "已在第 5 批实现（attackRangeBonus）。",
+    "_range_来源": "对中了凯特琳自己 root / slow（W 夹子 / E 网）的目标，attackRangeBonus 返回当前攻击距离，使总射程翻倍。world.ts 的 inRange 和追击停步、ai.ts 的普攻选目标距离都加上这一查询；加成是 0 时与原来相同。识别口径与第 4 批爆头相同（未核实是否只这两种）。"
+  },
+  "Thresh": {
+    "dropRange": 1900,
+    "soulDuration": 8,
+    "pickupRange": 200,
+    "smallDropChance": 0.333,
+    "aramStacksPerSoul": 2,
+    "aiSeekRange": 800,
+    "_drop_来源": "非 wad 读数：League Wiki「Damnation」。死亡距离 1900、灵魂持续 8 秒、小兵/小型野怪 33.3% 掉落、史诗野怪掉 2 颗、英雄和大兵/大型野怪必掉。大乱斗每颗灵魂 2 层现已改为读 wad DataValuesModeOverride.ARAM（与本后备值相同，行为不变）；峡谷按 wad 默认 SoulsToGainOnPickUp=1。aramStacksPerSoul 仅作后备。每层护甲和法强来自 wad StatValuePerSoul=1。DD 的 armorperlevel 已是 0，不另做「升级不加护甲」。",
+    "_pickupRange_来源": "非 wad 读数：Wiki 只写「靠近自动拾取」，未给精确半径。本批按 200，精确值未核实。灯笼（W 暗道）附近拾取本批不做（当前模拟里 W 只是护盾，没有放下灯笼）。AI 寻灵魂最远 800（交战中 300），非 wad，只对锤石自己、安全且距离近才去捡。大型/小型野怪划分未核实。"
+  },
+  "Teemo": {
+    "_stealth_来源": "wad StealthCooldownDuration=1.5、AttackSpeedDuration=5（Data Dragon 写 3 秒，以 bin 为准）、BonusAttackSpeed 按等级 20%/40%/60%/80%（5/10/15 级提高）。只设置 u.stealthed，不改 vision.ts / isVisibleTo（已有字段接口）。草丛里移动不重置计时、可进入并保持隐身；出草丛移动、攻击、施法会破隐并获得出奇制胜攻速。受伤会重置进入计时，隐身期间受伤也破隐并给攻速（是否给攻速未核实）。revealUntil 期间不进入隐身。"
+  }
+}

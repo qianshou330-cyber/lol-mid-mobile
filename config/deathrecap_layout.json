@@ -1,0 +1,1788 @@
+{
+"_来源": "UI.wad clientstates/gameplay/ux/deathrecap/uibase（DeathRecap 场景，1600×1200 源分辨率像素）+ UX/Fonts/Descriptions（BGR→RGB）+ HudColorData mDeathRecap*DamageColor（BGR→RGB）+ Global.zh_CN.wad lol.stringtable。tools/convert/deathrecap_layout.py 生成，勿手改",
+"elements": {
+"DeathRecap": {
+"type": "UISceneData",
+"layer": 512,
+"endAlpha": 210
+},
+"DeathRecap/DRDetailed": {
+"type": "UISceneData",
+"layer": 510,
+"extra": {
+"ParentScene": "ClientStates/Gameplay/UX/DeathRecap/UIBase/DeathRecap"
+}
+},
+"DeathRecap/DRDetailed/DRDetailed_DamageLegendTitleText_Magic": {
+"type": "UiElementTextData",
+"pos": [
+797.0,
+141.0
+],
+"size": [
+106.0,
+8.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"tra": "UI_DeathRecap_DamageType_Magic",
+"scene": "DeathRecap/DRDetailed",
+"font": "HUD_DeathRecap_HeaderTiny"
+},
+"DeathRecap/DRDetailed/DRDetailed_DamageLegendValueText_Physical": {
+"type": "UiElementTextData",
+"pos": [
+665.0,
+157.0
+],
+"size": [
+88.0,
+10.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"scene": "DeathRecap/DRDetailed",
+"font": "HUD_DeathRecap_ValueTiny"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager": {
+"type": "UiElementGroupData",
+"scene": "DeathRecap/DRDetailed",
+"elements": [
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_BountyIcon",
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_BountyText",
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_HorizontalDivider",
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_KDAText",
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_KillerIcon",
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout",
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_Portrait",
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_SpellLayout"
+]
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_SpellLayout": {
+"type": "UiElementGroupManagedLayoutData",
+"scene": "DeathRecap/DRDetailed",
+"region": "DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_SpellLayout/DRDetailedDamager_SpellLayoutRegion",
+"layoutStyle": "LayoutStyleHorizontalList",
+"elements": [
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_SpellLayout/DRDetailedDamager_SpellLayoutRegion"
+]
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_SpellLayout/DRDetailedDamager_SpellLayoutRegion": {
+"type": "UiElementRegionData",
+"pos": [
+715.0,
+216.0
+],
+"size": [
+27.0,
+26.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout": {
+"type": "UiElementGroupManagedLayoutData",
+"scene": "DeathRecap/DRDetailed",
+"region": "DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDetailedDamager_MeterRegion",
+"layoutStyle": "LayoutStyleHorizontalList",
+"elements": [
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDetailedDamager_MeterRegion",
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDamager_Meter",
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDetailedDamager_SpacerRegion",
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDetailedDamager_DamageText"
+]
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDamager_Meter": {
+"type": "UiElementGroupData",
+"scene": "DeathRecap/DRDetailed",
+"elements": [
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDamager_Meter/DRDamager_MeterMagic",
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDamager_Meter/DRDamager_MeterPhysical",
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDamager_Meter/DRDamager_MeterTrue"
+]
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDamager_Meter/DRDamager_MeterTrue": {
+"type": "UiElementIconData",
+"pos": [
+715.0,
+194.0
+],
+"size": [
+300.0,
+17.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+623.0,
+420.0,
+1001.0,
+441.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 10,
+"perPixelUvsX": true,
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDamager_Meter/DRDamager_MeterMagic": {
+"type": "UiElementIconData",
+"pos": [
+715.0,
+194.0
+],
+"size": [
+300.0,
+17.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+623.0,
+420.0,
+1001.0,
+441.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 10,
+"perPixelUvsX": true,
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDamager_Meter/DRDamager_MeterPhysical": {
+"type": "UiElementIconData",
+"pos": [
+715.0,
+194.0
+],
+"size": [
+300.0,
+17.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+623.0,
+420.0,
+1001.0,
+441.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 10,
+"perPixelUvsX": true,
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDetailedDamager_DamageText": {
+"type": "UiElementTextData",
+"pos": [
+1021.0,
+197.0
+],
+"size": [
+40.0,
+11.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"scene": "DeathRecap/DRDetailed",
+"font": "HUD_DeathRecap_ValueSmall"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDetailedDamager_MeterRegion": {
+"type": "UiElementRegionData",
+"pos": [
+715.0,
+194.0
+],
+"size": [
+300.0,
+17.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_MeterLayout/DRDetailedDamager_SpacerRegion": {
+"type": "UiElementRegionData",
+"pos": [
+1015.0,
+194.0
+],
+"size": [
+6.0,
+17.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_HorizontalDivider": {
+"type": "UiElementIconData",
+"pos": [
+645.0,
+176.0
+],
+"size": [
+420.0,
+2.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+497.0,
+508.0,
+1021.0,
+509.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 5,
+"enabled": true,
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_BountyIcon": {
+"type": "UiElementIconData",
+"pos": [
+558.0,
+208.0
+],
+"size": [
+12.0,
+12.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+1797.0,
+486.0,
+1808.0,
+498.0
+],
+"tex": "assets/ux/scoreboard/scoreboardatlas.tex",
+"texRes": [
+2048,
+512
+],
+"layer": 20,
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_KDAText": {
+"type": "UiElementTextData",
+"pos": [
+588.0,
+223.0
+],
+"size": [
+42.0,
+10.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"alignH": 2,
+"scene": "DeathRecap/DRDetailed",
+"font": "HUD_DeathRecap_ValueSmall"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_KillerIcon": {
+"type": "UiElementIconData",
+"pos": [
+642.0,
+193.0
+],
+"size": [
+63.0,
+66.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+189.0,
+176.0,
+266.0,
+256.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 16,
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_BountyText": {
+"type": "UiElementTextData",
+"pos": [
+588.0,
+208.0
+],
+"size": [
+42.0,
+12.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"alignH": 2,
+"scene": "DeathRecap/DRDetailed",
+"font": "HUD_DeathRecap_Bounty"
+},
+"DeathRecap/DRDetailed/DRDetailedDamager/DRDetailedDamager_Portrait": {
+"type": "UiElementIconData",
+"pos": [
+644.0,
+195.0
+],
+"size": [
+58.0,
+58.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 10,
+"enabled": true,
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedFrame": {
+"type": "UiElementGroupFramedData",
+"scene": "DeathRecap/DRDetailed",
+"frame": "DeathRecap/DRDetailed/DRDetailedFrame/DRDetailed_Backdrop",
+"elements": [
+"DeathRecap/DRDetailed/DRDetailedFrame/DRDetailed_Backdrop",
+"DeathRecap/DRDetailed/DRDetailedFrame/DRDetailedDamagersLayout"
+]
+},
+"DeathRecap/DRDetailed/DRDetailedFrame/DRDetailedDamagersLayout": {
+"type": "UiElementGroupManagedLayoutData",
+"scene": "DeathRecap/DRDetailed",
+"region": "DeathRecap/DRDetailed/DRDetailedFrame/DRDetailedDamagersLayout/DRDetailedDamagersLayoutRegion",
+"layoutStyle": "LayoutStyleVerticalList",
+"elements": [
+"DeathRecap/DRDetailed/DRDetailedFrame/DRDetailedDamagersLayout/DRDetailedDamagersLayoutRegion"
+]
+},
+"DeathRecap/DRDetailed/DRDetailedFrame/DRDetailedDamagersLayout/DRDetailedDamagersLayoutRegion": {
+"type": "UiElementRegionData",
+"pos": [
+558.0,
+177.0
+],
+"size": [
+512.0,
+89.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedFrame/DRDetailed_Backdrop": {
+"type": "UiElementIconData",
+"pos": [
+533.0,
+67.0
+],
+"size": [
+581.0,
+211.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 1,
+"enabled": true,
+"scene": "DeathRecap/DRDetailed",
+"texKind": "AtlasData3SliceV",
+"sliceUs": [
+312.0,
+1022.0
+],
+"sliceVs": [
+141.0,
+275.0,
+374.0,
+399.0
+],
+"sliceTB": [
+109.0,
+18.0
+]
+},
+"DeathRecap/DRDetailed/DRDetailedDamageSpell": {
+"type": "UiElementGroupData",
+"scene": "DeathRecap/DRDetailed",
+"elements": [
+"DeathRecap/DRDetailed/DRDetailedDamageSpell/DRDetailedDamager_SpellDamageText",
+"DeathRecap/DRDetailed/DRDetailedDamageSpell/DRDetailedDamager_SpellHotKeyText",
+"DeathRecap/DRDetailed/DRDetailedDamageSpell/DRDetailedDamager_SpellIcon",
+"DeathRecap/DRDetailed/DRDetailedDamageSpell/DRDetailedDamager_SpellIconHoverOverlay",
+"DeathRecap/DRDetailed/DRDetailedDamageSpell/DRDetailedDamager_SpellRegion"
+]
+},
+"DeathRecap/DRDetailed/DRDetailed_DamageLegendTitleText_True": {
+"type": "UiElementTextData",
+"pos": [
+944.0,
+141.0
+],
+"size": [
+106.0,
+8.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"tra": "UI_DeathRecap_DamageType_True",
+"scene": "DeathRecap/DRDetailed",
+"font": "HUD_DeathRecap_HeaderTiny"
+},
+"DeathRecap/DRDetailed/DRDetailed_DamageLegendTitleText_Physical": {
+"type": "UiElementTextData",
+"pos": [
+647.0,
+141.0
+],
+"size": [
+106.0,
+8.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"tra": "UI_DeathRecap_DamageType_Physical",
+"scene": "DeathRecap/DRDetailed",
+"font": "HUD_DeathRecap_HeaderTiny"
+},
+"DeathRecap/DRDetailed/DRDetailed_DamageLegendIcon_Magic": {
+"type": "UiElementIconData",
+"pos": [
+797.0,
+157.0
+],
+"size": [
+12.0,
+12.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+191.0,
+277.0,
+223.0,
+309.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 10,
+"enabled": true,
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedDamageSpell/DRDetailedDamager_SpellHotKeyText": {
+"type": "UiElementTextData",
+"pos": [
+715.0,
+234.0
+],
+"size": [
+8.0,
+8.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"alignH": 1,
+"scene": "DeathRecap/DRDetailed",
+"font": "HUD_DeathRecap_SpellHotkeyText"
+},
+"DeathRecap/DRDetailed/DRDetailedDamageSpell/DRDetailedDamager_SpellIconHoverOverlay": {
+"type": "UiElementIconData",
+"pos": [
+715.0,
+216.0
+],
+"size": [
+27.0,
+26.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+229.0,
+277.0,
+261.0,
+309.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 15,
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedDamageSpell/DRDetailedDamager_SpellDamageText": {
+"type": "UiElementTextData",
+"pos": [
+715.0,
+245.0
+],
+"size": [
+27.0,
+8.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"alignH": 1,
+"scene": "DeathRecap/DRDetailed",
+"font": "HUD_DeathRecap_SpellDamageText"
+},
+"DeathRecap/DRDetailed/DRDetailedDamageSpell/DRDetailedDamager_SpellRegion": {
+"type": "UiElementRegionData",
+"pos": [
+715.0,
+216.0
+],
+"size": [
+31.0,
+26.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailedDamageSpell/DRDetailedDamager_SpellIcon": {
+"type": "UiElementIconData",
+"pos": [
+715.0,
+216.0
+],
+"size": [
+27.0,
+26.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 10,
+"enabled": true,
+"perPixelUvsX": true,
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailed_DamageLegendIcon_Physical": {
+"type": "UiElementIconData",
+"pos": [
+647.0,
+157.0
+],
+"size": [
+12.0,
+12.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+191.0,
+277.0,
+223.0,
+309.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 10,
+"enabled": true,
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailed_DamageLegendValueText_True": {
+"type": "UiElementTextData",
+"pos": [
+962.0,
+157.0
+],
+"size": [
+88.0,
+10.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"scene": "DeathRecap/DRDetailed",
+"font": "HUD_DeathRecap_ValueTiny"
+},
+"DeathRecap/DRDetailed/DRDetailed_DamageLegendIcon_True": {
+"type": "UiElementIconData",
+"pos": [
+944.0,
+157.0
+],
+"size": [
+12.0,
+12.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+191.0,
+277.0,
+223.0,
+309.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 10,
+"enabled": true,
+"scene": "DeathRecap/DRDetailed"
+},
+"DeathRecap/DRDetailed/DRDetailed_DamageLegendValueText_Magic": {
+"type": "UiElementTextData",
+"pos": [
+815.0,
+157.0
+],
+"size": [
+88.0,
+10.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"scene": "DeathRecap/DRDetailed",
+"font": "HUD_DeathRecap_ValueTiny"
+},
+"DeathRecap/Overview/DeathRecap_LossOfControlValueText": {
+"type": "UiElementTextData",
+"pos": [
+970.0,
+92.0
+],
+"size": [
+114.0,
+14.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"scene": "DeathRecap",
+"font": "HUD_DeathRecap_ValueSmall"
+},
+"DeathRecap/Overview/DeathRecap_FightLengthValueText": {
+"type": "UiElementTextData",
+"pos": [
+821.0,
+92.0
+],
+"size": [
+96.0,
+14.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"scene": "DeathRecap",
+"font": "HUD_DeathRecap_ValueSmall"
+},
+"DeathRecap/Overview/DeathRecap_FightLengthIcon": {
+"type": "UiElementIconData",
+"pos": [
+797.0,
+91.0
+],
+"size": [
+16.0,
+16.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+243.0,
+341.0,
+261.0,
+359.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 18,
+"enabled": true,
+"scene": "DeathRecap"
+},
+"DeathRecap/Overview/DeathRecap_DamageRadialValueText": {
+"type": "UiElementTextData",
+"pos": [
+526.0,
+125.0
+],
+"size": [
+48.0,
+12.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"alignH": 1,
+"alignV": 2,
+"scene": "DeathRecap",
+"font": "HUD_DeathRecap_ValueSmall"
+},
+"DeathRecap/Overview/DeathRecap_DamageRadial_Physical": {
+"type": "UiElementEffectArcFillData",
+"pos": [
+489.0,
+65.0
+],
+"size": [
+120.0,
+120.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+2.0,
+327.0,
+172.0,
+497.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 4,
+"enabled": true,
+"scene": "DeathRecap"
+},
+"DeathRecap/Overview/DeathRecap_DamageRadialFrame_OuterRing": {
+"type": "UiElementIconData",
+"pos": [
+484.0,
+60.0
+],
+"size": [
+136.0,
+130.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+0.0,
+0.0,
+181.0,
+172.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 6,
+"enabled": true,
+"scene": "DeathRecap"
+},
+"DeathRecap/Overview/DeathRecap_LossOfControlIcon": {
+"type": "UiElementIconData",
+"pos": [
+944.0,
+91.0
+],
+"size": [
+18.0,
+16.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+243.0,
+318.0,
+261.0,
+334.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 18,
+"enabled": true,
+"scene": "DeathRecap"
+},
+"DeathRecap/Overview/DeathRecap_DamageRadial_True": {
+"type": "UiElementEffectArcFillData",
+"pos": [
+489.0,
+65.0
+],
+"size": [
+120.0,
+120.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+2.0,
+327.0,
+172.0,
+497.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 3,
+"enabled": true,
+"scene": "DeathRecap"
+},
+"DeathRecap/Overview/DeathRecap_DamageRadialFrame_Bg": {
+"type": "UiElementIconData",
+"pos": [
+493.0,
+69.0
+],
+"size": [
+112.0,
+112.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+10.0,
+173.0,
+164.0,
+327.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 1,
+"enabled": true,
+"scene": "DeathRecap"
+},
+"DeathRecap/Overview/DeathRecap_DamageRadial_Magic": {
+"type": "UiElementEffectArcFillData",
+"pos": [
+489.0,
+65.0
+],
+"size": [
+120.0,
+120.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+2.0,
+327.0,
+172.0,
+497.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 4,
+"enabled": true,
+"scene": "DeathRecap"
+},
+"DeathRecap/Overview/DeathRecap_DamageRadialFrame_InnerRing": {
+"type": "UiElementIconData",
+"pos": [
+490.0,
+66.0
+],
+"size": [
+118.0,
+118.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+181.0,
+8.0,
+337.0,
+164.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 7,
+"enabled": true,
+"scene": "DeathRecap"
+},
+"DeathRecap/Overview/DeathRecap_DamageByTypeValueText": {
+"type": "UiElementTextData",
+"pos": [
+647.0,
+92.0
+],
+"size": [
+132.0,
+14.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"scene": "DeathRecap",
+"font": "HUD_DeathRecap_ValueTiny",
+"extra": {
+"HTMLStyleSheet": "UX/Fonts/CSS/StyleSheet"
+}
+},
+"DeathRecap/DeathRecap_MenuToggle": {
+"type": "UiElementGroupButtonData",
+"scene": "DeathRecap",
+"elements": [
+"DeathRecap/DeathRecap_MenuToggle/DeathRecap_MenuToggle_CollapseIcon",
+"DeathRecap/DeathRecap_MenuToggle/DeathRecap_MenuToggle_CollapseIconHighlight",
+"DeathRecap/DeathRecap_MenuToggle/DeathRecap_MenuToggle_ExpandIcon",
+"DeathRecap/DeathRecap_MenuToggle/DeathRecap_MenuToggle_ExpandIconHighlight",
+"DeathRecap/DeathRecap_MenuToggle/DeathRecap_MenuToggle_HitArea"
+],
+"extra": {
+"IsEnabled": "True",
+"HitRegionElement": "ClientStates/Gameplay/UX/DeathRecap/UIBase/DeathRecap/DeathRecap_MenuToggle/DeathRecap_MenuToggle_HitArea",
+"objectPath": "ClientStates/Gameplay/UX/DeathRecap/UIBase/DeathRecap/DeathRecap_MenuToggle"
+}
+},
+"DeathRecap/DeathRecap_MenuToggle/DeathRecap_MenuToggle_HitArea": {
+"type": "UiElementRegionData",
+"pos": [
+605.0,
+70.0
+],
+"size": [
+506.0,
+108.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"enabled": true,
+"scene": "DeathRecap"
+},
+"DeathRecap/DeathRecap_MenuToggle/DeathRecap_MenuToggle_CollapseIconHighlight": {
+"type": "UiElementIconData",
+"pos": [
+1074.0,
+138.0
+],
+"size": [
+31.0,
+27.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+205.0,
+313.0,
+236.0,
+340.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"scene": "DeathRecap"
+},
+"DeathRecap/DeathRecap_MenuToggle/DeathRecap_MenuToggle_CollapseIcon": {
+"type": "UiElementIconData",
+"pos": [
+1082.0,
+146.0
+],
+"size": [
+15.0,
+10.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+181.0,
+321.0,
+196.0,
+331.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"scene": "DeathRecap"
+},
+"DeathRecap/DeathRecap_MenuToggle/DeathRecap_MenuToggle_ExpandIcon": {
+"type": "UiElementIconData",
+"pos": [
+1082.0,
+146.0
+],
+"size": [
+15.0,
+10.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+181.0,
+346.0,
+196.0,
+356.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"scene": "DeathRecap"
+},
+"DeathRecap/DeathRecap_MenuToggle/DeathRecap_MenuToggle_ExpandIconHighlight": {
+"type": "UiElementIconData",
+"pos": [
+1074.0,
+137.0
+],
+"size": [
+31.0,
+27.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+205.0,
+342.0,
+236.0,
+369.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"scene": "DeathRecap"
+},
+"DeathRecap/DeathRecapCondensed": {
+"type": "UISceneData",
+"layer": 510,
+"extra": {
+"ParentScene": "ClientStates/Gameplay/UX/DeathRecap/UIBase/DeathRecap"
+}
+},
+"DeathRecap/DeathRecapCondensed/DeathRecapCondensed_Damager2_KillerIcon": {
+"type": "UiElementIconData",
+"pos": [
+732.0,
+129.0
+],
+"size": [
+39.0,
+40.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+189.0,
+176.0,
+266.0,
+256.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 16,
+"scene": "DeathRecap/DeathRecapCondensed"
+},
+"DeathRecap/DeathRecapCondensed/DeathRecapCondensed_Damager2_Portrait": {
+"type": "UiElementIconData",
+"pos": [
+734.0,
+130.0
+],
+"size": [
+36.0,
+36.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 10,
+"enabled": true,
+"scene": "DeathRecap/DeathRecapCondensed"
+},
+"DeathRecap/DeathRecapCondensed/DeathRecapCondensed_Damager0_KillerIcon": {
+"type": "UiElementIconData",
+"pos": [
+636.0,
+129.0
+],
+"size": [
+39.0,
+40.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+189.0,
+176.0,
+266.0,
+256.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 16,
+"scene": "DeathRecap/DeathRecapCondensed"
+},
+"DeathRecap/DeathRecapCondensed/DeathRecapCondensed_Backdrop": {
+"type": "UiElementIconData",
+"pos": [
+584.0,
+67.0
+],
+"size": [
+530.0,
+114.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+374.0,
+1.0,
+1022.0,
+140.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 1,
+"enabled": true,
+"scene": "DeathRecap/DeathRecapCondensed"
+},
+"DeathRecap/DeathRecapCondensed/DeathRecapCondensed_Damager3_Portrait": {
+"type": "UiElementIconData",
+"pos": [
+782.0,
+130.0
+],
+"size": [
+36.0,
+36.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 10,
+"enabled": true,
+"scene": "DeathRecap/DeathRecapCondensed"
+},
+"DeathRecap/DeathRecapCondensed/DeathRecapCondensed_Damager1_KillerIcon": {
+"type": "UiElementIconData",
+"pos": [
+684.0,
+129.0
+],
+"size": [
+39.0,
+40.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+189.0,
+176.0,
+266.0,
+256.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 16,
+"scene": "DeathRecap/DeathRecapCondensed"
+},
+"DeathRecap/DeathRecapCondensed/DeathRecapCondensed_Damager0_Portrait": {
+"type": "UiElementIconData",
+"pos": [
+638.0,
+130.0
+],
+"size": [
+36.0,
+36.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 10,
+"enabled": true,
+"scene": "DeathRecap/DeathRecapCondensed"
+},
+"DeathRecap/DeathRecapCondensed/DeathRecapCondensed_Damager4_Portrait": {
+"type": "UiElementIconData",
+"pos": [
+830.0,
+130.0
+],
+"size": [
+36.0,
+36.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 10,
+"enabled": true,
+"scene": "DeathRecap/DeathRecapCondensed"
+},
+"DeathRecap/DeathRecapCondensed/DeathRecapCondensed_Damager4_KillerIcon": {
+"type": "UiElementIconData",
+"pos": [
+828.0,
+129.0
+],
+"size": [
+39.0,
+40.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+189.0,
+176.0,
+266.0,
+256.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 16,
+"scene": "DeathRecap/DeathRecapCondensed"
+},
+"DeathRecap/DeathRecapCondensed/DeathRecapCondensed_Damager1_Portrait": {
+"type": "UiElementIconData",
+"pos": [
+686.0,
+130.0
+],
+"size": [
+36.0,
+36.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 10,
+"enabled": true,
+"scene": "DeathRecap/DeathRecapCondensed"
+},
+"DeathRecap/DeathRecapCondensed/DeathRecapCondensed_Damager3_KillerIcon": {
+"type": "UiElementIconData",
+"pos": [
+780.0,
+129.0
+],
+"size": [
+39.0,
+40.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"uv": [
+189.0,
+176.0,
+266.0,
+256.0
+],
+"tex": "assets/ux/deathrecap/deathrecapatlas.tex",
+"texRes": [
+1024,
+512
+],
+"layer": 16,
+"scene": "DeathRecap/DeathRecapCondensed"
+},
+"DeathRecap/DeathRecapCondensed/DeathRecapCondensed_ClickForMoreText": {
+"type": "UiElementTextData",
+"pos": [
+919.0,
+147.0
+],
+"size": [
+156.0,
+8.0
+],
+"anchor": [
+0.5,
+0.0
+],
+"layer": 20,
+"enabled": true,
+"alignH": 2,
+"tra": "UI_DeathRecap_ViewMore",
+"scene": "DeathRecap/DeathRecapCondensed",
+"font": "HUD_DeathRecap_HeaderMicro"
+}
+},
+"fonts": {
+"HUD_DeathRecap_SpellHotkeyText": {
+"type": "BeaufortBold",
+"size": 8,
+"Color": [
+149,
+150,
+150,
+255
+]
+},
+"HUD_DRS_Title": {
+"type": "BeaufortBold",
+"size": 13,
+"Color": [
+205,
+190,
+145,
+255
+],
+"outlineColor": [
+0,
+0,
+0,
+75
+]
+},
+"HUD_DeathRecap_HeaderTiny": {
+"type": "SpiegelBold",
+"size": null,
+"Color": [
+149,
+150,
+150,
+255
+]
+},
+"HUD_StatsPanel_StatStones_Item": {
+"type": "BeaufortBold",
+"size": 14,
+"Color": [
+204,
+204,
+204,
+255
+]
+},
+"HUD_DeathRecap_SpellDamageText": {
+"type": "BeaufortBold",
+"size": 8,
+"Color": [
+149,
+150,
+150,
+255
+]
+},
+"HUD_DeathRecap_ValueTinyWhite": {
+"type": "BeaufortBold",
+"size": 14,
+"Color": [
+255,
+255,
+255,
+255
+]
+},
+"HUD_DRS_Bounty": {
+"type": "BeaufortBold",
+"size": 13,
+"Color": [
+200,
+155,
+60,
+255
+],
+"outlineColor": [
+0,
+0,
+0,
+75
+]
+},
+"HUD_TeammateSpectate_Respawn": {
+"type": "SpiegelBold",
+"size": 16,
+"Color": [
+240,
+230,
+210,
+255
+]
+},
+"HUD_DeathRecap_Bounty": {
+"type": "BeaufortBold",
+"size": null,
+"Color": [
+200,
+170,
+110,
+255
+]
+},
+"HUD_DeathRecap_ValueTiny": {
+"type": "BeaufortBold",
+"size": 12,
+"Color": [
+255,
+255,
+255,
+255
+]
+},
+"HUD_DeathRecap_ValueSmall": {
+"type": "BeaufortBold",
+"size": 12,
+"Color": [
+204,
+204,
+204,
+255
+]
+},
+"HUD_TeammateSpectate_RespawnTimer": {
+"type": "BeaufortBold",
+"size": 25,
+"Color": [
+200,
+170,
+110,
+255
+],
+"outlineColor": [
+0,
+0,
+0,
+0
+]
+},
+"HUD_DeathRecap_HeaderTinyWhite": {
+"type": "SpiegelBold",
+"size": 12,
+"Color": [
+255,
+255,
+255,
+255
+]
+},
+"HUD_DeathRecap_HeaderMicro": {
+"type": "BeaufortBold",
+"size": 9,
+"Color": [
+149,
+150,
+150,
+255
+]
+},
+"HUD_DeathRecap_HeaderTinyBlue": {
+"type": "SpiegelBold",
+"size": 12,
+"Color": [
+19,
+152,
+172,
+255
+]
+},
+"HUD_DeathRecap_HeaderTinyRed": {
+"type": "SpiegelBold",
+"size": 12,
+"Color": [
+188,
+34,
+59,
+255
+]
+},
+"HUD_DeathRecap_ValueTinyBlue": {
+"type": "BeaufortBold",
+"size": 14,
+"Color": [
+19,
+152,
+172,
+255
+]
+},
+"HUD_DeathRecap_MenuTitle": {
+"type": "BeaufortBold",
+"size": 12,
+"Color": [
+204,
+204,
+204,
+255
+]
+},
+"HUD_DRS_Details": {
+"type": "SpiegelReg",
+"size": 11,
+"Color": [
+205,
+190,
+145,
+235
+],
+"outlineColor": [
+0,
+0,
+0,
+75
+]
+},
+"HUD_DeathRecap_ValueTinyRed": {
+"type": "BeaufortBold",
+"size": 14,
+"Color": [
+188,
+34,
+59,
+255
+]
+}
+},
+"damageColors": {
+"Physical": [
+[
+209,
+85,
+60,
+255
+],
+[
+188,
+98,
+71,
+255
+]
+],
+"Magic": [
+[
+46,
+180,
+213,
+255
+],
+[
+50,
+136,
+202,
+255
+]
+],
+"True": [
+[
+220,
+220,
+220,
+255
+],
+[
+220,
+220,
+220,
+255
+]
+]
+},
+"strings": {
+"ui_deathrecap_menutitle": "死亡回放",
+"ui_deathrecap_totaldamage": "伤害总和",
+"ui_deathrecap_fightlength": "战斗时长",
+"ui_deathrecap_loc": "控制时长",
+"ui_deathrecap_durationsecs": "@Value2@秒",
+"ui_deathrecap_damagetype": "伤害类型",
+"ui_deathrecap_damagetype_physical": "物理",
+"ui_deathrecap_damagetype_magic": "魔法",
+"ui_deathrecap_damagetype_true": "真实",
+"ui_deathrecap_viewmore": "点击展开",
+"ui_deathrecap_respawntext": "返回于",
+"ui_deathrecap_abilityname_basicattack": "普通攻击",
+"ui_deathrecap_abilityname_items": "装备",
+"ui_deathrecap_abilityname_runes": "符文",
+"ui_deathrecap_abilityname_unknown": "未知",
+"ui_deathrecap_abilitydesc_basicattack": "通过普通攻击造成的伤害",
+"ui_deathrecap_abilitydesc_items": "通过任何装备造成的伤害",
+"ui_deathrecap_abilitydesc_runes": "通过任何符文造成的伤害",
+"ui_deathrecap_hotkey_q": "Q",
+"ui_deathrecap_hotkey_w": "W",
+"ui_deathrecap_hotkey_e": "E",
+"ui_deathrecap_hotkey_r": "R",
+"ui_deathrecap_hotkey_passive": "被动",
+"game_hud_deathrecap_damageformat_default": "@Damage@",
+"game_hud_deathrecap_multidamageformat_default": "@Damage@ (+@FollowupDamage@)",
+"ui_deathrecap_showcase_killby": "<kaText>击杀者为</kaText> <SummonerName>@SummonerName@</SummonerName>",
+"ui_deathrecap_showcase_kda": "击杀/阵亡/助攻"
+}
+}

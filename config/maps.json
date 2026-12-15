@@ -1,0 +1,39 @@
+{
+  "_note": "地图配置（按地图 ID 参数化）。坐标都是 LoL 世界坐标；views = [x, z, 距离, 俯角°, 偏航°]；lanes = 路线端点（蓝方→红方）；minionPrefix = 小兵单位前缀；showcaseLane = 5v5 静态展示用哪条路。",
+  "maps": {
+    "map12": {
+      "title": "嚎哭深渊", "titleEn": "HOWLING ABYSS 3D", "mode": "极地大乱斗", "variant": "base",
+      "minionPrefix": "ha_", "skipUnits": ["ha_ap_healthrelic", "ha_fb_healthrelic"],
+      "lanes": { "mid": [[1867, 1981], [10936, 10721]] }, "showcaseLane": "mid",
+      "center": [6400, 6350],
+      "views": {
+        "overview": { "label": "全图俯视", "cam": [6500, 6250, 15500, 84, -45] },
+        "blue": { "label": "蓝方基地", "cam": [2350, 2350, 3300, 56, 0] },
+        "red": { "label": "红方基地", "cam": [10350, 10250, 3300, 56, 0] },
+        "bridge": { "label": "桥中段（5v5）", "cam": [6500, 6300, 2600, 56, 0] },
+        "brush": { "label": "草丛", "cam": "brush" }
+      },
+      "defaultView": "bridge"
+        },
+    "map11": {
+      "title": "召唤师峡谷", "titleEn": "SUMMONER'S RIFT 3D", "mode": "召唤师峡谷", "variant": "base_srx",
+      "minionPrefix": "sru_", "skipUnits": ["sru_razorbeak", "sru_murkwolf", "sru_horde", "sru_blue", "sru_red", "sru_gromp", "sru_krug", "sru_crab", "sru_riftherald", "sru_baron", "sru_dragon", "sru_faelightwardpad"], "showcase": false,
+      "lanes": { "top": [[1000, 3800], [11000, 14000]], "mid": [[1600, 1600], [13200, 13200]], "bot": [[3800, 1000], [14000, 11000]] }, "showcaseLane": "mid",
+      "center": [7400, 7400],
+      "views": {
+        "overview": { "label": "全图俯视", "cam": [7400, 7400, 19500, 84, -45] },
+        "top": { "label": "上路", "cam": [1700, 13100, 5200, 56, 0] },
+        "mid": { "label": "中路", "cam": [7400, 7400, 4500, 56, 0] },
+        "bot": { "label": "下路", "cam": [13100, 1700, 5200, 56, 0] },
+        "jungleBlue": { "label": "蓝方野区", "cam": [3900, 7300, 5000, 56, 0] },
+        "jungleRed": { "label": "红方野区", "cam": [10900, 7500, 5000, 56, 0] },
+        "dragon": { "label": "河道·小龙坑", "cam": [9800, 4400, 4200, 56, 0] },
+        "baron": { "label": "河道·大龙坑", "cam": [5000, 10400, 4200, 56, 0] },
+        "blue": { "label": "蓝方基地", "cam": [2300, 2300, 5000, 56, 0] },
+        "red": { "label": "红方基地", "cam": [12500, 12500, 5000, 56, 0] },
+        "brush": { "label": "草丛", "cam": "brush" }
+      },
+      "defaultView": "overview"
+    }
+  }
+}

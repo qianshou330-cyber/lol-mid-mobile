@@ -1,0 +1,11 @@
+{
+ "_说明": "gap #8 死亡回放的可调参数。布局 / 贴图 / 文案 / 颜色都是 wad 读数，在 config/deathrecap_layout.json（脚本生成）；这里全部是非 wad 读数，出处写在各项里。",
+ "combatTimeout": { "_说明": "非 wad 读数：原版死亡回放统计「从进入战斗开始」的伤害（Wiki Death_Recap：since entering combat），wad 里没读到窗口数值。按 Wiki Combat_status：受到 / 造成伤害或控制后 5 秒内算战斗中，断档超过这个秒数就重新开始记。", "value": 5 },
+ "castLookback": { "_说明": "非 wad 读数（自定）：伤害事件没有技能字段时，按来源英雄最近一次施放的技能归类；只认本次战斗开始前这么多秒以内的施放（覆盖开战那一下的技能）。推断，未核实。", "value": 3 },
+ "maxSources": { "_说明": "非 wad 读数：最多列几个来源。Wiki Death_Recap：up to 5 enemies；精简视图 wad 里正好 Damager0..4 五个头像位。", "value": 5 },
+ "maxAbilities": { "_说明": "非 wad 读数（自定）：详细视图每个来源最多列几个技能图标（原版是 LayoutStyleHorizontalList，没有写上限）。", "value": 8 },
+ "lossOfControlKinds": { "_说明": "非 wad 读数（自定）：控制时长统计哪些 buff（本项目模拟里的硬控种类）。原版口径未核实（减速是否算等）。", "value": ["stun", "knockup", "root", "silence"] },
+ "fontSizeFallback": { "_说明": "非 wad 读数：字体描述的 resolutionData 没解析出字号时用的源分辨率字号（HUD_DeathRecap_HeaderTiny / Bounty）。", "value": 9 },
+ "fontScale": { "_说明": "非 wad 读数（量出来的）：fonts.bin 的 FontResolution 只有一个 fontSize、没写参考分辨率。按 Wiki「File:Death Recap V914.png」（9.14 原版截图）量：以外环 OuterRing（源 136 px）为尺，「32% / 66% / 2%」大写字高约 13 源 px、「CLICK TO EXPAND」约 9.5 源 px，对应字号 ≈ fontSize × 1.5 左右，和 1200/768 = 1.5625 吻合（推测字号按 768 高定义）。未核实。", "value": 1.5625 },
+ "sceneAlpha": { "_说明": "非 wad 读数：wad 里 DeathRecap 场景 SceneTransitionIn endAlpha = 210，但 Wiki 9.14 截图里饼图中心是纯黑 RGB(0,0,3)，按 210/255 叠加会透出底下的伤害弧（会是暗橙），所以截图里面板实际是不透明的；这里按截图取 1。endAlpha 的真实含义未核实。", "value": 1 }
+}

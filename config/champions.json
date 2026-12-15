@@ -1,0 +1,164 @@
+{
+  "_note": "英雄名单（按需加载，不写死在代码里）。id = Data Dragon / 客户端角色名；red = 红方皮肤编号；lolking = lol-model-viewer 备用来源的 key（可选）。新增英雄只改这里，再跑 fetch → ddragon → convert。 clips = 动作覆盖（逻辑动作 → 动画图里的 clip 名，见 docs/04_英雄20.md）；playable = M4 起可上场（技能表 config/spells.json 已配，M3 选英雄页读这个标记）；redGraph = 红方皮肤是否沿用默认动画图（same=同一张图；anm=自带图但 7 个核心动作文件相同；own=自带图，有动作不同）。",
+  "champions": [
+    {
+      "id": "Annie",
+      "red": 2,
+      "playable": true,
+      "lolking": 1
+    },
+    {
+      "id": "Ashe",
+      "red": 2,
+      "playable": true,
+      "lolking": 22
+    },
+    {
+      "id": "Ezreal",
+      "red": 1,
+      "playable": true,
+      "lolking": 81
+    },
+    {
+      "id": "Darius",
+      "red": 1,
+      "playable": true,
+      "lolking": 122
+    },
+    {
+      "id": "Malphite",
+      "red": 1,
+      "playable": true,
+      "lolking": 54
+    },
+    {
+      "id": "Garen",
+      "red": 10,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "Yasuo",
+      "red": 1,
+      "playable": true,
+      "redGraph": "anm"
+    },
+    {
+      "id": "Lux",
+      "red": 4,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "Jinx",
+      "red": 2,
+      "playable": true,
+      "redGraph": "anm"
+    },
+    {
+      "id": "MasterYi",
+      "red": 4,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "Teemo",
+      "red": 1,
+      "playable": true,
+      "redGraph": "same",
+      "clips": {
+        "R": "Spell4_In"
+      }
+    },
+    {
+      "id": "XinZhao",
+      "red": 1,
+      "playable": true,
+      "redGraph": "anm"
+    },
+    {
+      "id": "Ahri",
+      "red": 2,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "Thresh",
+      "red": 3,
+      "playable": true,
+      "clips": {
+        "Q": "Spell1_In"
+      },
+      "redGraph": "anm"
+    },
+    {
+      "id": "Vayne",
+      "red": 3,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "LeeSin",
+      "red": 1,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "Zed",
+      "red": 2,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "Katarina",
+      "red": 2,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "Braum",
+      "red": 3,
+      "playable": true,
+      "clips": {
+        "E": "Spell3_Idle"
+      },
+      "redGraph": "same"
+    },
+    {
+      "id": "Morgana",
+      "red": 1,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "Caitlyn",
+      "red": 1,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "Sejuani",
+      "red": 2,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "Amumu",
+      "red": 1,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "Soraka",
+      "red": 1,
+      "playable": true,
+      "redGraph": "same"
+    },
+    {
+      "id": "Lucian",
+      "red": 2,
+      "playable": true,
+      "redGraph": "anm"
+    }
+  ]
+}

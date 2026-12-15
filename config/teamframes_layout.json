@@ -1,0 +1,1350 @@
+{
+  "_note": "wad 读数：UI.wad clientstates/gameplay/ux/lol/teamframes/uibase + uiframesonleft + gameplay.teamframes.bin + fonts.bin。SourceResolution 1600×1200。默认 uibase 是右下单槽模板；左侧竖列来自 uiframesonleft 对 TeamFrameLayoutRegion 的覆盖（Position (2, 180) Size (64, 444) Anchor (0, 0.5)，LayoutStyleVerticalList）。单槽 pos 已减去 HitRegion 原点 (1527, 796)。屏幕摆放见 teamFrameLayout()：源坐标 × h/1200，Anchor (0, 0.5) 未按竖直居中解释，标未核实。",
+  "source": {
+    "uibase": "UI.wad clientstates/gameplay/ux/lol/teamframes/uibase",
+    "left": "UI.wad clientstates/gameplay/ux/lol/teamframes/uiframesonleft",
+    "flipped": "UI.wad clientstates/gameplay/ux/lol/teamframes/uiflipped（本批不用：左下横条变体）",
+    "controller": "UI.wad gameplay.teamframes.bin",
+    "fonts": "UI.wad fonts.bin（颜色按 B,G,R,A 存，转 RGB）",
+    "sourceResolution": [
+      1600,
+      1200
+    ],
+    "slotOrigin": [
+      1527.0,
+      796.0
+    ],
+    "iconBaseMaterial": "TeamFrame0_Icon_BaseMaterial 含 BinType 77，dump 时跳过；头像由运行时 Icon_Data 赋值，不影响布局。"
+  },
+  "atlas": {
+    "hud": {
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "url": "/riot/ux/lol/clarity_hudatlas.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "local": true
+    },
+    "teamframes": {
+      "tex": "uiautoatlas/.../teamframes/atlas_0.tex",
+      "url": "/riot/ux/lol/teamframes_atlas_0.png",
+      "size": [
+        512,
+        128
+      ],
+      "local": true,
+      "usedBy": "Reciprocity 拳碰 / 我的错图标，本批未接线"
+    },
+    "ability": {
+      "tex": "assets/ux/lol/clarity_abilityatlas.tex",
+      "local": true,
+      "url": "/riot/ux/lol/clarity_abilityatlas.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "usedBy": "UltSheenFX（CooldownCompleteEffect）"
+    },
+    "voice": {
+      "tex": "assets/ux/menu/voicepanelatlas.tex",
+      "local": false,
+      "usedBy": "VoiceChatHalo，本批跳过"
+    },
+    "objective": {
+      "tex": "assets/ux/lol/objectivealignment_atlas.tex",
+      "local": false,
+      "usedBy": "目标投票图标，本批跳过"
+    }
+  },
+  "missingAtlas": [
+    "assets/ux/menu/voicepanelatlas.tex",
+    "assets/ux/lol/objectivealignment_atlas.tex"
+  ],
+  "fonts": {
+    "HUD_LevelTiny": {
+      "type": "BeaufortBold",
+      "size": 11,
+      "Color": [
+        230,
+        230,
+        230,
+        255
+      ]
+    },
+    "HUD_RespawnTimer": {
+      "type": "BeaufortBold",
+      "size": 17,
+      "Color": [
+        255,
+        0,
+        0,
+        255
+      ]
+    }
+  },
+  "leftRegion": {
+    "pos": [
+      2.0,
+      180.0
+    ],
+    "size": [
+      64.0,
+      444.0
+    ],
+    "layoutStyle": "verticalList",
+    "columnHorizontalAlignment": 1,
+    "anchor": [
+      0.0,
+      0.5
+    ],
+    "anchorNote": "未核实：按源坐标 (2, 180) 左上直接缩放，没有把区域竖直中心对齐到屏幕 50%。"
+  },
+  "slotStride": 93,
+  "maxAllies": 4,
+  "implemented": [
+    "Icon_Data",
+    "Frame",
+    "FrameUnderlay",
+    "FrameDead",
+    "FrameDeadUnderlay",
+    "HPBackdrop",
+    "HPFrame",
+    "HPBarTextureGreen",
+    "PARBarTextureBlue",
+    "PARBarTextureYellow",
+    "Ult",
+    "UltBg",
+    "UltCooldownFX",
+    "Level",
+    "Timer",
+    "HitRegion"
+  ],
+  "skipped": {
+    "VoiceChatHalo": "缺 voicepanelatlas，未拉、未自绘",
+    "ObjPlan": "缺 objectivealignment_atlas；模拟也没有投票状态",
+    "Reciprocity": "atlas 本地已有，模拟没有拳碰/我的错状态，本批未接线",
+    "teamframesreplay / lolemotes / enemyrespawntimers": "程序约定本批不拉，列进缺口"
+  },
+  "elements": {
+    "TeamFrames": {
+      "type": "UISceneData",
+      "layer": 29
+    },
+    "TeamFrames/TeamFrameLayout": {
+      "type": "UiElementGroupManagedLayoutData"
+    },
+    "TeamFrames/TeamFrameLayout/Reciprocity_Button": {
+      "type": "UiElementGroupButtonData"
+    },
+    "TeamFrames/TeamFrameLayout/Reciprocity_Button/Reciprocity_ButtonAnimFx_Idle": {
+      "type": "UiElementParticleSystemData",
+      "abs": [
+        366.0,
+        1016.0
+      ],
+      "pos": [
+        -1161.0,
+        220.0
+      ],
+      "size": [
+        47.0,
+        47.0
+      ],
+      "layer": 16
+    },
+    "TeamFrames/TeamFrameLayout/Reciprocity_Button/Reciprocity_ButtonDisabled": {
+      "type": "UiElementIconData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 10
+    },
+    "TeamFrames/TeamFrameLayout/Reciprocity_Button/Reciprocity_HotkeyText": {
+      "type": "UiElementTextData",
+      "abs": [
+        357.0,
+        1048.0
+      ],
+      "pos": [
+        -1170.0,
+        252.0
+      ],
+      "size": [
+        40.0,
+        24.0
+      ],
+      "font": "HUD_HotKeys",
+      "layer": 14
+    },
+    "TeamFrames/TeamFrameLayout/Reciprocity_Button/Reciprocity_ButtonBg": {
+      "type": "UiElementEffectCooldownRadialData",
+      "abs": [
+        365.0,
+        1015.0
+      ],
+      "pos": [
+        -1162.0,
+        219.0
+      ],
+      "size": [
+        50.0,
+        50.0
+      ],
+      "layer": 5
+    },
+    "TeamFrames/TeamFrameLayout/Reciprocity_Button/Reciprocity_ButtonHover": {
+      "type": "UiElementIconData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 12
+    },
+    "TeamFrames/TeamFrameLayout/Reciprocity_Button/Reciprocity_ButtonSelected": {
+      "type": "UiElementIconData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 13
+    },
+    "TeamFrames/TeamFrameLayout/Reciprocity_Button/Reciprocity_ButtonHitRegion": {
+      "type": "UiElementRegionData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 11
+    },
+    "TeamFrames/TeamFrameLayout/Reciprocity_Button/Reciprocity_ButtonAnimFx": {
+      "type": "UiElementParticleSystemData",
+      "abs": [
+        366.0,
+        1016.0
+      ],
+      "pos": [
+        -1161.0,
+        220.0
+      ],
+      "size": [
+        47.0,
+        47.0
+      ],
+      "layer": 16
+    },
+    "TeamFrames/TeamFrameLayout/Reciprocity_Button/Reciprocity_ButtonFill": {
+      "type": "UiElementEffectCooldownRadialData",
+      "abs": [
+        366.0,
+        1016.0
+      ],
+      "pos": [
+        -1161.0,
+        220.0
+      ],
+      "size": [
+        47.0,
+        47.0
+      ],
+      "layer": 6
+    },
+    "TeamFrames/TeamFrameLayout/Reciprocity_Button/Reciprocity_ButtonDefault": {
+      "type": "UiElementIconData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 8
+    },
+    "TeamFrames/TeamFrameLayout/TeamFrameLayoutRegion": {
+      "type": "UiElementRegionData",
+      "abs": [
+        1236.0,
+        799.0
+      ],
+      "pos": [
+        -291.0,
+        3.0
+      ],
+      "size": [
+        363.0,
+        87.0
+      ]
+    },
+    "TeamFrames/TeamFrameGroup": {
+      "type": "UiElementGroupData"
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_UltCooldownFX": {
+      "type": "UiElementEffectCooldownRadialData",
+      "abs": [
+        1553.0,
+        802.0
+      ],
+      "pos": [
+        26.0,
+        6.0
+      ],
+      "size": [
+        20.0,
+        20.0
+      ],
+      "uv": [
+        981.0,
+        278.0,
+        995.0,
+        292.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 5
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame_FrameGroup": {
+      "type": "UiElementGroupData"
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame_FrameGroup/TeamFrame0_FrameUnderlay": {
+      "type": "UiElementIconData",
+      "abs": [
+        1529.0,
+        799.0
+      ],
+      "pos": [
+        2.0,
+        3.0
+      ],
+      "size": [
+        67.0,
+        75.0
+      ],
+      "uv": [
+        824.0,
+        574.0,
+        891.0,
+        658.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 1
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame_FrameGroup/TeamFrame0_Frame": {
+      "type": "UiElementIconData",
+      "abs": [
+        1529.0,
+        799.0
+      ],
+      "pos": [
+        2.0,
+        3.0
+      ],
+      "size": [
+        67.0,
+        75.0
+      ],
+      "uv": [
+        349.0,
+        357.0,
+        416.0,
+        432.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 7
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame_FrameGroupDead": {
+      "type": "UiElementGroupData"
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame_FrameGroupDead/TeamFrame0_FrameDead": {
+      "type": "UiElementIconData",
+      "abs": [
+        1529.0,
+        799.0
+      ],
+      "pos": [
+        2.0,
+        3.0
+      ],
+      "size": [
+        67.0,
+        75.0
+      ],
+      "uv": [
+        418.0,
+        357.0,
+        485.0,
+        432.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 7
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame_FrameGroupDead/TeamFrame0_FrameDeadUnderlay": {
+      "type": "UiElementIconData",
+      "abs": [
+        1529.0,
+        799.0
+      ],
+      "pos": [
+        2.0,
+        3.0
+      ],
+      "size": [
+        67.0,
+        75.0
+      ],
+      "uv": [
+        892.0,
+        574.0,
+        959.0,
+        658.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 1
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_PARBarTextureBlue": {
+      "type": "UiElementIconData",
+      "abs": [
+        1537.0,
+        877.0
+      ],
+      "pos": [
+        10.0,
+        81.0
+      ],
+      "size": [
+        52.0,
+        6.0
+      ],
+      "uv": [
+        441.0,
+        297.0,
+        476.0,
+        303.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 9
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_Ult": {
+      "type": "UiElementIconData",
+      "abs": [
+        1553.0,
+        802.0
+      ],
+      "pos": [
+        26.0,
+        6.0
+      ],
+      "size": [
+        20.0,
+        20.0
+      ],
+      "uv": [
+        420.0,
+        307.0,
+        434.0,
+        321.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 4
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_ReciprocityOverlay": {
+      "type": "UiElementIconData",
+      "abs": [
+        1531.0,
+        809.0
+      ],
+      "pos": [
+        4.0,
+        13.0
+      ],
+      "size": [
+        66.0,
+        66.0
+      ],
+      "layer": 2
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_UltBg": {
+      "type": "UiElementIconData",
+      "abs": [
+        1553.0,
+        802.0
+      ],
+      "pos": [
+        26.0,
+        6.0
+      ],
+      "size": [
+        20.0,
+        20.0
+      ],
+      "uv": [
+        418.0,
+        287.0,
+        435.0,
+        304.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 3
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_Icon": {
+      "type": "UiElementEffectDesaturateData",
+      "abs": [
+        1532.0,
+        809.0
+      ],
+      "pos": [
+        5.0,
+        13.0
+      ],
+      "size": [
+        62.0,
+        62.0
+      ]
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_HPFrame": {
+      "type": "UiElementIconData",
+      "abs": [
+        1534.0,
+        863.0
+      ],
+      "pos": [
+        7.0,
+        67.0
+      ],
+      "size": [
+        58.0,
+        23.0
+      ],
+      "uv": [
+        420.0,
+        329.0,
+        484.0,
+        349.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 10
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_PARBarTextureYellow": {
+      "type": "UiElementIconData",
+      "abs": [
+        1537.0,
+        877.0
+      ],
+      "pos": [
+        10.0,
+        81.0
+      ],
+      "size": [
+        52.0,
+        6.0
+      ],
+      "uv": [
+        441.0,
+        255.0,
+        476.0,
+        261.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 9
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame_HitRegion": {
+      "type": "UiElementRegionData",
+      "abs": [
+        1527.0,
+        796.0
+      ],
+      "pos": [
+        0.0,
+        0.0
+      ],
+      "size": [
+        72.0,
+        93.0
+      ]
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_HPBarTextureGreen": {
+      "type": "UiElementIconData",
+      "abs": [
+        1537.0,
+        866.0
+      ],
+      "pos": [
+        10.0,
+        70.0
+      ],
+      "size": [
+        52.0,
+        9.0
+      ],
+      "uv": [
+        445.0,
+        287.0,
+        476.0,
+        295.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 9
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_HPBackdrop": {
+      "type": "UiElementIconData",
+      "abs": [
+        1535.0,
+        864.0
+      ],
+      "pos": [
+        8.0,
+        68.0
+      ],
+      "size": [
+        56.0,
+        21.0
+      ],
+      "uv": [
+        441.0,
+        306.0,
+        478.0,
+        322.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 8
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_Icon_Data": {
+      "type": "UiElementIconData",
+      "abs": [
+        1532.0,
+        809.0
+      ],
+      "pos": [
+        5.0,
+        13.0
+      ],
+      "size": [
+        62.0,
+        62.0
+      ]
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_PARBarTextureLgtBlue": {
+      "type": "UiElementIconData",
+      "abs": [
+        1537.0,
+        877.0
+      ],
+      "pos": [
+        10.0,
+        81.0
+      ],
+      "size": [
+        52.0,
+        6.0
+      ],
+      "uv": [
+        441.0,
+        247.0,
+        476.0,
+        253.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 9
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_VoiceChatHalo": {
+      "type": "UiElementIconData",
+      "abs": [
+        1531.0,
+        809.0
+      ],
+      "pos": [
+        4.0,
+        13.0
+      ],
+      "size": [
+        63.0,
+        63.0
+      ],
+      "uv": [
+        127.0,
+        153.0,
+        190.0,
+        216.0
+      ],
+      "tex": "assets/ux/menu/voicepanelatlas.tex",
+      "texRes": [
+        256,
+        256
+      ],
+      "layer": 2
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_Timer": {
+      "type": "UiElementTextData",
+      "abs": [
+        1550.0,
+        858.0
+      ],
+      "pos": [
+        23.0,
+        62.0
+      ],
+      "size": [
+        24.0,
+        23.0
+      ],
+      "font": "HUD_RespawnTimer",
+      "align": 1,
+      "layer": 11
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_UltSheenFX": {
+      "type": "UiElementEffectAnimationData",
+      "abs": [
+        1551.0,
+        799.0
+      ],
+      "pos": [
+        24.0,
+        3.0
+      ],
+      "size": [
+        24.0,
+        24.0
+      ],
+      "uv": [
+        2.0,
+        514.0,
+        24.0,
+        535.0
+      ],
+      "tex": "assets/ux/lol/clarity_abilityatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 6,
+      "fps": 30.0,
+      "frames": 10,
+      "framesPerRow": 10
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_PARBarTextureOrange": {
+      "type": "UiElementIconData",
+      "abs": [
+        1537.0,
+        877.0
+      ],
+      "pos": [
+        10.0,
+        81.0
+      ],
+      "size": [
+        52.0,
+        6.0
+      ],
+      "uv": [
+        441.0,
+        271.0,
+        476.0,
+        277.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 9
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_ObjPlanAgainstVote": {
+      "type": "UiElementIconData",
+      "abs": [
+        1553.0,
+        802.0
+      ],
+      "pos": [
+        26.0,
+        6.0
+      ],
+      "size": [
+        20.0,
+        20.0
+      ],
+      "uv": [
+        261.0,
+        477.0,
+        280.0,
+        496.0
+      ],
+      "tex": "assets/ux/lol/objectivealignment_atlas.tex",
+      "texRes": [
+        512,
+        512
+      ],
+      "layer": 8
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_ObjPlanForVote": {
+      "type": "UiElementIconData",
+      "abs": [
+        1553.0,
+        802.0
+      ],
+      "pos": [
+        26.0,
+        6.0
+      ],
+      "size": [
+        20.0,
+        20.0
+      ],
+      "uv": [
+        444.0,
+        478.0,
+        464.0,
+        498.0
+      ],
+      "tex": "assets/ux/lol/objectivealignment_atlas.tex",
+      "texRes": [
+        512,
+        512
+      ],
+      "layer": 8
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_PARBarTextureWhite": {
+      "type": "UiElementIconData",
+      "abs": [
+        1537.0,
+        877.0
+      ],
+      "pos": [
+        10.0,
+        81.0
+      ],
+      "size": [
+        52.0,
+        6.0
+      ],
+      "uv": [
+        441.0,
+        279.0,
+        476.0,
+        285.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 9
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_PARBarTextureRed": {
+      "type": "UiElementIconData",
+      "abs": [
+        1537.0,
+        877.0
+      ],
+      "pos": [
+        10.0,
+        81.0
+      ],
+      "size": [
+        52.0,
+        6.0
+      ],
+      "uv": [
+        441.0,
+        263.0,
+        476.0,
+        269.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 9
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_Level": {
+      "type": "UiElementTextData",
+      "abs": [
+        1576.0,
+        851.0
+      ],
+      "pos": [
+        49.0,
+        55.0
+      ],
+      "size": [
+        14.0,
+        11.0
+      ],
+      "font": "HUD_LevelTiny",
+      "align": 1,
+      "layer": 11
+    },
+    "TeamFrames/TeamFrameGroup/TeamFrame0_ReciprocityOverlayMyBad": {
+      "type": "UiElementIconData",
+      "abs": [
+        1531.0,
+        809.0
+      ],
+      "pos": [
+        4.0,
+        13.0
+      ],
+      "size": [
+        66.0,
+        66.0
+      ],
+      "layer": 2
+    },
+    "TeamFrames/ReciprocityLayout": {
+      "type": "UiElementGroupManagedLayoutData"
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_MyBad": {
+      "type": "UiElementGroupButtonData"
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_MyBad/Reciprocity_ButtonHover": {
+      "type": "UiElementIconData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 12
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_MyBad/Reciprocity_ButtonHitRegion": {
+      "type": "UiElementRegionData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 11
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_MyBad/Reciprocity_ButtonAnimFx_Idle": {
+      "type": "UiElementParticleSystemData",
+      "abs": [
+        366.0,
+        1016.0
+      ],
+      "pos": [
+        -1161.0,
+        220.0
+      ],
+      "size": [
+        47.0,
+        47.0
+      ],
+      "layer": 16
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_MyBad/Reciprocity_ButtonFill": {
+      "type": "UiElementEffectCooldownRadialData",
+      "abs": [
+        366.0,
+        1016.0
+      ],
+      "pos": [
+        -1161.0,
+        220.0
+      ],
+      "size": [
+        47.0,
+        47.0
+      ],
+      "layer": 6
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_MyBad/Reciprocity_ButtonSelected": {
+      "type": "UiElementIconData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 13
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_MyBad/Reciprocity_HotkeyText": {
+      "type": "UiElementTextData",
+      "abs": [
+        357.0,
+        1048.0
+      ],
+      "pos": [
+        -1170.0,
+        252.0
+      ],
+      "size": [
+        40.0,
+        24.0
+      ],
+      "font": "HUD_HotKeys",
+      "layer": 14
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_MyBad/Reciprocity_ButtonAnimFx": {
+      "type": "UiElementParticleSystemData",
+      "abs": [
+        366.0,
+        1016.0
+      ],
+      "pos": [
+        -1161.0,
+        220.0
+      ],
+      "size": [
+        47.0,
+        47.0
+      ],
+      "layer": 16
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_MyBad/Reciprocity_ButtonDefault": {
+      "type": "UiElementIconData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 8
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_MyBad/Reciprocity_ButtonBg": {
+      "type": "UiElementEffectCooldownRadialData",
+      "abs": [
+        365.0,
+        1015.0
+      ],
+      "pos": [
+        -1162.0,
+        219.0
+      ],
+      "size": [
+        50.0,
+        50.0
+      ],
+      "layer": 5
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_MyBad/Reciprocity_ButtonDisabled": {
+      "type": "UiElementIconData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 10
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_FistBump": {
+      "type": "UiElementGroupButtonData"
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_FistBump/Reciprocity_HotkeyText": {
+      "type": "UiElementTextData",
+      "abs": [
+        357.0,
+        1048.0
+      ],
+      "pos": [
+        -1170.0,
+        252.0
+      ],
+      "size": [
+        40.0,
+        24.0
+      ],
+      "font": "HUD_HotKeys",
+      "layer": 14
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_FistBump/Reciprocity_ButtonSelected": {
+      "type": "UiElementIconData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 13
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_FistBump/Reciprocity_ButtonAnimFx_Idle": {
+      "type": "UiElementParticleSystemData",
+      "abs": [
+        366.0,
+        1016.0
+      ],
+      "pos": [
+        -1161.0,
+        220.0
+      ],
+      "size": [
+        47.0,
+        47.0
+      ],
+      "layer": 16
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_FistBump/Reciprocity_ButtonHover": {
+      "type": "UiElementIconData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 12
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_FistBump/Reciprocity_ButtonAnimFx": {
+      "type": "UiElementParticleSystemData",
+      "abs": [
+        366.0,
+        1016.0
+      ],
+      "pos": [
+        -1161.0,
+        220.0
+      ],
+      "size": [
+        47.0,
+        47.0
+      ],
+      "layer": 16
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_FistBump/Reciprocity_ButtonBg": {
+      "type": "UiElementEffectCooldownRadialData",
+      "abs": [
+        365.0,
+        1015.0
+      ],
+      "pos": [
+        -1162.0,
+        219.0
+      ],
+      "size": [
+        50.0,
+        50.0
+      ],
+      "layer": 5
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_FistBump/Reciprocity_ButtonDisabled": {
+      "type": "UiElementIconData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 10
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_FistBump/Reciprocity_ButtonHitRegion": {
+      "type": "UiElementRegionData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 11
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_FistBump/Reciprocity_ButtonDefault": {
+      "type": "UiElementIconData",
+      "abs": [
+        370.0,
+        1020.0
+      ],
+      "pos": [
+        -1157.0,
+        224.0
+      ],
+      "size": [
+        40.0,
+        40.0
+      ],
+      "layer": 8
+    },
+    "TeamFrames/ReciprocityLayout/Reciprocity_Button_FistBump/Reciprocity_ButtonFill": {
+      "type": "UiElementEffectCooldownRadialData",
+      "abs": [
+        366.0,
+        1016.0
+      ],
+      "pos": [
+        -1161.0,
+        220.0
+      ],
+      "size": [
+        47.0,
+        47.0
+      ],
+      "layer": 6
+    },
+    "TeamFrames/ReciprocityLayout/ReciprocityLayoutRegion": {
+      "type": "UiElementRegionData",
+      "abs": [
+        1215.0,
+        910.0
+      ],
+      "pos": [
+        -312.0,
+        114.0
+      ],
+      "size": [
+        64.0,
+        64.0
+      ]
+    }
+  },
+  "leftOverrides": {
+    "TeamFrames/TeamFrameLayout": {
+      "type": "[",
+      "layoutStyle": "verticalList",
+      "columnHorizontalAlignment": 1
+    },
+    "TeamFrames/TeamFrameLayout/TeamFrameLayoutRegion": {
+      "type": "[",
+      "abs": [
+        2.0,
+        180.0
+      ],
+      "pos": [
+        -1525.0,
+        -616.0
+      ],
+      "size": [
+        64.0,
+        444.0
+      ]
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "_note": "嚎哭深渊血包。治疗半径、触发半径、延迟和生命回复比例来自 map12.bin HowlingAbyssRelicAura_AOE DataValues（16.22）。首刷、重生、法力按缺失比例、光束打双方，来自 League Wiki「Health Relic」，标「非 wad 读数」。清单外 stub 脚本未拉，叠加方式以 Wiki 为准。",
+  "wad": {
+    "source": "map12.bin Maps/Shipping/Map12/Spells/HowlingAbyssRelicAura_AOE mSpell.DataValues",
+    "triggerRadius": 150,
+    "healingRadius": 850,
+    "aoeDelay": 2.5,
+    "initialContactRestoreMult": 0.08,
+    "missingHealthRestoreMult": 0.16,
+    "manaRestoreMult": 0.08
+  },
+  "wiki": {
+    "page": "https://wiki.leagueoflegends.com/en-us/Health_Relic",
+    "also": "https://wiki.leagueoflegends.com/en-us/Howling_Abyss",
+    "patch": "V8.11（之后未见改首刷/重生；页面 2026-11-24 查阅）",
+    "outerFirst": 105,
+    "innerFirst": 150,
+    "respawnFromBeam": 90,
+    "pickupMissingMana": 0.08,
+    "beamMissingMana": 0.16,
+    "beamHitsBothTeams": true,
+    "pickerGetsBeamIfInRange": true,
+    "energyAndFury": "Wiki 写 Unknown patch 已移除光束的能量/怒气回复；wad 里仍有 EnergyRestore 等字段。本批不接能量/怒气回复。"
+  },
+  "inferred": {
+    "triggerPick": "范围内多名英雄同时碰到时，取离血包最近的一名。Wiki 未写，标推断。",
+    "radiusMeasure": "触发和光束半径按中心到中心，不另加碰撞半径（与改前 110 的写法一致）。"
+  }
+}

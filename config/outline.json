@@ -1,0 +1,23 @@
+{
+ "_说明": "gap #7 悬停 / 选中描边（src/render/outline.ts）。wad 读数来自 UX/HUD/Globals 的 MouseOverEffectData（ux/hud/globals.bin，dump：.gap_assets/cursors/ux/hud/globals.dump.txt 683–707 行），原样抄；用法（单位、怎么解释）是推断，README 标「未核实」。",
+ "wad": {
+  "_说明": "原版读数原样。颜色 bin 里写的是 RGBA(...)，按 BGR 顺序解释（敌方 (50,50,255) 按 RGB 是蓝、按 BGR 是红，原版敌方描边是红色）——未核实",
+  "mAllyColor": [255, 191, 0, 255],
+  "mEnemyColor": [50, 50, 255, 255],
+  "mNeutralColor": [50, 50, 255, 255],
+  "mSelfColor": [10, 179, 229, 255],
+  "mMouseOverSize": 3,
+  "mMouseOverColorFactor": 1.0,
+  "mMouseOverBlurPassCount": 3,
+  "mSelectedSize": 2,
+  "mSelectedColorFactor": 0.8500000238418579,
+  "mAvatarSize": -1,
+  "mAvatarColorFactor": 1.0,
+  "mInteractionTimes": [0.0, 0.12999999523162842, 0.25, 0.6899999976158142],
+  "mInteractionSizes": [-1, 9, 4, -1]
+ },
+ "colorOrder": { "_说明": "非 wad 读数：颜色分量顺序（见上，推断）", "value": "BGR" },
+ "sizeUnit": { "_说明": "非 wad 读数：mMouseOverSize / mSelectedSize / mInteractionSizes 按「1080p 下的像素」解释，按画布高度 /1080 缩放（推断）", "refHeight": 1080 },
+ "edgeGain": { "_说明": "非 wad 读数：模糊后掩码的增益（模糊会把边缘摊薄，乘这个值再截到 1，让描边实心）。自定，按画面调", "value": 3.0 },
+ "interactionOnAttack": { "_说明": "非 wad 读数：右键攻击单位时按 mInteractionTimes / mInteractionSizes 播一次描边粗细脉冲（-1 = 回到当前状态的粗细）——这组参数的用途是按字段名推断的", "value": true }
+}

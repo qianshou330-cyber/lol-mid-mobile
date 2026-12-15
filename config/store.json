@@ -1,0 +1,878 @@
+{
+  "key": "aram3d.wallet.v1",
+  "note": "客户端商城配置。每项带 src 与 wad/nonOriginal/pending 标记。不要把本文件里的「待用户定」项当成已确认的原版数值。",
+  "tiers": {
+    "be": [
+      225,
+      675,
+      1575,
+      2400,
+      3150
+    ],
+    "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+    "wad": false
+  },
+  "champions": [
+    {
+      "id": "Annie",
+      "nameZh": "安妮",
+      "be": 225,
+      "rp": 260,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Ashe",
+      "nameZh": "艾希",
+      "be": 225,
+      "rp": 260,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Darius",
+      "nameZh": "德莱厄斯",
+      "be": 225,
+      "rp": 260,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Malphite",
+      "nameZh": "墨菲特",
+      "be": 225,
+      "rp": 260,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Garen",
+      "nameZh": "盖伦",
+      "be": 225,
+      "rp": 260,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Lux",
+      "nameZh": "拉克丝",
+      "be": 225,
+      "rp": 260,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "MasterYi",
+      "nameZh": "易",
+      "be": 225,
+      "rp": 260,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Teemo",
+      "nameZh": "提莫",
+      "be": 225,
+      "rp": 260,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Caitlyn",
+      "nameZh": "凯特琳",
+      "be": 225,
+      "rp": 260,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Sejuani",
+      "nameZh": "瑟庄妮",
+      "be": 225,
+      "rp": 260,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Amumu",
+      "nameZh": "阿木木",
+      "be": 225,
+      "rp": 260,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Soraka",
+      "nameZh": "索拉卡",
+      "be": 225,
+      "rp": 260,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Ezreal",
+      "nameZh": "伊泽瑞尔",
+      "be": 675,
+      "rp": 585,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Yasuo",
+      "nameZh": "亚索",
+      "be": 675,
+      "rp": 585,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "XinZhao",
+      "nameZh": "赵信",
+      "be": 675,
+      "rp": 585,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "LeeSin",
+      "nameZh": "李青",
+      "be": 675,
+      "rp": 585,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Zed",
+      "nameZh": "劫",
+      "be": 675,
+      "rp": 585,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Morgana",
+      "nameZh": "莫甘娜",
+      "be": 675,
+      "rp": 585,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Lucian",
+      "nameZh": "卢锡安",
+      "be": 675,
+      "rp": 585,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Jinx",
+      "nameZh": "金克丝",
+      "be": 1575,
+      "rp": 790,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Ahri",
+      "nameZh": "阿狸",
+      "be": 1575,
+      "rp": 790,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Thresh",
+      "nameZh": "锤石",
+      "be": 1575,
+      "rp": 790,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Vayne",
+      "nameZh": "薇恩",
+      "be": 1575,
+      "rp": 790,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Katarina",
+      "nameZh": "卡特琳娜",
+      "be": 1575,
+      "rp": 790,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    },
+    {
+      "id": "Braum",
+      "nameZh": "布隆",
+      "be": 1575,
+      "rp": 790,
+      "src": "非 wad 读数。出处：Riot《Patch 25.05 Notes》https://www.leagueoflegends.com/en-us/news/game-updates/patch-25-05-notes/ ；Wiki Module:ChampionData/data 的 be/rp 字段、Wiki《Price reduction history》《Blue Essence》（2026-11-16 方案拉取）。",
+      "wad": false
+    }
+  ],
+  "skins": [
+    {
+      "champ": "Annie",
+      "id": 2,
+      "nameEn": "Red Riding",
+      "nameZh": "小红帽安妮",
+      "rp": 520,
+      "legacy": true,
+      "listed": false,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhDd": "小红帽 安妮",
+      "nameZhSrc": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。 价目表中文名沿用方案一页纸；Data Dragon 16.22.1 zh_CN 作对照：小红帽 安妮"
+    },
+    {
+      "champ": "Ashe",
+      "id": 2,
+      "nameEn": "Sherwood Forest",
+      "nameZh": "丛林侠盗 艾希",
+      "rp": 520,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Ezreal",
+      "id": 1,
+      "nameEn": "Nottingham",
+      "nameZh": "诺丁汉伊泽瑞尔",
+      "rp": 520,
+      "legacy": true,
+      "listed": false,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhDd": "冒险精神 伊泽瑞尔",
+      "nameZhSrc": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。 价目表中文名沿用方案一页纸；Data Dragon 16.22.1 zh_CN 作对照：冒险精神 伊泽瑞尔"
+    },
+    {
+      "champ": "Darius",
+      "id": 1,
+      "nameEn": "Lord",
+      "nameZh": "铁血帝皇 德莱厄斯",
+      "rp": 975,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Malphite",
+      "id": 1,
+      "nameEn": "Shamrock",
+      "nameZh": "三叶草墨菲特",
+      "rp": 520,
+      "legacy": true,
+      "listed": false,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhDd": "三叶草 墨菲特",
+      "nameZhSrc": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。 价目表中文名沿用方案一页纸；Data Dragon 16.22.1 zh_CN 作对照：三叶草 墨菲特"
+    },
+    {
+      "champ": "Garen",
+      "id": 10,
+      "nameEn": "Rogue Admiral",
+      "nameZh": "海上霸主 盖伦",
+      "rp": 750,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Yasuo",
+      "id": 1,
+      "nameEn": "High Noon",
+      "nameZh": "西部牛仔 亚索",
+      "rp": 975,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Lux",
+      "id": 4,
+      "nameEn": "Imperial",
+      "nameZh": "帝国拉克丝",
+      "rp": 975,
+      "legacy": true,
+      "listed": false,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhDd": "星际迷航 拉克丝",
+      "nameZhSrc": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。 价目表中文名沿用方案一页纸；Data Dragon 16.22.1 zh_CN 作对照：星际迷航 拉克丝"
+    },
+    {
+      "champ": "Jinx",
+      "id": 2,
+      "nameEn": "Firecracker",
+      "nameZh": "神龙烈焰 金克丝",
+      "rp": 1350,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "MasterYi",
+      "id": 4,
+      "nameEn": "Samurai Yi",
+      "nameZh": "侍魂 易",
+      "rp": 520,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Teemo",
+      "id": 1,
+      "nameEn": "Happy Elf",
+      "nameZh": "欢乐精灵提莫",
+      "rp": 750,
+      "legacy": true,
+      "listed": false,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhDd": "圣诞开心鬼 提莫",
+      "nameZhSrc": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。 价目表中文名沿用方案一页纸；Data Dragon 16.22.1 zh_CN 作对照：圣诞开心鬼 提莫"
+    },
+    {
+      "champ": "XinZhao",
+      "id": 1,
+      "nameEn": "Commando",
+      "nameZh": "特战先锋 赵信",
+      "rp": 750,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Ahri",
+      "id": 2,
+      "nameEn": "Midnight",
+      "nameZh": "暗影妖狐 阿狸",
+      "rp": 750,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Thresh",
+      "id": 3,
+      "nameEn": "Blood Moon",
+      "nameZh": "腥红之月 锤石",
+      "rp": 975,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Vayne",
+      "id": 3,
+      "nameEn": "Dragonslayer",
+      "nameZh": "屠龙勇士 薇恩",
+      "rp": 975,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "LeeSin",
+      "id": 1,
+      "nameEn": "Traditional",
+      "nameZh": "传统僧侣 李青",
+      "rp": 750,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Zed",
+      "id": 2,
+      "nameEn": "SKT T1",
+      "nameZh": "SKT T1 劫",
+      "rp": 750,
+      "legacy": true,
+      "listed": false,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhDd": "SKT T1 劫",
+      "nameZhSrc": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。 价目表中文名沿用方案一页纸；Data Dragon 16.22.1 zh_CN 作对照：SKT T1 劫"
+    },
+    {
+      "champ": "Katarina",
+      "id": 2,
+      "nameEn": "Red Card",
+      "nameZh": "红牌卡特琳娜",
+      "rp": 975,
+      "legacy": true,
+      "listed": false,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhDd": "红牌！退场！ 卡特琳娜",
+      "nameZhSrc": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。 价目表中文名沿用方案一页纸；Data Dragon 16.22.1 zh_CN 作对照：红牌！退场！ 卡特琳娜"
+    },
+    {
+      "champ": "Braum",
+      "id": 3,
+      "nameEn": "Lionheart",
+      "nameZh": "布隆·狮心",
+      "rp": 750,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Morgana",
+      "id": 1,
+      "nameEn": "Exiled",
+      "nameZh": "流浪莫甘娜",
+      "rp": 975,
+      "legacy": true,
+      "listed": false,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhDd": "杀戮天使昔拉 莫甘娜",
+      "nameZhSrc": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。 价目表中文名沿用方案一页纸；Data Dragon 16.22.1 zh_CN 作对照：杀戮天使昔拉 莫甘娜"
+    },
+    {
+      "champ": "Caitlyn",
+      "id": 1,
+      "nameEn": "Resistance",
+      "nameZh": "抵抗军天使 凯特琳",
+      "rp": 520,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Sejuani",
+      "id": 2,
+      "nameEn": "Darkrider",
+      "nameZh": "死亡骑士 瑟庄妮",
+      "rp": 975,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Amumu",
+      "id": 1,
+      "nameEn": "Pharaoh",
+      "nameZh": "法老阿木木",
+      "rp": 520,
+      "legacy": true,
+      "listed": false,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhDd": "法老 阿木木",
+      "nameZhSrc": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。 价目表中文名沿用方案一页纸；Data Dragon 16.22.1 zh_CN 作对照：法老 阿木木"
+    },
+    {
+      "champ": "Soraka",
+      "id": 1,
+      "nameEn": "Dryad",
+      "nameZh": "森林女神 索拉卡",
+      "rp": 520,
+      "legacy": false,
+      "listed": true,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhSrc": "非 wad 读数。出处：本机 Data Dragon 16.22.1 的 data/zh_CN/champion/<id>.json skins[].name。"
+    },
+    {
+      "champ": "Lucian",
+      "id": 2,
+      "nameEn": "Striker",
+      "nameZh": "前锋卢锡安",
+      "rp": 750,
+      "legacy": true,
+      "listed": false,
+      "src": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。",
+      "wad": false,
+      "nameZhDd": "夺命前锋 卢锡安",
+      "nameZhSrc": "非 wad 读数。出处：Wiki Module:SkinData/data；CDragon skins.json 的 isLegacy（方案称与 Wiki 一致）。 价目表中文名沿用方案一页纸；Data Dragon 16.22.1 zh_CN 作对照：夺命前锋 卢锡安"
+    }
+  ],
+  "legacyCountVerified": 10,
+  "legacyCountNote": "proposal.md 正文曾写 25 款里有 11 款 Legacy；价目表里标 Legacy 的是 10 款。按用户确认「以价目表核实的为准」，本配置采用 10 款。不自行补第 11 款。",
+  "disenchant": {
+    "champShardOfBe": {
+      "225": 90,
+      "675": 270,
+      "1575": 630,
+      "2400": 960,
+      "3150": 1260
+    },
+    "note": "方案给出的英雄碎片分解值（现行价格的 40%）。默认发放走原版「随机未拥有英雄碎片、花 60% 价格解锁」；若该档在已接入英雄里没有未拥有的，则改发分解值。",
+    "unlockCostFactor": 0.6,
+    "src": "原版规则（方案 §4.3 / Wiki Hextech / 英雄碎片）。分解值见 proposal.md。",
+    "wad": false
+  },
+  "xp": {
+    "minGameSec": 420,
+    "winPerSec": 0.11,
+    "winBase": 6.6,
+    "lossPerSec": 0.09,
+    "lossBase": 5.4,
+    "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Experience Table。PvP 召唤师峡谷和嚎哭深渊，30 级以上实测：胜 0.11 XP/秒 + 6.6，负 0.09 XP/秒 + 5.4。对局不满 7 分钟不发，同页引 Riot Support。",
+    "wad": false,
+    "xpToNext": {
+      "1": 144,
+      "2": 144,
+      "3": 192,
+      "4": 240,
+      "5": 336,
+      "6": 432,
+      "7": 528,
+      "8": 624,
+      "9": 720,
+      "10": 816,
+      "11": 912,
+      "12": 984,
+      "13": 1056,
+      "14": 1128,
+      "15": 1344,
+      "16": 1440,
+      "17": 1536,
+      "18": 1680,
+      "19": 1824,
+      "20": 1968,
+      "21": 2112,
+      "22": 2208,
+      "23": 2304,
+      "24": 2304,
+      "25": 2496,
+      "26": 2496,
+      "27": 2592,
+      "28": 2688,
+      "29": 2688,
+      "30": 2688,
+      "31": 2688,
+      "32": 2688,
+      "33": 2784,
+      "34": 2784,
+      "35": 2784,
+      "36": 2880,
+      "37": 2880,
+      "38": 2880,
+      "39": 3072,
+      "40": 3072,
+      "41": 3168,
+      "42": 3168,
+      "43": 3264,
+      "44": 3264,
+      "45": 3360,
+      "46": 3360,
+      "47": 3456,
+      "48": 3456,
+      "49": 3456
+    },
+    "xpToNextSrc": "非 wad 读数。出处：Wiki《Experience (summoner)》Experience Required 表，https://wiki.leagueoflegends.com/en-us/Experience_(summoner) （2026-11-23 拉取 raw）。升到 10 级累计 3360 XP，与方案一致。",
+    "xpCycleFrom50": [
+      2592,
+      2688,
+      2688,
+      2688,
+      2688,
+      2880,
+      2880,
+      2880,
+      3072,
+      3072,
+      3072,
+      3264,
+      3264,
+      3264,
+      3360,
+      3360,
+      3360,
+      3456,
+      3456,
+      3456,
+      3456,
+      3552,
+      3552,
+      3648,
+      3648
+    ],
+    "xpCycleFrom50Src": "非 wad 读数。出处：Wiki《Experience (summoner)》Every 25 levels thereafter 表（从 50 级起每 25 级循环）。"
+  },
+  "milestones": {
+    "2": {
+      "be": 450,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "3": {
+      "be": 450,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "4": {
+      "be": 450,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "5": {
+      "be": 450,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "6": {
+      "be": 900,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "7": {
+      "be": 900,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "8": {
+      "be": 900,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "9": {
+      "be": 900,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "10": {
+      "be": 900,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "11": {
+      "be": 130,
+      "shards": [
+        675
+      ],
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "12": {
+      "be": 450,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "13": {
+      "be": 450,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "14": {
+      "be": 500,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "15": {
+      "be": 0,
+      "shards": [
+        2400
+      ],
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "16": {
+      "be": 500,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "17": {
+      "be": 500,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "18": {
+      "be": 0,
+      "shards": [
+        675,
+        675
+      ],
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "19": {
+      "be": 600,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "20": {
+      "be": 0,
+      "shards": [
+        2400
+      ],
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "21": {
+      "be": 600,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "22": {
+      "be": 20,
+      "shards": [
+        1575
+      ],
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "23": {
+      "be": 725,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "24": {
+      "be": 725,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "25": {
+      "be": 0,
+      "shards": [
+        2400
+      ],
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "26": {
+      "be": 725,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "27": {
+      "be": 0,
+      "shards": [
+        1575,
+        225
+      ],
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "28": {
+      "be": 725,
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    },
+    "29": {
+      "be": 0,
+      "shards": [
+        1575,
+        225
+      ],
+      "src": "非 wad 读数。出处：Wiki《Experience (summoner)》Milestone Rewards 表（2026-11-23 拉取 raw）。2–5 级每级 450、6–10 级每级 900；11–29 级直发精萃合计 6650，与方案一致。",
+      "wad": false
+    }
+  },
+  "firstWin": {
+    "be": 50,
+    "resetHours": 20,
+    "src": "历史原版（V7.23–V25.S1.1）。出处：Wiki《First Win of the Day》。现行原版已取消；本项目按用户确认做。20 小时按本机时间重置。",
+    "wad": false,
+    "nonOriginalCurrent": true
+  },
+  "weekly": {
+    "count": 3,
+    "algo": "iso-week",
+    "note": "按本机日期的 ISO 年+周号做种子，对可上场英雄 id 的稳定排序洗牌，取前 3 个。周免可上场但不计入已拥有。",
+    "src": "非原版 / 推断。方案：原版周免需联网，CDragon 无数据；按 25 个的约 10–12% 折合每周 3 个。用户已确认要做，不用原版免费 65 英雄名单。",
+    "wad": false,
+    "nonOriginal": true
+  },
+  "pendingUser": {
+    "legacyShardDrop": {
+      "value": false,
+      "status": "已确认",
+      "confirmedAt": "2026-11-23T19:48+08:00",
+      "note": "用户确认（2026-11-23 19:48 北京时间，德邦总管转达）：价目表核实的 10 款限定皮肤，对局掉碎片时不进入奖池。限定平时也不上架。"
+    },
+    "shardDropRate": {
+      "value": 0.57,
+      "status": "已确认",
+      "confirmedAt": "2026-11-23T19:48+08:00",
+      "wad": false,
+      "label": "非原版",
+      "note": "用户确认按公开玩家统计取近似值，标非原版。这是 Hextech 宝箱开出皮肤碎片的有效概率，用来近似「对局结束直接掉皮肤碎片」。原版对局掉的是宝箱而不是碎片。本局按 0.57 独立掷骰，不实现「两次未出则第三次保底」。奖池排除 10 款限定皮肤，以及已拥有或已持有碎片的皮肤。",
+      "source": {
+        "primary": {
+          "title": "Reddit：i watched ~500 HEXTECH CHESTS being opened and here's WHAT I FOUND（u/HerrPr0fess0r，2018-02-11）",
+          "url": "https://www.reddit.com/r/leagueoflegends/comments/7wshvi/i_watched_500_hextech_chests_being_opened_and/",
+          "sample": "约 500 次 Hextech 宝箱开箱（作者汇总多条未经大幅剪辑的开箱视频，且选在 Preseason 掉率调整之后）",
+          "result": "皮肤碎片 57%"
+        },
+        "crossCheck": [
+          {
+            "title": "Wiki《Hextech Crafting》",
+            "url": "https://wiki.leagueoflegends.com/en-us/Hextech_Crafting",
+            "result": "引用 Riot 支持 FAQ：不能连续三次不开出皮肤碎片，有效概率约 57%。"
+          },
+          {
+            "title": "Riot /dev: Hextech Chests, Getting Champs & More（Meddler / Pabro，2025-02-26）",
+            "url": "https://www.leagueoflegends.com/en-us/news/dev/dev-hextech-chests-getting-champs-more/",
+            "result": "官方公布的宝箱开出皮肤碎片基础概率为 50%。这是官方表，不是玩家样本，仅作对照。",
+            "sample": null
+          }
+        ]
+      }
+    },
+    "beAfter30": {
+      "value": 0,
+      "status": "已确认",
+      "confirmedAt": "2026-11-23T19:48+08:00",
+      "wad": false,
+      "note": "用户确认照原版：30 级以后不再按等级发放蓝色精萃。已去掉先前占位的 725 默认值。"
+    }
+  },
+  "starterCount": 5,
+  "starterNote": "新号从已接入英雄里随机送 5 个。建号时抽一次，存进存档，之后不变。非原版（用户设定）。只在正常进入大厅且 URL 没有 ?seed=、也没有 ?capture= 时建档。",
+  "orangeEssence": {
+    "upgradeSubtract": 300,
+    "disenchantFactor": 0.2,
+    "perGame": {
+      "enabled": true,
+      "min": 5,
+      "max": 10,
+      "wad": false,
+      "label": "非原版",
+      "confirmedAt": "2026-11-23T20:36+08:00",
+      "note": "用户确认（2026-11-23 20:36 北京时间，德邦总管转达）：每局结束随机发放 5–10 橙色精萃（含两端），胜负都发。数量不是原版读数，做成可改配置。原先方案未给出每局数量，默认关闭；现按用户决定开启。"
+    },
+    "src": "非 wad 读数。出处：Wiki《Hextech Crafting》。升级费用 = 皮肤 RP 价 − 300 橙色精萃；分解碎片得 RP 价的 20% 橙色精萃。",
+    "wad": false
+  }
+}

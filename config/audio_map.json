@@ -1,0 +1,1044 @@
+{
+ "_note": "原版 Wwise 事件名 → 游戏触发点（tools/audio/build_audio_map.py 生成）。语音组只来自 zh_CN 包。",
+ "champions": {
+  "Annie": {
+   "sfx": "sfx_annie",
+   "vo": "vo_annie",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Annie_AnnieQ_OnCast",
+     "missile": "Play_sfx_Annie_AnnieQ_OnMissileLaunch",
+     "hit": "Play_sfx_Annie_AnnieQ_OnHit"
+    },
+    "W": {
+     "cast": "Play_sfx_Annie_AnnieW_OnCast",
+     "hit": "Play_sfx_Annie_AnnieW_hit"
+    },
+    "E": {
+     "cast": "Play_sfx_Annie_AnnieE_OnCast"
+    },
+    "R": {
+     "cast": "Play_sfx_Annie_AnnieR_OnCast",
+     "hit": "Play_sfx_Annie_AnnieR_OnHitLocation"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Annie_AnnieBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Annie_AnnieCritAttack_OnCast",
+    "missile": "Play_sfx_Annie_AnnieBasicAttack_OnMissileLaunch",
+    "crit_missile": "Play_sfx_Annie_AnnieCritAttack_OnMissileLaunch",
+    "hit": "Play_sfx_Annie_AnnieBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Annie_AnnieCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Annie_Spell3DQCast",
+    "R": "Play_vo_Annie_Spell3DRCast",
+    "move": "Play_vo_Annie_Move2DStandard",
+    "attack": "Play_vo_Annie_Attack2DGeneral",
+    "death": "Play_vo_Annie_Death3D",
+    "taunt": "Play_vo_Annie_Taunt3DGeneral",
+    "joke": "Play_vo_Annie_Joke3DGeneral",
+    "laugh": "Play_vo_Annie_Laugh3DGeneral"
+   }
+  },
+  "Ashe": {
+   "sfx": "sfx_ashe",
+   "vo": "vo_ashe",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Ashe_AsheQAttack_OnCast",
+     "missile": "Play_sfx_Ashe_AsheQAttack_OnMissileLaunch",
+     "hit": "Play_sfx_Ashe_AsheQAttack_OnHit"
+    },
+    "W": {
+     "cast": "Play_sfx_Ashe_Volley_OnCast",
+     "missile": "Play_sfx_Ashe_VolleyAttackWithSound_OnMissileLaunch",
+     "hit": "Play_sfx_Ashe_VolleyAttack_OnHit"
+    },
+    "E": {
+     "cast": "Play_sfx_Ashe_AsheSpiritOfTheHawk_OnCast",
+     "missile": "Play_sfx_Ashe_AsheSpiritOfTheHawk_OnMissileLaunch",
+     "hit": "Play_sfx_Ashe_AsheSpiritOfTheHawk_hit"
+    },
+    "R": {
+     "cast": "Play_sfx_Ashe_EnchantedCrystalArrow_OnCast",
+     "missile": "Play_sfx_Ashe_EnchantedCrystalArrow_OnMissileLaunch",
+     "hit": "Play_sfx_Ashe_EnchantedCrystalArrow_hit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Ashe_AsheBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Ashe_AsheCritAttack_OnCast",
+    "missile": "Play_sfx_Ashe_AsheBasicAttack_OnMissileLaunch",
+    "crit_missile": "Play_sfx_Ashe_AsheCritAttack_OnMissileLaunch",
+    "hit": "Play_sfx_Ashe_AsheBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Ashe_AsheCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Ashe_AsheQ_cast3D",
+    "W": "Play_vo_Ashe_Volley_cast3D",
+    "E": "Play_vo_Ashe_AsheSpiritOfTheHawk_cast3D",
+    "move": "Play_vo_Ashe_Move2DStandard",
+    "attack": "Play_vo_Ashe_Attack2DGeneral",
+    "kill": "Play_vo_Ashe_Kill3DGeneral",
+    "death": "Play_vo_Ashe_Death3D",
+    "taunt": "Play_vo_Ashe_Taunt3DGeneral",
+    "joke": "Play_vo_Ashe_Joke3DGeneral",
+    "laugh": "Play_vo_Ashe_Laugh3DGeneral"
+   }
+  },
+  "Ezreal": {
+   "sfx": "sfx_ezreal",
+   "vo": "vo_ezreal",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Ezreal_EzrealQ_OnCast",
+     "missile": "Play_sfx_Ezreal_EzrealQ_OnMissileLaunch",
+     "hit": "Play_sfx_Ezreal_EzrealQ_OnHit"
+    },
+    "W": {
+     "cast": "Play_sfx_Ezreal_EzrealW_OnCast",
+     "missile": "Play_sfx_Ezreal_EzrealW_OnMissileLaunch",
+     "hit": "Play_sfx_Ezreal_EzrealW_OnHit"
+    },
+    "E": {
+     "cast": "Play_sfx_Ezreal_EzrealE_OnCast",
+     "missile": "Play_sfx_Ezreal_EzrealEMissile_OnMissileLaunch",
+     "hit": "Play_sfx_Ezreal_EzrealEMissile_OnHit"
+    },
+    "R": {
+     "cast": "Play_sfx_Ezreal_EzrealR_OnCast",
+     "missile": "Play_sfx_Ezreal_EzrealR_OnMissileLaunch",
+     "hit": "Play_sfx_Ezreal_EzrealR_OnHit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Ezreal_EzrealBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Ezreal_EzrealCritAttack_OnCast",
+    "missile": "Play_sfx_Ezreal_EzrealBasicAttack_OnMissileLaunch",
+    "crit_missile": "Play_sfx_Ezreal_EzrealCritAttack_OnMissileLaunch",
+    "hit": "Play_sfx_Ezreal_EzrealBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Ezreal_EzrealCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Ezreal_EzrealQ_cast3D",
+    "W": "Play_vo_Ezreal_EzrealW_cast3D",
+    "E": "Play_vo_Ezreal_EzrealE_cast3D",
+    "R": "Play_vo_Ezreal_EzrealR_cast3D",
+    "move": "Play_vo_Ezreal_Move2DStandard",
+    "attack": "Play_vo_Ezreal_Attack2DGeneral",
+    "kill": "Play_vo_Ezreal_Kill3DGeneral",
+    "death": "Play_vo_Ezreal_Death3D",
+    "taunt": "Play_vo_Ezreal_Taunt3DGeneral",
+    "joke": "Play_vo_Ezreal_Joke3DGeneral",
+    "laugh": "Play_vo_Ezreal_Laugh3DGeneral",
+    "firstmove": "Play_vo_Ezreal_Move2DFirst"
+   }
+  },
+  "Darius": {
+   "sfx": "sfx_darius",
+   "vo": "vo_darius",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Darius_DariusCleave_OnCast"
+    },
+    "W": {
+     "cast": "Play_sfx_Darius_DariusNoxianTacticsONH_OnCast",
+     "hit": "Play_sfx_Darius_DariusNoxianTacticsONHAttack_OnHit"
+    },
+    "E": {
+     "cast": "Play_sfx_Darius_DariusExecute_OnCast",
+     "hit": "Play_sfx_Darius_DariusExecute_OnHit"
+    },
+    "R": {
+     "cast": "Play_sfx_Darius_DariusExecute_OnCast",
+     "hit": "Play_sfx_Darius_DariusExecute_OnHit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Darius_DariusBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Darius_DariusCritAttack_OnCast",
+    "hit": "Play_sfx_Darius_DariusBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Darius_DariusCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Darius_DariusCleave_cast3D",
+    "W": "Play_vo_Darius_DariusNoxianTacticsONH_cast3D",
+    "E": "Play_vo_Darius_DariusExecute_cast3D",
+    "R": "Play_vo_Darius_DariusExecute_cast3D",
+    "move": "Play_vo_Darius_Move2DStandard",
+    "attack": "Play_vo_Darius_Attack2DGeneral",
+    "death": "Play_vo_Darius_Death3D",
+    "taunt": "Play_vo_Darius_Taunt3DGeneral",
+    "joke": "Play_vo_Darius_Joke3DGeneral",
+    "laugh": "Play_vo_Darius_Laugh3DGeneral"
+   }
+  },
+  "Malphite": {
+   "sfx": "sfx_malphite",
+   "vo": "vo_malphite",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Malphite_SeismicShard_OnCast",
+     "missile": "Play_sfx_Malphite_SeismicShard_OnMissileLaunch",
+     "hit": "Play_sfx_Malphite_SeismicShard_OnHit"
+    },
+    "W": {
+     "cast": "Play_sfx_Malphite_Obduracy_OnCast",
+     "hit": "Play_sfx_Malphite_ObduracyAttack_OnHit"
+    },
+    "E": {
+     "cast": "Play_sfx_Malphite_Landslide_OnCast",
+     "hit": "Play_sfx_Malphite_Landslide_hit"
+    },
+    "R": {
+     "cast": "Play_sfx_Malphite_UFSlash_OnCast",
+     "hit": "Play_sfx_Malphite_UFSlash_hit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Malphite_MalphiteBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Malphite_MalphiteCritAttack_OnCast",
+    "hit": "Play_sfx_Malphite_MalphiteBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Malphite_MalphiteCritAttack_OnHit"
+   },
+   "voice": {
+    "E": "Play_vo_Malphite_Landslide_cast3D",
+    "move": "Play_vo_Malphite_Move2DStandard",
+    "attack": "Play_vo_Malphite_Attack2DGeneral",
+    "death": "Play_vo_Malphite_Death3D",
+    "taunt": "Play_vo_Malphite_Taunt3DGeneral",
+    "joke": "Play_vo_Malphite_Joke3DGeneral",
+    "laugh": "Play_vo_Malphite_Laugh3DGeneral"
+   }
+  },
+  "Garen": {
+   "sfx": "sfx_garen",
+   "vo": "vo_garen",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Garen_GarenQ_OnCast"
+    },
+    "W": {
+     "cast": "Play_sfx_Garen_GarenW_OnCast"
+    },
+    "E": {
+     "cast": "Play_sfx_Garen_GarenE_OnCast",
+     "hit": "Play_sfx_Garen_GarenE_hit"
+    },
+    "R": {
+     "cast": "Play_sfx_Garen_GarenR_OnCast",
+     "hit": "Play_sfx_Garen_GarenR_OnHit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Garen_GarenBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Garen_GarenCritAttack_OnCast",
+    "hit": "Play_sfx_Garen_GarenBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Garen_GarenCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Garen_GarenQ_cast3D",
+    "W": "Play_vo_Garen_GarenW_cast3D",
+    "E": "Play_vo_Garen_GarenE_cast3D",
+    "R": "Play_vo_Garen_GarenR_cast3D",
+    "move": "Play_vo_Garen_Move2DStandard",
+    "attack": "Play_vo_Garen_Attack2DGeneral",
+    "death": "Play_vo_Garen_Death3D",
+    "taunt": "Play_vo_Garen_Taunt3DDarius",
+    "joke": "Play_vo_Garen_Joke3DDarius",
+    "laugh": "Play_vo_Garen_Laugh3DGeneral"
+   }
+  },
+  "Yasuo": {
+   "sfx": "sfx_yasuo",
+   "vo": "vo_yasuo",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Yasuo_YasuoQ2_OnCast",
+     "missile": "Play_sfx_Yasuo_YasuoQ3W_missilelaunch",
+     "hit": "Play_sfx_Yasuo_YasuoQ_hit"
+    },
+    "W": {
+     "cast": "Play_sfx_Yasuo_YasuoWMovingWall_OnCast",
+     "hit": "Play_sfx_Yasuo_YasuoWMovingWall_hit"
+    },
+    "E": {
+     "cast": "Play_sfx_Yasuo_YasuoEQComboSoundHit_OnBuffActivate",
+     "hit": "Play_sfx_Yasuo_YasuoEQComboSoundHit_OnHit"
+    },
+    "R": {
+     "cast": "Play_sfx_Yasuo_YasuoRDummySpell_OnCast",
+     "hit": "Play_sfx_Yasuo_YasuoRKnockUpCombo_hit_land"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Yasuo_YasuoBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Yasuo_YasuoCritAttack_OnCast",
+    "hit": "Play_sfx_Yasuo_YasuoBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Yasuo_YasuoCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Yasuo_YasuoQ1_cast3D",
+    "W": "Play_vo_Yasuo_YasuoW_cast3D",
+    "E": "Play_vo_Yasuo_YasuoEDash_cast3D",
+    "R": "Play_vo_Yasuo_YasuoR_cast3D",
+    "move": "Play_vo_Yasuo_Move2DStandard",
+    "attack": "Play_vo_Yasuo_Attack2DGeneral",
+    "death": "Play_vo_Yasuo_Death3D",
+    "taunt": "Play_vo_Yasuo_Taunt3DGeneral",
+    "joke": "Play_vo_Yasuo_Joke3DGeneral",
+    "laugh": "Play_vo_Yasuo_Laugh3DGeneral",
+    "firstmove": "Play_vo_Yasuo_Move2DFirstEnemyYone"
+   }
+  },
+  "Lux": {
+   "sfx": "sfx_lux",
+   "vo": "vo_lux",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Lux_LuxLightBinding_OnCast",
+     "missile": "Play_sfx_Lux_LuxLightBindingDummy_OnMissileLaunch"
+    },
+    "W": {
+     "cast": "Play_sfx_Lux_LuxPrismaticWave_OnCast",
+     "missile": "Play_sfx_Lux_LuxPrismaticWaveMissile_OnMissileLaunch"
+    },
+    "E": {
+     "cast": "Play_sfx_Lux_LuxLightStrikeKugel_OnCast",
+     "missile": "Play_sfx_Lux_LuxLightStrikeKugel_OnMissileLaunch",
+     "hit": "Play_sfx_Lux_LuxLightStrikeKugel_hit"
+    },
+    "R": {
+     "cast": "Play_sfx_Lux_LuxR_OnCast"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Lux_LuxBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Lux_LuxCritAttack_OnCast",
+    "hit": "Play_sfx_Lux_LuxBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Lux_LuxCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Lux_LuxLightBinding_cast3D",
+    "W": "Play_vo_Lux_LuxPrismaticWave_cast3D",
+    "E": "Play_vo_Lux_LuxLightStrikeKugel_cast3D",
+    "R": "Play_vo_Lux_LuxR_cast3D",
+    "move": "Play_vo_Lux_Move2DStandard",
+    "attack": "Play_vo_Lux_Attack2DGeneral",
+    "kill": "Play_vo_Lux_Kill3DGeneral",
+    "death": "Play_vo_Lux_Death3D",
+    "taunt": "Play_vo_Lux_Taunt3DGeneral",
+    "joke": "Play_vo_Lux_Joke3DGeneral",
+    "laugh": "Play_vo_Lux_Laugh3DGeneral",
+    "firstmove": "Play_vo_Lux_Move2DFirst"
+   }
+  },
+  "Jinx": {
+   "sfx": "sfx_jinx",
+   "vo": "vo_jinx",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Jinx_JinxQAttack_OnCast",
+     "missile": "Play_sfx_Jinx_JinxQAttack_OnMissileLaunch",
+     "hit": "Play_sfx_Jinx_JinxQAttack_hit"
+    },
+    "W": {
+     "cast": "Play_sfx_Jinx_JinxW_OnCast",
+     "missile": "Play_sfx_Jinx_JinxWMissile_OnMissileLaunch",
+     "hit": "Play_sfx_Jinx_JinxWMissile_hit"
+    },
+    "E": {
+     "cast": "Play_sfx_Jinx_JinxE_OnCast"
+    },
+    "R": {
+     "cast": "Play_sfx_Jinx_JinxR_OnCast",
+     "missile": "Play_sfx_Jinx_JinxR_missilelaunch",
+     "hit": "Play_sfx_Jinx_JinxR_hit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Jinx_JinxBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Jinx_JinxCritAttack_OnCast",
+    "missile": "Play_sfx_Jinx_JinxBasicAttack_OnMissileLaunch",
+    "crit_missile": "Play_sfx_Jinx_JinxCritAttack_OnMissileLaunch",
+    "hit": "Play_sfx_Jinx_JinxBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Jinx_JinxCritAttack_OnHit"
+   },
+   "voice": {
+    "W": "Play_vo_Jinx_JinxW_cast3D",
+    "E": "Play_vo_Jinx_JinxE_cast3D",
+    "R": "Play_vo_Jinx_JinxR_cast3D",
+    "move": "Play_vo_Jinx_Move2DStandard",
+    "attack": "Play_vo_Jinx_Attack2DGeneral",
+    "death": "Play_vo_Jinx_Death3D",
+    "taunt": "Play_vo_Jinx_Taunt3DGeneral",
+    "joke": "Play_vo_Jinx_Joke3DGeneral",
+    "laugh": "Play_vo_Jinx_laugh3D_in"
+   }
+  },
+  "MasterYi": {
+   "sfx": "sfx_masteryi",
+   "vo": "vo_masteryi",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_MasterYi_AlphaStrike_missilecast",
+     "hit": "Play_sfx_MasterYi_AlphaStrike_hit"
+    },
+    "W": {
+     "cast": "Play_sfx_MasterYi_Meditate_OnCast"
+    },
+    "E": {
+     "cast": "Play_sfx_MasterYi_WujuStyle_OnCast"
+    },
+    "R": {
+     "cast": "Play_sfx_MasterYi_Highlander_OnBuffActivate"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_MasterYi_MasterYiBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_MasterYi_MasterYiCritAttack_OnCast",
+    "hit": "Play_sfx_MasterYi_MasterYiBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_MasterYi_MasterYiCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_MasterYi_AlphaStrike_cast3D",
+    "W": "Play_vo_MasterYi_Meditate_cast3D",
+    "E": "Play_vo_MasterYi_WujuStyle_cast3D",
+    "R": "Play_vo_MasterYi_Highlander_cast3D",
+    "move": "Play_vo_MasterYi_Move2DStandard",
+    "attack": "Play_vo_MasterYi_Attack2DGeneral",
+    "death": "Play_vo_MasterYi_Death3D",
+    "taunt": "Play_vo_MasterYi_Taunt3DGeneral",
+    "joke": "Play_vo_MasterYi_Joke3DGeneral",
+    "laugh": "Play_vo_MasterYi_Laugh3DGeneral"
+   }
+  },
+  "Teemo": {
+   "sfx": "sfx_teemo",
+   "vo": "vo_teemo",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Teemo_TeemoQ_OnCast",
+     "missile": "Play_sfx_Teemo_TeemoQ_OnMissileLaunch",
+     "hit": "Play_sfx_Teemo_TeemoQ_OnHit"
+    },
+    "W": {
+     "cast": "Play_sfx_Teemo_TeemoW_OnCast"
+    },
+    "E": {
+     "cast": "Play_sfx_Teemo_TeemoECrit_OnCast",
+     "missile": "Play_sfx_Teemo_TeemoECrit_OnMissileLaunch",
+     "hit": "Play_sfx_Teemo_TeemoECrit_OnHit"
+    },
+    "R": {
+     "cast": "Play_sfx_Teemo_TeemoR_OnCast",
+     "missile": "Play_sfx_Teemo_TeemoR_missilelaunch"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Teemo_TeemoBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Teemo_TeemoCritAttack_OnCast",
+    "missile": "Play_sfx_Teemo_TeemoBasicAttack_OnMissileLaunch",
+    "crit_missile": "Play_sfx_Teemo_TeemoCritAttack_OnMissileLaunch",
+    "hit": "Play_sfx_Teemo_TeemoBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Teemo_TeemoCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Teemo_TeemoQ_cast3D",
+    "W": "Play_vo_Teemo_TeemoW_cast3D",
+    "E": "Play_vo_Teemo_TeemoECrit_cast3D",
+    "R": "Play_vo_Teemo_TeemoR_cast3D",
+    "move": "Play_vo_Teemo_Move2DStandard",
+    "attack": "Play_vo_Teemo_Attack2DGeneral",
+    "kill": "Play_vo_Teemo_Kill3DGeneral",
+    "death": "Play_vo_Teemo_Death3D",
+    "taunt": "Play_vo_Teemo_Taunt3DGeneral",
+    "joke": "Play_vo_Teemo_Joke3DGeneral",
+    "laugh": "Play_vo_Teemo_Laugh3DGeneral",
+    "firstmove": "Play_vo_Teemo_Move2DFirst"
+   }
+  },
+  "XinZhao": {
+   "sfx": "sfx_xinzhao",
+   "vo": "vo_xinzhao",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_XinZhao_XinZhaoQ_OnCast",
+     "hit": "Play_sfx_XinZhao_XinZhaoQThrust1_OnHit"
+    },
+    "W": {
+     "cast": "Play_sfx_XinZhao_XinZhaoW_OnCast",
+     "missile": "Play_sfx_XinZhao_XinZhaoW_missilelaunch",
+     "hit": "Play_sfx_XinZhao_XinZhaoWMissile_OnHit"
+    },
+    "E": {
+     "cast": "Play_sfx_XinZhao_XinZhaoEDash_cast",
+     "hit": "Play_sfx_XinZhao_XinZhaoEDash_hit"
+    },
+    "R": {
+     "cast": "Play_sfx_XinZhao_XinZhaoR_OnCast"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_XinZhao_XinZhaoBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_XinZhao_XinZhaoCritAttack_OnCast",
+    "hit": "Play_sfx_XinZhao_XinZhaoBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_XinZhao_XinZhaoCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_XinZhao_XinZhaoQThrust1_cast3D",
+    "W": "Play_vo_XinZhao_XinZhaoW_cast3D",
+    "E": "Play_vo_XinZhao_XinZhaoEDash_cast3D",
+    "R": "Play_vo_XinZhao_XinZhaoR_cast3D",
+    "move": "Play_vo_XinZhao_Move2DStandard",
+    "attack": "Play_vo_XinZhao_Attack2DGeneral",
+    "kill": "Play_vo_XinZhao_Kill3DGeneral",
+    "death": "Play_vo_XinZhao_Death3D",
+    "taunt": "Play_vo_XinZhao_Taunt3DGeneral",
+    "joke": "Play_vo_XinZhao_Joke3DGeneral",
+    "laugh": "Play_vo_XinZhao_Laugh3DGeneral",
+    "firstmove": "Play_vo_XinZhao_Move2DFirst"
+   }
+  },
+  "Ahri": {
+   "sfx": "sfx_ahri",
+   "vo": "vo_ahri",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Ahri_AhriQ_OnCast",
+     "missile": "Play_sfx_Ahri_AhriQMissile_OnMissileLaunch",
+     "hit": "Play_sfx_Ahri_AhriQDamage_hit"
+    },
+    "W": {
+     "cast": "Play_sfx_Ahri_AhriW_OnCast",
+     "missile": "Play_sfx_Ahri_AhriWDamageMissile_missilelaunch",
+     "hit": "Play_sfx_Ahri_AhriWDamageMissile_hit"
+    },
+    "E": {
+     "cast": "Play_sfx_Ahri_AhriE_OnCast",
+     "missile": "Play_sfx_Ahri_AhriEMissile_OnMissileLaunch",
+     "hit": "Play_sfx_Ahri_AhriEMissile_hit"
+    },
+    "R": {
+     "cast": "Play_sfx_Ahri_AhriR_OnCast",
+     "missile": "Play_sfx_Ahri_AhriRMissile_OnMissileLaunch",
+     "hit": "Play_sfx_Ahri_AhriRMissile_OnHit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Ahri_AhriBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Ahri_AhriCritAttack_OnCast",
+    "missile": "Play_sfx_Ahri_AhriBasicAttack_OnMissileLaunch",
+    "crit_missile": "Play_sfx_Ahri_AhriCritAttack_OnMissileLaunch",
+    "hit": "Play_sfx_Ahri_AhriBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Ahri_AhriCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Ahri_AhriQ_cast3D",
+    "W": "Play_vo_Ahri_AhriW_cast3D",
+    "E": "Play_vo_Ahri_AhriE_cast3D",
+    "R": "Play_vo_Ahri_AhriR_cast3D",
+    "move": "Play_vo_Ahri_Move2DStandard",
+    "attack": "Play_vo_Ahri_Attack2DGeneral",
+    "kill": "Play_vo_Ahri_Kill3DGeneral",
+    "death": "Play_vo_Ahri_Death3D",
+    "taunt": "Play_vo_Ahri_Taunt3DGeneral",
+    "joke": "Play_vo_Ahri_Joke3DGeneral",
+    "laugh": "Play_vo_Ahri_Laugh3DGeneral",
+    "firstmove": "Play_vo_Ahri_Move2DFirst"
+   }
+  },
+  "Thresh": {
+   "sfx": "sfx_thresh",
+   "vo": "vo_thresh",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Thresh_ThreshQ_OnCast",
+     "missile": "Play_sfx_Thresh_ThreshQ_missilelaunch",
+     "hit": "Play_sfx_Thresh_ThreshQ_hit"
+    },
+    "W": {
+     "cast": "Play_sfx_Thresh_ThreshW_OnCast",
+     "missile": "Play_sfx_Thresh_ThreshWLanternOut_OnMissileLaunch"
+    },
+    "E": {
+     "cast": "Play_sfx_Thresh_ThreshE_OnCast",
+     "hit": "Play_sfx_Thresh_ThreshEMissile_hit"
+    },
+    "R": {
+     "cast": "Play_sfx_Thresh_ThreshRPenta_OnCast",
+     "hit": "Play_sfx_Thresh_ThreshR_hit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Thresh_ThreshBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Thresh_ThreshCritAttack_OnCast",
+    "hit": "Play_sfx_Thresh_ThreshBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Thresh_ThreshCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Thresh_ThreshQ_cast3D",
+    "W": "Play_vo_Thresh_ThreshW_cast3D",
+    "E": "Play_vo_Thresh_ThreshE_cast3D",
+    "R": "Play_vo_Thresh_ThreshRPenta_cast3D",
+    "move": "Play_vo_Thresh_Move2DStandard",
+    "attack": "Play_vo_Thresh_Attack2DGeneral",
+    "kill": "Play_vo_Thresh_Kill3DGeneral",
+    "death": "Play_vo_Thresh_Death3D",
+    "taunt": "Play_vo_Thresh_Taunt3DGeneral",
+    "joke": "Play_vo_Thresh_Joke3DGeneral",
+    "laugh": "Play_vo_Thresh_Laugh3DGeneral"
+   }
+  },
+  "Vayne": {
+   "sfx": "sfx_vayne",
+   "vo": "vo_vayne",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Vayne_VayneTumble_OnCast",
+     "missile": "Play_sfx_Vayne_VayneTumbleAttack_OnMissileLaunch",
+     "hit": "Play_sfx_Vayne_VayneTumbleAttack_OnHit"
+    },
+    "W": {
+     "cast": "Play_sfx_Vayne_VayneSilveredBolts_OnBuffActivate",
+     "hit": "Play_sfx_Vayne_VayneSilveredBolts_hit"
+    },
+    "E": {
+     "cast": "Play_sfx_Vayne_VayneCondemn_OnCast",
+     "missile": "Play_sfx_Vayne_VayneCondemnMissile_OnMissileLaunch",
+     "hit": "Play_sfx_Vayne_VayneCondemnMissile_hit"
+    },
+    "R": {
+     "cast": "Play_sfx_Vayne_VayneInquisition_OnCast"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Vayne_VayneBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Vayne_VayneCritAttack_OnCast",
+    "missile": "Play_sfx_Vayne_VayneBasicAttack_OnMissileLaunch",
+    "crit_missile": "Play_sfx_Vayne_VayneCritAttack_OnMissileLaunch",
+    "hit": "Play_sfx_Vayne_VayneBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Vayne_VayneCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Vayne_VayneTumble_cast3D",
+    "E": "Play_vo_Vayne_VayneCondemn_cast3D",
+    "R": "Play_vo_Vayne_VayneInquisition_cast3D",
+    "move": "Play_vo_Vayne_Move2DStandard",
+    "attack": "Play_vo_Vayne_Attack2DGeneral",
+    "death": "Play_vo_Vayne_Death3D",
+    "taunt": "Play_vo_Vayne_Taunt3DGeneral",
+    "joke": "Play_vo_Vayne_Joke3DGeneral",
+    "laugh": "Play_vo_Vayne_Laugh3DGeneral"
+   }
+  },
+  "LeeSin": {
+   "sfx": "sfx_leesin",
+   "vo": "vo_leesin",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_LeeSin_LeeSinQOne_OnCast",
+     "missile": "Play_sfx_LeeSin_LeeSinQOne_OnMissileLaunch",
+     "hit": "Play_sfx_LeeSin_LeeSinQOne_OnHit"
+    },
+    "W": {
+     "cast": "Play_sfx_LeeSin_LeeSinWOne_OnCast"
+    },
+    "E": {
+     "cast": "Play_sfx_LeeSin_LeeSinETwo_OnCast",
+     "hit": "Play_sfx_LeeSin_LeeSinEOne_OnHitLocation"
+    },
+    "R": {
+     "cast": "Play_sfx_LeeSin_LeeSinR_OnCast",
+     "hit": "Play_sfx_LeeSin_LeeSinR_OnHit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_LeeSin_LeeSinBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_LeeSin_LeeSinCritAttack_OnCast",
+    "hit": "Play_sfx_LeeSin_LeeSinBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_LeeSin_LeeSinCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_LeeSin_LeeSinQTwo_cast3D",
+    "W": "Play_vo_LeeSin_LeeSinWTwo_cast3D",
+    "E": "Play_vo_LeeSin_LeeSinEOne_cast3D",
+    "R": "Play_vo_LeeSin_LeeSinR_cast3D",
+    "move": "Play_vo_LeeSin_Move2DStandard",
+    "attack": "Play_vo_LeeSin_Attack2DGeneral",
+    "kill": "Play_vo_LeeSin_Kill3DGeneral",
+    "death": "Play_vo_LeeSin_Death3D",
+    "taunt": "Play_vo_LeeSin_Taunt3DGeneral",
+    "joke": "Play_vo_LeeSin_Joke3DGeneral",
+    "laugh": "Play_vo_LeeSin_Laugh3DGeneral",
+    "firstmove": "Play_vo_LeeSin_Move2DFirst"
+   }
+  },
+  "Zed": {
+   "sfx": "sfx_zed",
+   "vo": "vo_zed",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Zed_ZedQ_OnCast",
+     "missile": "Play_sfx_Zed_ZedQMissile_OnMissileLaunch"
+    },
+    "W": {
+     "cast": "Play_sfx_Zed_ZedW2_OnCast",
+     "hit": "Play_sfx_Zed_ZedWShadowBuff_hit"
+    },
+    "E": {
+     "cast": "Play_sfx_Zed_ZedE_cast",
+     "hit": "Play_sfx_Zed_ZedE_hit"
+    },
+    "R": {
+     "cast": "Play_sfx_Zed_ZedR_OnCast",
+     "hit": "Play_sfx_Zed_ZedR_OnHit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Zed_ZedBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Zed_ZedCritAttack_OnCast",
+    "hit": "Play_sfx_Zed_ZedBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Zed_ZedCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Zed_ZedQ_cast3D",
+    "W": "Play_vo_Zed_ZedW_cast3D",
+    "E": "Play_vo_Zed_ZedE_cast3D",
+    "R": "Play_vo_Zed_ZedR_cast3D",
+    "move": "Play_vo_Zed_Move2DStandard",
+    "attack": "Play_vo_Zed_Attack2DGeneral",
+    "death": "Play_vo_Zed_Death3D",
+    "taunt": "Play_vo_Zed_Taunt3DGeneral",
+    "joke": "Play_vo_Zed_Joke3DWin",
+    "laugh": "Play_vo_Zed_Laugh3DGeneral"
+   }
+  },
+  "Katarina": {
+   "sfx": "sfx_katarina",
+   "vo": "vo_katarina",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Katarina_KatarinaQ_OnCast",
+     "missile": "Play_sfx_Katarina_KatarinaQ_OnMissileLaunch"
+    },
+    "W": {
+     "cast": "Play_sfx_Katarina_KatarinaW_OnCast"
+    },
+    "E": {
+     "cast": "Play_sfx_Katarina_KatarinaE_OnCast"
+    },
+    "R": {
+     "cast": "Play_sfx_Katarina_KatarinaR_OnCast",
+     "hit": "Play_sfx_Katarina_KatarinaRmis_OnHit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Katarina_KatarinaBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Katarina_KatarinaCritAttack_OnCast",
+    "hit": "Play_sfx_Katarina_KatarinaBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Katarina_KatarinaCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Katarina_KatarinaQ_cast3D",
+    "W": "Play_vo_Katarina_KatarinaW_cast3D",
+    "R": "Play_vo_Katarina_KatarinaR_cast3D",
+    "move": "Play_vo_Katarina_Move2DStandard",
+    "attack": "Play_vo_Katarina_Attack2DGeneral",
+    "death": "Play_vo_Katarina_Death3D",
+    "taunt": "Play_vo_Katarina_Taunt3DGeneral",
+    "joke": "Play_vo_Katarina_Joke3DGeneral",
+    "laugh": "Play_vo_Katarina_Laugh3DGeneral"
+   }
+  },
+  "Braum": {
+   "sfx": "sfx_braum",
+   "vo": "vo_braum",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Braum_BraumQ_OnCast",
+     "missile": "Play_sfx_Braum_BraumQMissile_OnMissileLaunch",
+     "hit": "Play_sfx_Braum_BraumQMissile_hit"
+    },
+    "W": {
+     "cast": "Play_sfx_Braum_BraumWDummySpell_OnCast",
+     "hit": "Play_sfx_Braum_BraumWDash_land"
+    },
+    "E": {
+     "cast": "Play_sfx_Braum_BraumE_OnCast"
+    },
+    "R": {
+     "cast": "Play_sfx_Braum_BraumRWrapper_OnCast",
+     "missile": "Play_sfx_Braum_BraumRMissile_OnMissileLaunch",
+     "hit": "Play_sfx_Braum_BraumRMissile_OnHit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Braum_BraumBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Braum_BraumCritAttack_OnCast",
+    "hit": "Play_sfx_Braum_BraumBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Braum_BraumCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Braum_BraumQ_cast3D",
+    "W": "Play_vo_Braum_BraumWDummySpell_cast3D",
+    "E": "Play_vo_Braum_BraumE_cast3D",
+    "R": "Play_vo_Braum_BraumRWrapper_cast3D",
+    "move": "Play_vo_Braum_Move2DStandard",
+    "attack": "Play_vo_Braum_Attack2DGeneral",
+    "death": "Play_vo_Braum_Death3D",
+    "taunt": "Play_vo_Braum_Taunt3DGeneral",
+    "joke": "Play_vo_Braum_Joke3DGeneral",
+    "laugh": "Play_vo_Braum_Laugh3DGeneral",
+    "firstmove": "Play_vo_Braum_Move2DFirst"
+   }
+  },
+  "Morgana": {
+   "sfx": "sfx_morgana",
+   "vo": "vo_morgana",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Morgana_MorganaQ_OnCast",
+     "missile": "Play_sfx_Morgana_MorganaQ_OnMissileLaunch",
+     "hit": "Play_sfx_Morgana_MorganaQ_OnHit"
+    },
+    "W": {
+     "cast": "Play_sfx_Morgana_MorganaW_cast"
+    },
+    "E": {
+     "cast": "Play_sfx_Morgana_MorganaE_OnBuffActivate"
+    },
+    "R": {
+     "cast": "Play_sfx_Morgana_MorganaR_hit_self"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Morgana_MorganaBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Morgana_MorganaCritAttack_OnCast",
+    "hit": "Play_sfx_Morgana_MorganaBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Morgana_MorganaCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Morgana_MorganaQ_cast3D",
+    "W": "Play_vo_Morgana_MorganaW_cast3D",
+    "E": "Play_vo_Morgana_MorganaE_cast3D",
+    "R": "Play_vo_Morgana_MorganaR_cast3D",
+    "move": "Play_vo_Morgana_Move2DStandard",
+    "attack": "Play_vo_Morgana_Attack2DGeneral",
+    "kill": "Play_vo_Morgana_Kill3DGeneral",
+    "death": "Play_vo_Morgana_Death3D",
+    "taunt": "Play_vo_Morgana_Taunt3DKayle",
+    "joke": "Play_vo_Morgana_Joke3DLovesMe",
+    "laugh": "Play_vo_Morgana_Laugh3DGeneral",
+    "firstmove": "Play_vo_Morgana_Move2DFirst"
+   }
+  },
+  "Caitlyn": {
+   "sfx": "sfx_caitlyn",
+   "vo": "vo_caitlyn",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Caitlyn_CaitlynQ_OnCast",
+     "missile": "Play_sfx_Caitlyn_CaitlynQ_OnMissileLaunch",
+     "hit": "Play_sfx_Caitlyn_CaitlynQ_OnHit"
+    },
+    "W": {
+     "cast": "Play_sfx_Caitlyn_CaitlynW_OnCast"
+    },
+    "E": {
+     "cast": "Play_sfx_Caitlyn_CaitlynE_OnCast",
+     "missile": "Play_sfx_Caitlyn_CaitlynEMissile_OnMissileLaunch",
+     "hit": "Play_sfx_Caitlyn_CaitlynEMissile_hit"
+    },
+    "R": {
+     "cast": "Play_sfx_Caitlyn_CaitlynR_OnCast",
+     "missile": "Play_sfx_Caitlyn_CaitlynRMissile_OnMissileLaunch",
+     "hit": "Play_sfx_Caitlyn_CaitlynRMissile_hit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Caitlyn_CaitlynBasicAttack_OnMissileCast",
+    "crit_cast": "Play_sfx_Caitlyn_CaitlynCritAttack_OnMissileCast",
+    "missile": "Play_sfx_Caitlyn_CaitlynBasicAttack_OnMissileLaunch",
+    "crit_missile": "Play_sfx_Caitlyn_CaitlynCritAttack_OnMissileLaunch",
+    "hit": "Play_sfx_Caitlyn_CaitlynBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Caitlyn_CaitlynCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Caitlyn_CaitlynQ_cast3D",
+    "W": "Play_vo_Caitlyn_CaitlynW_cast3D",
+    "E": "Play_vo_Caitlyn_CaitlynE_cast3D",
+    "R": "Play_vo_Caitlyn_CaitlynR_cast3D",
+    "move": "Play_vo_Caitlyn_Move2DStandard",
+    "attack": "Play_vo_Caitlyn_Attack2DGeneral",
+    "kill": "Play_vo_Caitlyn_Kill3DGeneral",
+    "death": "Play_vo_Caitlyn_Death3D",
+    "taunt": "Play_vo_Caitlyn_Taunt3DGeneral",
+    "joke": "Play_vo_Caitlyn_Joke3DGeneral",
+    "laugh": "Play_vo_Caitlyn_Laugh3DGeneral",
+    "firstmove": "Play_vo_Caitlyn_Move2DFirst"
+   }
+  },
+  "Sejuani": {
+   "sfx": "sfx_sejuani",
+   "vo": "vo_sejuani",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Sejuani_SejuaniQ_OnCast",
+     "hit": "Play_sfx_Sejuani_SejuaniQ_hit"
+    },
+    "W": {
+     "cast": "Play_sfx_Sejuani_SejuaniW_OnCast",
+     "hit": "Play_sfx_Sejuani_SejuaniW2_hit"
+    },
+    "E": {
+     "cast": "Play_sfx_Sejuani_SejuaniE2_OnCast",
+     "missile": "Play_sfx_Sejuani_SejuaniE2_OnMissileLaunch",
+     "hit": "Play_sfx_Sejuani_SejuaniE2_OnHit"
+    },
+    "R": {
+     "cast": "Play_sfx_Sejuani_SejuaniR_OnCast",
+     "missile": "Play_sfx_Sejuani_SejuaniRMissile_OnMissileLaunch",
+     "hit": "Play_sfx_Sejuani_SejuaniR_hit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Sejuani_SejuaniBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Sejuani_SejuaniCritAttack_OnCast",
+    "hit": "Play_sfx_Sejuani_SejuaniBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Sejuani_SejuaniCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Sejuani_SejuaniQ_cast3D",
+    "W": "Play_vo_Sejuani_SejuaniW_cast3D",
+    "R": "Play_vo_Sejuani_SejuaniR_cast3D",
+    "move": "Play_vo_Sejuani_Move2DStandard",
+    "attack": "Play_vo_Sejuani_Attack2DGeneral",
+    "death": "Play_vo_Sejuani_Death3D",
+    "taunt": "Play_vo_Sejuani_Taunt3DGeneral",
+    "joke": "Play_vo_Sejuani_Joke3DGeneral",
+    "laugh": "Play_vo_Sejuani_Laugh3DGeneral"
+   }
+  },
+  "Amumu": {
+   "sfx": "sfx_amumu",
+   "vo": "vo_amumu",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Amumu_BandageToss_OnCast",
+     "missile": "Play_sfx_Amumu_BandageToss_missilelaunch",
+     "hit": "Play_sfx_Amumu_BandageToss_hit"
+    },
+    "W": {
+     "cast": "Play_sfx_Amumu_AuraofDespair_OnBuffActivate"
+    },
+    "E": {
+     "cast": "Play_sfx_Amumu_Tantrum_OnCast",
+     "hit": "Play_sfx_Amumu_Tantrum_hit"
+    },
+    "R": {
+     "cast": "Play_sfx_Amumu_CurseoftheSadMummy_OnCast",
+     "hit": "Play_sfx_Amumu_CurseoftheSadMummy_hit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Amumu_AmumuBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Amumu_AmumuCritAttack_OnCast",
+    "hit": "Play_sfx_Amumu_AmumuBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Amumu_AmumuCritAttack_OnHit"
+   },
+   "voice": {
+    "Q": "Play_vo_Amumu_BandageToss_cast3D",
+    "move": "Play_vo_Amumu_Move2DStandard",
+    "attack": "Play_vo_Amumu_Attack2DGeneral",
+    "death": "Play_vo_Amumu_Death3D",
+    "taunt": "Play_vo_Amumu_Taunt3DGeneral",
+    "joke": "Play_vo_Amumu_Joke3DGeneral",
+    "laugh": "Play_vo_Amumu_Laugh3DGeneral"
+   }
+  },
+  "Soraka": {
+   "sfx": "sfx_soraka",
+   "vo": "vo_soraka",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Soraka_SorakaQ_OnCast",
+     "missile": "Play_sfx_Soraka_SorakaQMissile_OnMissileLaunch",
+     "hit": "Play_sfx_Soraka_SorakaQ_hit"
+    },
+    "W": {
+     "cast": "Play_sfx_Soraka_SorakaW_OnCast",
+     "missile": "Play_sfx_Soraka_SorakaWParticleMissile_OnMissileLaunch"
+    },
+    "E": {
+     "cast": "Play_sfx_Soraka_SorakaE_OnCast",
+     "hit": "Play_sfx_Soraka_SorakaE_OnHit"
+    },
+    "R": {
+     "cast": "Play_sfx_Soraka_SorakaR_OnCast"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Soraka_SorakaBasicAttack_OnCast",
+    "crit_cast": "Play_sfx_Soraka_SorakaCritAttack_OnCast",
+    "missile": "Play_sfx_Soraka_SorakaBasicAttack_OnMissileLaunch",
+    "crit_missile": "Play_sfx_Soraka_SorakaCritAttack_OnMissileLaunch",
+    "hit": "Play_sfx_Soraka_SorakaBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Soraka_SorakaCritAttack_OnHit"
+   },
+   "voice": {
+    "R": "Play_vo_Soraka_SorakaR_cast3D",
+    "move": "Play_vo_Soraka_Move2DStandard",
+    "attack": "Play_vo_Soraka_Attack2DGeneral",
+    "death": "Play_vo_Soraka_Death3D",
+    "taunt": "Play_vo_Soraka_Taunt3DGeneral",
+    "joke": "Play_vo_Soraka_Joke3DGeneral",
+    "laugh": "Play_vo_Soraka_Laugh3DGeneral"
+   }
+  },
+  "Lucian": {
+   "sfx": "sfx_lucian",
+   "vo": "vo_lucian",
+   "slots": {
+    "Q": {
+     "cast": "Play_sfx_Lucian_LucianQ_OnCast",
+     "hit": "Play_sfx_Lucian_LucianQTar_hit"
+    },
+    "W": {
+     "cast": "Play_sfx_Lucian_LucianW_OnCast",
+     "missile": "Play_sfx_Lucian_LucianWMissile_OnMissileLaunch"
+    },
+    "E": {
+     "cast": "Play_sfx_Lucian_LucianE_OnCast"
+    },
+    "R": {
+     "cast": "Play_sfx_Lucian_LucianR_OnCast",
+     "hit": "Play_sfx_Lucian_LucianRTar_hit"
+    }
+   },
+   "attack": {
+    "cast": "Play_sfx_Lucian_LucianBasicAttack_OnMissileCast",
+    "crit_cast": "Play_sfx_Lucian_LucianCritAttack_OnMissileCast",
+    "missile": "Play_sfx_Lucian_LucianBasicAttack_OnMissileLaunch",
+    "crit_missile": "Play_sfx_Lucian_LucianCritAttack_OnMissileLaunch",
+    "hit": "Play_sfx_Lucian_LucianBasicAttack_OnHit",
+    "crit_hit": "Play_sfx_Lucian_LucianCritAttack_OnHit"
+   },
+   "voice": {
+    "W": "Play_vo_Lucian_LucianW_cast3D",
+    "E": "Play_vo_Lucian_LucianE_cast3D",
+    "R": "Play_vo_Lucian_LucianR_cast3D",
+    "move": "Play_vo_Lucian_FirstMove2D",
+    "attack": "Play_vo_Lucian_AttackChampion2D",
+    "kill": "Play_vo_Lucian_KillChampion3D",
+    "death": "Play_vo_Lucian_Death3D",
+    "taunt": "Play_vo_Lucian_Taunt3DGeneral",
+    "joke": "Play_vo_Lucian_Joke3D",
+    "laugh": "Play_vo_Lucian_Laugh3D",
+    "firstmove": "Play_vo_Lucian_FirstMove2D"
+   }
+  }
+ },
+ "missing": {}
+}

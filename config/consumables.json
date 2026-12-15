@@ -1,0 +1,29 @@
+{
+  "_说明": "gap 局内商店第 5 批：饮品 / 合剂的数值。每项标出处。wad = 读自 config/items_wad.json（items.cdtb.bin）；非 wad 读数 = 英雄联盟 Wiki 对应物品页（2026-11-24 读取），wad 里没有这个字段。",
+  "potion": {
+    "_2003": "wad dataValues：HealAmount 120、PotionDuration 15、maxStack 5（读 items_wad.json，不在这里重复）",
+    "_2031": "wad dataValues：HealAmount 100、PotionDuration 12、MaxCharges 2",
+    "useCooldown": 1,
+    "_useCooldown": "非 wad 读数：Wiki Health Potion / Refillable Potion 页「1 second cooldown」",
+    "maxStack2003": 5,
+    "_maxStack2003": "wad maxStack = 5；Wiki Health Potion 页「Limited to 5 at a time」",
+    "_limit": "非 wad 读数：Wiki 两页「Limited to 1 type of Potion」：持有 2003 就不能买 2031，反之亦然",
+    "_full": "非 wad 读数：Wiki「cannot be consumed while at full health」（有一瓶生效时可以再喝，排队）",
+    "_queue": "非 wad 读数：Wiki「Multiple potions can be consumed even while one is already active … each after the previous potion is fully consumed」",
+    "_refill": "非 wad 读数：Wiki Refillable Potion 页「Holds charges that refill upon visiting the shop」；这里用 World.canShop(u) 判断「在商店里」",
+    "_spawn": "非 wad 读数：Wiki 说复用型药水在己方泉水里不能喝；这里用 World.canShop(u)（商店半径）近似，未核实"
+  },
+  "elixir": {
+    "duration": 180,
+    "_duration": "非 wad 读数：Wiki Elixir of Iron / Sorcery / Wrath 页「for 180 seconds」",
+    "requiredLevel": 9,
+    "_requiredLevel": "wad dataValues.RequiredLevel = 9（读 items_wad.json）",
+    "iron": { "hp": 300 },
+    "sorcery": { "ap": 50, "mpRegen5": 15 },
+    "wrath": { "ad": 30 },
+    "_values": "非 wad 读数：Wiki 三页「300 bonus health」「50 ability power and 15 bonus mana regeneration」「30 bonus attack damage」。wad 对这三件只有 RequiredLevel 和 TOOLTIP 价格，没有数值",
+    "_notDone": "没做（没有挂钩 / 没有出处）：钢铁 25% 韧性 + 体型 + 路径加速；巫术 25 点真实伤害；愤怒 12% 物理伤害回血。写在 5/README 缺口里",
+    "_one": "非 wad 读数：Wiki「Only one Elixir effect may be active at a time. Consuming an Elixir will override the existing Elixir's buff, or refresh it if it is the same Elixir」",
+    "_auto": "非 wad 读数：Wiki「Elixirs are automatically consumed if the inventory is full upon being purchased」"
+  }
+}

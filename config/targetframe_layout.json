@@ -1,0 +1,1847 @@
+{
+  "_note": "wad 读数：UI.wad clientstates/gameplay/ux/lol/targetframe/uibase + gameplay.targetframe.bin + fonts.bin。SourceResolution 1600×1200。场景本身没有 Position / Anchor，屏幕摆放见 targetFrameLayout()，标未核实。",
+  "source": {
+    "uibase": "UI.wad clientstates/gameplay/ux/lol/targetframe/uibase",
+    "controller": "UI.wad gameplay.targetframe.bin",
+    "fonts": "UI.wad fonts.bin（颜色按 B,G,R,A 存，转 RGB）",
+    "sourceResolution": [
+      1600,
+      1200
+    ],
+    "sceneLayer": 24
+  },
+  "atlas": {
+    "hud": {
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "url": "/riot/ux/lol/clarity_hudatlas.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "local": true
+    },
+    "statspanel": {
+      "tex": "assets/ux/lol/statspanel_atlas.tex",
+      "size": [
+        512,
+        512
+      ],
+      "local": false
+    },
+    "perks": {
+      "tex": "assets/ux/lol/perksatlas.tex",
+      "size": [
+        512,
+        512
+      ],
+      "local": false
+    },
+    "resource": {
+      "tex": "assets/ux/lol/clarity_resourceatlas.tex",
+      "size": [
+        512,
+        128
+      ],
+      "local": false
+    },
+    "vnRating": {
+      "tex": "assets/ux/common/vietnameseratinglabels.tex",
+      "local": false,
+      "skip": "越南分级标签，中文界面不用"
+    }
+  },
+  "missingAtlas": [
+    "assets/ux/lol/statspanel_atlas.tex",
+    "assets/ux/lol/perksatlas.tex",
+    "assets/ux/lol/clarity_resourceatlas.tex"
+  ],
+  "fonts": {
+    "HUD_CounterTiny": {
+      "type": "BeaufortBold",
+      "size": 13,
+      "Color": [
+        255,
+        255,
+        255,
+        255
+      ]
+    },
+    "HUD_ResourceTarget": {
+      "type": "BeaufortBold",
+      "size": 13,
+      "Color": [
+        255,
+        255,
+        255,
+        255
+      ]
+    },
+    "HUD_LevelTiny": {
+      "type": "BeaufortBold",
+      "size": 11,
+      "Color": [
+        230,
+        230,
+        230,
+        255
+      ]
+    },
+    "HUD_TargetFrameScore": {
+      "type": "BeaufortBold",
+      "size": 13,
+      "Color": [
+        255,
+        248,
+        140,
+        255
+      ]
+    },
+    "HUD_StatsSmall": {
+      "type": "BeaufortBold",
+      "size": 12,
+      "Color": [
+        204,
+        204,
+        204,
+        255
+      ]
+    }
+  },
+  "buffs": {
+    "posMax": 10,
+    "negMax": 10,
+    "cell": [
+      36,
+      35
+    ],
+    "positiveRegion": {
+      "type": "UiElementRegionData",
+      "pos": [
+        1.0,
+        141.0
+      ],
+      "size": [
+        181.0,
+        70.0
+      ]
+    },
+    "negativeRegion": {
+      "type": "UiElementRegionData",
+      "pos": [
+        213.0,
+        141.0
+      ],
+      "size": [
+        181.0,
+        70.0
+      ]
+    },
+    "positiveGrid": {
+      "horizontalJustification": 0,
+      "rowHorizontalAlignment": 0
+    },
+    "negativeGrid": {
+      "horizontalJustification": 2,
+      "rowHorizontalAlignment": 2
+    }
+  },
+  "elements": {
+    "TargetFrame": {
+      "type": "UISceneData",
+      "layer": 24
+    },
+    "TargetFrame/TargetStats/Target_MFDRMS_Text": {
+      "type": "UiElementTextData",
+      "pos": [
+        300.0,
+        15.0
+      ],
+      "size": [
+        31.0,
+        19.0
+      ],
+      "font": "HUD_TargetFrameScore",
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetMR_Text": {
+      "type": "UiElementTextData",
+      "pos": [
+        106.0,
+        51.0
+      ],
+      "size": [
+        30.0,
+        10.0
+      ],
+      "font": "HUD_StatsSmall",
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetAD_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        14.0,
+        16.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "uv": [
+        285.0,
+        409.0,
+        309.0,
+        433.0
+      ],
+      "tex": "assets/ux/lol/statspanel_atlas.tex",
+      "texRes": [
+        512,
+        512
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetCrit_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        14.0,
+        103.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "uv": [
+        231.0,
+        487.0,
+        255.0,
+        511.0
+      ],
+      "tex": "assets/ux/lol/statspanel_atlas.tex",
+      "texRes": [
+        512,
+        512
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetMS_Text": {
+      "type": "UiElementTextData",
+      "pos": [
+        106.0,
+        109.0
+      ],
+      "size": [
+        30.0,
+        10.0
+      ],
+      "font": "HUD_StatsSmall",
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetArmor_HitArea": {
+      "type": "UiElementRegionData",
+      "pos": [
+        14.0,
+        44.0
+      ],
+      "size": [
+        59.0,
+        21.0
+      ],
+      "layer": 7
+    },
+    "TargetFrame/TargetStats/TargetAS_HitArea": {
+      "type": "UiElementRegionData",
+      "pos": [
+        14.0,
+        73.0
+      ],
+      "size": [
+        59.0,
+        21.0
+      ],
+      "layer": 7
+    },
+    "TargetFrame/TargetStats/TargetCDR_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        81.0,
+        74.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "uv": [
+        312.0,
+        461.0,
+        336.0,
+        485.0
+      ],
+      "tex": "assets/ux/lol/statspanel_atlas.tex",
+      "texRes": [
+        512,
+        512
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/Target_CS_Text": {
+      "type": "UiElementTextData",
+      "pos": [
+        246.0,
+        17.0
+      ],
+      "size": [
+        35.0,
+        19.0
+      ],
+      "font": "HUD_TargetFrameScore",
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetAH_Text": {
+      "type": "UiElementTextData",
+      "pos": [
+        106.0,
+        80.0
+      ],
+      "size": [
+        30.0,
+        10.0
+      ],
+      "font": "HUD_StatsSmall",
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetArmor_Text": {
+      "type": "UiElementTextData",
+      "pos": [
+        39.0,
+        52.0
+      ],
+      "size": [
+        30.0,
+        10.0
+      ],
+      "font": "HUD_StatsSmall",
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/Target_CS_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        18.0
+      ],
+      "size": [
+        16.0,
+        20.0
+      ],
+      "uv": [
+        978.0,
+        302.0,
+        999.0,
+        327.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetAH_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        81.0,
+        74.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "uv": [
+        312.0,
+        461.0,
+        336.0,
+        485.0
+      ],
+      "tex": "assets/ux/lol/statspanel_atlas.tex",
+      "texRes": [
+        512,
+        512
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetMS_HitArea": {
+      "type": "UiElementRegionData",
+      "pos": [
+        81.0,
+        102.0
+      ],
+      "size": [
+        59.0,
+        21.0
+      ],
+      "layer": 7
+    },
+    "TargetFrame/TargetStats/Target_MPIMDS_Text": {
+      "type": "UiElementTextData",
+      "pos": [
+        244.0,
+        15.0
+      ],
+      "size": [
+        31.0,
+        19.0
+      ],
+      "font": "HUD_TargetFrameScore",
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetAD_Text": {
+      "type": "UiElementTextData",
+      "pos": [
+        39.0,
+        23.0
+      ],
+      "size": [
+        30.0,
+        10.0
+      ],
+      "font": "HUD_StatsSmall",
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetAS_Text": {
+      "type": "UiElementTextData",
+      "pos": [
+        39.0,
+        80.0
+      ],
+      "size": [
+        30.0,
+        10.0
+      ],
+      "font": "HUD_StatsSmall",
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetAH_HitArea": {
+      "type": "UiElementRegionData",
+      "pos": [
+        81.0,
+        73.0
+      ],
+      "size": [
+        59.0,
+        21.0
+      ],
+      "layer": 7
+    },
+    "TargetFrame/TargetStats/TargetCDR_HitArea": {
+      "type": "UiElementRegionData",
+      "pos": [
+        81.0,
+        73.0
+      ],
+      "size": [
+        59.0,
+        21.0
+      ],
+      "layer": 7
+    },
+    "TargetFrame/TargetStats/TargetMR_HitArea": {
+      "type": "UiElementRegionData",
+      "pos": [
+        81.0,
+        44.0
+      ],
+      "size": [
+        59.0,
+        21.0
+      ],
+      "layer": 7
+    },
+    "TargetFrame/TargetStats/TargetAS_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        14.0,
+        74.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "uv": [
+        231.0,
+        461.0,
+        255.0,
+        485.0
+      ],
+      "tex": "assets/ux/lol/statspanel_atlas.tex",
+      "texRes": [
+        512,
+        512
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/Target_KDA_Text": {
+      "type": "UiElementTextData",
+      "pos": [
+        309.0,
+        17.0
+      ],
+      "size": [
+        62.0,
+        19.0
+      ],
+      "font": "HUD_TargetFrameScore",
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetMR_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        81.0,
+        45.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "uv": [
+        312.0,
+        435.0,
+        336.0,
+        459.0
+      ],
+      "tex": "assets/ux/lol/statspanel_atlas.tex",
+      "texRes": [
+        512,
+        512
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetCrit_Text": {
+      "type": "UiElementTextData",
+      "pos": [
+        39.0,
+        109.0
+      ],
+      "size": [
+        30.0,
+        10.0
+      ],
+      "font": "HUD_StatsSmall",
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetMS_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        81.0,
+        103.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "uv": [
+        56.0,
+        486.0,
+        80.0,
+        510.0
+      ],
+      "tex": "assets/ux/lol/perksatlas.tex",
+      "texRes": [
+        512,
+        512
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetAP_Text": {
+      "type": "UiElementTextData",
+      "pos": [
+        106.0,
+        22.0
+      ],
+      "size": [
+        30.0,
+        10.0
+      ],
+      "font": "HUD_StatsSmall",
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetArmor_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        14.0,
+        45.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "uv": [
+        285.0,
+        435.0,
+        309.0,
+        459.0
+      ],
+      "tex": "assets/ux/lol/statspanel_atlas.tex",
+      "texRes": [
+        512,
+        512
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetCrit_HitArea": {
+      "type": "UiElementRegionData",
+      "pos": [
+        14.0,
+        102.0
+      ],
+      "size": [
+        59.0,
+        21.0
+      ],
+      "layer": 7
+    },
+    "TargetFrame/TargetStats/TargetAD_HitArea": {
+      "type": "UiElementRegionData",
+      "pos": [
+        14.0,
+        15.0
+      ],
+      "size": [
+        59.0,
+        21.0
+      ],
+      "layer": 7
+    },
+    "TargetFrame/TargetStats/TargetAP_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        81.0,
+        16.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "uv": [
+        312.0,
+        409.0,
+        336.0,
+        433.0
+      ],
+      "tex": "assets/ux/lol/statspanel_atlas.tex",
+      "texRes": [
+        512,
+        512
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/Target_MFDRMS_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        281.0,
+        19.0
+      ],
+      "size": [
+        17.0,
+        19.0
+      ],
+      "uv": [
+        935.0,
+        305.0,
+        955.0,
+        324.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/TargetAP_HitArea": {
+      "type": "UiElementRegionData",
+      "pos": [
+        81.0,
+        15.0
+      ],
+      "size": [
+        59.0,
+        21.0
+      ],
+      "layer": 7
+    },
+    "TargetFrame/TargetStats/Target_KDA_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        289.0,
+        20.0
+      ],
+      "size": [
+        15.0,
+        17.0
+      ],
+      "uv": [
+        935.0,
+        305.0,
+        955.0,
+        324.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetStats/Target_MPIMDS_Icon": {
+      "type": "UiElementIconData",
+      "pos": [
+        224.0,
+        17.0
+      ],
+      "size": [
+        18.0,
+        22.0
+      ],
+      "uv": [
+        978.0,
+        302.0,
+        999.0,
+        327.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetPARBar": {
+      "type": "UiElementGroupMeterData"
+    },
+    "TargetFrame/TargetPARBar/TargetPar_Backdrop": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        65.0
+      ],
+      "size": [
+        157.0,
+        19.0
+      ],
+      "uv": [
+        393.0,
+        168.0,
+        545.0,
+        183.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetPARBar/TargetPar_BarTextureWhite": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        65.0
+      ],
+      "size": [
+        157.0,
+        19.0
+      ],
+      "uv": [
+        464.0,
+        986.0,
+        620.0,
+        1004.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetPARBar/TargetPar_ValueText": {
+      "type": "UiElementTextData",
+      "pos": [
+        226.0,
+        65.0
+      ],
+      "size": [
+        156.0,
+        21.0
+      ],
+      "font": "HUD_ResourceTarget",
+      "align": 1,
+      "layer": 7
+    },
+    "TargetFrame/TargetPARBar/TargetPar_BarTip": {
+      "type": "UiElementIconData",
+      "pos": [
+        376.0,
+        56.0
+      ],
+      "size": [
+        12.0,
+        35.0
+      ],
+      "uv": [
+        839.0,
+        145.0,
+        851.0,
+        180.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 5
+    },
+    "TargetFrame/TargetInventory/TargetItem6_HitRegion": {
+      "type": "UiElementRegionData",
+      "pos": [
+        352.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem5_HitRegion": {
+      "type": "UiElementRegionData",
+      "pos": [
+        319.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem3_Count": {
+      "type": "UiElementTextData",
+      "pos": [
+        265.0,
+        105.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "font": "HUD_CounterTiny",
+      "align": 1,
+      "layer": 4
+    },
+    "TargetFrame/TargetInventory/TargetItem3_HitRegion": {
+      "type": "UiElementRegionData",
+      "pos": [
+        254.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem0_HitRegion": {
+      "type": "UiElementRegionData",
+      "pos": [
+        156.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem0_Count": {
+      "type": "UiElementTextData",
+      "pos": [
+        168.0,
+        105.0
+      ],
+      "size": [
+        18.0,
+        19.0
+      ],
+      "font": "HUD_CounterTiny",
+      "align": 1,
+      "layer": 4
+    },
+    "TargetFrame/TargetInventory/TargetItem1_Count": {
+      "type": "UiElementTextData",
+      "pos": [
+        201.0,
+        105.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "font": "HUD_CounterTiny",
+      "align": 1,
+      "layer": 4
+    },
+    "TargetFrame/TargetInventory/TargetItem0_Backdrop": {
+      "type": "UiElementIconData",
+      "pos": [
+        156.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "uv": [
+        970.0,
+        431.0,
+        1020.0,
+        481.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem6_CooldownFX": {
+      "type": "UiElementEffectCooldownData",
+      "pos": [
+        352.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 6
+    },
+    "TargetFrame/TargetInventory/TargetItem0_": {
+      "type": "UiElementIconData",
+      "pos": [
+        156.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetInventory/TargetItem3_": {
+      "type": "UiElementIconData",
+      "pos": [
+        254.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetInventory/TargetItem6_": {
+      "type": "UiElementIconData",
+      "pos": [
+        352.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetInventory/TargetItem6_Backdrop": {
+      "type": "UiElementIconData",
+      "pos": [
+        352.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "uv": [
+        970.0,
+        431.0,
+        1020.0,
+        481.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem2_Backdrop": {
+      "type": "UiElementIconData",
+      "pos": [
+        221.0,
+        92.0
+      ],
+      "size": [
+        30.0,
+        30.0
+      ],
+      "uv": [
+        970.0,
+        431.0,
+        1020.0,
+        481.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem2_HitRegion": {
+      "type": "UiElementRegionData",
+      "pos": [
+        221.0,
+        92.0
+      ],
+      "size": [
+        30.0,
+        30.0
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem4_Backdrop": {
+      "type": "UiElementIconData",
+      "pos": [
+        286.0,
+        92.0
+      ],
+      "size": [
+        30.0,
+        30.0
+      ],
+      "uv": [
+        970.0,
+        431.0,
+        1020.0,
+        481.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem2_Count": {
+      "type": "UiElementTextData",
+      "pos": [
+        234.0,
+        105.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "font": "HUD_CounterTiny",
+      "align": 1,
+      "layer": 4
+    },
+    "TargetFrame/TargetInventory/TargetItem0_CooldownFX": {
+      "type": "UiElementEffectCooldownData",
+      "pos": [
+        156.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 6
+    },
+    "TargetFrame/TargetInventory/TargetItem1_Backdrop": {
+      "type": "UiElementIconData",
+      "pos": [
+        189.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "uv": [
+        970.0,
+        431.0,
+        1020.0,
+        481.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem2_CooldownFX": {
+      "type": "UiElementEffectCooldownData",
+      "pos": [
+        221.0,
+        92.0
+      ],
+      "size": [
+        30.0,
+        30.0
+      ],
+      "layer": 6
+    },
+    "TargetFrame/TargetInventory/TargetItem6_Count": {
+      "type": "UiElementTextData",
+      "pos": [
+        363.0,
+        105.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "font": "HUD_CounterTiny",
+      "align": 1,
+      "layer": 4
+    },
+    "TargetFrame/TargetInventory/TargetItem4_CooldownFX": {
+      "type": "UiElementEffectCooldownData",
+      "pos": [
+        286.0,
+        92.0
+      ],
+      "size": [
+        30.0,
+        30.0
+      ],
+      "layer": 6
+    },
+    "TargetFrame/TargetInventory/TargetItem4_HitRegion": {
+      "type": "UiElementRegionData",
+      "pos": [
+        286.0,
+        92.0
+      ],
+      "size": [
+        30.0,
+        30.0
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem5_Backdrop": {
+      "type": "UiElementIconData",
+      "pos": [
+        319.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "uv": [
+        970.0,
+        431.0,
+        1020.0,
+        481.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem3_CooldownFX": {
+      "type": "UiElementEffectCooldownData",
+      "pos": [
+        254.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 6
+    },
+    "TargetFrame/TargetInventory/TargetItem5_Count": {
+      "type": "UiElementTextData",
+      "pos": [
+        330.0,
+        105.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "font": "HUD_CounterTiny",
+      "align": 1,
+      "layer": 4
+    },
+    "TargetFrame/TargetInventory/TargetItem3_Backdrop": {
+      "type": "UiElementIconData",
+      "pos": [
+        254.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "uv": [
+        970.0,
+        431.0,
+        1020.0,
+        481.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem4_Count": {
+      "type": "UiElementTextData",
+      "pos": [
+        298.0,
+        105.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "font": "HUD_CounterTiny",
+      "align": 1,
+      "layer": 4
+    },
+    "TargetFrame/TargetInventory/TargetItem5_CooldownFX": {
+      "type": "UiElementEffectCooldownData",
+      "pos": [
+        319.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 6
+    },
+    "TargetFrame/TargetInventory/TargetItem1_HitRegion": {
+      "type": "UiElementRegionData",
+      "pos": [
+        189.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetInventory/TargetItem1_": {
+      "type": "UiElementIconData",
+      "pos": [
+        189.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetInventory/TargetItem2_": {
+      "type": "UiElementIconData",
+      "pos": [
+        221.0,
+        92.0
+      ],
+      "size": [
+        30.0,
+        30.0
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetInventory/TargetItem4_": {
+      "type": "UiElementIconData",
+      "pos": [
+        286.0,
+        92.0
+      ],
+      "size": [
+        30.0,
+        30.0
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetInventory/TargetItem5_": {
+      "type": "UiElementIconData",
+      "pos": [
+        319.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetInventory/TargetItem1_CooldownFX": {
+      "type": "UiElementEffectCooldownData",
+      "pos": [
+        189.0,
+        92.0
+      ],
+      "size": [
+        29.0,
+        30.0
+      ],
+      "layer": 6
+    },
+    "TargetFrame/TargetBarPortraitFrame": {
+      "type": "UiElementIconData",
+      "pos": [
+        144.0,
+        7.0
+      ],
+      "size": [
+        87.0,
+        87.0
+      ],
+      "uv": [
+        348.0,
+        198.0,
+        435.0,
+        285.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetPARBarSkins/TargetPar_BarTextureLgtBlue": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        65.0
+      ],
+      "size": [
+        157.0,
+        19.0
+      ],
+      "uv": [
+        464.0,
+        1005.0,
+        620.0,
+        1023.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetPARBarSkins/TargetPar_BarTextureBlue": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        65.0
+      ],
+      "size": [
+        157.0,
+        19.0
+      ],
+      "uv": [
+        464.0,
+        942.0,
+        620.0,
+        960.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetPARBarSkins/TargetPar_BarTextureOrange": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        65.0
+      ],
+      "size": [
+        157.0,
+        19.0
+      ],
+      "uv": [
+        464.0,
+        964.0,
+        620.0,
+        982.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetPARBarSkins/TargetPar_BarTexturePurple": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        65.0
+      ],
+      "size": [
+        157.0,
+        19.0
+      ],
+      "uv": [
+        17.0,
+        41.0,
+        173.0,
+        59.0
+      ],
+      "tex": "assets/ux/lol/clarity_resourceatlas.tex",
+      "texRes": [
+        512,
+        128
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetPARBarSkins/TargetPar_BarTextureRed": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        65.0
+      ],
+      "size": [
+        157.0,
+        19.0
+      ],
+      "uv": [
+        464.0,
+        898.0,
+        620.0,
+        916.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetPARBarSkins/TargetPar_BarTextureYellow": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        65.0
+      ],
+      "size": [
+        157.0,
+        19.0
+      ],
+      "uv": [
+        464.0,
+        876.0,
+        620.0,
+        894.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetBuffTemplate": {
+      "type": "UiElementGroupData"
+    },
+    "TargetFrame/TargetBuffTemplate/TargetBuffStacks": {
+      "type": "UiElementTextData",
+      "pos": [
+        15.0,
+        154.0
+      ],
+      "size": [
+        19.0,
+        19.0
+      ],
+      "font": "HUD_CounterTiny",
+      "align": 1,
+      "layer": 3
+    },
+    "TargetFrame/TargetBuffTemplate/TargetBuffBorderNegative": {
+      "type": "UiElementIconData",
+      "pos": [
+        2.0,
+        141.0
+      ],
+      "size": [
+        34.0,
+        34.0
+      ],
+      "uv": [
+        857.0,
+        351.0,
+        891.0,
+        385.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetBuffTemplate/TargetBuffHitRegion": {
+      "type": "UiElementRegionData",
+      "pos": [
+        1.0,
+        141.0
+      ],
+      "size": [
+        36.0,
+        35.0
+      ]
+    },
+    "TargetFrame/TargetBuffTemplate/TargetBuffCooldownFX": {
+      "type": "UiElementEffectCooldownData",
+      "pos": [
+        6.0,
+        145.0
+      ],
+      "size": [
+        26.0,
+        26.0
+      ],
+      "layer": 1
+    },
+    "TargetFrame/TargetBuffTemplate/TargetBuffIcon": {
+      "type": "UiElementIconData",
+      "pos": [
+        6.0,
+        145.0
+      ],
+      "size": [
+        26.0,
+        26.0
+      ]
+    },
+    "TargetFrame/TargetBuffTemplate/TargetBuffBorderPositive": {
+      "type": "UiElementIconData",
+      "pos": [
+        2.0,
+        141.0
+      ],
+      "size": [
+        34.0,
+        34.0
+      ],
+      "uv": [
+        820.0,
+        351.0,
+        854.0,
+        385.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetHealthBar": {
+      "type": "UiElementGroupMeterData"
+    },
+    "TargetFrame/TargetHealthBar/TargetHP_BarTip": {
+      "type": "UiElementIconData",
+      "pos": [
+        376.0,
+        35.0
+      ],
+      "size": [
+        12.0,
+        35.0
+      ],
+      "uv": [
+        839.0,
+        145.0,
+        851.0,
+        180.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 5
+    },
+    "TargetFrame/TargetHealthBar/TargetHP_BarTextureGreen": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        44.0
+      ],
+      "size": [
+        157.0,
+        19.0
+      ],
+      "uv": [
+        464.0,
+        920.0,
+        620.0,
+        938.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 4
+    },
+    "TargetFrame/TargetHealthBar/TargetHP_BarTextureRed": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        44.0
+      ],
+      "size": [
+        157.0,
+        19.0
+      ],
+      "uv": [
+        464.0,
+        898.0,
+        620.0,
+        916.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 4
+    },
+    "TargetFrame/TargetHealthBar/TargetHP_ValueText": {
+      "type": "UiElementTextData",
+      "pos": [
+        226.0,
+        44.0
+      ],
+      "size": [
+        156.0,
+        21.0
+      ],
+      "font": "HUD_ResourceTarget",
+      "align": 1,
+      "layer": 7
+    },
+    "TargetFrame/TargetHealthBar/TargetHP_Backdrop": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        44.0
+      ],
+      "size": [
+        157.0,
+        19.0
+      ],
+      "uv": [
+        393.0,
+        168.0,
+        545.0,
+        183.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 2
+    },
+    "TargetFrame/TargetHealthBar/TargetHP_BarFade": {
+      "type": "UiElementIconData",
+      "pos": [
+        225.0,
+        44.0
+      ],
+      "size": [
+        157.0,
+        19.0
+      ],
+      "uv": [
+        464.0,
+        898.0,
+        620.0,
+        916.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ],
+      "layer": 3
+    },
+    "TargetFrame/TargetLevel": {
+      "type": "UiElementTextData",
+      "pos": [
+        203.0,
+        67.0
+      ],
+      "size": [
+        11.0,
+        9.0
+      ],
+      "font": "HUD_LevelTiny",
+      "align": 1,
+      "layer": 3
+    },
+    "TargetFrame/TargetBarRegion": {
+      "type": "UiElementRegionData",
+      "size": [
+        417.0,
+        148.0
+      ]
+    },
+    "TargetFrame/TargetBuffsNegativeLayout": {
+      "type": "UiElementGroupManagedLayoutData",
+      "grid": {
+        "horizontalJustification": 2,
+        "rowHorizontalAlignment": 2
+      }
+    },
+    "TargetFrame/TargetBuffsPositiveLayout": {
+      "type": "UiElementGroupManagedLayoutData",
+      "grid": {
+        "horizontalJustification": 0,
+        "rowHorizontalAlignment": 0
+      }
+    },
+    "TargetFrame/TargetBuffsPositiveLayout/TargetBuffsPositiveLayoutRegion": {
+      "type": "UiElementRegionData",
+      "pos": [
+        1.0,
+        141.0
+      ],
+      "size": [
+        181.0,
+        70.0
+      ]
+    },
+    "TargetFrame/TargetPortrait": {
+      "type": "UiElementIconData",
+      "pos": [
+        156.0,
+        19.0
+      ],
+      "size": [
+        64.0,
+        64.0
+      ],
+      "layer": 1
+    },
+    "TargetFrame/TargetTooltip": {
+      "type": "UiElementRegionData",
+      "pos": [
+        198.0,
+        179.0
+      ],
+      "size": [
+        1.0,
+        1.0
+      ],
+      "layer": 1
+    },
+    "TargetFrame/TargetBarFrame": {
+      "type": "UiElementIconData",
+      "size": [
+        417.0,
+        148.0
+      ],
+      "uv": [
+        261.0,
+        439.0,
+        675.0,
+        584.0
+      ],
+      "tex": "assets/ux/lol/clarity_hudatlas.tex",
+      "texRes": [
+        1024,
+        1024
+      ]
+    },
+    "TargetFrame/VietnameseRatingLabel_Horizontal": {
+      "type": "UiElementIconData",
+      "pos": [
+        0.0,
+        210.0
+      ],
+      "size": [
+        186.0,
+        30.0
+      ],
+      "uv": [
+        0.0,
+        150.0,
+        186.0,
+        180.0
+      ],
+      "tex": "assets/ux/common/vietnameseratinglabels.tex",
+      "texRes": [
+        256,
+        256
+      ],
+      "layer": 10
+    },
+    "TargetFrame/TargetBuffsNegativeLayout/TargetBuffsNegativeLayoutRegion": {
+      "type": "UiElementRegionData",
+      "pos": [
+        213.0,
+        141.0
+      ],
+      "size": [
+        181.0,
+        70.0
+      ]
+    },
+    "TargetFrameClosed": {
+      "type": "UISceneData"
+    },
+    "TargetFrameClosed/VietnameseRatingLabel_Horizontal": {
+      "type": "UiElementIconData",
+      "size": [
+        186.0,
+        30.0
+      ],
+      "uv": [
+        0.0,
+        150.0,
+        186.0,
+        180.0
+      ],
+      "tex": "assets/ux/common/vietnameseratinglabels.tex",
+      "texRes": [
+        256,
+        256
+      ]
+    }
+  }
+}

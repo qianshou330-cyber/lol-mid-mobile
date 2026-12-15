@@ -1,0 +1,57 @@
+{
+  "_doc": "M5.3b 召唤师技能框架配置（进 git，可编辑）。原版读数在 assets_riot/public/riot/rules/summoners.json（tools/data/extract_summoners.py，不进 git）；这里只放 客户端数据里没有的值（逐项 _src 标来源）+ 装配/按键/图标/特效映射。只在峡谷（World.classic）启用，大乱斗没有召唤师技能对象。",
+  "slots": ["D", "F"],
+  "modeSummonerHaste": {"ARAM": 70, "_src": "非 wad：wiki Howling Abyss 光环「+70 summoner spell haste」（HowlingAbyssAura 在 bin 里只有图标/描述，数值在脚本里）；gap B3 起 Summoners.maxCdOf 计入，峡谷 0"},
+  "keys": { "D": "d", "F": "f" },
+  "loadout": {
+    "_src": "原版峡谷排位：打野位必须带惩戒（wiki Smite: Role Binding）；D 格留空（闪现等以后由 程序2 接）",
+    "classic": { "jungle": { "D": null, "F": "SummonerSmite" }, "default": { "D": null, "F": null } }
+  },
+  "_aim": "gap B6：玩家怎么放（界面用，不进模拟）。self = 按下就放（治疗可点友军英雄）；unit = 指向单位（惩戒 / 点燃 / 虚弱 敌方，传送 友方防御塔 / 小兵 / 守卫）；point = 落点（闪现：按住出范围，松开朝鼠标放，点按 = 立刻朝鼠标）；dir = 方向（雪球；已有标记时再按 = 冲刺，按 self 处理）。分类是推断，不在 bin 里（bin targeting：闪现 Location、雪球 Direction、治疗 TargetOrLocation、屏障 / 净化 / 幽灵 Self、点燃 / 虚弱 / 传送无）",
+  "defaults": {"_doc": "gap B1：电脑 / 正式游戏默认装配（开局前按表给每个座位 [D, F]，不进模拟随机）。headless 只有带 sum=default 才用这张表；不带 = 旧哈希。依据见 PLAN.md 第 7 节：全部是「推断」（参照常见出装习惯，wad 里没有电脑装配数据）；可开放模式按 bin mGameModes（大乱斗无惩戒/传送，峡谷无雪球）", "aram": {"_src": "推断：大乱斗按 Data Dragon 英雄第一个标签", "byTag": {"Fighter": ["SummonerFlash", "SummonerSnowball"], "Tank": ["SummonerFlash", "SummonerSnowball"], "Assassin": ["SummonerFlash", "SummonerDot"], "Mage": ["SummonerFlash", "SummonerBarrier"], "Marksman": ["SummonerFlash", "SummonerHeal"], "Support": ["SummonerFlash", "SummonerExhaust"]}, "default": ["SummonerFlash", "SummonerSnowball"]}, "classic": {"_src": "推断：峡谷按分路；打野 F 格惩戒与 M5.3b 一致（wiki Smite: Role Binding）；上路传送待 B 批实现前装配时跳过", "byRole": {"top": ["SummonerFlash", "SummonerTeleport"], "jungle": ["SummonerFlash", "SummonerSmite"], "mid": ["SummonerFlash", "SummonerDot"], "bot": ["SummonerFlash", "SummonerHeal"], "support": ["SummonerFlash", "SummonerDot"]}, "default": ["SummonerFlash", "SummonerDot"]}},
+  "spells": {
+    "SummonerSmite": {
+      "handler": "smite", "aim": "unit",
+      "initialAmmo": 1,
+      "firstRechargeStart": 48,
+      "_src_ammo": "非 wad 读数：开局 1 层、0:48 起开始充第 2 层（wiki Smite: 'starts with one charge and gains an additional charge every 90 seconds starting from 0:48'）；层数上限/充能 90s/冷却 15s 是 wad 读数",
+      "icons": { "0": "/riot/hud/summoners/summoner_smite.png", "1": "/riot/hud/summoners/avatarsmite_firstupgrade.png", "2": "/riot/hud/summoners/{pet}_smite.png" },
+      "_src_icons": "0 = Global.wad summoner_smite.dds；1/2 的对应关系是推测（avatarsmite_firstupgrade = 惩戒一次升级通用图标；110x_smite = 对应宠物的二次升级）",
+      "vfx": { "hit": "Shared/Particles/SS_BaseSmite", "hitPrimal": "Items/{pet}/Particles/{pet}_SmiteChild", "evolve": "Items/{pet}/Particles/{pet}_SmiteUpgrade" },
+      "_src_vfx": "SS_BaseSmite = 基础惩戒命中（Shared/Particles）；二次升级后额外叠一层宠物的 _SmiteChild；宠物进化播 _SmiteUpgrade（自带原版进化音效）。哪个时机播哪个是推测（客户端脚本不在数据里）",
+      "sound": { "hit": "Play_sfx_SummonerSmite_OnHit", "hudUse": "Play_sfx_hud_SummonerSpell_Use" },
+      "aoeRadius": 500,
+      "_src_aoe": "非 wad 读数：原始惩戒（二次升级）对目标附近所有野怪造成伤害（wiki）；范围数据里没有，取 castRange 500（推测）",
+      "ai": {
+        "_doc": "电脑惩戒：大型/史诗野怪 血量 ≤ 惩戒伤害 时按（含抢龙/男爵）；普通营地只在层数满（不浪费充能）且附近没有快刷新的史诗野怪时用；史诗野怪 60 秒内刷新/在场时留 1 层",
+        "reserveEpicWindow": 60, "useOnCampsAtFullAmmo": true, "minionSmite": false, "champSmite": false
+      }
+    },
+    "SummonerFlash": {"handler": "flash", "aim": "point", "icons": {"0": "/riot/hud/summoners/summoner_flash.png"}, "sound": {"cast": "Play_sfx_SummonerFlash_OnCast", "hudUse": "Play_sfx_hud_SummonerSpell_Use"}, "wallRule": "nearestWalkable", "_src_wall": "非 wad：落点在墙里时，取施法者朝落点方向上最远的可走点（wiki Flash: if the target location is inside terrain, Flash places you at the nearest pathable location toward it）；搜索步长 25（推断）", "ai": {"_doc": "推断：生命 < lowHp 且 650 内有敌方英雄时朝己方泉水方向闪（逃）；敌方英雄生命 < killHp 且在普攻射程外、闪现 + 射程内时闪过去补刀", "lowHp": 0.2, "killHp": 0.15, "threat": 650}},
+    "SummonerHeal": {"handler": "heal", "aim": "self", "icons": {"0": "/riot/hud/summoners/summoner_heal.png"}, "sound": {"cast": "Play_sfx_SummonerHeal_OnCast", "hudUse": "Play_sfx_hud_SummonerSpell_Use"}, "_src_target": "非 wad：治疗自己 + 一名友方英雄（指定目标；没指定时取 AllyRange 内生命百分比最低的友军，wiki Heal）；范围 AllyRange 900 与回复量、移速、治疗衰减是 bin 读数", "ai": {"_doc": "推断：自己或 AllyRange 内友军生命 < lowHp 且附近有敌方英雄时放", "lowHp": 0.25, "threat": 900}},
+    "SummonerBarrier": {"handler": "barrier", "aim": "self", "icons": {"0": "/riot/hud/summoners/summonerbarrier.png"}, "sound": {"cast": "Play_sfx_SummonerBarrier_OnCast", "buffOn": "Play_sfx_SummonerBarrier_OnBuffActivate", "buffOff": "Play_sfx_SummonerBarrier_OnBuffDeactivate", "hudUse": "Play_sfx_hud_SummonerSpell_Use"}, "ai": {"_doc": "推断：生命 < lowHp 且最近 1 秒受过英雄伤害时放", "lowHp": 0.25, "recent": 1}},
+    "SummonerBoost": {"handler": "cleanse", "aim": "self", "icons": {"0": "/riot/hud/summoners/summoner_boost.png"}, "sound": {"cast": "Play_sfx_SummonerBoost_OnCast", "hudUse": "Play_sfx_hud_SummonerSpell_Use"}, "removes": ["stun", "root", "slow", "silence", "blind", "asSlow"], "_src_removes": "非 wad：移除除击飞 / 压制外的限制效果（Data Dragon zh_CN 说明「移除身上的所有限制效果（压制效果和击飞效果除外）和召唤师技能的减益效果」；wiki Cleanse）；本项目的 buff 种类里对应 stun / root / slow / silence / blind / asSlow，召唤师减益 = 点燃 / 虚弱（B3 接）", "ai": {"_doc": "推断：身上有剩余 ≥ minCc 秒的眩晕 / 定身 / 沉默，且附近有敌方英雄时放", "minCc": 1.0, "threat": 900}},
+    "SummonerHaste": {"handler": "ghost", "aim": "self", "icons": {"0": "/riot/hud/summoners/summoner_haste.png"}, "sound": {"cast": "Play_sfx_SummonerHaste_OnCast", "buffOn": "Play_sfx_SummonerHaste_OnBuffActivate", "buffOff": "Play_sfx_SummonerHaste_OnBuffDeactivate", "hudUse": "Play_sfx_hud_SummonerSpell_Use"}, "ghosting": true, "_src_ghosting": "非 wad：幽灵疾步期间无视单位碰撞（wiki Ghost: grants Ghosting）；移速 24%→48%（按等级插值）、持续 10 秒是 bin 读数；bin 另有未命名计算 {7bcbbf47} 4→7，含义没反查出来，没用", "ai": {"_doc": "推断：追击（目标英雄生命 < chaseHp 且在 1200 内、普攻射程外）或逃跑（生命 < lowHp 且 650 内有敌方英雄）时放", "chaseHp": 0.3, "lowHp": 0.25, "threat": 650}},
+    "SummonerDot": {"handler": "ignite", "aim": "unit", "icons": {"0": "/riot/hud/summoners/summonerignite.png"}, "sound": {"hit": "Play_sfx_SummonerDot_OnHit", "buffOn": "Play_sfx_SummonerDot_OnBuffActivate", "buffOff": "Play_sfx_SummonerDot_OnBuffDeactivate", "hudUse": "Play_sfx_hud_SummonerSpell_Use"}, "firstTick": 0.25, "_src_firstTick": "非 wad：wiki Ignite 第一跳在施放后 0–0.264 秒，取 0.25；之后每秒一跳（bin DamagePerSecond = 总伤 × InverseDuration 0.2）", "_src_rules": "非 wad：wiki Ignite——同目标再次点燃覆盖刷新；净化清除持续伤害但保留重伤", "ai": {"_doc": "推断：射程内可见敌方英雄生命 ≤ 点燃总伤 × killFrac 或生命 < lowHp 时放（没被我方点燃的）", "killFrac": 1.0, "lowHp": 0.25}},
+    "SummonerExhaust": {"handler": "exhaust", "aim": "unit", "icons": {"0": "/riot/hud/summoners/summoner_exhaust.png"}, "sound": {"hit": "Play_sfx_SummonerExhaust_OnHit", "buffOn": "Play_sfx_SummonerExhaustSlow_OnBuffActivate", "hudUse": "Play_sfx_hud_SummonerSpell_Use"}, "_src_rules": "非 wad：wiki Cleanse——净化可清除虚弱", "ai": {"_doc": "推断：射程内可见敌方英雄 1.5 秒内打过我方英雄、且它当前目标（我方英雄）生命 < allyHp 时放", "allyHp": 0.5}},
+    "SummonerSnowball": {"handler": "snowball", "aim": "dir", "icons": {"0": "/riot/hud/summoners/summoner_mark.png"}, "sound": {"cast": "Play_sfx_SummonerSnowball_OnCast", "launch": "Play_sfx_SummonerSnowball_missilelaunch", "hit": "Play_sfx_SummonerSnowball_hit", "miss": "Play_sfx_SummonerSnowball_miss", "hudUse": "Play_sfx_hud_SummonerSpell_Use"}, "_src": "bin SummonerSnowball：冷却 80、射程 1600、速度 1200、宽 50、伤害 BaseDamage 10 + PerLevelDamage 5 × 等级、标记 MarkDuration 3 秒、冲刺返还 CDRefundPerc 25%；SnowballFollowupCast cantCastWhileRooted。非 wad（wiki Mark/Dash）：冲刺速度 2500、追踪无最远距离、飞行中不可选中、到达再打一次同额伤害并普攻、冷却从标记结束或冲刺结束算起、不被风墙挡、标记不能净化。推断：命中第一个敌方非建筑单位（守卫不算）；冲刺中目标死亡停在原地仍返还；二段不触发装备的召唤师技能挂钩；冲刺不被控制打断。图标沿用已批准的 summoner_mark.png（二段没有单独图标，档位 1 回落到 0）", "ai": {"_doc": "推断：扔——可见敌方英雄在 rangeFrac 射程内、直线上没有别的可命中单位、自己生命 ≥ minHp；冲——目标是英雄、自己生命 ≥ dashMinHp、目标生命比例不高于自己或低于 dashFoeHp、目标不在其防御塔 turretR 内", "minHp": 0.3, "rangeFrac": 0.85, "dashMinHp": 0.35, "dashFoeHp": 0.5, "turretR": 900}},
+    "SummonerTeleport": {"handler": "teleport", "aim": "unit", "upgradeSub": "S12_SummonerTeleportUpgrade", "targets": ["turret", "minion", "ward"], "_src_targets": "非 wad：wiki Teleport——友方防御塔 / 小兵 / 守卫（升级前后相同）；bin mRequiredUnitTags minion / structure / Ward，structure 只取防御塔（不含泉水塔 / 水晶 / 基地，推断）", "minTravel": 0.5, "_src_travel": "非 wad：wiki Teleport 飞行 0.5 秒起；上限取 bin MaxTravelTime（升级前 8 / 后 7；wiki 写 5 / 4，以 bin 为准）；飞行时间按施放时目标位置算，目标死亡不取消", "interruptBy": ["stun", "knockup", "root", "silence"], "interruptCd": "full", "_src_interrupt": "推断：引导被眩晕 / 击飞 / 定身 / 沉默打断（wiki 历史 V0.8.22.115；现行条目没写），打断后进完整冷却（推断，wiki 无现行说明）；施法者不能自己取消（wiki V8.23）", "upgradeCd": 2, "_src_upgrade": "非 wad：wiki——10:00（bin UpgradeMinute）转为升级版时进 2 秒冷却，当前冷却高于升级版上限则降到上限；升级版冷却 = S12_SummonerTeleportUpgrade UpgradedCooldown（330 起每级 −10，10 级起 240，bin）", "_src_ms": "到达加速：wiki 只有升级版给；数值取升级版 bin MSAmount 50% × MSDuration 4 秒（wiki 写 3 秒，以 bin 为准）", "icons": {"0": "/riot/hud/summoners/summoner_teleport_new.png", "1": "/riot/hud/summoners/unleashed_teleport_new.png"}, "_icons": "德邦 12-04 批准：原版 FINAL/DATA.wad.client data/spells/icons2d 的 summoner_teleport_new（升级前）/ unleashed_teleport_new（升级后），转 PNG 存 .gap_assets，不进 git（tools/data/fetch_summoner_icons.py）", "sound": {"channel": "Play_sfx_SummonerTeleport_buffactivate", "marker": "Play_sfx_SummonerTeleport_marker", "arrive": "Play_sfx_SummonerTeleport_return", "upgrade": "Play_sfx_SummonerTeleport_upgrade_transform", "hudUse": "Play_sfx_hud_SummonerSpell_Use"}, "_sound": "gap B8：gameplay 银行原版事件（本机已解出 ogg）；引导 buffactivate 在施法者、marker 在目标处、return 在到达处，打断时停引导声（对应关系按事件名推断）", "ai": {"_doc": "推断：刚在泉水附近（离己方泉水 < nearHome）、生命 ≥ minHp、开局 minTime 秒后，传到本分路最靠前的己方防御塔（离泉水 > minGain 时）", "nearHome": 1500, "minHp": 0.9, "minTime": 90, "minGain": 4000}}
+  },
+  "jungleItem": {
+    "_doc": "打野宠物（Items/1101 焰爪猫 / 1102 风行狐 / 1103 踏苔蜥）：价格 450、进化门槛 Breakpoint1/TotalCounters、各击杀给的零食数 是 wad 读数；下面的效果数值都是 非 wad 读数（客户端物品数据只有提示文本，效果在服务器脚本里）",
+    "default": "1102", "byChampion": {},
+    "_src_choice": "电脑打野默认买 1102（推测，原版玩家自选）；byChampion 可按英雄改",
+    "boughtAtStart": true,
+    "monsterDamageAmp": 0.10, "_src_monsterDamageAmp": "wiki Gustwalker Hatchling: Gain 10% increased damage against any non-epic monster（真实伤害、惩戒不吃）",
+    "monsterDamageTaken": 0.5, "_src_monsterDamageTaken": "wiki: Take 50% damage from non-epic monsters",
+    "largeKillXp": 80, "firstLargeKillXp": 150, "_src_largeKillXp": "wiki: Killing a large monster awards 80 bonus experience at all times, plus an additional 150 from the first one slain",
+    "catchup": { "behind": 1.1, "perLevel": 50 }, "_src_catchup": "wiki: 比全场英雄平均等级落后 1.1 级以上时，每落后 1 整级再给 50（SmiteComebackXP=50 是 wad 读数，与此一致）",
+    "killHeal": [90, 250], "killMana": [19, 87], "missingMul": 1.25, "restoreDelay": 0.3,
+    "_src_killRestore": "wiki: 击杀大型野怪 0.3s 后回复 0~(90–250，按全场平均等级) 生命，每 1% 已损失生命 +1.25%；法力 19–87 同理（按 1~18 级线性插值）",
+    "pet": { "radius": 650, "interval": 1, "extraHits": 2 },
+    "_src_pet": "wiki: 宠物攻击 650 范围内所有正在攻击你的野怪，每秒一次，伤害 = wad PetDPS 公式（20–150 按等级 +10% 额外攻击 +16% 法强 +25% 额外护甲/魔抗 +4% 额外生命，真实伤害）；攻击期间每秒回复 wad PetHPS（6 + 4 级起每级 2）；停手后再打 2 下；不能对史诗野怪造成致命伤害",
+    "bonusTreat": { "first": 150, "every": 60, "everyFinal": 90 },
+    "_src_bonusTreat": "wiki: 1:30 起每 60 秒存 1 个额外零食（第一个 2:30），击杀大型野怪时消耗 1 个多喂 1 份",
+    "skipped": "未做：最终进化后的宠物专属 buff（风行狐移速 / 踏苔蜥护盾 / 焰爪猫灼烧减速）、野区回蓝、对线小兵经验惩罚、宠物模型"
+  }
+}

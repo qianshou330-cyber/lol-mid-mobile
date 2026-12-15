@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self' ws://127.0.0.1:4230 ws://127.0.0.1:4231 ws://127.0.0.1:4235 blob: data:" />
+  <link rel="icon" href="data:," />
+  <title>ARAM3D · M1 嚎哭深渊地图（本地，非商业）</title>
+  <style>html,body{margin:0;height:100%;background:#05080d;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+</head>
+<body>
+  <!-- 所有界面都在 WebGL 里画，没有 HTML 叠层 -->
+  <canvas id="gl"></canvas>
+  <script type="module" src="/src/app/mapApp.ts"></script>
+</body>
+</html>

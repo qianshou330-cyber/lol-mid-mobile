@@ -1,0 +1,24 @@
+{
+  "_note": "M5.5 第 3 批：峡谷电脑回城（只有 Map11；大乱斗没有 World.recall，AI 不会走到这里）。回城本身（起手 0.5 + 引导 8 + 打断规则）沿用 config/recall.json。原版电脑（bot）的回城时机在 wad / bin 里没有数据（行为在编译后的脚本里，本机没有），Wiki 也没有写阈值，所以下面每一个阈值都是「推断」，可调；用户给的需求是：低血 / 低蓝 / 钱够买东西，并且附近没有敌人、安全时才回城，回城后在泉水商店买装备。",
+  "enabled": true,
+  "hpBelow": 0.35,
+  "_hpBelow": "推断：生命低于这个比例想回城。（旧版「走回泉水」是 < 0.25 或撤退超过 8 秒且 < 0.45。）",
+  "mpBelow": 0.15,
+  "_mpBelow": "推断：法力低于这个比例想回城；只对有法力条的英雄（没有法力 / 用能量的英雄不触发，如李青、劫、盖伦）。",
+  "goldAtLeast": 1100,
+  "_goldAtLeast": "推断：金币至少这么多，并且还有空格、AI 出装表（shop.pickPurchase）真的有东西可买，才为买装备回城。",
+  "goldMinGap": 90,
+  "_goldMinGap": "推断：两次「为买装备回城」之间至少隔这么多秒，防止小件反复回城。",
+  "minTime": 45,
+  "_minTime": "推断：开局前这么多秒不回城（开局本来就在泉水买过一轮）。",
+  "safe": {
+    "enemyChampRange": 1600, "enemyMinionRange": 900, "enemyTurretExtra": 300, "noHurtSeconds": 3,
+    "_src": "推断：安全 = 视野内没有 1600 范围内的敌方英雄、900 范围内没有敌方小兵、不在敌方防御塔射程 + 300 里、没有野怪 / 小兵正在打自己、最近 3 秒没掉血。"
+  },
+  "abort": {
+    "enemyChampRange": 1000, "noAbortLeft": 0.5, "retryAfterAbort": 3, "retryAfterInterrupt": 3,
+    "_src": "推断：引导中看到 1000 范围内的敌方英雄就自己取消回城（剩最后 0.5 秒不取消）；取消 / 被打断后 3 秒内不再尝试。"
+  },
+  "shopStay": 2,
+  "_shopStay": "推断：到达泉水后至少原地停留这么多秒（让 World.aiShop 的每秒一次的采购跑完），再按原来的「回满血蓝再出门」逻辑离开。"
+}
