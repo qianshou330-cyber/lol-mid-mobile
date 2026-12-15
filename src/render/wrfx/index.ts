@@ -254,12 +254,27 @@ export class WrIngameFx {
       const lw = num(T, 'arrive_light_w') * lerpCurve(lt, lv, clamp01(k)); a.light.scale.set(Math.max(0.01, lw), bh, 1); a.light.position.set(0, bh / 2, 0); a.light.rotation.set(0, yaw, 0); a.mLight.uniforms.uAlpha.value = num(T, 'arrive_light_alpha') * kin * fade;
     }
   }
-  private stepRecall() {
+  /** 第十一轮：按模拟真值（W.recall.state(u)）硬核对账未收尾法阵，防漏事件 / 单位死亡 / 重开导致的孤儿残留（onStep 与 stepRecall 共用） */
+  private reconcileRecalls(W: World) {
+    for (let i = this.recalls.length - 1; i >= 0; i--) {
+      const r = this.recalls[i];
+      if (r.endKind) continue;
+      const u = r.u;
+      const st = u && W.recall ? W.recall.state(u) : null;
+      if (!u || !u.alive || !st || st.phase !== 'channel') {
+        r.endKind = 'interrupt'; r.tEnd = this.time;
+        this.L('recall:reconcile', { u: u?.id ?? -1, alive: !!u?.alive, phase: st?.phase ?? 'none' });
+      }
+    }
+  }
+  private stepRecall(W: World) {
+    this.reconcileRecalls(W);
     const T = this.tl.recall; const D = num(T, 'ring_world_diameter'); const rel = num(T, 'release_ms') / 1000;
     const st = vec(T, 'scale_curve_t'), sv = vec(T, 'scale_curve_v'), life = num(T, 'channel_ms') / 1000, s08 = num(T, 'scale_at_ref');
     const spin = num(T, 'sweep_deg_per_s') * Math.PI / 180, sweepA = num(T, 'sweep_alpha'), ringA = num(T, 'ring_alpha'), underA = num(T, 'under_alpha');
     for (let i = this.recalls.length - 1; i >= 0; i--) {
-      const r = this.recalls[i]; const u = r.u; if (u && !r.endKind) { r.x = u.x; r.z = u.z; }
+      const r = this.recalls[i]; const u = r.u;
+      if (u && !r.endKind) { r.x = u.x; r.z = u.z; r.g.visible = this.host.visible(u); }
       const tc = this.time - r.tCh; const kIn = smooth(tc / rel);
       const sc = lerpCurve(st, sv, clamp01(tc / life)) / s08 * D;
       let erode = 0;
@@ -334,7 +349,7 @@ export class WrIngameFx {
   // ================= 3. 护盾球 =================
   private mkShield(): ShieldInst {
     const T = this.tl.shield;
-    const mShell = fxMat({ color: vec(T, 'rim_rgb'), blend: 'add', fresnel: num(T, 'rim_fresnel_pow'), fill: num(T, 'rim_fill'), side: THREE.FrontSide });
+    const mShell = fxMat({ color: vec(T, 'rim_rgb'), blend: 'add', fresnel: num(T, 'rim_fresnel_pow'), fill: num(T, 'rim_fill'), rimEdge: num(T, 'rim_edge_feather'), side: THREE.FrontSide });
     const mInner = fxMat({ color: vec(T, 'inner_dark_rgb'), blend: 'dark', fresnel: 0, side: THREE.BackSide });
     const g = new THREE.Group(); g.visible = false;
     const mSwirl = fxMat({ map: this.A.t('swirl'), color: vec(T, 'swirl_rgb'), blend: 'add', fresnel: num(T, 'swirl_fresnel_pow'), fill: num(T, 'swirl_fill'), lumAlpha: 1, side: THREE.FrontSide });
@@ -365,6 +380,7 @@ export class WrIngameFx {
     }
     const pin = num(T, 'popin_ms') / 1000, pulse = num(T, 'pulse_ms') / 1000, dis = num(T, 'dissolve_ms') / 1000;
     const popRGB = rgb255(vec(T, 'pop_rgb')), rimRGB = rgb255(vec(T, 'rim_rgb'));
+    const rimPow = num(T, 'rim_fresnel_pow'), rimEdge = num(T, 'rim_edge_feather');
     for (let i = this.shields.length - 1; i >= 0; i--) {
       const s = this.shields[i]; const u = s.u!;
       if (s.tEnd < 0 && (!u.alive || !u.buffs.includes(s.buff as any))) { s.tEnd = this.time; this.L('shield:off', { u: u.id, held: +(this.time - s.t0).toFixed(3) }); }
@@ -378,6 +394,8 @@ export class WrIngameFx {
       s.mShell.uniforms.uColor.value.copy(rimRGB).lerp(popRGB, Math.max(pop, kp));
       s.mShell.uniforms.uAlpha.value = Math.min(1.5, num(T, 'rim_alpha') * kIn * (1 + num(T, 'pop_gain') * Math.max(pop, kp)));
       s.mShell.uniforms.uFill.value = num(T, 'rim_fill') + num(T, 'pop_fill') * Math.max(pop, kp);
+      s.mShell.uniforms.uFresnel.value = rimPow;
+      s.mShell.uniforms.uRimEdge.value = rimEdge;
       s.mInner.uniforms.uAlpha.value = num(T, 'inner_alpha') * kIn;
       s.mBubble.uniforms.uAlpha.value = num(T, 'bubble_alpha') * kIn;
       s.mSwirl.uniforms.uAlpha.value = num(T, 'swirl_alpha') * kIn; s.mSwirl.uniforms.uUvXf.value.set(2, 1, t * num(T, 'swirl_speed'), t * 0.03); s.swirl.scale.setScalar(1.005);
@@ -657,12 +675,12 @@ export class WrIngameFx {
     } else if (e.t === 'anim' && e.u.kind === 'turret' && e.clip === 'attack') { const c = this.cores.get(e.u.id); if (c) { c.tAtk = W.time; this.L('core:atk', { u: e.u.id }); } }
   }
   /** 每个模拟步调一次（processEvents 末尾）：低帧率时弹体可能在两个渲染帧之间出生又命中，只在渲染帧里扫会漏掉脱手 / 命中（E2E 第 1 轮 20 发只见 2 发）。这里只做弹体逻辑，不记 trailFade 日志 */
-  onStep(W: World) { this.time = W.time; this.quiet = true; try { this.stepAshe(W); } finally { this.quiet = false; } }
+  onStep(W: World) { this.time = W.time; this.quiet = true; try { this.reconcileRecalls(W); this.stepAshe(W); } finally { this.quiet = false; } }
   private quiet = false;
   update(W: World) {
     this.time = W.time; this.frame++;
     if (this.A.g('wr_crystal')) this.stepCores(W);
-    this.stepRecall(); this.stepArrive(); this.stepShields(W); this.stepAshe(W); this.stepMist(); this.stepBooms();
+    this.stepRecall(W); this.stepArrive(); this.stepShields(W); this.stepAshe(W); this.stepMist(); this.stepBooms();
     this.hit.update(this.time, (id, v) => this.L('hitflash', { u: id, v: +v.toFixed(3) }));
     if (this.seenProj.size > 4096) { const alive = new Set(W.projectiles.map(p => p.id)); for (const id of this.seenProj) if (!alive.has(id)) this.seenProj.delete(id); }
   }
