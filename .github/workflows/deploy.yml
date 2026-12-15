@@ -3,6 +3,9 @@ name: Deploy LoL Mid Mobile to GitHub Pages
 on:
   push:
     branches: ['main', 'master']
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   workflow_dispatch:
 
 permissions:
