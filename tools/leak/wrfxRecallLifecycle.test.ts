@@ -76,5 +76,43 @@ assert.ok(rows.every(r => r.visibleGroups === 0), '收尾后场景里仍有可�
 assert.equal(orphanMax, 0, '出现过孤儿法阵（wrfx 里还在引导、模拟里已没有）');
 assert.equal(mismatch, 0, 'wrfx 与模拟的引导状态逐步不一致 ' + mismatch + ' 次');
 assert.ok(rows[rows.length - 1].poolCreated <= 12, '池创建数过多：' + rows[rows.length - 1].poolCreated);
+
+// R11 补充 1：强制丢弃 interrupt 事件（模拟极端漏事件 / 状态直接清空）→ reconcileRecalls 必须在同拍/下帧收口，0 孤儿残留
+{
+  const c = champs[1];
+  c.hp = c.maxHp; w.recall.start(c);
+  secs(0.6, 1);
+  assert.equal(recallsOf().filter(r => r.u === c && !r.endKind).length, 1, '强制丢事件前置：应已建回城法阵');
+  // 取消模拟回城但不把产生的 interrupt 事件交给 fx.onEvent
+  w.recall.cancel(c, 'move');
+  w.events.length = 0;
+  fx.onStep(w);
+  fx.update(w);
+  assert.equal(recallsOf().filter(r => r.u === c && !r.endKind).length, 0, '丢事件后 reconcileRecalls 必须立刻收口法阵');
+  assert.ok(fx.log.some(e => e.kind === 'recall:reconcile' && (e as any).u === c.id), '应记录 recall:reconcile 日志');
+  secs(1.0, 1);
+  assert.equal(live(), 0, '溶解完毕后 live 应归零');
+  assert.equal((fx.stats().pools as any).recall.inUse, 0, '溶解完毕后 pools.recall.inUse 应归零');
+}
+
+// R11 补充 2：引导中途进雾 / 出雾 → 3D 组可见性实时同步，取消后不残留
+{
+  const c = champs[2];
+  c.hp = c.maxHp; w.recall.start(c);
+  secs(0.6, 1);
+  const inst = recallsOf().find(r => r.u === c && !r.endKind);
+  assert.ok(inst && (inst as any).g.visible === true, '视野内引导应可见');
+  hidden.add(c.id);
+  fx.update(w);
+  assert.equal((inst as any).g.visible, false, '中途进雾后法阵组应隐藏');
+  hidden.delete(c.id);
+  fx.update(w);
+  assert.equal((inst as any).g.visible, true, '重新进入视野后法阵组应恢复可见');
+  w.recall.cancel(c, 'move');
+  secs(1.0, 1);
+  assert.equal(live(), 0, '进出雾测试收尾后 live 应归零');
+  assert.equal((fx.stats().pools as any).recall.inUse, 0, '进出雾测试收尾后 inUse 应归零');
+}
+
 console.log('wrfxRecallLifecycle: PASS');
 process.exit(0);

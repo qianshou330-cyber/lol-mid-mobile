@@ -34,7 +34,7 @@ uniform sampler2D uMap; uniform float uHasMap; uniform sampler2D uNoise;
 uniform vec3 uColor; uniform float uAlpha; uniform float uErode; uniform float uEdge; uniform vec3 uEdgeColor;
 uniform float uFresnel; uniform float uFill; uniform float uNoiseRep; uniform vec2 uNoiseOff;
 uniform vec4 uUvXf; uniform float uThin; uniform float uRot; uniform float uLumAlpha; uniform float uTrail; uniform float uTrailSoft;
-uniform float uTexCol; uniform float uMask;
+uniform float uTexCol; uniform float uMask; uniform float uRimEdge;
 varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vLocal;
 void main() {
   vec2 uv = vUv;
@@ -44,7 +44,18 @@ void main() {
   float a = uAlpha; vec3 col = uColor;
   if (uHasMap > 0.5) { vec4 t = texture2D(uMap, uv); float lum = max(t.r, max(t.g, t.b)); a *= mix(t.a, lum, uLumAlpha); col *= mix(vec3(1.0), t.rgb, uTexCol); } // 第七轮：uTexCol>0 时贴图 RGB 也参与着色（碎石 / 烟的明暗纹理）；之前只用贴图的 alpha，颜色是平色
   if (uMask > 0.0) { float rm = length(vLocal.xy) * 2.0; a *= 1.0 - smoothstep(uMask, 1.0, rm); } // 第七轮：软圆形遮罩（面片局部坐标，半径 0..1），去掉图集格子被裁出的直边
-  if (uFresnel > 0.0) { float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); float rim = pow(clamp(f, 0.0, 1.0), uFresnel); a *= mix(uFill, 1.0, rim); }
+  if (uFresnel > 0.0) {
+    float ndv = clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0);
+    float f = 1.0 - ndv;
+    float rim = f > 1e-5 ? pow(f, uFresnel) : 0.0;
+    if (uRimEdge > 0.0) {
+      float pPeak = uRimEdge / (uFresnel + uRimEdge);
+      float gMax = max(1e-5, pow(max(1.0 - pPeak, 1e-5), uFresnel) * pow(max(pPeak, 1e-5), uRimEdge));
+      float outer = ndv > 1e-5 ? pow(ndv, uRimEdge) : 0.0;
+      rim = clamp(rim * outer / gMax, 0.0, 1.0);
+    }
+    a *= mix(uFill, 1.0, rim);
+  }
   if (uTrail > 0.0) { float along = vUv.x; float across = abs(vUv.y - 0.5) * 2.0; float core = exp(-across * across * 12.0); float glow = pow(1.0 - across, mix(2.0, 0.7, uTrailSoft)); a *= mix(along * along, pow(along, 0.85), uTrailSoft) * min(1.0, mix(0.5, 0.95, uTrailSoft) * glow + 0.6 * core); col = mix(col, vec3(1.0), core * along * mix(0.2, 0.03, uTrailSoft)); } // 拖尾横截面：白芯 + 青色软边；尾端二次衰减
   if (uErode > 0.0) {
     float n = texture2D(uNoise, vUv * uNoiseRep + uNoiseOff).r;
@@ -56,7 +67,7 @@ void main() {
   gl_FragColor = vec4(col * a, a);
 }`;
 export type Blend = 'add' | 'dark';
-export interface FxOpts { map?: THREE.Texture | null; color: number[]; blend: Blend; decal?: boolean; fresnel?: number; fill?: number; lumAlpha?: number; texCol?: number; mask?: number; trail?: boolean; side?: THREE.Side; depthTest?: boolean; thin?: number }
+export interface FxOpts { map?: THREE.Texture | null; color: number[]; blend: Blend; decal?: boolean; fresnel?: number; fill?: number; rimEdge?: number; lumAlpha?: number; texCol?: number; mask?: number; trail?: boolean; side?: THREE.Side; depthTest?: boolean; thin?: number }
 export type FxMat = THREE.ShaderMaterial & { uniforms: Record<string, THREE.IUniform<any>> };
 /** 颜色按 0–255 的 sRGB 量化值给（直接来自录屏像素均值），这里换成线性 */
 /** 第九轮：调试用逐层隐藏。?wrhide=burst.mStar,shield（组名.材质名；只写组名则整组）。材质 visible=false → three 不画。默认空集合，不影响正常表现。 */
@@ -70,7 +81,7 @@ export function fxMat(o: FxOpts): FxMat {
     uniforms: {
       uMap: { value: o.map ?? null }, uHasMap: { value: o.map ? 1 : 0 }, uNoise: { value: noiseTex() },
       uColor: { value: rgb255(o.color) }, uAlpha: { value: 1 }, uErode: { value: 0 }, uEdge: { value: 0.08 }, uEdgeColor: { value: new THREE.Color(0, 0, 0) },
-      uFresnel: { value: o.fresnel ?? 0 }, uFill: { value: o.fill ?? 0 }, uNoiseRep: { value: 2 }, uNoiseOff: { value: new THREE.Vector2() },
+      uFresnel: { value: o.fresnel ?? 0 }, uFill: { value: o.fill ?? 0 }, uRimEdge: { value: o.rimEdge ?? 0 }, uNoiseRep: { value: 2 }, uNoiseOff: { value: new THREE.Vector2() },
       uUvXf: { value: new THREE.Vector4(1, 1, 0, 0) }, uThin: { value: o.thin ?? 1 }, uRot: { value: 0 }, uLumAlpha: { value: o.lumAlpha ?? 1 }, uTrail: { value: o.trail ? 1 : 0 }, uTrailSoft: { value: 0 }, uTexCol: { value: o.texCol ?? 0 }, uMask: { value: o.mask ?? 0 },
     },
   }) as FxMat;
