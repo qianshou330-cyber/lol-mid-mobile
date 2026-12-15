@@ -151,9 +151,33 @@ function gridDead(nav: any, x: number, z: number, angDeg: number) {
   for (const [id, x, z, ang] of [['#18', 3135, 5964.4, 55], ['#46', 5113.3, 10959.2, 60], ['#5', 5111.3, 10966.6, 65], ['#60', 3135.3, 5960.2, 55], ['#67', 11977.1, 5848.7, 18]] as [string, number, number, number][]) {
     const r = run(x, z, ang); const ok = r.maxD <= 50 && r.rev === 0; if (!ok) fail++;
     console.log('真死角仍站住 ' + id + ' (' + x + ',' + z + ')/' + ang + '°: 10 s 内最远离起点 ' + r.maxD.toFixed(1) + '，方向反转 ' + r.rev + ' → ' + (ok ? 'PASS' : 'FAIL')); }
-  //  c. v8.1：#70（起点有路，v8 第一步被带进 11 单位外的兜里站住）和凹口 (3133,5956) 的 #11 #25 #45（出口贴着 ±60° 扇区边，v8 粗采样漏掉）：推 10 s 要走开 > 50，方向反转 ≤ 1。
-  for (const [id, x, z, ang] of [['#70', 3122.5, 5957.9, 55], ['#11', 3132.6, 5955.7, 55], ['#25', 3133.2, 5955.2, 55], ['#45', 3133.1, 5958.3, 55]] as [string, number, number, number][]) {
-    const r = run(x, z, ang); const ok = r.maxD > 50 && r.rev <= 1; if (!ok) fail++;
-    console.log('v8.1 凹口出口 ' + id + ' (' + x + ',' + z + ')/' + ang + '°: 10 s 内最远离起点 ' + r.maxD.toFixed(1) + '，方向反转 ' + r.rev + ' → ' + (ok ? 'PASS' : 'FAIL')); }
+  //  c. v8.1 / v8.2：#70（50–60° 全段都要从起点绕出兜口，不再第一步直走入兜）和凹口 (3133,5956) 的 #11 #25 #45：推 10 s 要走开 > 50，方向反转 ≤ 1。
+  const runTimed = (x: number, z: number, ang: number, samples: number[]) => {
+    const { w } = makeWorld('map11', 1); const P: any = w.addChampion(champDef('Ahri', false), 100, 0, true); P.x = P.px = x; P.z = P.pz = z; const a = ang * Math.PI / 180;
+    let rev = 0, prev: number[] | null = null, maxD = 0;
+    for (let k = 0; k < 10 * 30; k++) {
+      const t0 = performance.now();
+      (w.cmdMove as any)(P, Math.round(P.x + Math.cos(a) * 400), Math.round(P.z + Math.sin(a) * 400), true);
+      samples.push(performance.now() - t0);
+      const bx = P.x, bz = P.z; w.step(DT); w.events.length = 0;
+      maxD = Math.max(maxD, Math.hypot(P.x - x, P.z - z)); const dx = P.x - bx, dz = P.z - bz, d = Math.hypot(dx, dz); if (d < 0.5) continue; if (prev && (dx * prev[0] + dz * prev[1]) / (d * Math.hypot(prev[0], prev[1])) < -0.5) rev++; prev = [dx, dz];
+    }
+    return { maxD, rev };
+  };
+  const latMs: number[] = [];
+  for (let ang = 50; ang <= 60; ang++) {
+    const r = runTimed(3122.5, 5957.9, ang, latMs); const ok = r.maxD > 50 && r.rev <= 1; if (!ok) fail++;
+    console.log('v8.2 #70 全段 (3122.5,5957.9)/' + ang + '°: 10 s 内最远离起点 ' + r.maxD.toFixed(1) + '，方向反转 ' + r.rev + ' → ' + (ok ? 'PASS' : 'FAIL'));
+  }
+  for (const [id, x, z, ang] of [['#11', 3132.6, 5955.7, 55], ['#25', 3133.2, 5955.2, 55], ['#45', 3133.1, 5958.3, 55]] as [string, number, number, number][]) {
+    const r = runTimed(x, z, ang, latMs); const ok = r.maxD > 50 && r.rev <= 1; if (!ok) fail++;
+    console.log('v8.2 凹口出口 ' + id + ' (' + x + ',' + z + ')/' + ang + '°: 10 s 内最远离起点 ' + r.maxD.toFixed(1) + '，方向反转 ' + r.rev + ' → ' + (ok ? 'PASS' : 'FAIL'));
+  }
+  latMs.sort((a, b) => a - b);
+  const maxMs = latMs[latMs.length - 1] ?? 0;
+  const p99Us = (latMs[Math.min(latMs.length - 1, Math.floor(latMs.length * 0.99))] ?? 0) * 1000;
+  const perfOk = maxMs <= 2.0 && p99Us <= 17;
+  if (!perfOk) fail++;
+  console.log('v8.2 joyTarget 耗时（' + latMs.length + ' 次采样）：max ' + maxMs.toFixed(3) + ' ms（≤2），p99 ' + p99Us.toFixed(1) + ' µs（≤17） → ' + (perfOk ? 'PASS' : 'FAIL'));
 }
 console.log(fail ? 'FAIL ' + fail : 'ALL PASS'); process.exit(fail ? 1 : 0);
